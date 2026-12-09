@@ -1,0 +1,401 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt b/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt
+new file mode 100644
+index 0000000..e21d7f5
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt
+@@ -0,0 +1,23 @@
++package me.spica27.spicamusic.addons.core
++
++import androidx.annotation.StringRes
++
++/** One optional feature that can be switched on or off by the user. */
++interface Addon {
++    /** Stable id, used for the stored switch key (`addon_<id>`). Never change it. */
++    val id: String
++
++    @get:StringRes
++    val titleRes: Int
++
++    @get:StringRes
++    val descriptionRes: Int
++
++    val defaultEnabled: Boolean
++        get() = false
++}
++
++/** Every add-on is registered here. Empty for now; add new add-ons to [all]. */
++object AddonRegistry {
++    val all: List<Addon> = emptyList()
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/core/AddonManager.kt b/app/src/main/java/me/spica27/spicamusic/addons/core/AddonManager.kt
+new file mode 100644
+index 0000000..33ac8dc
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/core/AddonManager.kt
+@@ -0,0 +1,35 @@
++package me.spica27.spicamusic.addons.core
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.remember
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.combine
++import me.spica27.spicamusic.core.preferences.AddonPreferences
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import org.koin.compose.koinInject
++
++class AddonManager(
++    private val prefs: AddonPreferences,
++) {
++    /** Master switch of the whole add-on system. */
++    val masterEnabled: Flow<Boolean> = prefs.masterEnabled
++
++    suspend fun setMasterEnabled(enabled: Boolean) = prefs.setMasterEnabled(enabled)
++
++    /** The add-on's own switch, ignoring the master switch (used by the add-on list). */
++    fun addonSwitch(addon: Addon): Flow<Boolean> = prefs.isAddonEnabled(addon.id, addon.defaultEnabled)
++
++    suspend fun setEnabled(
++        addon: Addon,
++        enabled: Boolean,
++    ) = prefs.setAddonEnabled(addon.id, enabled)
++
++    /** True only when the master switch AND the add-on's own switch are on. Use this to decide behavior. */
++    fun isActive(addon: Addon): Flow<Boolean> = combine(masterEnabled, addonSwitch(addon)) { master, own -> master && own }
++}
++
++@Composable
++fun rememberAddonManager(): AddonManager {
++    val prefs = koinInject<PreferencesManager>()
++    return remember(prefs) { AddonManager(AddonPreferences(prefs)) }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonSettingsCard.kt b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonSettingsCard.kt
+new file mode 100644
+index 0000000..e2b15df
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonSettingsCard.kt
+@@ -0,0 +1,84 @@
++package me.spica27.spicamusic.addons.ui
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.ChevronRight
++import androidx.compose.material.icons.filled.Extension
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Switch
++import androidx.compose.material3.SwitchDefaults
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.ui.settings.SettingsRowFrame
++import me.spica27.spicamusic.ui.settings.SettingsSectionCard
++
++/**
++ * The "Add-ons" card shown in Settings, just above About.
++ * The switch turns the whole add-on system on/off. Tapping the row opens the list (only when on).
++ */
++@Composable
++fun AddonSettingsCard(
++    onOpen: () -> Unit,
++    modifier: Modifier = Modifier,
++) {
++    val manager = rememberAddonManager()
++    val enabled by manager.masterEnabled.collectAsStateWithLifecycle(initialValue = false)
++    val scope = rememberCoroutineScope()
++
++    SettingsSectionCard(
++        title = stringResource(R.string.addons_section_title),
++        subtitle = null,
++        modifier = modifier,
++    ) {
++        SettingsRowFrame(
++            icon = Icons.Default.Extension,
++            highlighted = enabled,
++            onClick = { if (enabled) onOpen() },
++        ) {
++            Column(
++                modifier = Modifier.weight(1f),
++                verticalArrangement = Arrangement.spacedBy(2.dp),
++            ) {
++                Text(
++                    text = stringResource(R.string.addons_master_title),
++                    style = MaterialTheme.typography.bodyLarge,
++                    fontWeight = FontWeight.SemiBold,
++                    color = MaterialTheme.colorScheme.onSurface,
++                )
++                Text(
++                    text =
++                        stringResource(
++                            if (enabled) R.string.addons_summary_on else R.string.addons_summary_off,
++                        ),
++                    style = MaterialTheme.typography.bodyMedium,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
++            }
++            Icon(
++                imageVector = Icons.Default.ChevronRight,
++                contentDescription = null,
++                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else 0.38f),
++            )
++            Switch(
++                checked = enabled,
++                onCheckedChange = { scope.launch { manager.setMasterEnabled(it) } },
++                colors =
++                    SwitchDefaults.colors(
++                        checkedTrackColor = MaterialTheme.colorScheme.primary,
++                    ),
++            )
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+new file mode 100644
+index 0000000..d311a2d
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+@@ -0,0 +1,107 @@
++package me.spica27.spicamusic.addons.ui
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Extension
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++import me.spica27.spicamusic.addons.core.AddonManager
++import me.spica27.spicamusic.addons.core.AddonRegistry
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++
++/** The add-on list screen. Shows an empty state until add-ons are registered in [AddonRegistry]. */
++@Composable
++fun AddonsScreen() {
++    val manager = rememberAddonManager()
++    val addons = AddonRegistry.all
++
++    AboutScaffold(title = stringResource(R.string.addons_title)) {
++        if (addons.isEmpty()) {
++            item(key = "addons_empty") { AddonsEmptyState() }
++        } else {
++            item(key = "addons_list") {
++                AboutSectionCard(title = stringResource(R.string.addons_list_header)) {
++                    addons.forEachIndexed { index, addon ->
++                        if (index > 0) AboutItemDivider()
++                        AddonRow(addon = addon, manager = manager)
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun AddonRow(
++    addon: Addon,
++    manager: AddonManager,
++) {
++    val on by manager.addonSwitch(addon).collectAsStateWithLifecycle(initialValue = addon.defaultEnabled)
++    val scope = rememberCoroutineScope()
++    AboutRow(
++        title = stringResource(addon.titleRes),
++        subtitle = stringResource(addon.descriptionRes),
++        icon = Icons.Default.Extension,
++        onClick = { scope.launch { manager.setEnabled(addon, !on) } },
++        trailingContent = {
++            Switch(
++                checked = on,
++                onCheckedChange = { scope.launch { manager.setEnabled(addon, it) } },
++            )
++        },
++    )
++}
++
++@Composable
++private fun AddonsEmptyState() {
++    Column(
++        modifier =
++            Modifier
++                .fillMaxWidth()
++                .padding(horizontal = 32.dp, vertical = 72.dp),
++        horizontalAlignment = Alignment.CenterHorizontally,
++        verticalArrangement = Arrangement.spacedBy(8.dp),
++    ) {
++        Icon(
++            imageVector = Icons.Default.Extension,
++            contentDescription = null,
++            tint = MaterialTheme.colorScheme.onSurfaceVariant,
++            modifier = Modifier.size(48.dp),
++        )
++        Text(
++            text = stringResource(R.string.addons_empty_title),
++            style = MaterialTheme.typography.titleMedium,
++            fontWeight = FontWeight.SemiBold,
++            color = MaterialTheme.colorScheme.onSurface,
++        )
++        Text(
++            text = stringResource(R.string.addons_empty_body),
++            style = MaterialTheme.typography.bodyMedium,
++            color = MaterialTheme.colorScheme.onSurfaceVariant,
++            textAlign = TextAlign.Center,
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index 6e9ea39..b6baec2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.window.DialogProperties
+ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
++import me.spica27.spicamusic.addons.ui.AddonsScreen
+ import me.spica27.spicamusic.ui.about.AboutScreen
+ import me.spica27.spicamusic.ui.about.AppLicenseScreen
+ import me.spica27.spicamusic.ui.about.OpenSourceLicensesScreen
+@@ -73,6 +74,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is ListeningStatsRoute -> NavEntry(key) { ListeningStatsScreen() }
+                 is SettingsRoute -> NavEntry(key) { SettingsScreen() }
+                 is AboutRoute -> NavEntry(key) { AboutScreen() }
++                is AddonsRoute -> NavEntry(key) { AddonsScreen() }
+                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }
+                 is OpenSourceLicensesRoute -> NavEntry(key) { OpenSourceLicensesScreen() }
+                 is PrivacyPolicyRoute -> NavEntry(key) { PrivacyPolicyScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index 61796c2..9e72cdd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -72,6 +72,9 @@ data object SettingsRoute : ScreenRoute
+ @Serializable
+ data object AboutRoute : ScreenRoute
+ 
++@Serializable
++data object AddonsRoute : ScreenRoute
++
+ @Serializable
+ data object AppLicenseRoute : ScreenRoute
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
+index 1edc343..26a903b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
+@@ -91,7 +91,9 @@ import me.spica27.spicamusic.common.entity.DynamicCoverType
+ import me.spica27.spicamusic.common.entity.DynamicSpectrumBackground
+ import me.spica27.spicamusic.common.entity.ProgressBarStyle
+ import me.spica27.spicamusic.common.entity.ThemeColorStyle
++import me.spica27.spicamusic.addons.ui.AddonSettingsCard
+ import me.spica27.spicamusic.ui.navigation.AboutRoute
++import me.spica27.spicamusic.ui.navigation.AddonsRoute
+ import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
+ import me.spica27.spicamusic.ui.navigation.IgnoredSongsRoute
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+@@ -345,6 +347,16 @@ fun SettingsScreen() {
+ //                )
+ //            }
+ 
++            item(key = "settings_addons") {
++                AddonSettingsCard(
++                    onOpen = { backStack.add(AddonsRoute) },
++                    modifier =
++                        Modifier
++                            .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
++                            .entrance(order = 6, play = !entrancePlayed),
++                )
++            }
++
+             item(key = "settings_about") {
+                 SettingsSectionCard(
+                     title = stringResource(R.string.settings_about),
+@@ -687,7 +699,7 @@ internal fun NavigationRow(
+ 
+ /** 所有设置行共享的骨架：46dp 圆角图标筐 + 内容槽。整行 clickHighlight。 */
+ @Composable
+-private fun SettingsRowFrame(
++internal fun SettingsRowFrame(
+     icon: ImageVector,
+     highlighted: Boolean,
+     onClick: () -> Unit,
+diff --git a/app/src/main/res/values/strings_addons.xml b/app/src/main/res/values/strings_addons.xml
+new file mode 100644
+index 0000000..05e2c5a
+--- /dev/null
++++ b/app/src/main/res/values/strings_addons.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="addons_section_title">Add-ons</string>
++  <string name="addons_master_title">Enable add-ons</string>
++  <string name="addons_summary_on">On · tap to manage</string>
++  <string name="addons_summary_off">Off</string>
++  <string name="addons_title">Add-ons</string>
++  <string name="addons_list_header">Installed add-ons</string>
++  <string name="addons_empty_title">No add-ons yet</string>
++  <string name="addons_empty_body">Add-ons you install will appear here, each with its own on/off switch.</string>
++</resources>
+diff --git a/core-preferences/src/main/java/me/spica27/spicamusic/core/preferences/AddonPreferences.kt b/core-preferences/src/main/java/me/spica27/spicamusic/core/preferences/AddonPreferences.kt
+new file mode 100644
+index 0000000..5129625
+--- /dev/null
++++ b/core-preferences/src/main/java/me/spica27/spicamusic/core/preferences/AddonPreferences.kt
+@@ -0,0 +1,31 @@
++package me.spica27.spicamusic.core.preferences
++
++import androidx.datastore.preferences.core.booleanPreferencesKey
++import kotlinx.coroutines.flow.Flow
++
++/**
++ * Stores the add-on switches (master switch + one switch per add-on).
++ * Built on top of [PreferencesManager] so no existing key or setting is touched.
++ */
++class AddonPreferences(
++    private val prefs: PreferencesManager,
++) {
++    /** Master switch: when off, the whole add-on system is disabled. */
++    val masterEnabled: Flow<Boolean> = prefs.getBoolean(MASTER_KEY, false)
++
++    suspend fun setMasterEnabled(enabled: Boolean) = prefs.setBoolean(MASTER_KEY, enabled)
++
++    fun isAddonEnabled(
++        id: String,
++        defaultValue: Boolean = false,
++    ): Flow<Boolean> = prefs.getBoolean(booleanPreferencesKey("addon_$id"), defaultValue)
++
++    suspend fun setAddonEnabled(
++        id: String,
++        enabled: Boolean,
++    ) = prefs.setBoolean(booleanPreferencesKey("addon_$id"), enabled)
++
++    private companion object {
++        val MASTER_KEY = booleanPreferencesKey("addons_enabled")
++    }
++}
