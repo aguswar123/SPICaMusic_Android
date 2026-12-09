@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="addons_section_title">Add-ons</string>
+  <string name="addons_master_title">Enable add-ons</string>
+  <string name="addons_summary_on">On · tap to manage</string>
+  <string name="addons_summary_off">Off</string>
+  <string name="addons_title">Add-ons</string>
+  <string name="addons_list_header">Installed add-ons</string>
+  <string name="addons_empty_title">No add-ons yet</string>
+  <string name="addons_empty_body">Add-ons you install will appear here, each with its own on/off switch.</string>
+</resources>

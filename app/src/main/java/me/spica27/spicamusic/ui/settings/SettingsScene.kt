@@ -91,7 +91,9 @@ import me.spica27.spicamusic.common.entity.DynamicCoverType
 import me.spica27.spicamusic.common.entity.DynamicSpectrumBackground
 import me.spica27.spicamusic.common.entity.ProgressBarStyle
 import me.spica27.spicamusic.common.entity.ThemeColorStyle
+import me.spica27.spicamusic.addons.ui.AddonSettingsCard
 import me.spica27.spicamusic.ui.navigation.AboutRoute
+import me.spica27.spicamusic.ui.navigation.AddonsRoute
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
 import me.spica27.spicamusic.ui.navigation.IgnoredSongsRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
@@ -344,6 +346,16 @@ fun SettingsScreen() {
 //                            .entrance(order = 5, play = !entrancePlayed),
 //                )
 //            }
+
+            item(key = "settings_addons") {
+                AddonSettingsCard(
+                    onOpen = { backStack.add(AddonsRoute) },
+                    modifier =
+                        Modifier
+                            .padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
+                            .entrance(order = 6, play = !entrancePlayed),
+                )
+            }
 
             item(key = "settings_about") {
                 SettingsSectionCard(
@@ -687,7 +699,7 @@ internal fun NavigationRow(
 
 /** 所有设置行共享的骨架：46dp 圆角图标筐 + 内容槽。整行 clickHighlight。 */
 @Composable
-private fun SettingsRowFrame(
+internal fun SettingsRowFrame(
     icon: ImageVector,
     highlighted: Boolean,
     onClick: () -> Unit,

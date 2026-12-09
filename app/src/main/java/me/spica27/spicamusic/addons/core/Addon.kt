@@ -1,0 +1,23 @@
+package me.spica27.spicamusic.addons.core
+
+import androidx.annotation.StringRes
+
+/** One optional feature that can be switched on or off by the user. */
+interface Addon {
+    /** Stable id, used for the stored switch key (`addon_<id>`). Never change it. */
+    val id: String
+
+    @get:StringRes
+    val titleRes: Int
+
+    @get:StringRes
+    val descriptionRes: Int
+
+    val defaultEnabled: Boolean
+        get() = false
+}
+
+/** Every add-on is registered here. Empty for now; add new add-ons to [all]. */
+object AddonRegistry {
+    val all: List<Addon> = emptyList()
+}

@@ -73,6 +73,9 @@ data object SettingsRoute : ScreenRoute
 data object AboutRoute : ScreenRoute
 
 @Serializable
+data object AddonsRoute : ScreenRoute
+
+@Serializable
 data object AppLicenseRoute : ScreenRoute
 
 @Serializable
