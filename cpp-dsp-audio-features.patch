@@ -1,0 +1,2553 @@
+diff --git a/NOTICE.md b/NOTICE.md
+index 185c6bb..dac3529 100644
+--- a/NOTICE.md
++++ b/NOTICE.md
+@@ -15,9 +15,13 @@ As a whole it is distributed under the GNU General Public License v3.0 only
+ - Source: https://github.com/Clash-Projects/LastWave-Native
+ - Copyright (C) 2026 LastWave Authors
+ - License: GPL-3.0-only
+-- Its audio engine code is being brought into this fork in upcoming changes.
+-  Copied files keep their original copyright headers.
++- DSP, equalizer and PCM conversion code is in
++  `feature-player-native-engine/src/main/cpp/lastwave/` with its original headers.
++  More of its audio engine follows in later changes.
+ 
+ ## Other components
+ 
++- Oboe (Apache-2.0): https://github.com/google/oboe
++- libsoxr (LGPL-2.1-or-later): https://github.com/chirlu/soxr
++
+ Third-party libraries keep their own licenses.
+diff --git a/app/src/main/java/me/spica27/spicamusic/App.kt b/app/src/main/java/me/spica27/spicamusic/App.kt
+index 9a585dd..f42b9c4 100644
+--- a/app/src/main/java/me/spica27/spicamusic/App.kt
++++ b/app/src/main/java/me/spica27/spicamusic/App.kt
+@@ -1,5 +1,8 @@
+ package me.spica27.spicamusic
+ 
++import me.spica27.spicamusic.addons.audio.startAudioAddons
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import org.koin.android.ext.android.get
+ import android.app.Application
+ import androidx.annotation.OptIn
+ import androidx.core.net.toUri
+@@ -98,6 +101,7 @@ class App : Application() {
+ 
+         // Koin 启动后：加载并应用持久化音效设置
+         audioEffectsApplier.start(appScope)
++        startAudioAddons(get<PreferencesManager>(), appScope)
+ 
+         // 播放历史保留窗裁剪：启动后台跑一次，把原始明细钉在保留窗内（只删明细、不动全时段汇总）
+         appScope.launch {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioAddons.kt b/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioAddons.kt
+new file mode 100644
+index 0000000..b33a419
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioAddons.kt
+@@ -0,0 +1,38 @@
++package me.spica27.spicamusic.addons.audio
++
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++import me.spica27.spicamusic.addons.core.AddonManager
++import me.spica27.spicamusic.core.preferences.AddonPreferences
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.engine.EngineSwitch
++
++enum class AudioAddon(
++    override val id: String,
++    override val titleRes: Int,
++    override val descriptionRes: Int,
++    override val defaultEnabled: Boolean = false,
++) : Addon {
++    ENGINE("cpp_engine", R.string.audio_engine, R.string.audio_engine_desc),
++    CLARITY("clarity", R.string.audio_clarity, R.string.audio_clarity_desc),
++    EQUALIZER("cpp_eq", R.string.audio_eq, R.string.audio_eq_desc, true),
++}
++
++/** Keeps the player's [EngineSwitch] in step with the stored switches, also without any UI. */
++fun startAudioAddons(
++    preferences: PreferencesManager,
++    scope: CoroutineScope,
++) {
++    val manager = AddonManager(AddonPreferences(preferences))
++    scope.launch {
++        combine(
++            manager.isActive(AudioAddon.ENGINE),
++            manager.isActive(AudioAddon.EQUALIZER),
++            manager.isActive(AudioAddon.CLARITY),
++        ) { engine, equalizer, clarity -> EngineSwitch.State(engine, equalizer, clarity) }
++            .collect { EngineSwitch.state = it }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioFeaturesScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioFeaturesScene.kt
+new file mode 100644
+index 0000000..5e1d4a1
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioFeaturesScene.kt
+@@ -0,0 +1,89 @@
++package me.spica27.spicamusic.addons.audio
++
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.GraphicEq
++import androidx.compose.material3.Switch
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.res.stringResource
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.AddonManager
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++
++@Composable
++fun AudioFeaturesScreen() {
++    val manager = rememberAddonManager()
++    val engineOn by manager.addonSwitch(AudioAddon.ENGINE).collectAsStateWithLifecycle(initialValue = false)
++
++    AboutScaffold(title = stringResource(R.string.audio_features_title)) {
++        item(key = "engine") {
++            AboutSectionCard(title = stringResource(R.string.audio_group_engine)) {
++                SwitchRow(AudioAddon.ENGINE, manager, enabled = true)
++            }
++        }
++        item(key = "sound") {
++            AboutSectionCard(title = stringResource(R.string.audio_group_sound)) {
++                SwitchRow(AudioAddon.CLARITY, manager, enabled = engineOn)
++                AboutItemDivider()
++                SwitchRow(AudioAddon.EQUALIZER, manager, enabled = engineOn)
++                AboutItemDivider()
++                SoonRow(R.string.audio_peq)
++                AboutItemDivider()
++                SoonRow(R.string.audio_loudness)
++            }
++        }
++        item(key = "output") {
++            AboutSectionCard(title = stringResource(R.string.audio_group_output)) {
++                SoonRow(R.string.audio_hires)
++                AboutItemDivider()
++                SoonRow(R.string.audio_usb)
++                AboutItemDivider()
++                SoonRow(R.string.audio_dsd)
++            }
++        }
++        item(key = "playback") {
++            AboutSectionCard(title = stringResource(R.string.audio_group_playback)) {
++                SoonRow(R.string.audio_automix)
++                AboutItemDivider()
++                SoonRow(R.string.audio_haptics)
++            }
++        }
++    }
++}
++
++@Composable
++private fun SwitchRow(
++    addon: AudioAddon,
++    manager: AddonManager,
++    enabled: Boolean,
++) {
++    val on by manager.addonSwitch(addon).collectAsStateWithLifecycle(initialValue = addon.defaultEnabled)
++    val scope = rememberCoroutineScope()
++    val toggle: () -> Unit = { scope.launch { manager.setEnabled(addon, !on) } }
++    AboutRow(
++        title = stringResource(addon.titleRes),
++        subtitle = stringResource(addon.descriptionRes),
++        icon = Icons.Default.GraphicEq,
++        onClick = if (enabled) toggle else null,
++        trailingContent = {
++            Switch(checked = on, enabled = enabled, onCheckedChange = { toggle() })
++        },
++    )
++}
++
++@Composable
++private fun SoonRow(titleRes: Int) {
++    AboutRow(
++        title = stringResource(titleRes),
++        subtitle = stringResource(R.string.audio_soon),
++        icon = Icons.Default.GraphicEq,
++        trailingContent = { Switch(checked = false, enabled = false, onCheckedChange = null) },
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+index d311a2d..d0b74dc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+@@ -1,25 +1,12 @@
+ package me.spica27.spicamusic.addons.ui
+ 
+-import androidx.compose.foundation.layout.Arrangement
+-import androidx.compose.foundation.layout.Column
+-import androidx.compose.foundation.layout.fillMaxWidth
+-import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.layout.size
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Extension
+-import androidx.compose.material3.Icon
+-import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Switch
+-import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.rememberCoroutineScope
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+ import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.text.font.FontWeight
+-import androidx.compose.ui.text.style.TextAlign
+-import androidx.compose.ui.unit.dp
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+@@ -31,23 +18,28 @@ import me.spica27.spicamusic.ui.about.AboutItemDivider
+ import me.spica27.spicamusic.ui.about.AboutRow
+ import me.spica27.spicamusic.ui.about.AboutScaffold
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.AudioFeaturesRoute
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ 
+-/** The add-on list screen. Shows an empty state until add-ons are registered in [AddonRegistry]. */
++/** The add-on list screen. Audio features first, then [AddonRegistry]. */
+ @Composable
+ fun AddonsScreen() {
+     val manager = rememberAddonManager()
+     val addons = AddonRegistry.all
++    val backStack = LocalBackStack.current
+ 
+     AboutScaffold(title = stringResource(R.string.addons_title)) {
+-        if (addons.isEmpty()) {
+-            item(key = "addons_empty") { AddonsEmptyState() }
+-        } else {
+-            item(key = "addons_list") {
+-                AboutSectionCard(title = stringResource(R.string.addons_list_header)) {
+-                    addons.forEachIndexed { index, addon ->
+-                        if (index > 0) AboutItemDivider()
+-                        AddonRow(addon = addon, manager = manager)
+-                    }
++        item(key = "audio_features") {
++            AboutSectionCard(title = stringResource(R.string.addons_list_header)) {
++                AboutRow(
++                    title = stringResource(R.string.audio_features_title),
++                    subtitle = stringResource(R.string.audio_features_desc),
++                    icon = Icons.Default.Extension,
++                    onClick = { backStack.add(AudioFeaturesRoute) },
++                )
++                addons.forEach { addon ->
++                    AboutItemDivider()
++                    AddonRow(addon = addon, manager = manager)
+                 }
+             }
+         }
+@@ -74,34 +66,3 @@ private fun AddonRow(
+         },
+     )
+ }
+-
+-@Composable
+-private fun AddonsEmptyState() {
+-    Column(
+-        modifier =
+-            Modifier
+-                .fillMaxWidth()
+-                .padding(horizontal = 32.dp, vertical = 72.dp),
+-        horizontalAlignment = Alignment.CenterHorizontally,
+-        verticalArrangement = Arrangement.spacedBy(8.dp),
+-    ) {
+-        Icon(
+-            imageVector = Icons.Default.Extension,
+-            contentDescription = null,
+-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+-            modifier = Modifier.size(48.dp),
+-        )
+-        Text(
+-            text = stringResource(R.string.addons_empty_title),
+-            style = MaterialTheme.typography.titleMedium,
+-            fontWeight = FontWeight.SemiBold,
+-            color = MaterialTheme.colorScheme.onSurface,
+-        )
+-        Text(
+-            text = stringResource(R.string.addons_empty_body),
+-            style = MaterialTheme.typography.bodyMedium,
+-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+-            textAlign = TextAlign.Center,
+-        )
+-    }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index b6baec2..e21fc20 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.window.DialogProperties
+ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
++import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
+ import me.spica27.spicamusic.addons.ui.AddonsScreen
+ import me.spica27.spicamusic.ui.about.AboutScreen
+ import me.spica27.spicamusic.ui.about.AppLicenseScreen
+@@ -75,6 +76,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is SettingsRoute -> NavEntry(key) { SettingsScreen() }
+                 is AboutRoute -> NavEntry(key) { AboutScreen() }
+                 is AddonsRoute -> NavEntry(key) { AddonsScreen() }
++                is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
+                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }
+                 is OpenSourceLicensesRoute -> NavEntry(key) { OpenSourceLicensesScreen() }
+                 is PrivacyPolicyRoute -> NavEntry(key) { PrivacyPolicyScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index 9e72cdd..f67951e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -75,6 +75,9 @@ data object AboutRoute : ScreenRoute
+ @Serializable
+ data object AddonsRoute : ScreenRoute
+ 
++@Serializable
++data object AudioFeaturesRoute : ScreenRoute
++
+ @Serializable
+ data object AppLicenseRoute : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_audio.xml b/app/src/main/res/values/strings_audio.xml
+new file mode 100644
+index 0000000..e67365c
+--- /dev/null
++++ b/app/src/main/res/values/strings_audio.xml
+@@ -0,0 +1,23 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="audio_features_title">Audio features</string>
++  <string name="audio_features_desc">Engine, sound, output and playback</string>
++  <string name="audio_group_engine">Engine</string>
++  <string name="audio_group_sound">Sound</string>
++  <string name="audio_group_output">Output</string>
++  <string name="audio_group_playback">Playback</string>
++  <string name="audio_engine">C++ audio engine</string>
++  <string name="audio_engine_desc">LastWave processing. Off = Rust engine only</string>
++  <string name="audio_clarity">Studio Clarity</string>
++  <string name="audio_clarity_desc">LastWave clarity processing</string>
++  <string name="audio_eq">Equalizer</string>
++  <string name="audio_eq_desc">Play your EQ settings through the C++ engine</string>
++  <string name="audio_peq">Parametric EQ &amp; AutoEQ</string>
++  <string name="audio_loudness">Loudness normalization (C++)</string>
++  <string name="audio_hires">Hi-res output</string>
++  <string name="audio_usb">USB DAC bit-perfect</string>
++  <string name="audio_dsd">DSD &amp; extra formats</string>
++  <string name="audio_automix">Automix</string>
++  <string name="audio_haptics">Music haptics</string>
++  <string name="audio_soon">Coming soon</string>
++</resources>
+diff --git a/feature-player-data/build.gradle b/feature-player-data/build.gradle
+index d80fe9f..12ea747 100644
+--- a/feature-player-data/build.gradle
++++ b/feature-player-data/build.gradle
+@@ -42,6 +42,7 @@ dependencies {
+     // Common module
+     api project(':common')
+     implementation project(':feature-player-native-dsp')
++    implementation project(':feature-player-native-engine')
+     
+     // Storage API (for song data access)
+     implementation project(':feature-library-data')
+diff --git a/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt b/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
+index d75f8a6..67de69c 100644
+--- a/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
++++ b/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
+@@ -29,6 +29,7 @@ import me.spica27.spicamusic.common.entity.AudioSourceFormat
+ import me.spica27.spicamusic.common.entity.PlayHistory
+ import me.spica27.spicamusic.dsp.SpicaDspAudioSink
+ import me.spica27.spicamusic.dsp.NativeDspEngine
++import me.spica27.spicamusic.engine.CppDsp
+ import me.spica27.spicamusic.player.api.IFFTProcessor
+ import me.spica27.spicamusic.player.api.IMusicPlayer
+ import me.spica27.spicamusic.player.api.PlayMode
+@@ -75,11 +76,12 @@ class SpicaPlayer(
+ 
+     // UI 音效控制与公共 PCM 输出层共用同一个 Rust/OxiMedia 引擎。
+     private val _nativeDspEngine = NativeDspEngine()
++    private val _cppDsp = CppDsp(_nativeDspEngine)
+     private val _nativeFftProcessor = NativeFftProcessor(_nativeDspEngine)
+     override val fftProcessor: IFFTProcessor = _nativeFftProcessor
+ 
+     override fun wrapAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
+-        SpicaDspAudioSink(audioSink, _nativeDspEngine)
++        SpicaDspAudioSink(audioSink, _cppDsp)
+ 
+ 
+     private val _initializing = AtomicBoolean(false)
+@@ -474,6 +476,7 @@ class SpicaPlayer(
+         // 3. 允许 release 后重新 init（例如服务重启场景）
+         _initializing.set(false)
+         // 4. 释放 FFT 处理器（取消线程池）
++        _cppDsp.close()
+         _nativeDspEngine.close()
+         // 5. 取消协程
+         coroutineContext.cancel()
+@@ -771,15 +774,15 @@ class SpicaPlayer(
+     // ==================== 音效控制实现 ====================
+ 
+     override fun setEQEnabled(enabled: Boolean) {
+-        _nativeDspEngine.setEqEnabled(enabled)
++        _cppDsp.setEqEnabled(enabled)
+     }
+ 
+     override fun setEQBandGain(band: Int, gainDb: Float) {
+-        _nativeDspEngine.setEqBandGain(band, gainDb)
++        _cppDsp.setEqBandGain(band, gainDb)
+     }
+ 
+     override fun setAllEQBands(gains: FloatArray) {
+-        _nativeDspEngine.setAllEqBands(gains)
++        _cppDsp.setAllEqBands(gains)
+     }
+ 
+     override fun setLoudnessNormalizationEnabled(enabled: Boolean) {
+diff --git a/feature-player-native-engine/build.gradle b/feature-player-native-engine/build.gradle
+index 842aa25..bdafeb9 100644
+--- a/feature-player-native-engine/build.gradle
++++ b/feature-player-native-engine/build.gradle
+@@ -41,4 +41,5 @@ android {
+ 
+ dependencies {
+   implementation 'com.google.oboe:oboe:1.10.0'
++  implementation project(':feature-player-native-dsp')
+ }
+diff --git a/feature-player-native-engine/consumer-rules.pro b/feature-player-native-engine/consumer-rules.pro
+index 410e171..2d489ff 100644
+--- a/feature-player-native-engine/consumer-rules.pro
++++ b/feature-player-native-engine/consumer-rules.pro
+@@ -1 +1,2 @@
+ -keep class me.spica27.spicamusic.engine.NativeEngineInfo { *; }
++-keep class me.spica27.spicamusic.engine.CppDsp { *; }
+diff --git a/feature-player-native-engine/src/main/cpp/CMakeLists.txt b/feature-player-native-engine/src/main/cpp/CMakeLists.txt
+index cb38176..e6687a1 100644
+--- a/feature-player-native-engine/src/main/cpp/CMakeLists.txt
++++ b/feature-player-native-engine/src/main/cpp/CMakeLists.txt
+@@ -38,6 +38,11 @@ if(NOT soxr_source_POPULATED)
+     set_target_properties(soxr PROPERTIES VERSION "" SOVERSION "")
+ endif()
+ 
+-add_library(spica_engine SHARED EngineInfo.cpp)
++add_library(spica_engine SHARED
++    EngineInfo.cpp
++    SpicaDspBridge.cpp
++    lastwave/DspProcessor.cpp
++    lastwave/ParametricEq.cpp)
++target_compile_options(spica_engine PRIVATE $<$<CONFIG:Debug>:-O2>)
+ target_include_directories(spica_engine PRIVATE "${soxr_source_SOURCE_DIR}/src")
+ target_link_libraries(spica_engine PRIVATE oboe::oboe soxr android log)
+diff --git a/feature-player-native-engine/src/main/cpp/SpicaDspBridge.cpp b/feature-player-native-engine/src/main/cpp/SpicaDspBridge.cpp
+new file mode 100644
+index 0000000..c2ff1f8
+--- /dev/null
++++ b/feature-player-native-engine/src/main/cpp/SpicaDspBridge.cpp
+@@ -0,0 +1,95 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// Connects LastWave's DspProcessor to SPICa's PCM pipeline.
++#include <jni.h>
++
++#include <algorithm>
++#include <cmath>
++#include <cstdint>
++#include <cstring>
++#include <new>
++#include <vector>
++
++#include "lastwave/DspProcessor.h"
++#include "lastwave/PcmConverter.h"
++
++using lastwave::audio::DspProcessor;
++using lastwave::audio::PcmConverter;
++using lastwave::audio::PcmFormat;
++
++namespace {
++
++struct Session {
++    DspProcessor dsp;
++    std::vector<float> samples;
++    PcmFormat format{PcmFormat::Int16};
++    std::int32_t channels{2};
++};
++
++Session* from(jlong handle) { return reinterpret_cast<Session*>(handle); }
++
++void fromFloat(const float* in, std::size_t count, PcmFormat format, std::uint8_t* out) {
++    if (format == PcmFormat::Float32) {
++        std::memcpy(out, in, count * sizeof(float));
++        return;
++    }
++    const std::size_t width = PcmConverter::bytesPerSample(format);
++    const double scale = std::ldexp(1.0, static_cast<int>(width) * 8 - 1);
++    for (std::size_t i = 0; i < count; ++i) {
++        const double value = std::clamp(std::round(in[i] * scale), -scale, scale - 1.0);
++        const auto raw = static_cast<std::uint32_t>(static_cast<std::int32_t>(value));
++        for (std::size_t b = 0; b < width; ++b) {
++            *out++ = static_cast<std::uint8_t>(raw >> (8U * b));
++        }
++    }
++}
++
++}  // namespace
++
++#define SPICA_JNI(type, name) \
++    extern "C" JNIEXPORT type JNICALL Java_me_spica27_spicamusic_engine_CppDsp_##name
++
++SPICA_JNI(jlong, nativeCreate)(JNIEnv*, jobject) {
++    auto* session = new (std::nothrow) Session();
++    if (session != nullptr) session->dsp.setPeakProtectionEnabled(true);
++    return reinterpret_cast<jlong>(session);
++}
++
++SPICA_JNI(void, nativeDestroy)(JNIEnv*, jobject, jlong handle) { delete from(handle); }
++
++// format: 0 = 16-bit, 1 = 24-bit packed, 2 = 32-bit, 3 = float
++SPICA_JNI(void, nativeConfigure)(JNIEnv*, jobject, jlong handle, jint sampleRate,
++                                 jint channels, jint format, jint maxFrames) {
++    Session* s = from(handle);
++    s->format = static_cast<PcmFormat>(format);
++    s->channels = channels;
++    s->samples.assign(static_cast<std::size_t>(maxFrames) * static_cast<std::size_t>(channels), 0.0F);
++    s->dsp.configure(static_cast<double>(sampleRate));
++    s->dsp.reset();
++}
++
++SPICA_JNI(jboolean, nativeProcess)(JNIEnv* env, jobject, jlong handle, jobject input,
++                                   jobject output, jint inputOffset, jint outputOffset,
++                                   jint byteCount) {
++    Session* s = from(handle);
++    auto* in = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(input));
++    auto* out = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(output));
++    const std::size_t width = PcmConverter::bytesPerSample(s->format);
++    const std::size_t count = static_cast<std::size_t>(byteCount) / width;
++    if (in == nullptr || out == nullptr || count > s->samples.size()) return JNI_FALSE;
++    if (!PcmConverter::toFloat(in + inputOffset, count, s->format, s->samples.data())) return JNI_FALSE;
++    s->dsp.process(s->samples.data(), static_cast<std::int32_t>(count) / s->channels, s->channels);
++    fromFloat(s->samples.data(), count, s->format, out + outputOffset);
++    return JNI_TRUE;
++}
++
++SPICA_JNI(void, nativeReset)(JNIEnv*, jobject, jlong handle) { from(handle)->dsp.reset(); }
++
++SPICA_JNI(void, nativeSetSound)(JNIEnv* env, jobject, jlong handle, jboolean eq,
++                                jfloatArray gains, jboolean clarity) {
++    float values[DspProcessor::kEqualizerBandCount]{};
++    const auto length = std::min<jsize>(env->GetArrayLength(gains),
++                                        static_cast<jsize>(DspProcessor::kEqualizerBandCount));
++    env->GetFloatArrayRegion(gains, 0, length, values);
++    from(handle)->dsp.setEqualizer(eq == JNI_TRUE, values, DspProcessor::kEqualizerBandCount);
++    from(handle)->dsp.setStudioMasterClarity(clarity == JNI_TRUE);
++}
+diff --git a/feature-player-native-engine/src/main/cpp/lastwave/DspProcessor.cpp b/feature-player-native-engine/src/main/cpp/lastwave/DspProcessor.cpp
+new file mode 100644
+index 0000000..d803795
+--- /dev/null
++++ b/feature-player-native-engine/src/main/cpp/lastwave/DspProcessor.cpp
+@@ -0,0 +1,848 @@
++/*
++ * Copyright (C) 2026 LastWave Authors (https://github.com/Clash-Projects/LastWave-Native)
++ *
++ * SPDX-License-Identifier: GPL-3.0-only
++ *
++ * This file is part of LastWave.
++ *
++ * LastWave is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, version 3 of the License.
++ *
++ * LastWave is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with LastWave. If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include "DspProcessor.h"
++
++#include <algorithm>
++#include <cmath>
++#include <mutex>
++#include <vector>
++
++namespace lastwave::audio {
++namespace {
++
++constexpr double kPi = 3.1415926535897932384626433832795;
++constexpr std::array<double, DspProcessor::kEqualizerBandCount> kEqFrequenciesHz{
++    25.0, 40.0, 63.0, 100.0, 160.0,
++    250.0, 400.0, 630.0, 1000.0, 1600.0,
++    2500.0, 4000.0, 6300.0, 10000.0, 16000.0,
++};
++// Updating 15 biquads every 32 samples was needlessly expensive while a
++// preset was smoothing. 128 samples is still below perceptual control
++// latency, while headroom analysis can run much less frequently because the
++// sample limiter covers the short transition between analyses.
++constexpr std::int32_t kEqCoefficientIntervalFrames = 128;
++constexpr std::int32_t kEqHeadroomIntervalFrames = 1024;
++// Optimal Q = sqrt(2) eliminates resonant ripple between 2/3-octave ISO bands for studio-grade smoothness.
++constexpr double kEqQ = 1.4142135623730951;
++// -0.5 dBFS ceiling protects against true-peak clipping while maintaining high dynamic impact.
++constexpr float kOutputCeiling = 0.944060876F;
++// -1.5 dBFS soft-knee threshold: perfectly linear below this.
++constexpr float kSoftKneeThreshold = 0.841395141F;
++constexpr float kEqualizerPreLimiterBoostDb = 1.0F;
++constexpr float kClarityMakeupGain = 1.04F;
++constexpr float kClarityStereoWidth = 1.22F;
++constexpr float kAirExciterAmount = 0.18F;
++// Studio Master Clarity design gains (dB). Single source for configure()
++// and trim rebuilds; per-stage trims add to these values.
++constexpr double kClarityBassGainDb = 3.2;
++constexpr double kClarityLowMidGainDb = -3.0;
++constexpr double kClarityBoxinessGainDb = -1.4;
++constexpr double kClarityPresenceGainDb = 3.8;
++constexpr double kClarityAirGainDb = 4.8;
++constexpr float kClarityTrimMinDb = -12.0F;
++constexpr float kClarityTrimMaxDb = 12.0F;
++// Native preset trim vectors in header-documented stage order 0..7.
++// Mirrored as data in ClarityPresets.kt; REFERENCE is all zeros.
++constexpr std::array<float, DspProcessor::kClarityTrimCount> kClarityPresetReferenceTrims{
++    0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F, 0.0F};
++// SPEAKER: reduced sub-bass lift for small drivers, slightly gentler air.
++constexpr std::array<float, DspProcessor::kClarityTrimCount> kClarityPresetSpeakerTrims{
++    0.0F, -1.5F, 0.0F, 0.0F, 0.0F, -0.5F, 0.0F, 0.0F};
++// HEADPHONE: close-coupled drivers exaggerate bass and presence.
++constexpr std::array<float, DspProcessor::kClarityTrimCount> kClarityPresetHeadphoneTrims{
++    0.0F, -0.5F, 0.0F, 0.0F, -1.0F, 0.0F, 0.0F, 0.0F};
++// DAC: revealing downstream chain, gentler top octave.
++constexpr std::array<float, DspProcessor::kClarityTrimCount> kClarityPresetDacTrims{
++    0.0F, 0.0F, 0.0F, 0.0F, 0.0F, -1.5F, 0.0F, -1.0F};
++
++double safeFrequency(double sampleRate, double frequency) noexcept {
++    return std::clamp(frequency, 1.0, sampleRate * 0.45);
++}
++
++float sanitizedClarityTrim(float trimDb) noexcept {
++    if (!std::isfinite(trimDb)) return 0.0F;
++    return std::clamp(trimDb, kClarityTrimMinDb, kClarityTrimMaxDb);
++}
++
++float clarityTrimLinearGain(float trimDb) noexcept {
++    // Exact unity for the neutral default, so untouched stages stay
++    // bit-identical without needing a bypass branch in the audio loop.
++    if (trimDb == 0.0F) return 1.0F;
++    return std::pow(10.0F, trimDb / 20.0F);
++}
++
++// Live-instance registry backing the JNI broadcast helpers. Control thread
++// only (construction, destruction, JNI setters); the audio thread never
++// touches it.
++std::mutex& clarityRegistryMutex() {
++    static std::mutex mutex;
++    return mutex;
++}
++
++std::vector<DspProcessor*>& clarityRegistry() {
++    static std::vector<DspProcessor*> instances;
++    return instances;
++}
++
++}  // namespace
++
++DspProcessor::DspProcessor() noexcept {
++    for (auto& gain : targetEqGainsDb_) gain.store(0.0F, std::memory_order_relaxed);
++    for (auto& trim : targetClarityTrimsDb_) trim.store(0.0F, std::memory_order_relaxed);
++    std::lock_guard<std::mutex> registryLock(clarityRegistryMutex());
++    clarityRegistry().push_back(this);
++}
++
++DspProcessor::~DspProcessor() {
++    std::lock_guard<std::mutex> registryLock(clarityRegistryMutex());
++    auto& instances = clarityRegistry();
++    instances.erase(
++        std::remove(instances.begin(), instances.end(), this),
++        instances.end());
++}
++
++void DspProcessor::configure(double sampleRate) noexcept {
++    sampleRate_ = std::max(sampleRate, 8000.0);
++    // Snap clarity parameterization set before the stream opened. Neutral
++    // trims add exactly 0.0 to the design gains below, so the default
++    // coefficients are unchanged from the previous fixed chain.
++    currentClarityWet_ = std::clamp(
++        targetClarityWet_.load(std::memory_order_acquire), 0.0F, 1.0F);
++    for (std::size_t stage = 0; stage < kClarityTrimCount; ++stage) {
++        const float trim = sanitizedClarityTrim(
++            targetClarityTrimsDb_[stage].load(std::memory_order_acquire));
++        currentClarityTrimsDb_[stage] = trim;
++        appliedClarityTrimsDb_[stage] = trim;
++        clarityTrimLinear_[stage] = clarityTrimLinearGain(trim);
++    }
++    clarityExciterAmount_ = kAirExciterAmount * clarityTrimLinear_[7];
++    // Studio Master Clarity Acoustic Contouring:
++    // 1. Subsonic highpass: tight 24 Hz cutoff removes rumble and saves amp headroom
++    subBassHighPass_ = Biquad::highPass(sampleRate_, 24.0, 0.7071067811865476);
++    // 2. Bass foundation: punchy 72 Hz body with controlled bandwidth
++    bassFoundation_ = Biquad::peaking(
++        sampleRate_, 72.0, 0.80,
++        kClarityBassGainDb + static_cast<double>(currentClarityTrimsDb_[1]));
++    // 3. Low-mid anti-mud: surgical 280 Hz dip removes boxiness and unmasks vocals
++    lowMidSeparation_ = Biquad::peaking(
++        sampleRate_, 280.0, 0.90,
++        kClarityLowMidGainDb + static_cast<double>(currentClarityTrimsDb_[2]));
++    // 4. Boxiness & resonance control: smooth 750 Hz control
++    boxinessControl_ = Biquad::peaking(
++        sampleRate_, 750.0, 0.85,
++        kClarityBoxinessGainDb + static_cast<double>(currentClarityTrimsDb_[3]));
++    // 5. Vocal presence & instrument detail: articulate 3400 Hz lift
++    presenceDetail_ = Biquad::peaking(
++        sampleRate_, 3400.0, 0.85,
++        kClarityPresenceGainDb + static_cast<double>(currentClarityTrimsDb_[4]));
++    // 6. Silky air shelf: pristine 10.5 kHz high-frequency extension
++    airDetail_ = Biquad::highShelf(
++        sampleRate_, 10500.0, 0.85,
++        kClarityAirGainDb + static_cast<double>(currentClarityTrimsDb_[5]));
++    // 7. Mono-Bass filter: 130 Hz highpass for Side channel (locks low-end to center, zero blur)
++    monoBassFilter_ = Biquad::highPass(sampleRate_, 130.0, 0.7071067811865476);
++    // 8. Harmonic air exciter: 6000 Hz highpass to isolate highs for tape-style harmonic sheen
++    airExciterFilter_ = Biquad::highPass(sampleRate_, 6000.0, 0.7071067811865476);
++    crossfeed_.configure(sampleRate_, 700.0, 4.5);
++    rampPerFrame_ = static_cast<float>(1.0 / (sampleRate_ * 0.050));
++    equalizerGainSmoothing_ = static_cast<float>(1.0 - std::exp(
++        -static_cast<double>(kEqCoefficientIntervalFrames) / (sampleRate_ * 0.010)));
++    limiterRelease_ = static_cast<float>(
++        1.0 - std::exp(-1.0 / (sampleRate_ * 0.150)));
++    dcBlockerR_ = static_cast<float>(
++        std::exp(-2.0 * kPi * 10.0 / sampleRate_));
++    microFadeFrameCount_ = std::max(
++        1,
++        static_cast<std::int32_t>(std::llround(sampleRate_ * 0.002)));
++    currentWet_ = targetEnabled_.load(std::memory_order_acquire) ? 1.0F : 0.0F;
++    const bool equalizerEnabled = targetEqualizerEnabled_.load(std::memory_order_acquire);
++    activeEqualizerBands_ = 0;
++    for (std::size_t band = 0; band < kEqualizerBandCount; ++band) {
++        const bool bandFitsOutputRate = kEqFrequenciesHz[band] < sampleRate_ * 0.45;
++        currentEqGainsDb_[band] = equalizerEnabled && bandFitsOutputRate
++            ? targetEqGainsDb_[band].load(std::memory_order_acquire)
++            : 0.0F;
++        if (std::abs(currentEqGainsDb_[band]) >= 0.0005F) {
++            equalizerBands_[band] = Biquad::peaking(
++                sampleRate_, kEqFrequenciesHz[band], kEqQ, currentEqGainsDb_[band]);
++            activeEqualizerBands_ |= static_cast<std::uint16_t>(1U << band);
++        } else {
++            equalizerBands_[band] = Biquad{};
++        }
++    }
++    equalizerMaximumBoostDb_ = 0.0F;
++    if (activeEqualizerBands_ != 0U) {
++        for (std::size_t point = 0; point < kEqualizerBandCount * 2U - 1U; ++point) {
++            const double frequency = point % 2U == 0U
++                ? kEqFrequenciesHz[point / 2U]
++                : std::sqrt(kEqFrequenciesHz[point / 2U] * kEqFrequenciesHz[point / 2U + 1U]);
++            double magnitude = 1.0;
++            for (const auto& band : equalizerBands_) {
++                magnitude *= band.magnitude(sampleRate_, frequency);
++            }
++            equalizerMaximumBoostDb_ = std::max(
++                equalizerMaximumBoostDb_,
++                static_cast<float>(20.0 * std::log10(std::max(magnitude, 1.0e-12))));
++        }
++    }
++    // Only explicit EQ boost reserves static headroom. Clarity and peak
++    // protection use the linked limiter instead; permanently subtracting
++    // 2-3 dB here was the main reason bypass sounded better.
++    currentPreampDb_ = activeEqualizerBands_ != 0U
++        ? -std::max(0.0F, equalizerMaximumBoostDb_ - kEqualizerPreLimiterBoostDb)
++        : 0.0F;
++    currentPreampGain_ = std::pow(10.0F, currentPreampDb_ / 20.0F);
++    equalizerUpdateCountdown_ = 0;
++    equalizerHeadroomCountdown_ = 0;
++    appliedEqualizerRevision_ = targetEqualizerRevision_.load(std::memory_order_acquire);
++    limiterGain_ = 1.0F;
++    clarityChainActive_ = currentWet_ > 0.0F;
++    parametricEq_.configure(sampleRate_, 2);
++    reset();
++}
++
++void DspProcessor::reset() noexcept {
++    subBassHighPass_.clear();
++    bassFoundation_.clear();
++    lowMidSeparation_.clear();
++    boxinessControl_.clear();
++    presenceDetail_.clear();
++    airDetail_.clear();
++    monoBassFilter_.clear();
++    airExciterFilter_.clear();
++    crossfeed_.clear();
++    for (auto& band : equalizerBands_) band.clear();
++    parametricEq_.reset();
++    limiterGain_ = 1.0F;
++    microFadePosition_ = 0;
++    dcXPrev_.fill(0.0);
++    dcYPrev_.fill(0.0);
++}
++
++void DspProcessor::setStudioMasterClarity(bool enabled) noexcept {
++    targetEnabled_.store(enabled, std::memory_order_release);
++}
++
++void DspProcessor::setBitPerfect(bool enabled) noexcept {
++    bitPerfectEnabled_.store(enabled, std::memory_order_release);
++}
++
++void DspProcessor::setPeakProtectionEnabled(bool enabled) noexcept {
++    peakProtectionEnabled_.store(enabled, std::memory_order_release);
++}
++
++void DspProcessor::setEqualizer(
++    bool enabled,
++    const float* gainsDb,
++    std::size_t gainCount) noexcept {
++    if (gainsDb != nullptr && gainCount == kEqualizerBandCount) {
++        for (std::size_t band = 0; band < kEqualizerBandCount; ++band) {
++            const float safeGain = std::isfinite(gainsDb[band]) ? gainsDb[band] : 0.0F;
++            targetEqGainsDb_[band].store(
++                std::clamp(safeGain, -12.0F, 12.0F),
++                std::memory_order_release);
++        }
++    }
++    targetEqualizerEnabled_.store(enabled, std::memory_order_release);
++    targetEqualizerRevision_.fetch_add(1, std::memory_order_release);
++}
++
++void DspProcessor::setClarityWet(float wet) noexcept {
++    if (!std::isfinite(wet)) wet = 1.0F;
++    targetClarityWet_.store(std::clamp(wet, 0.0F, 1.0F), std::memory_order_release);
++}
++
++void DspProcessor::setClarityTrims(const float* trimsDb, std::size_t trimCount) noexcept {
++    if (trimsDb != nullptr && trimCount == kClarityTrimCount) {
++        for (std::size_t stage = 0; stage < kClarityTrimCount; ++stage) {
++            targetClarityTrimsDb_[stage].store(
++                sanitizedClarityTrim(trimsDb[stage]),
++                std::memory_order_release);
++        }
++    }
++}
++
++void DspProcessor::setClarityPreset(int preset) noexcept {
++    const float* trims = nullptr;
++    switch (preset) {
++        case kClarityPresetReference:
++            trims = kClarityPresetReferenceTrims.data();
++            break;
++        case kClarityPresetSpeaker:
++            trims = kClarityPresetSpeakerTrims.data();
++            break;
++        case kClarityPresetHeadphone:
++            trims = kClarityPresetHeadphoneTrims.data();
++            break;
++        case kClarityPresetDac:
++            trims = kClarityPresetDacTrims.data();
++            break;
++        default:
++            return;
++    }
++    setClarityTrims(trims, kClarityTrimCount);
++}
++
++void DspProcessor::setClarityAtmosBypass(bool bypass) noexcept {
++    atmosBypassEnabled_.store(bypass, std::memory_order_release);
++}
++
++void DspProcessor::broadcastClarityWet(float wet) {
++    std::lock_guard<std::mutex> registryLock(clarityRegistryMutex());
++    for (auto* instance : clarityRegistry()) {
++        if (instance != nullptr) instance->setClarityWet(wet);
++    }
++}
++
++void DspProcessor::broadcastClarityTrims(const float* trimsDb, std::size_t trimCount) {
++    std::lock_guard<std::mutex> registryLock(clarityRegistryMutex());
++    for (auto* instance : clarityRegistry()) {
++        if (instance != nullptr) instance->setClarityTrims(trimsDb, trimCount);
++    }
++}
++
++void DspProcessor::broadcastClarityPreset(int preset) {
++    std::lock_guard<std::mutex> registryLock(clarityRegistryMutex());
++    for (auto* instance : clarityRegistry()) {
++        if (instance != nullptr) instance->setClarityPreset(preset);
++    }
++}
++
++void DspProcessor::broadcastClarityAtmosBypass(bool bypass) {
++    std::lock_guard<std::mutex> registryLock(clarityRegistryMutex());
++    for (auto* instance : clarityRegistry()) {
++        if (instance != nullptr) instance->setClarityAtmosBypass(bypass);
++    }
++}
++
++void DspProcessor::applyClarityTrim(std::size_t stage, float trimDb) noexcept {
++    const double trim = static_cast<double>(trimDb);
++    switch (stage) {
++        case 1:
++            bassFoundation_.setPeaking(
++                sampleRate_, 72.0, 0.80, kClarityBassGainDb + trim);
++            break;
++        case 2:
++            lowMidSeparation_.setPeaking(
++                sampleRate_, 280.0, 0.90, kClarityLowMidGainDb + trim);
++            break;
++        case 3:
++            boxinessControl_.setPeaking(
++                sampleRate_, 750.0, 0.85, kClarityBoxinessGainDb + trim);
++            break;
++        case 4:
++            presenceDetail_.setPeaking(
++                sampleRate_, 3400.0, 0.85, kClarityPresenceGainDb + trim);
++            break;
++        case 5:
++            airDetail_.setHighShelf(
++                sampleRate_, 10500.0, 0.85, kClarityAirGainDb + trim);
++            break;
++        case 0:
++        case 6:
++        case 7:
++            clarityTrimLinear_[stage] = clarityTrimLinearGain(trimDb);
++            clarityExciterAmount_ = kAirExciterAmount * clarityTrimLinear_[7];
++            break;
++        default:
++            break;
++    }
++}
++
++void DspProcessor::process(
++    float* samples,
++    std::int32_t frameCount,
++    std::int32_t channelCount) noexcept {
++    if (samples == nullptr || frameCount <= 0 || (channelCount != 1 && channelCount != 2)) return;
++    const bool parametricApplied = parametricEq_.process(samples, frameCount, channelCount);
++    const auto clampParametricOutput = [&]() noexcept {
++        if (!parametricApplied) return;
++        const std::size_t count = static_cast<std::size_t>(frameCount) *
++            static_cast<std::size_t>(channelCount);
++        for (std::size_t i = 0; i < count; ++i) {
++            const float value = samples[i];
++            samples[i] = std::isfinite(value) ? std::clamp(value, -1.0F, 1.0F) : 0.0F;
++        }
++    };
++    if (bitPerfectEnabled_.load(std::memory_order_acquire)) {
++        clampParametricOutput();
++        return;
++    }
++    // Atmos-aware bypass forces the clarity chain off independent of the
++    // on/off toggle, keeping multichannel/spatial content untouched while
++    // preserving the toggle state for stereo afterwards.
++    const bool atmosBypassed = atmosBypassEnabled_.load(std::memory_order_acquire);
++    const float target = (targetEnabled_.load(std::memory_order_acquire) && !atmosBypassed)
++        ? 1.0F
++        : 0.0F;
++    const bool peakProtectionEnabled = peakProtectionEnabled_.load(std::memory_order_acquire);
++    const auto equalizerRevision = targetEqualizerRevision_.load(std::memory_order_acquire);
++    if (equalizerRevision != appliedEqualizerRevision_) {
++        appliedEqualizerRevision_ = equalizerRevision;
++        equalizerUpdateCountdown_ = 0;
++        equalizerHeadroomCountdown_ = 0;
++    }
++    if (target > 0.0F) clarityChainActive_ = true;
++
++    bool targetEqualizerHasGain = false;
++    if (targetEqualizerEnabled_.load(std::memory_order_acquire)) {
++        for (std::size_t band = 0; band < kEqualizerBandCount; ++band) {
++            if (kEqFrequenciesHz[band] < sampleRate_ * 0.45 &&
++                std::abs(targetEqGainsDb_[band].load(std::memory_order_acquire)) >= 0.0005F) {
++                targetEqualizerHasGain = true;
++                break;
++            }
++        }
++    }
++    const bool enhancementTargeted = target > 0.0F ||
++        targetEqualizerHasGain;
++    const bool enhancementStateActive = currentWet_ > 0.0F ||
++        activeEqualizerBands_ != 0U ||
++        std::abs(currentPreampGain_ - 1.0F) >= 0.00001F ||
++        std::abs(limiterGain_ - 1.0F) >= 0.00001F;
++    // Peak protection is needed while an enhancement is active or releasing,
++    // not on untouched program material. This restores a sample-transparent
++    // bypass instead of permanently lowering ordinary 0 dBFS masters to -1 dB.
++    const bool protectionRequired = peakProtectionEnabled &&
++        (enhancementTargeted || enhancementStateActive);
++    const bool controlsBypassed = !enhancementTargeted && !protectionRequired;
++    const bool stateBypassed = currentWet_ == 0.0F &&
++        activeEqualizerBands_ == 0U &&
++        std::abs(currentPreampGain_ - 1.0F) < 0.00001F &&
++        std::abs(limiterGain_ - 1.0F) < 0.00001F;
++    // With every enhancement disabled, decoded PCM stays transparent. This
++    // avoids the old unconditional -1 dB attenuation and limiter/clamp pass.
++    if (controlsBypassed && stateBypassed) {
++        clampParametricOutput();
++        return;
++    }
++
++    // Once per block: an acquire load per frame is a barrier on ARM.
++    const float targetClarityMix = targetClarityWet_.load(std::memory_order_acquire);
++    for (std::int32_t frame = 0; frame < frameCount; ++frame) {
++        if (currentWet_ < target) {
++            currentWet_ = std::min(target, currentWet_ + rampPerFrame_);
++        } else if (currentWet_ > target) {
++            currentWet_ = std::max(target, currentWet_ - rampPerFrame_);
++        }
++        // Clarity wet/dry mix follows the same 50 ms ramp so mix and preset
++        // moves never click. At the default 1.0 the factor stays exactly
++        // 1.0, keeping the output bit-identical.
++        if (currentClarityWet_ < targetClarityMix) {
++            currentClarityWet_ = std::min(targetClarityMix, currentClarityWet_ + rampPerFrame_);
++        } else if (currentClarityWet_ > targetClarityMix) {
++            currentClarityWet_ = std::max(targetClarityMix, currentClarityWet_ - rampPerFrame_);
++        }
++
++        if (equalizerUpdateCountdown_-- <= 0) {
++            const bool eqEnabled = targetEqualizerEnabled_.load(std::memory_order_acquire);
++            bool coefficientsChanged = false;
++            std::uint16_t nextActiveBands = 0;
++            if (eqEnabled || activeEqualizerBands_ != 0U) {
++                for (std::size_t band = 0; band < kEqualizerBandCount; ++band) {
++                    const bool bandFitsOutputRate = kEqFrequenciesHz[band] < sampleRate_ * 0.45;
++                    const float targetGain = eqEnabled && bandFitsOutputRate
++                        ? targetEqGainsDb_[band].load(std::memory_order_acquire)
++                        : 0.0F;
++                    const float previousGain = currentEqGainsDb_[band];
++                    currentEqGainsDb_[band] +=
++                        (targetGain - currentEqGainsDb_[band]) * equalizerGainSmoothing_;
++                    if (std::abs(targetGain - currentEqGainsDb_[band]) < 0.0005F) {
++                        currentEqGainsDb_[band] = targetGain;
++                    }
++                    const bool bandChanged =
++                        std::abs(previousGain - currentEqGainsDb_[band]) > 0.000001F;
++                    coefficientsChanged = coefficientsChanged || bandChanged;
++                    if (bandChanged) {
++                        equalizerBands_[band].setPeaking(
++                            sampleRate_, kEqFrequenciesHz[band], kEqQ, currentEqGainsDb_[band]);
++                    }
++                    if (std::abs(currentEqGainsDb_[band]) >= 0.0005F ||
++                        std::abs(targetGain) >= 0.0005F) {
++                        nextActiveBands |= static_cast<std::uint16_t>(1U << band);
++                    }
++                }
++            }
++            const auto deactivatedBands = static_cast<std::uint16_t>(
++                activeEqualizerBands_ & static_cast<std::uint16_t>(~nextActiveBands));
++            for (std::size_t band = 0; band < kEqualizerBandCount; ++band) {
++                if ((deactivatedBands & static_cast<std::uint16_t>(1U << band)) != 0U) {
++                    equalizerBands_[band].clear();
++                }
++            }
++            activeEqualizerBands_ = nextActiveBands;
++            if (activeEqualizerBands_ == 0U) {
++                equalizerMaximumBoostDb_ = 0.0F;
++                equalizerHeadroomCountdown_ = 0;
++            } else if (coefficientsChanged && equalizerHeadroomCountdown_ <= 0) {
++                equalizerMaximumBoostDb_ = 0.0F;
++                for (std::size_t point = 0; point < kEqualizerBandCount * 2U - 1U; ++point) {
++                    const double frequency = point % 2U == 0U
++                        ? kEqFrequenciesHz[point / 2U]
++                        : std::sqrt(
++                            kEqFrequenciesHz[point / 2U] *
++                            kEqFrequenciesHz[point / 2U + 1U]);
++                    double magnitude = 1.0;
++                    for (const auto& band : equalizerBands_) {
++                        magnitude *= band.magnitude(sampleRate_, frequency);
++                    }
++                    equalizerMaximumBoostDb_ = std::max(
++                        equalizerMaximumBoostDb_,
++                        static_cast<float>(20.0 * std::log10(std::max(magnitude, 1.0e-12))));
++                }
++                equalizerHeadroomCountdown_ = kEqHeadroomIntervalFrames;
++            } else {
++                equalizerHeadroomCountdown_ -= kEqCoefficientIntervalFrames;
++            }
++            const float targetPreampDb = activeEqualizerBands_ != 0U
++                ? -std::max(
++                    0.0F,
++                    equalizerMaximumBoostDb_ - kEqualizerPreLimiterBoostDb)
++                : 0.0F;
++            const float preampDelta = targetPreampDb - currentPreampDb_;
++            // pow() is relatively expensive on 32-bit ARM. Once the smooth
++            // transition has converged, retain the exact gain instead of
++            // recomputing the same value hundreds of times per second.
++            if (preampDelta != 0.0F) {
++                currentPreampDb_ = std::abs(preampDelta) < 0.00001F
++                    ? targetPreampDb
++                    : currentPreampDb_ + preampDelta * equalizerGainSmoothing_;
++                currentPreampGain_ = std::pow(10.0F, currentPreampDb_ / 20.0F);
++            }
++            // Per-stage clarity trims ease with the same refresh interval
++            // and smoothing factor as the equalizer, so trim and preset
++            // moves crossfade instead of clicking. Neutral trims never
++            // trigger a rebuild, leaving every coefficient untouched.
++            for (std::size_t stage = 0; stage < kClarityTrimCount; ++stage) {
++                const float trimTarget =
++                    targetClarityTrimsDb_[stage].load(std::memory_order_acquire);
++                float& trimCurrent = currentClarityTrimsDb_[stage];
++                trimCurrent += (trimTarget - trimCurrent) * equalizerGainSmoothing_;
++                if (std::abs(trimTarget - trimCurrent) < 0.0005F) {
++                    trimCurrent = trimTarget;
++                }
++                if (trimCurrent != appliedClarityTrimsDb_[stage]) {
++                    appliedClarityTrimsDb_[stage] = trimCurrent;
++                    applyClarityTrim(stage, trimCurrent);
++                }
++            }
++            equalizerUpdateCountdown_ = kEqCoefficientIntervalFrames - 1;
++        }
++
++        const std::size_t offset = static_cast<std::size_t>(frame) *
++            static_cast<std::size_t>(channelCount);
++        // One-pole DC blocker ahead of all gain staging: a stream DC offset
++        // asymmetrically consumes peak headroom and clicks at boundaries.
++        const double dcInputLeft = samples[offset];
++        const double dcOutputLeft =
++            dcInputLeft - dcXPrev_[0] + dcBlockerR_ * dcYPrev_[0];
++        dcXPrev_[0] = dcInputLeft;
++        dcYPrev_[0] = dcOutputLeft;
++        float equalizedLeft = static_cast<float>(dcOutputLeft) * currentPreampGain_;
++        float equalizedRight;
++        if (channelCount == 2) {
++            const double dcInputRight = samples[offset + 1U];
++            const double dcOutputRight =
++                dcInputRight - dcXPrev_[1] + dcBlockerR_ * dcYPrev_[1];
++            dcXPrev_[1] = dcInputRight;
++            dcYPrev_[1] = dcOutputRight;
++            equalizedRight = static_cast<float>(dcOutputRight) * currentPreampGain_;
++        } else {
++            equalizedRight = equalizedLeft;
++        }
++        if (activeEqualizerBands_ != 0U) {
++            for (std::size_t band = 0; band < kEqualizerBandCount; ++band) {
++                if ((activeEqualizerBands_ & static_cast<std::uint16_t>(1U << band)) == 0U) {
++                    continue;
++                }
++                equalizedLeft = equalizerBands_[band].tick(equalizedLeft, 0);
++                if (channelCount == 2) {
++                    equalizedRight = equalizerBands_[band].tick(equalizedRight, 1);
++                }
++            }
++            if (channelCount == 1) equalizedRight = equalizedLeft;
++        }
++
++        const float dryLeft = equalizedLeft;
++        const float dryRight = equalizedRight;
++
++        float outputLeft = dryLeft;
++        float outputRight = dryRight;
++        if (clarityChainActive_) {
++            // Effective wet amount: enable crossfade times the clarity mix.
++            // At the default mix of 1.0 this equals currentWet_ exactly.
++            const float clarityMix = currentWet_ * currentClarityWet_;
++            float wetLeft = subBassHighPass_.tick(dryLeft, 0) * clarityTrimLinear_[0];
++            float wetRight = channelCount == 2
++                ? subBassHighPass_.tick(dryRight, 1) * clarityTrimLinear_[0]
++                : wetLeft;
++            wetLeft = bassFoundation_.tick(wetLeft, 0);
++            wetRight = channelCount == 2
++                ? bassFoundation_.tick(wetRight, 1)
++                : wetLeft;
++            wetLeft = lowMidSeparation_.tick(wetLeft, 0);
++            wetRight = channelCount == 2
++                ? lowMidSeparation_.tick(wetRight, 1)
++                : wetLeft;
++            wetLeft = boxinessControl_.tick(wetLeft, 0);
++            wetRight = channelCount == 2
++                ? boxinessControl_.tick(wetRight, 1)
++                : wetLeft;
++            wetLeft = presenceDetail_.tick(wetLeft, 0);
++            wetRight = channelCount == 2
++                ? presenceDetail_.tick(wetRight, 1)
++                : wetLeft;
++            wetLeft = airDetail_.tick(wetLeft, 0);
++            wetRight = channelCount == 2
++                ? airDetail_.tick(wetRight, 1)
++                : wetLeft;
++
++            // Harmonic Air Exciter: extracts highs above 6 kHz and generates silky tape-style sheen
++            const float exciterInLeft = airExciterFilter_.tick(dryLeft, 0);
++            const float exciterInRight = channelCount == 2
++                ? airExciterFilter_.tick(dryRight, 1)
++                : exciterInLeft;
++            const float excitedLeft = exciterInLeft - (exciterInLeft * exciterInLeft * exciterInLeft * 0.25F);
++            const float excitedRight = exciterInRight - (exciterInRight * exciterInRight * exciterInRight * 0.25F);
++            wetLeft += excitedLeft * clarityExciterAmount_;
++            wetRight += excitedRight * clarityExciterAmount_;
++
++            if (channelCount == 2) {
++                const float mid = (wetLeft + wetRight) * 0.5F;
++                const float rawSide = (wetLeft - wetRight) * 0.5F;
++                // Mono-Bass (Anti-Blur): pass side through 130 Hz highpass so bass stays centered mono
++                const float sideHigh = monoBassFilter_.tick(rawSide, 0) * clarityTrimLinear_[6];
++                const float wideSide = sideHigh * kClarityStereoWidth;
++                wetLeft = mid + wideSide;
++                wetRight = mid - wideSide;
++            }
++            wetLeft *= kClarityMakeupGain;
++            wetRight *= kClarityMakeupGain;
++            // Headphone crossfeed is intentionally not applied globally: on
++            // phone speakers and some OEM spatializers it can create phasey,
++            // device-dependent coloration that listeners report as distortion.
++            outputLeft += (wetLeft - dryLeft) * clarityMix;
++            outputRight += (wetRight - dryRight) * clarityMix;
++        }
++
++        // Analog soft-knee saturation: provides clean headroom without squashing the track
++        auto softSaturate = [](float x) noexcept -> float {
++            const float absX = std::abs(x);
++            if (absX <= kSoftKneeThreshold) return x;
++            constexpr float range = kOutputCeiling - kSoftKneeThreshold;
++            const float excess = absX - kSoftKneeThreshold;
++            const float ratio = std::tanh(excess / range);
++            const float saturated = kSoftKneeThreshold + range * ratio;
++            return x >= 0.0F ? saturated : -saturated;
++        };
++
++        const float peak = std::max(std::abs(outputLeft), std::abs(outputRight));
++        // Envelope limiter for extreme overloads (> 1.25 peak), preserving dynamic punch
++        constexpr float kLimiterEngageThreshold = 1.25F;
++        const float requiredLimiterGain = protectionRequired && peak > kLimiterEngageThreshold
++            ? kLimiterEngageThreshold / peak
++            : 1.0F;
++        if (requiredLimiterGain < limiterGain_) {
++            limiterGain_ = requiredLimiterGain;
++        } else {
++            limiterGain_ += (1.0F - limiterGain_) * limiterRelease_;
++            if (1.0F - limiterGain_ < 0.00001F) limiterGain_ = 1.0F;
++        }
++        float finalGain = limiterGain_;
++        if (microFadePosition_ < microFadeFrameCount_) {
++            const double phase = kPi * static_cast<double>(microFadePosition_ + 1) /
++                static_cast<double>(microFadeFrameCount_);
++            finalGain *= static_cast<float>(0.5 * (1.0 - std::cos(phase)));
++            ++microFadePosition_;
++        }
++        outputLeft *= finalGain;
++        outputRight *= finalGain;
++        if (protectionRequired) {
++            outputLeft = softSaturate(outputLeft);
++            outputRight = softSaturate(outputRight);
++        }
++        outputLeft = std::isfinite(outputLeft)
++            ? std::clamp(outputLeft, -kOutputCeiling, kOutputCeiling)
++            : 0.0F;
++        outputRight = std::isfinite(outputRight)
++            ? std::clamp(outputRight, -kOutputCeiling, kOutputCeiling)
++            : 0.0F;
++        samples[offset] = outputLeft;
++        if (channelCount == 2) samples[offset + 1U] = outputRight;
++    }
++    for (auto& band : equalizerBands_) band.settle();
++    for (Biquad* filter : {&subBassHighPass_, &bassFoundation_, &lowMidSeparation_, &boxinessControl_,
++             &presenceDetail_, &airDetail_, &monoBassFilter_, &airExciterFilter_}) {
++        filter->settle();
++    }
++
++    if (target == 0.0F && currentWet_ == 0.0F && clarityChainActive_) {
++        // Once bypass has fully crossfaded, stop burning CPU on a result that
++        // is multiplied by zero. The next enable starts from clean state.
++        subBassHighPass_.clear();
++        bassFoundation_.clear();
++        lowMidSeparation_.clear();
++        boxinessControl_.clear();
++        presenceDetail_.clear();
++        airDetail_.clear();
++        crossfeed_.clear();
++        clarityChainActive_ = false;
++    }
++}
++
++DspProcessor::Biquad DspProcessor::Biquad::highPass(
++    double sampleRate,
++    double frequency,
++    double q) noexcept {
++    Biquad filter;
++    const double omega = 2.0 * kPi * safeFrequency(sampleRate, frequency) / sampleRate;
++    const double cosine = std::cos(omega);
++    const double alpha = std::sin(omega) / (2.0 * std::max(q, 0.01));
++    const double a0 = 1.0 + alpha;
++    filter.b0 = ((1.0 + cosine) * 0.5) / a0;
++    filter.b1 = -(1.0 + cosine) / a0;
++    filter.b2 = filter.b0;
++    filter.a1 = (-2.0 * cosine) / a0;
++    filter.a2 = (1.0 - alpha) / a0;
++    return filter;
++}
++
++DspProcessor::Biquad DspProcessor::Biquad::peaking(
++    double sampleRate,
++    double frequency,
++    double q,
++    double gainDb) noexcept {
++    Biquad filter;
++    const double omega = 2.0 * kPi * safeFrequency(sampleRate, frequency) / sampleRate;
++    const double cosine = std::cos(omega);
++    const double alpha = std::sin(omega) / (2.0 * std::max(q, 0.01));
++    const double amplitude = std::pow(10.0, gainDb / 40.0);
++    const double a0 = 1.0 + alpha / amplitude;
++    filter.b0 = (1.0 + alpha * amplitude) / a0;
++    filter.b1 = (-2.0 * cosine) / a0;
++    filter.b2 = (1.0 - alpha * amplitude) / a0;
++    filter.a1 = filter.b1;
++    filter.a2 = (1.0 - alpha / amplitude) / a0;
++    return filter;
++}
++
++DspProcessor::Biquad DspProcessor::Biquad::highShelf(
++    double sampleRate,
++    double frequency,
++    double slope,
++    double gainDb) noexcept {
++    Biquad filter;
++    const double omega = 2.0 * kPi * safeFrequency(sampleRate, frequency) / sampleRate;
++    const double cosine = std::cos(omega);
++    const double sine = std::sin(omega);
++    const double amplitude = std::pow(10.0, gainDb / 40.0);
++    const double safeSlope = std::clamp(slope, 0.1, 1.0);
++    const double alpha = (sine * 0.5) * std::sqrt(
++        (amplitude + 1.0 / amplitude) * (1.0 / safeSlope - 1.0) + 2.0);
++    const double beta = 2.0 * std::sqrt(amplitude) * alpha;
++    const double a0 =
++        (amplitude + 1.0) - (amplitude - 1.0) * cosine + beta;
++    filter.b0 = amplitude *
++        ((amplitude + 1.0) + (amplitude - 1.0) * cosine + beta) / a0;
++    filter.b1 = -2.0 * amplitude *
++        ((amplitude - 1.0) + (amplitude + 1.0) * cosine) / a0;
++    filter.b2 = amplitude *
++        ((amplitude + 1.0) + (amplitude - 1.0) * cosine - beta) / a0;
++    filter.a1 = 2.0 *
++        ((amplitude - 1.0) - (amplitude + 1.0) * cosine) / a0;
++    filter.a2 =
++        ((amplitude + 1.0) - (amplitude - 1.0) * cosine - beta) / a0;
++    return filter;
++}
++
++void DspProcessor::Biquad::setPeaking(
++    double sampleRate,
++    double frequency,
++    double q,
++    double gainDb) noexcept {
++    const Biquad coefficients = peaking(sampleRate, frequency, q, gainDb);
++    b0 = coefficients.b0;
++    b1 = coefficients.b1;
++    b2 = coefficients.b2;
++    a1 = coefficients.a1;
++    a2 = coefficients.a2;
++}
++
++void DspProcessor::Biquad::setHighShelf(
++    double sampleRate,
++    double frequency,
++    double slope,
++    double gainDb) noexcept {
++    const Biquad coefficients = highShelf(sampleRate, frequency, slope, gainDb);
++    b0 = coefficients.b0;
++    b1 = coefficients.b1;
++    b2 = coefficients.b2;
++    a1 = coefficients.a1;
++    a2 = coefficients.a2;
++}
++
++double DspProcessor::Biquad::magnitude(double sampleRate, double frequency) const noexcept {
++    const double omega = 2.0 * kPi * safeFrequency(sampleRate, frequency) / sampleRate;
++    const double cosine = std::cos(omega);
++    const double sine = std::sin(omega);
++    const double cosine2 = std::cos(2.0 * omega);
++    const double sine2 = std::sin(2.0 * omega);
++    const double numeratorReal = b0 + b1 * cosine + b2 * cosine2;
++    const double numeratorImaginary = -b1 * sine - b2 * sine2;
++    const double denominatorReal = 1.0 + a1 * cosine + a2 * cosine2;
++    const double denominatorImaginary = -a1 * sine - a2 * sine2;
++    const double numeratorPower = numeratorReal * numeratorReal +
++        numeratorImaginary * numeratorImaginary;
++    const double denominatorPower = denominatorReal * denominatorReal +
++        denominatorImaginary * denominatorImaginary;
++    return std::sqrt(numeratorPower / std::max(denominatorPower, 1.0e-24));
++}
++
++void DspProcessor::Crossfeed::configure(
++    double sampleRate,
++    double cutoffHz,
++    double levelDb) noexcept {
++    // Reference BS2B topology: complementary single-pole low-pass crossfeed
++    // and high-boost direct path. 700 Hz / 4.5 dB is Bauer's default profile.
++    const double frequencyLow = safeFrequency(sampleRate, cutoffHz);
++    const double feedLevel = std::abs(levelDb);
++    const double gainDbLow = feedLevel * (-5.0 / 6.0) - 3.0;
++    const double gainDbHigh = feedLevel / 6.0 - 3.0;
++    const double gainLow = std::pow(10.0, gainDbLow / 20.0);
++    const double gainHigh = 1.0 - std::pow(10.0, gainDbHigh / 20.0);
++    const double frequencyHigh = frequencyLow * std::pow(
++        2.0,
++        (gainDbLow - 20.0 * std::log10(gainHigh)) / 12.0);
++
++    const double xLow = std::exp(-2.0 * kPi * frequencyLow / sampleRate);
++    b1Low = xLow;
++    a0Low = gainLow * (1.0 - xLow);
++
++    const double xHigh = std::exp(
++        -2.0 * kPi * safeFrequency(sampleRate, frequencyHigh) / sampleRate);
++    b1High = xHigh;
++    a0High = 1.0 - gainHigh * (1.0 - xHigh);
++    a1High = -xHigh;
++    gain = 1.0 / (1.0 - gainHigh + gainLow);
++    clear();
++}
++
++}  // namespace lastwave::audio
+diff --git a/feature-player-native-engine/src/main/cpp/lastwave/DspProcessor.h b/feature-player-native-engine/src/main/cpp/lastwave/DspProcessor.h
+new file mode 100644
+index 0000000..6cc3045
+--- /dev/null
++++ b/feature-player-native-engine/src/main/cpp/lastwave/DspProcessor.h
+@@ -0,0 +1,254 @@
++/*
++ * Copyright (C) 2026 LastWave Authors (https://github.com/Clash-Projects/LastWave-Native)
++ *
++ * SPDX-License-Identifier: GPL-3.0-only
++ *
++ * This file is part of LastWave.
++ *
++ * LastWave is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, version 3 of the License.
++ *
++ * LastWave is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with LastWave. If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#pragma once
++
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++
++#include "ParametricEq.h"
++
++namespace lastwave::audio {
++
++class DspProcessor final {
++public:
++    static constexpr std::size_t kEqualizerBandCount = 15;
++
++    DspProcessor() noexcept;
++    ~DspProcessor();
++
++    void configure(double sampleRate) noexcept;
++    void reset() noexcept;
++    void setStudioMasterClarity(bool enabled) noexcept;
++    void setBitPerfect(bool enabled) noexcept;
++    void setPeakProtectionEnabled(bool enabled) noexcept;
++    void setEqualizer(
++        bool enabled,
++        const float* gainsDb,
++        std::size_t gainCount) noexcept;
++    // Studio Master Clarity parameterization. All setters are lock-free
++    // control-thread calls; the audio thread only performs atomic loads, so
++    // process() stays allocation- and lock-free. Neutral defaults (wet 1.0,
++    // all trims 0 dB, no Atmos bypass) reproduce the shipping curve
++    // sample-exactly.
++    static constexpr std::size_t kClarityTrimCount = 8;
++    static constexpr int kClarityPresetReference = 0;
++    static constexpr int kClarityPresetSpeaker = 1;
++    static constexpr int kClarityPresetHeadphone = 2;
++    static constexpr int kClarityPresetDac = 3;
++    // Per-stage trim order: 0 sub-bass high-pass, 1 bass foundation,
++    // 2 low-mid separation, 3 boxiness control, 4 presence detail,
++    // 5 air shelf, 6 mono-bass high-pass, 7 exciter high-pass.
++    // Peaking/shelf trims offset the stage design gain; high-pass trims
++    // apply a linear post gain. Values are clamped to +-12 dB.
++    void setClarityWet(float wet) noexcept;
++    void setClarityTrims(const float* trimsDb, std::size_t trimCount) noexcept;
++    void setClarityPreset(int preset) noexcept;
++    // Atmos-aware bypass: while set, the clarity chain fully bypasses
++    // independent of the on/off toggle. The toggle state itself is kept,
++    // so clearing the flag restores the previous mix without clicks.
++    void setClarityAtmosBypass(bool bypass) noexcept;
++    // Process-wide broadcast helpers for the JNI layer, which owns the
++    // engine handle but not the individual DSP instances. Each call
++    // forwards to every live instance (playback and media paths). Control
++    // thread only; process() itself takes no locks.
++    static void broadcastClarityWet(float wet);
++    static void broadcastClarityTrims(const float* trimsDb, std::size_t trimCount);
++    static void broadcastClarityPreset(int preset);
++    static void broadcastClarityAtmosBypass(bool bypass);
++    void process(
++        float* interleaved,
++        std::int32_t frameCount,
++        std::int32_t channelCount = 2) noexcept;
++
++    [[nodiscard]] bool isStudioMasterClarityEnabled() const noexcept {
++        return targetEnabled_.load(std::memory_order_acquire);
++    }
++
++    [[nodiscard]] bool isBitPerfectEnabled() const noexcept {
++        return bitPerfectEnabled_.load(std::memory_order_acquire);
++    }
++
++private:
++    struct Biquad final {
++        double b0{1.0};
++        double b1{0.0};
++        double b2{0.0};
++        double a1{0.0};
++        double a2{0.0};
++        std::array<double, 2> z1{};
++        std::array<double, 2> z2{};
++
++        static Biquad highPass(double sampleRate, double frequency, double q) noexcept;
++        static Biquad peaking(
++            double sampleRate,
++            double frequency,
++            double q,
++            double gainDb) noexcept;
++        static Biquad highShelf(
++            double sampleRate,
++            double frequency,
++            double slope,
++            double gainDb) noexcept;
++        void setPeaking(
++            double sampleRate,
++            double frequency,
++            double q,
++            double gainDb) noexcept;
++        void setHighShelf(
++            double sampleRate,
++            double frequency,
++            double slope,
++            double gainDb) noexcept;
++
++        [[nodiscard]] inline float tick(float input, std::size_t channel) noexcept {
++            const double value = static_cast<double>(input);
++            const double output = b0 * value + z1[channel];
++            z1[channel] = b1 * value - a1 * output + z2[channel];
++            z2[channel] = b2 * value - a2 * output;
++            return static_cast<float>(output);
++        }
++
++        // Once per block, not per sample: five branches per tick cost more
++        // than the whole filter. Output is already sanitized per sample.
++        inline void settle() noexcept {
++            for (std::size_t channel = 0; channel < z1.size(); ++channel) {
++                if (!std::isfinite(z1[channel]) || !std::isfinite(z2[channel])) {
++                    z1[channel] = 0.0;
++                    z2[channel] = 0.0;
++                }
++                if (std::abs(z1[channel]) < 1.0e-20) z1[channel] = 0.0;
++                if (std::abs(z2[channel]) < 1.0e-20) z2[channel] = 0.0;
++            }
++        }
++
++        [[nodiscard]] double magnitude(double sampleRate, double frequency) const noexcept;
++
++        inline void clear() noexcept {
++            z1.fill(0.0);
++            z2.fill(0.0);
++        }
++    };
++
++    struct Crossfeed final {
++        double a0Low{0.0};
++        double b1Low{0.0};
++        double a0High{1.0};
++        double a1High{0.0};
++        double b1High{0.0};
++        double gain{1.0};
++        std::array<double, 2> low{};
++        std::array<double, 2> high{};
++        std::array<double, 2> previousInput{};
++
++        void configure(double sampleRate, double cutoffHz, double levelDb) noexcept;
++
++        inline void process(float& left, float& right) noexcept {
++            const double inputLeft = left;
++            const double inputRight = right;
++            low[0] = a0Low * inputLeft + b1Low * low[0];
++            low[1] = a0Low * inputRight + b1Low * low[1];
++            high[0] = a0High * inputLeft + a1High * previousInput[0] + b1High * high[0];
++            high[1] = a0High * inputRight + a1High * previousInput[1] + b1High * high[1];
++            previousInput[0] = inputLeft;
++            previousInput[1] = inputRight;
++            left = static_cast<float>((high[0] + low[1]) * gain);
++            right = static_cast<float>((high[1] + low[0]) * gain);
++        }
++
++        inline void clear() noexcept {
++            low.fill(0.0);
++            high.fill(0.0);
++            previousInput.fill(0.0);
++        }
++    };
++
++    double sampleRate_{48000.0};
++    float currentWet_{0.0F};
++    float rampPerFrame_{1.0F / 2400.0F};
++    std::atomic<bool> targetEnabled_{false};
++    std::atomic<bool> bitPerfectEnabled_{false};
++    std::atomic<bool> peakProtectionEnabled_{false};
++    std::atomic<bool> targetEqualizerEnabled_{false};
++    std::atomic<std::uint32_t> targetEqualizerRevision_{0};
++    std::array<std::atomic<float>, kEqualizerBandCount> targetEqGainsDb_{};
++    std::array<float, kEqualizerBandCount> currentEqGainsDb_{};
++    std::array<Biquad, kEqualizerBandCount> equalizerBands_{};
++    std::int32_t equalizerUpdateCountdown_{0};
++    std::int32_t equalizerHeadroomCountdown_{0};
++    std::uint32_t appliedEqualizerRevision_{0};
++    std::uint16_t activeEqualizerBands_{0};
++    float currentPreampDb_{0.0F};
++    float currentPreampGain_{1.0F};
++    float equalizerMaximumBoostDb_{0.0F};
++    float limiterGain_{1.0F};
++    float equalizerGainSmoothing_{0.1F};
++    float limiterRelease_{0.001F};
++    // One-pole DC blocker (10 Hz). Removes stream DC offset so peaks keep the
++    // full symmetric headroom; transparent for DC-free program material.
++    float dcBlockerR_{0.999F};
++    std::array<double, 2> dcXPrev_{};
++    std::array<double, 2> dcYPrev_{};
++    std::int32_t microFadeFrameCount_{96};
++    std::int32_t microFadePosition_{0};
++    bool clarityChainActive_{false};
++    // Clarity parameterization (see the setters above). Targets are atomic;
++    // currents ease toward them with the existing ramps (wet follows the
++    // 50 ms enable crossfade step, trims follow the equalizer gain easing
++    // at the coefficient-refresh cadence). Neutral defaults keep the
++    // shipping curve bit-identical: the mix factor stays exactly 1.0 and
++    // no coefficient is ever rebuilt while trims are zero.
++    std::atomic<float> targetClarityWet_{1.0F};
++    float currentClarityWet_{1.0F};
++    std::array<std::atomic<float>, kClarityTrimCount> targetClarityTrimsDb_{};
++    std::array<float, kClarityTrimCount> currentClarityTrimsDb_{};
++    std::array<float, kClarityTrimCount> appliedClarityTrimsDb_{};
++    std::array<float, kClarityTrimCount> clarityTrimLinear_{
++        1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F, 1.0F};
++    // Effective exciter level. Mirrors kAirExciterAmount in DspProcessor.cpp
++    // while the exciter trim is neutral, so the default path is exact.
++    float clarityExciterAmount_{0.18F};
++    std::atomic<bool> atmosBypassEnabled_{false};
++    Biquad subBassHighPass_{};
++    Biquad bassFoundation_{};
++    Biquad lowMidSeparation_{};
++    Biquad boxinessControl_{};
++    Biquad presenceDetail_{};
++    Biquad airDetail_{};
++    Biquad monoBassFilter_{};
++    Biquad airExciterFilter_{};
++    Crossfeed crossfeed_{};
++    // AutoEQ / manual parametric EQ. Runs first in the chain and, unlike
++    // the rest of the DSP, also while Bit-Perfect is on: the user asked for
++    // the correction, so it is applied and the verdict reports "Direct + EQ".
++    ParametricEq parametricEq_{};
++
++    // Rebuilds one trimmed stage from its design spec plus the smoothed
++    // trim value. Peaking/shelf stages keep filter state (coefficients
++    // only, like the equalizer path); high-pass stages update their linear
++    // post gain. Control-rate only, called from the coefficient tick.
++    void applyClarityTrim(std::size_t stage, float trimDb) noexcept;
++};
++
++}  // namespace lastwave::audio
+diff --git a/feature-player-native-engine/src/main/cpp/lastwave/ParametricEq.cpp b/feature-player-native-engine/src/main/cpp/lastwave/ParametricEq.cpp
+new file mode 100644
+index 0000000..5c6f44c
+--- /dev/null
++++ b/feature-player-native-engine/src/main/cpp/lastwave/ParametricEq.cpp
+@@ -0,0 +1,379 @@
++/*
++ * Copyright (C) 2026 LastWave Authors (https://github.com/Clash-Projects/LastWave-Native)
++ *
++ * SPDX-License-Identifier: GPL-3.0-only
++ *
++ * This file is part of LastWave.
++ *
++ * LastWave is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, version 3 of the License.
++ *
++ * LastWave is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with LastWave. If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#include "ParametricEq.h"
++
++#include <algorithm>
++#include <cmath>
++#include <cstring>
++#include <mutex>
++
++namespace lastwave::audio {
++namespace {
++
++constexpr double kPi = 3.1415926535897932384626433832795;
++
++// Process-wide published configuration. Written under the mutex by the
++// control thread; read lock-free by audio threads, which re-read when the
++// revision moves (a torn read is corrected by the next revision bump).
++struct SharedConfig final {
++    std::atomic<std::uint32_t> revision{0};
++    std::atomic<bool> enabled{false};
++    std::atomic<float> preampDb{0.0F};
++    std::atomic<std::int32_t> count{0};
++    std::array<std::atomic<std::int32_t>, ParametricEq::kMaxFilters> types{};
++    std::array<std::atomic<float>, ParametricEq::kMaxFilters> frequencies{};
++    std::array<std::atomic<float>, ParametricEq::kMaxFilters> gains{};
++    std::array<std::atomic<float>, ParametricEq::kMaxFilters> qs{};
++    std::array<std::atomic<bool>, ParametricEq::kMaxFilters> filterOn{};
++};
++
++SharedConfig& shared() {
++    static SharedConfig config;
++    return config;
++}
++
++std::mutex& publishMutex() {
++    static std::mutex mutex;
++    return mutex;
++}
++
++double clampFrequency(double sampleRate, double frequency) noexcept {
++    return std::clamp(frequency, 10.0, sampleRate * 0.49);
++}
++
++float sanitize(float value, float low, float high, float fallback) noexcept {
++    if (!std::isfinite(value)) return fallback;
++    return std::clamp(value, low, high);
++}
++
++inline std::int32_t readInt24(const std::uint8_t* p) noexcept {
++    std::int32_t value = static_cast<std::int32_t>(p[0]) |
++        (static_cast<std::int32_t>(p[1]) << 8) |
++        (static_cast<std::int32_t>(static_cast<std::int8_t>(p[2])) << 16);
++    return value;
++}
++
++inline void writeInt24(std::uint8_t* p, std::int32_t value) noexcept {
++    p[0] = static_cast<std::uint8_t>(value & 0xFF);
++    p[1] = static_cast<std::uint8_t>((value >> 8) & 0xFF);
++    p[2] = static_cast<std::uint8_t>((value >> 16) & 0xFF);
++}
++
++}  // namespace
++
++void ParametricEq::publish(
++    bool enabled,
++    float preampDb,
++    const std::int32_t* types,
++    const float* frequenciesHz,
++    const float* gainsDb,
++    const float* qs,
++    const std::uint8_t* filterEnabled,
++    std::size_t count) noexcept {
++    std::lock_guard<std::mutex> lock(publishMutex());
++    auto& config = shared();
++    const std::size_t safeCount = (types == nullptr || frequenciesHz == nullptr ||
++        gainsDb == nullptr || qs == nullptr) ? 0U : std::min(count, kMaxFilters);
++    for (std::size_t i = 0; i < safeCount; ++i) {
++        const std::int32_t type = (types[i] >= kPeaking && types[i] <= kHighPass) ? types[i] : kPeaking;
++        config.types[i].store(type, std::memory_order_relaxed);
++        config.frequencies[i].store(sanitize(frequenciesHz[i], 10.0F, 40000.0F, 1000.0F), std::memory_order_relaxed);
++        config.gains[i].store(sanitize(gainsDb[i], -30.0F, 30.0F, 0.0F), std::memory_order_relaxed);
++        config.qs[i].store(sanitize(qs[i], 0.05F, 30.0F, 0.707F), std::memory_order_relaxed);
++        config.filterOn[i].store(filterEnabled == nullptr || filterEnabled[i] != 0U, std::memory_order_relaxed);
++    }
++    config.count.store(static_cast<std::int32_t>(safeCount), std::memory_order_relaxed);
++    config.preampDb.store(sanitize(preampDb, -40.0F, 20.0F, 0.0F), std::memory_order_relaxed);
++    config.enabled.store(enabled, std::memory_order_relaxed);
++    config.revision.fetch_add(1, std::memory_order_release);
++}
++
++bool ParametricEq::isEngaged() noexcept {
++    auto& config = shared();
++    (void) config.revision.load(std::memory_order_acquire);
++    if (!config.enabled.load(std::memory_order_relaxed)) return false;
++    if (std::abs(config.preampDb.load(std::memory_order_relaxed)) >= 0.001F) return true;
++    const auto count = static_cast<std::size_t>(config.count.load(std::memory_order_relaxed));
++    for (std::size_t i = 0; i < count && i < kMaxFilters; ++i) {
++        if (!config.filterOn[i].load(std::memory_order_relaxed)) continue;
++        const auto type = config.types[i].load(std::memory_order_relaxed);
++        if (type == kLowPass || type == kHighPass) return true;
++        if (std::abs(config.gains[i].load(std::memory_order_relaxed)) >= 0.001F) return true;
++    }
++    return false;
++}
++
++void ParametricEq::configure(double sampleRate, std::int32_t channels) noexcept {
++    sampleRate_ = std::max(sampleRate, 8000.0);
++    channels_ = std::clamp<std::int32_t>(channels, 1, static_cast<std::int32_t>(kMaxChannels));
++    appliedRevision_ = 0xFFFFFFFFU;
++    reset();
++    syncConfiguration();
++}
++
++void ParametricEq::reset() noexcept {
++    for (auto& state : z1_) state.fill(0.0);
++    for (auto& state : z2_) state.fill(0.0);
++}
++
++void ParametricEq::syncConfiguration() noexcept {
++    auto& config = shared();
++    const std::uint32_t revision = config.revision.load(std::memory_order_acquire);
++    if (revision == appliedRevision_ && appliedSampleRate_ == sampleRate_) return;
++    appliedRevision_ = revision;
++    appliedSampleRate_ = sampleRate_;
++    enabled_ = config.enabled.load(std::memory_order_relaxed);
++    const float preampDb = config.preampDb.load(std::memory_order_relaxed);
++    preampGain_ = std::pow(10.0, static_cast<double>(preampDb) / 20.0);
++    const auto count = std::min(
++        static_cast<std::size_t>(std::max(0, config.count.load(std::memory_order_relaxed))),
++        kMaxFilters);
++    std::size_t active = 0;
++    for (std::size_t i = 0; i < count; ++i) {
++        if (!config.filterOn[i].load(std::memory_order_relaxed)) continue;
++        Spec spec;
++        spec.type = config.types[i].load(std::memory_order_relaxed);
++        spec.frequency = config.frequencies[i].load(std::memory_order_relaxed);
++        spec.gainDb = config.gains[i].load(std::memory_order_relaxed);
++        spec.q = config.qs[i].load(std::memory_order_relaxed);
++        const bool passFilter = spec.type == kLowPass || spec.type == kHighPass;
++        if (!passFilter && std::abs(spec.gainDb) < 0.001) continue;
++        // A filter above Nyquist at this rate would alias: skip it.
++        if (spec.frequency >= sampleRate_ * 0.49) continue;
++        const Coefficients next = design(spec, sampleRate_);
++        // Slots are compacted; keep a slot's state only while it still runs
++        // the same configured filter, so editing one gain never resets the
++        // others (no click), while a toggled filter starts from silence.
++        if (slotSource_[active] != static_cast<std::int32_t>(i)) {
++            z1_[active].fill(0.0);
++            z2_[active].fill(0.0);
++            slotSource_[active] = static_cast<std::int32_t>(i);
++        }
++        coefficients_[active++] = next;
++    }
++    for (std::size_t i = active; i < kMaxFilters; ++i) {
++        z1_[i].fill(0.0);
++        z2_[i].fill(0.0);
++        slotSource_[i] = -1;
++    }
++    activeCount_ = active;
++    if (!enabled_) activeCount_ = 0;
++}
++
++bool ParametricEq::process(float* samples, std::int32_t frameCount, std::int32_t channelCount) noexcept {
++    if (samples == nullptr || frameCount <= 0 || channelCount < 1 ||
++        channelCount > static_cast<std::int32_t>(kMaxChannels)) {
++        return false;
++    }
++    syncConfiguration();
++    if (!enabled_ || (activeCount_ == 0 && std::abs(preampGain_ - 1.0) < 1.0e-6)) return false;
++    const auto channels = static_cast<std::size_t>(channelCount);
++    const auto frames = static_cast<std::size_t>(frameCount);
++    for (std::size_t frame = 0; frame < frames; ++frame) {
++        float* sample = samples + frame * channels;
++        for (std::size_t ch = 0; ch < channels; ++ch) {
++            const float out = tick(sample[ch], ch);
++            sample[ch] = std::isfinite(out) ? out : 0.0F;
++        }
++    }
++    // Denormal / blow-up guard once per block instead of per sample.
++    for (std::size_t i = 0; i < activeCount_; ++i) {
++        for (std::size_t ch = 0; ch < channels; ++ch) {
++            if (!std::isfinite(z1_[i][ch]) || !std::isfinite(z2_[i][ch])) {
++                z1_[i][ch] = 0.0;
++                z2_[i][ch] = 0.0;
++            } else {
++                if (std::abs(z1_[i][ch]) < 1.0e-20) z1_[i][ch] = 0.0;
++                if (std::abs(z2_[i][ch]) < 1.0e-20) z2_[i][ch] = 0.0;
++            }
++        }
++    }
++    return true;
++}
++
++bool ParametricEq::processPcm(std::uint8_t* data, std::size_t byteCount, std::int32_t encoding) noexcept {
++    if (data == nullptr || byteCount == 0) return false;
++    syncConfiguration();
++    if (!enabled_ || (activeCount_ == 0 && std::abs(preampGain_ - 1.0) < 1.0e-6)) return false;
++    const auto channels = static_cast<std::size_t>(channels_);
++    std::size_t bytesPerSample = 0;
++    switch (encoding) {
++        case kPcm16: bytesPerSample = 2; break;
++        case kPcm24Packed: bytesPerSample = 3; break;
++        case kPcm32: bytesPerSample = 4; break;
++        case kPcmFloat: bytesPerSample = 4; break;
++        default: return false;
++    }
++    const std::size_t frameBytes = bytesPerSample * channels;
++    const std::size_t frames = byteCount / frameBytes;
++    for (std::size_t frame = 0; frame < frames; ++frame) {
++        std::uint8_t* base = data + frame * frameBytes;
++        for (std::size_t ch = 0; ch < channels; ++ch) {
++            std::uint8_t* p = base + ch * bytesPerSample;
++            switch (encoding) {
++                case kPcm16: {
++                    std::int16_t raw;
++                    std::memcpy(&raw, p, sizeof(raw));
++                    const float in = static_cast<float>(raw) / 32768.0F;
++                    float out = tick(in, ch);
++                    // TPDF dither (+-1 LSB) before requantizing to 16 bits.
++                    ditherState_ = ditherState_ * 1664525U + 1013904223U;
++                    const float r1 = static_cast<float>(ditherState_ >> 8) / 16777216.0F;
++                    ditherState_ = ditherState_ * 1664525U + 1013904223U;
++                    const float r2 = static_cast<float>(ditherState_ >> 8) / 16777216.0F;
++                    const float scaled = out * 32768.0F + (r1 - r2);
++                    const float rounded = std::isfinite(scaled) ? std::nearbyint(scaled) : 0.0F;
++                    const auto value = static_cast<std::int16_t>(std::clamp(rounded, -32768.0F, 32767.0F));
++                    std::memcpy(p, &value, sizeof(value));
++                    break;
++                }
++                case kPcm24Packed: {
++                    const float in = static_cast<float>(readInt24(p)) / 8388608.0F;
++                    const double scaled = static_cast<double>(tick(in, ch)) * 8388608.0;
++                    const double rounded = std::isfinite(scaled) ? std::nearbyint(scaled) : 0.0;
++                    writeInt24(p, static_cast<std::int32_t>(std::clamp(rounded, -8388608.0, 8388607.0)));
++                    break;
++                }
++                case kPcm32: {
++                    std::int32_t raw;
++                    std::memcpy(&raw, p, sizeof(raw));
++                    const double in = static_cast<double>(raw) / 2147483648.0;
++                    const double scaled = static_cast<double>(tick(static_cast<float>(in), ch)) * 2147483648.0;
++                    const double rounded = std::isfinite(scaled) ? std::nearbyint(scaled) : 0.0;
++                    const auto value = static_cast<std::int32_t>(std::clamp(rounded, -2147483648.0, 2147483647.0));
++                    std::memcpy(p, &value, sizeof(value));
++                    break;
++                }
++                case kPcmFloat: {
++                    float raw;
++                    std::memcpy(&raw, p, sizeof(raw));
++                    float out = tick(raw, ch);
++                    out = std::isfinite(out) ? std::clamp(out, -1.0F, 1.0F) : 0.0F;
++                    std::memcpy(p, &out, sizeof(out));
++                    break;
++                }
++                default:
++                    break;
++            }
++        }
++    }
++    for (std::size_t i = 0; i < activeCount_; ++i) {
++        for (std::size_t ch = 0; ch < channels; ++ch) {
++            if (!std::isfinite(z1_[i][ch]) || !std::isfinite(z2_[i][ch])) {
++                z1_[i][ch] = 0.0;
++                z2_[i][ch] = 0.0;
++            }
++        }
++    }
++    return true;
++}
++
++ParametricEq::Coefficients ParametricEq::design(const Spec& spec, double sampleRate) noexcept {
++    Coefficients c;
++    const double frequency = clampFrequency(sampleRate, spec.frequency);
++    const double omega = 2.0 * kPi * frequency / sampleRate;
++    const double cosine = std::cos(omega);
++    const double sine = std::sin(omega);
++    const double q = std::max(spec.q, 0.05);
++    const double alpha = sine / (2.0 * q);
++    const double amplitude = std::pow(10.0, spec.gainDb / 40.0);
++    double b0 = 1.0, b1 = 0.0, b2 = 0.0, a0 = 1.0, a1 = 0.0, a2 = 0.0;
++    switch (spec.type) {
++        case kLowShelf: {
++            const double twoSqrtAAlpha = 2.0 * std::sqrt(amplitude) * alpha;
++            b0 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine + twoSqrtAAlpha);
++            b1 = 2.0 * amplitude * ((amplitude - 1.0) - (amplitude + 1.0) * cosine);
++            b2 = amplitude * ((amplitude + 1.0) - (amplitude - 1.0) * cosine - twoSqrtAAlpha);
++            a0 = (amplitude + 1.0) + (amplitude - 1.0) * cosine + twoSqrtAAlpha;
++            a1 = -2.0 * ((amplitude - 1.0) + (amplitude + 1.0) * cosine);
++            a2 = (amplitude + 1.0) + (amplitude - 1.0) * cosine - twoSqrtAAlpha;
++            break;
++        }
++        case kHighShelf: {
++            const double twoSqrtAAlpha = 2.0 * std::sqrt(amplitude) * alpha;
++            b0 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine + twoSqrtAAlpha);
++            b1 = -2.0 * amplitude * ((amplitude - 1.0) + (amplitude + 1.0) * cosine);
++            b2 = amplitude * ((amplitude + 1.0) + (amplitude - 1.0) * cosine - twoSqrtAAlpha);
++            a0 = (amplitude + 1.0) - (amplitude - 1.0) * cosine + twoSqrtAAlpha;
++            a1 = 2.0 * ((amplitude - 1.0) - (amplitude + 1.0) * cosine);
++            a2 = (amplitude + 1.0) - (amplitude - 1.0) * cosine - twoSqrtAAlpha;
++            break;
++        }
++        case kLowPass: {
++            b0 = (1.0 - cosine) * 0.5;
++            b1 = 1.0 - cosine;
++            b2 = (1.0 - cosine) * 0.5;
++            a0 = 1.0 + alpha;
++            a1 = -2.0 * cosine;
++            a2 = 1.0 - alpha;
++            break;
++        }
++        case kHighPass: {
++            b0 = (1.0 + cosine) * 0.5;
++            b1 = -(1.0 + cosine);
++            b2 = (1.0 + cosine) * 0.5;
++            a0 = 1.0 + alpha;
++            a1 = -2.0 * cosine;
++            a2 = 1.0 - alpha;
++            break;
++        }
++        case kPeaking:
++        default: {
++            b0 = 1.0 + alpha * amplitude;
++            b1 = -2.0 * cosine;
++            b2 = 1.0 - alpha * amplitude;
++            a0 = 1.0 + alpha / amplitude;
++            a1 = -2.0 * cosine;
++            a2 = 1.0 - alpha / amplitude;
++            break;
++        }
++    }
++    c.b0 = b0 / a0;
++    c.b1 = b1 / a0;
++    c.b2 = b2 / a0;
++    c.a1 = a1 / a0;
++    c.a2 = a2 / a0;
++    return c;
++}
++
++double ParametricEq::magnitude(const Coefficients& c, double sampleRate, double frequency) noexcept {
++    const double omega = 2.0 * kPi * clampFrequency(sampleRate, frequency) / sampleRate;
++    const double cos1 = std::cos(omega), sin1 = std::sin(omega);
++    const double cos2 = std::cos(2.0 * omega), sin2 = std::sin(2.0 * omega);
++    const double nr = c.b0 + c.b1 * cos1 + c.b2 * cos2;
++    const double ni = -c.b1 * sin1 - c.b2 * sin2;
++    const double dr = 1.0 + c.a1 * cos1 + c.a2 * cos2;
++    const double di = -c.a1 * sin1 - c.a2 * sin2;
++    return std::sqrt((nr * nr + ni * ni) / std::max(dr * dr + di * di, 1.0e-24));
++}
++
++double ParametricEq::responseDb(double sampleRate, double frequency) noexcept {
++    ParametricEq probe;
++    probe.configure(sampleRate, 1);
++    if (!probe.enabled_) return 0.0;
++    double gain = probe.preampGain_;
++    for (std::size_t i = 0; i < probe.activeCount_; ++i) {
++        gain *= magnitude(probe.coefficients_[i], sampleRate, frequency);
++    }
++    return 20.0 * std::log10(std::max(gain, 1.0e-12));
++}
++
++}  // namespace lastwave::audio
+diff --git a/feature-player-native-engine/src/main/cpp/lastwave/ParametricEq.h b/feature-player-native-engine/src/main/cpp/lastwave/ParametricEq.h
+new file mode 100644
+index 0000000..d3c76f4
+--- /dev/null
++++ b/feature-player-native-engine/src/main/cpp/lastwave/ParametricEq.h
+@@ -0,0 +1,143 @@
++/*
++ * Copyright (C) 2026 LastWave Authors (https://github.com/Clash-Projects/LastWave-Native)
++ *
++ * SPDX-License-Identifier: GPL-3.0-only
++ *
++ * This file is part of LastWave.
++ *
++ * LastWave is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, version 3 of the License.
++ *
++ * LastWave is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with LastWave. If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#pragma once
++
++#include <array>
++#include <atomic>
++#include <cstddef>
++#include <cstdint>
++
++namespace lastwave::audio {
++
++/**
++ * Parametric equalizer (AutoEQ / manual PEQ).
++ *
++ * One process-wide configuration is published from the control thread
++ * ([publish]) and picked up lock-free by every instance on its next block:
++ * the native DSP chain (mixer / converter paths) and the in-place processor
++ * the Kotlin sink runs on the direct routes (USB exclusive, internal direct,
++ * bit-perfect AudioTrack). Each instance owns its own filter state and
++ * rebuilds coefficients when the configuration revision or its sample rate
++ * changes. Filter state is kept across coefficient changes so edits do not
++ * reset the signal.
++ */
++class ParametricEq final {
++public:
++    static constexpr std::size_t kMaxFilters = 20;
++    static constexpr std::size_t kMaxChannels = 2;
++
++    enum FilterType : std::int32_t {
++        kPeaking = 0,
++        kLowShelf = 1,
++        kHighShelf = 2,
++        kLowPass = 3,
++        kHighPass = 4,
++    };
++
++    // PCM encodings accepted by processPcm (same values as Kotlin's
++    // NativePcmEncoding: 16-bit, packed 24-bit, 32-bit int, float).
++    static constexpr std::int32_t kPcm16 = 0;
++    static constexpr std::int32_t kPcm24Packed = 1;
++    static constexpr std::int32_t kPcm32 = 2;
++    static constexpr std::int32_t kPcmFloat = 3;
++
++    /** Control thread. Arrays hold [count] entries; count is clamped to kMaxFilters. */
++    static void publish(
++        bool enabled,
++        float preampDb,
++        const std::int32_t* types,
++        const float* frequenciesHz,
++        const float* gainsDb,
++        const float* qs,
++        const std::uint8_t* filterEnabled,
++        std::size_t count) noexcept;
++
++    /** True when a published, enabled configuration has at least one active filter or a preamp. */
++    static bool isEngaged() noexcept;
++
++    void configure(double sampleRate, std::int32_t channels) noexcept;
++    void reset() noexcept;
++
++    /**
++     * Float interleaved, in place. Returns true when the EQ was applied
++     * (false = disabled, nothing touched).
++     */
++    bool process(float* interleaved, std::int32_t frameCount, std::int32_t channelCount) noexcept;
++
++    /**
++     * Integer / float PCM in its own packing, in place (direct routes).
++     * 16-bit output gets TPDF dither. Returns true when applied.
++     */
++    bool processPcm(std::uint8_t* data, std::size_t byteCount, std::int32_t encoding) noexcept;
++
++    /** Magnitude in dB of the published configuration at [frequency] (preamp included). */
++    static double responseDb(double sampleRate, double frequency) noexcept;
++
++private:
++    struct Coefficients final {
++        double b0{1.0};
++        double b1{0.0};
++        double b2{0.0};
++        double a1{0.0};
++        double a2{0.0};
++    };
++
++    struct Spec final {
++        std::int32_t type{kPeaking};
++        double frequency{1000.0};
++        double gainDb{0.0};
++        double q{0.707};
++    };
++
++    static Coefficients design(const Spec& spec, double sampleRate) noexcept;
++    static double magnitude(const Coefficients& c, double sampleRate, double frequency) noexcept;
++    void syncConfiguration() noexcept;
++
++    inline float tick(float input, std::size_t channel) noexcept {
++        double value = static_cast<double>(input);
++        for (std::size_t i = 0; i < activeCount_; ++i) {
++            const Coefficients& c = coefficients_[i];
++            double& z1 = z1_[i][channel];
++            double& z2 = z2_[i][channel];
++            const double out = c.b0 * value + z1;
++            z1 = c.b1 * value - c.a1 * out + z2;
++            z2 = c.b2 * value - c.a2 * out;
++            value = out;
++        }
++        return static_cast<float>(value * preampGain_);
++    }
++
++    double sampleRate_{48000.0};
++    std::int32_t channels_{2};
++    std::uint32_t appliedRevision_{0xFFFFFFFFU};
++    double appliedSampleRate_{0.0};
++    bool enabled_{false};
++    double preampGain_{1.0};
++    std::size_t activeCount_{0};
++    std::array<Coefficients, kMaxFilters> coefficients_{};
++    std::array<std::array<double, kMaxChannels>, kMaxFilters> z1_{};
++    std::array<std::array<double, kMaxChannels>, kMaxFilters> z2_{};
++    std::array<std::int32_t, kMaxFilters> slotSource_{
++        -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
++    std::uint32_t ditherState_{0x12345678U};
++};
++
++}  // namespace lastwave::audio
+diff --git a/feature-player-native-engine/src/main/cpp/lastwave/PcmConverter.h b/feature-player-native-engine/src/main/cpp/lastwave/PcmConverter.h
+new file mode 100644
+index 0000000..b58d1c8
+--- /dev/null
++++ b/feature-player-native-engine/src/main/cpp/lastwave/PcmConverter.h
+@@ -0,0 +1,160 @@
++/*
++ * Copyright (C) 2026 LastWave Authors (https://github.com/Clash-Projects/LastWave-Native)
++ *
++ * SPDX-License-Identifier: GPL-3.0-only
++ *
++ * This file is part of LastWave.
++ *
++ * LastWave is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, version 3 of the License.
++ *
++ * LastWave is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with LastWave. If not, see <https://www.gnu.org/licenses/>.
++ */
++
++#pragma once
++
++#include <algorithm>
++#include <cmath>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++
++namespace lastwave::audio {
++
++enum class PcmFormat : std::int32_t {
++    Int16 = 0,
++    PackedInt24 = 1,
++    Int32 = 2,
++    Float32 = 3,
++};
++
++class PcmConverter final {
++public:
++    [[nodiscard]] static constexpr std::size_t bytesPerSample(PcmFormat format) noexcept {
++        switch (format) {
++            case PcmFormat::Int16: return 2;
++            case PcmFormat::PackedInt24: return 3;
++            case PcmFormat::Int32:
++            case PcmFormat::Float32: return 4;
++        }
++        return 0;
++    }
++
++    // Converts little-endian interleaved PCM to normalized Float32. The caller
++    // owns the output storage; this function never allocates.
++    [[nodiscard]] static bool toFloat(
++        const void* input,
++        std::size_t sampleCount,
++        PcmFormat format,
++        float* output) noexcept {
++        if (input == nullptr || output == nullptr) return false;
++
++        switch (format) {
++            case PcmFormat::Int16: {
++                constexpr float kScale16 = 1.0F / 32768.0F;
++                if ((reinterpret_cast<std::uintptr_t>(input) & 1U) == 0U) {
++                    const auto* samples16 = reinterpret_cast<const std::int16_t*>(input);
++                    for (std::size_t i = 0; i < sampleCount; ++i) {
++                        output[i] = static_cast<float>(samples16[i]) * kScale16;
++                    }
++                } else {
++                    const auto* bytes = static_cast<const std::uint8_t*>(input);
++                    for (std::size_t i = 0; i < sampleCount; ++i) {
++                        const std::uint16_t raw = static_cast<std::uint16_t>(
++                            static_cast<std::uint16_t>(bytes[0]) |
++                            (static_cast<std::uint16_t>(bytes[1]) << 8U));
++                        std::int16_t value;
++                        std::memcpy(&value, &raw, sizeof(value));
++                        output[i] = static_cast<float>(value) * kScale16;
++                        bytes += 2;
++                    }
++                }
++                return true;
++            }
++
++            case PcmFormat::PackedInt24: {
++                constexpr float kScale24 = 1.0F / 8388608.0F;
++                const auto* bytes = static_cast<const std::uint8_t*>(input);
++                for (std::size_t i = 0; i < sampleCount; ++i) {
++                    std::uint32_t raw = static_cast<std::uint32_t>(bytes[0]) |
++                        (static_cast<std::uint32_t>(bytes[1]) << 8U) |
++                        (static_cast<std::uint32_t>(bytes[2]) << 16U);
++                    if ((raw & 0x00800000U) != 0U) raw |= 0xFF000000U;
++                    std::int32_t value;
++                    std::memcpy(&value, &raw, sizeof(value));
++                    output[i] = static_cast<float>(value) * kScale24;
++                    bytes += 3;
++                }
++                return true;
++            }
++
++            case PcmFormat::Int32: {
++                constexpr float kScale32 = 1.0F / 2147483648.0F;
++                if ((reinterpret_cast<std::uintptr_t>(input) & 3U) == 0U) {
++                    const auto* samples32 = reinterpret_cast<const std::int32_t*>(input);
++                    for (std::size_t i = 0; i < sampleCount; ++i) {
++                        output[i] = static_cast<float>(samples32[i]) * kScale32;
++                    }
++                } else {
++                    const auto* bytes = static_cast<const std::uint8_t*>(input);
++                    for (std::size_t i = 0; i < sampleCount; ++i) {
++                        const std::uint32_t raw = static_cast<std::uint32_t>(bytes[0]) |
++                            (static_cast<std::uint32_t>(bytes[1]) << 8U) |
++                            (static_cast<std::uint32_t>(bytes[2]) << 16U) |
++                            (static_cast<std::uint32_t>(bytes[3]) << 24U);
++                        std::int32_t value;
++                        std::memcpy(&value, &raw, sizeof(value));
++                        output[i] = static_cast<float>(value) * kScale32;
++                        bytes += 4;
++                    }
++                }
++                return true;
++            }
++
++            case PcmFormat::Float32: {
++                if ((reinterpret_cast<std::uintptr_t>(input) & 3U) == 0U) {
++                    const auto* inFloat = reinterpret_cast<const float*>(input);
++                    if (inFloat == output) {
++                        for (std::size_t i = 0; i < sampleCount; ++i) {
++                            output[i] = std::isfinite(output[i])
++                                ? std::clamp(output[i], -1.0F, 1.0F)
++                                : 0.0F;
++                        }
++                    } else {
++                        for (std::size_t i = 0; i < sampleCount; ++i) {
++                            const float value = inFloat[i];
++                            output[i] = std::isfinite(value)
++                                ? std::clamp(value, -1.0F, 1.0F)
++                                : 0.0F;
++                        }
++                    }
++                } else {
++                    const auto* bytes = static_cast<const std::uint8_t*>(input);
++                    for (std::size_t i = 0; i < sampleCount; ++i) {
++                        const std::uint32_t raw = static_cast<std::uint32_t>(bytes[0]) |
++                            (static_cast<std::uint32_t>(bytes[1]) << 8U) |
++                            (static_cast<std::uint32_t>(bytes[2]) << 16U) |
++                            (static_cast<std::uint32_t>(bytes[3]) << 24U);
++                        float value;
++                        std::memcpy(&value, &raw, sizeof(value));
++                        output[i] = std::isfinite(value)
++                            ? std::clamp(value, -1.0F, 1.0F)
++                            : 0.0F;
++                        bytes += 4;
++                    }
++                }
++                return true;
++            }
++        }
++        return false;
++    }
++};
++
++}  // namespace lastwave::audio
+diff --git a/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/CppDsp.kt b/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/CppDsp.kt
+new file mode 100644
+index 0000000..cec145b
+--- /dev/null
++++ b/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/CppDsp.kt
+@@ -0,0 +1,166 @@
++// SPDX-License-Identifier: GPL-3.0-only
++package me.spica27.spicamusic.engine
++
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import kotlin.math.ln
++import me.spica27.spicamusic.dsp.NativeDspEngine
++import me.spica27.spicamusic.dsp.PcmDspProcessor
++
++/**
++ * Runs LastWave's C++ EQ and clarity in front of the Rust engine when switched on.
++ * Rust still handles loudness and the spectrum until they are ported.
++ */
++class CppDsp(
++    private val rust: NativeDspEngine,
++) : PcmDspProcessor {
++    private val loaded =
++        try {
++            System.loadLibrary("spica_engine")
++            true
++        } catch (_: UnsatisfiedLinkError) {
++            false
++        }
++    private var handle = if (loaded) nativeCreate() else 0L
++    private var supported = false
++    private var applied: EngineSwitch.State? = null
++    private var eqEnabled = false
++    private val gains = FloatArray(SOURCE_HZ.size)
++    private var scratch = ByteBuffer.allocateDirect(0)
++
++    override val isAvailable: Boolean
++        get() = rust.isAvailable
++
++    @Synchronized
++    override fun configure(
++        sampleRate: Int,
++        channelCount: Int,
++        encoding: Int,
++        maxFrames: Int,
++        channelMask: Int,
++    ): Boolean {
++        val ok = rust.configure(sampleRate, channelCount, encoding, maxFrames, channelMask)
++        // Media3 PCM encodings: 2 = 16-bit, 21 = 24-bit, 22 = 32-bit, 4 = float.
++        val format =
++            when (encoding) {
++                2 -> 0
++                21 -> 1
++                22 -> 2
++                4 -> 3
++                else -> -1
++            }
++        supported = ok && handle != 0L && format >= 0 && channelCount in 1..2
++        if (supported) {
++            nativeConfigure(handle, sampleRate, channelCount, format, maxFrames)
++            val bytes = maxFrames * channelCount * 4
++            if (scratch.capacity() < bytes) {
++                scratch = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
++            }
++        }
++        apply()
++        return ok
++    }
++
++    @Synchronized
++    override fun process(input: ByteBuffer, output: ByteBuffer, byteCount: Int): Int {
++        if (applied != EngineSwitch.state) apply()
++        if (!supported || handle == 0L || applied?.engine != true || byteCount > scratch.capacity()) {
++            return rust.process(input, output, byteCount)
++        }
++        scratch.clear()
++        if (!nativeProcess(handle, input, scratch, input.position(), 0, byteCount)) {
++            return rust.process(input, output, byteCount)
++        }
++        scratch.limit(byteCount)
++        if (rust.process(scratch, output, byteCount) != byteCount) {
++            output.duplicate().put(scratch)
++        }
++        return byteCount
++    }
++
++    @Synchronized
++    override fun reset() {
++        rust.reset()
++        if (supported && handle != 0L) nativeReset(handle)
++    }
++
++    @Synchronized
++    fun setEqEnabled(enabled: Boolean) {
++        eqEnabled = enabled
++        apply()
++    }
++
++    @Synchronized
++    fun setEqBandGain(band: Int, gainDb: Float) {
++        if (band !in gains.indices) return
++        gains[band] = gainDb.coerceIn(-12f, 12f)
++        rust.setEqBandGain(band, gainDb)
++        apply()
++    }
++
++    @Synchronized
++    fun setAllEqBands(values: FloatArray) {
++        if (values.size != gains.size) return
++        for (i in gains.indices) gains[i] = values[i].coerceIn(-12f, 12f)
++        rust.setAllEqBands(values)
++        apply()
++    }
++
++    @Synchronized
++    fun close() {
++        if (handle != 0L) nativeDestroy(handle)
++        handle = 0L
++        supported = false
++    }
++
++    private fun apply() {
++        val state = EngineSwitch.state
++        applied = state
++        val active = supported && handle != 0L && state.engine
++        val cppEq = active && state.equalizer
++        rust.setEqEnabled(eqEnabled && !cppEq)
++        if (handle != 0L) {
++            nativeSetSound(handle, eqEnabled && cppEq, toLastWaveBands(), active && state.clarity)
++        }
++    }
++
++    /** Maps SPICa's 10 bands onto LastWave's 15 bands (linear on a log-frequency scale). */
++    private fun toLastWaveBands(): FloatArray =
++        FloatArray(TARGET_HZ.size) { i ->
++            val hz = TARGET_HZ[i]
++            val upper = SOURCE_HZ.indexOfFirst { it >= hz }
++            when {
++                upper == 0 -> gains.first()
++                upper < 0 -> gains.last()
++                else -> {
++                    val t = ln(hz / SOURCE_HZ[upper - 1]) / ln(SOURCE_HZ[upper] / SOURCE_HZ[upper - 1])
++                    gains[upper - 1] + (gains[upper] - gains[upper - 1]) * t
++                }
++            }
++        }
++
++    private external fun nativeCreate(): Long
++
++    private external fun nativeDestroy(handle: Long)
++
++    private external fun nativeConfigure(handle: Long, sampleRate: Int, channels: Int, format: Int, maxFrames: Int)
++
++    private external fun nativeProcess(
++        handle: Long,
++        input: ByteBuffer,
++        output: ByteBuffer,
++        inputOffset: Int,
++        outputOffset: Int,
++        byteCount: Int,
++    ): Boolean
++
++    private external fun nativeReset(handle: Long)
++
++    private external fun nativeSetSound(handle: Long, eq: Boolean, gains: FloatArray, clarity: Boolean)
++
++    private companion object {
++        val SOURCE_HZ = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
++        val TARGET_HZ =
++            floatArrayOf(25f, 40f, 63f, 100f, 160f, 250f, 400f, 630f, 1000f, 1600f, 2500f, 4000f, 6300f, 10000f, 16000f)
++    }
++}
+diff --git a/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/EngineSwitch.kt b/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/EngineSwitch.kt
+new file mode 100644
+index 0000000..a9ef255
+--- /dev/null
++++ b/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/EngineSwitch.kt
+@@ -0,0 +1,14 @@
++// SPDX-License-Identifier: GPL-3.0-only
++package me.spica27.spicamusic.engine
++
++/** The user's choices from Add-ons > Audio features. Written by the app, read by the audio thread. */
++object EngineSwitch {
++    data class State(
++        val engine: Boolean = false,
++        val equalizer: Boolean = true,
++        val clarity: Boolean = false,
++    )
++
++    @Volatile
++    var state = State()
++}
