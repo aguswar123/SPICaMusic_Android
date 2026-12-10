@@ -42,6 +42,7 @@ dependencies {
     // Common module
     api project(':common')
     implementation project(':feature-player-native-dsp')
+    implementation project(':feature-player-native-engine')
     
     // Storage API (for song data access)
     implementation project(':feature-library-data')

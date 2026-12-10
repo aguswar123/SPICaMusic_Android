@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="audio_features_title">Audio features</string>
+  <string name="audio_features_desc">Engine, sound, output and playback</string>
+  <string name="audio_group_engine">Engine</string>
+  <string name="audio_group_sound">Sound</string>
+  <string name="audio_group_output">Output</string>
+  <string name="audio_group_playback">Playback</string>
+  <string name="audio_engine">C++ audio engine</string>
+  <string name="audio_engine_desc">LastWave processing. Off = Rust engine only</string>
+  <string name="audio_clarity">Studio Clarity</string>
+  <string name="audio_clarity_desc">LastWave clarity processing</string>
+  <string name="audio_eq">Equalizer</string>
+  <string name="audio_eq_desc">Play your EQ settings through the C++ engine</string>
+  <string name="audio_peq">Parametric EQ &amp; AutoEQ</string>
+  <string name="audio_loudness">Loudness normalization (C++)</string>
+  <string name="audio_hires">Hi-res output</string>
+  <string name="audio_usb">USB DAC bit-perfect</string>
+  <string name="audio_dsd">DSD &amp; extra formats</string>
+  <string name="audio_automix">Automix</string>
+  <string name="audio_haptics">Music haptics</string>
+  <string name="audio_soon">Coming soon</string>
+</resources>

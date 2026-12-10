@@ -38,6 +38,11 @@ if(NOT soxr_source_POPULATED)
     set_target_properties(soxr PROPERTIES VERSION "" SOVERSION "")
 endif()
 
-add_library(spica_engine SHARED EngineInfo.cpp)
+add_library(spica_engine SHARED
+    EngineInfo.cpp
+    SpicaDspBridge.cpp
+    lastwave/DspProcessor.cpp
+    lastwave/ParametricEq.cpp)
+target_compile_options(spica_engine PRIVATE $<$<CONFIG:Debug>:-O2>)
 target_include_directories(spica_engine PRIVATE "${soxr_source_SOURCE_DIR}/src")
 target_link_libraries(spica_engine PRIVATE oboe::oboe soxr android log)

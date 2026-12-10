@@ -1,5 +1,8 @@
 package me.spica27.spicamusic
 
+import me.spica27.spicamusic.addons.audio.startAudioAddons
+import me.spica27.spicamusic.core.preferences.PreferencesManager
+import org.koin.android.ext.android.get
 import android.app.Application
 import androidx.annotation.OptIn
 import androidx.core.net.toUri
@@ -98,6 +101,7 @@ class App : Application() {
 
         // Koin 启动后：加载并应用持久化音效设置
         audioEffectsApplier.start(appScope)
+        startAudioAddons(get<PreferencesManager>(), appScope)
 
         // 播放历史保留窗裁剪：启动后台跑一次，把原始明细钉在保留窗内（只删明细、不动全时段汇总）
         appScope.launch {

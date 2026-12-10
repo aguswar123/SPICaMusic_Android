@@ -1,0 +1,89 @@
+package me.spica27.spicamusic.addons.audio
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.core.AddonManager
+import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.ui.about.AboutItemDivider
+import me.spica27.spicamusic.ui.about.AboutRow
+import me.spica27.spicamusic.ui.about.AboutScaffold
+import me.spica27.spicamusic.ui.about.AboutSectionCard
+
+@Composable
+fun AudioFeaturesScreen() {
+    val manager = rememberAddonManager()
+    val engineOn by manager.addonSwitch(AudioAddon.ENGINE).collectAsStateWithLifecycle(initialValue = false)
+
+    AboutScaffold(title = stringResource(R.string.audio_features_title)) {
+        item(key = "engine") {
+            AboutSectionCard(title = stringResource(R.string.audio_group_engine)) {
+                SwitchRow(AudioAddon.ENGINE, manager, enabled = true)
+            }
+        }
+        item(key = "sound") {
+            AboutSectionCard(title = stringResource(R.string.audio_group_sound)) {
+                SwitchRow(AudioAddon.CLARITY, manager, enabled = engineOn)
+                AboutItemDivider()
+                SwitchRow(AudioAddon.EQUALIZER, manager, enabled = engineOn)
+                AboutItemDivider()
+                SoonRow(R.string.audio_peq)
+                AboutItemDivider()
+                SoonRow(R.string.audio_loudness)
+            }
+        }
+        item(key = "output") {
+            AboutSectionCard(title = stringResource(R.string.audio_group_output)) {
+                SoonRow(R.string.audio_hires)
+                AboutItemDivider()
+                SoonRow(R.string.audio_usb)
+                AboutItemDivider()
+                SoonRow(R.string.audio_dsd)
+            }
+        }
+        item(key = "playback") {
+            AboutSectionCard(title = stringResource(R.string.audio_group_playback)) {
+                SoonRow(R.string.audio_automix)
+                AboutItemDivider()
+                SoonRow(R.string.audio_haptics)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    addon: AudioAddon,
+    manager: AddonManager,
+    enabled: Boolean,
+) {
+    val on by manager.addonSwitch(addon).collectAsStateWithLifecycle(initialValue = addon.defaultEnabled)
+    val scope = rememberCoroutineScope()
+    val toggle: () -> Unit = { scope.launch { manager.setEnabled(addon, !on) } }
+    AboutRow(
+        title = stringResource(addon.titleRes),
+        subtitle = stringResource(addon.descriptionRes),
+        icon = Icons.Default.GraphicEq,
+        onClick = if (enabled) toggle else null,
+        trailingContent = {
+            Switch(checked = on, enabled = enabled, onCheckedChange = { toggle() })
+        },
+    )
+}
+
+@Composable
+private fun SoonRow(titleRes: Int) {
+    AboutRow(
+        title = stringResource(titleRes),
+        subtitle = stringResource(R.string.audio_soon),
+        icon = Icons.Default.GraphicEq,
+        trailingContent = { Switch(checked = false, enabled = false, onCheckedChange = null) },
+    )
+}

@@ -29,6 +29,7 @@ import me.spica27.spicamusic.common.entity.AudioSourceFormat
 import me.spica27.spicamusic.common.entity.PlayHistory
 import me.spica27.spicamusic.dsp.SpicaDspAudioSink
 import me.spica27.spicamusic.dsp.NativeDspEngine
+import me.spica27.spicamusic.engine.CppDsp
 import me.spica27.spicamusic.player.api.IFFTProcessor
 import me.spica27.spicamusic.player.api.IMusicPlayer
 import me.spica27.spicamusic.player.api.PlayMode
@@ -75,11 +76,12 @@ class SpicaPlayer(
 
     // UI 音效控制与公共 PCM 输出层共用同一个 Rust/OxiMedia 引擎。
     private val _nativeDspEngine = NativeDspEngine()
+    private val _cppDsp = CppDsp(_nativeDspEngine)
     private val _nativeFftProcessor = NativeFftProcessor(_nativeDspEngine)
     override val fftProcessor: IFFTProcessor = _nativeFftProcessor
 
     override fun wrapAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
-        SpicaDspAudioSink(audioSink, _nativeDspEngine)
+        SpicaDspAudioSink(audioSink, _cppDsp)
 
 
     private val _initializing = AtomicBoolean(false)
@@ -474,6 +476,7 @@ class SpicaPlayer(
         // 3. 允许 release 后重新 init（例如服务重启场景）
         _initializing.set(false)
         // 4. 释放 FFT 处理器（取消线程池）
+        _cppDsp.close()
         _nativeDspEngine.close()
         // 5. 取消协程
         coroutineContext.cancel()
@@ -771,15 +774,15 @@ class SpicaPlayer(
     // ==================== 音效控制实现 ====================
 
     override fun setEQEnabled(enabled: Boolean) {
-        _nativeDspEngine.setEqEnabled(enabled)
+        _cppDsp.setEqEnabled(enabled)
     }
 
     override fun setEQBandGain(band: Int, gainDb: Float) {
-        _nativeDspEngine.setEqBandGain(band, gainDb)
+        _cppDsp.setEqBandGain(band, gainDb)
     }
 
     override fun setAllEQBands(gains: FloatArray) {
-        _nativeDspEngine.setAllEqBands(gains)
+        _cppDsp.setAllEqBands(gains)
     }
 
     override fun setLoudnessNormalizationEnabled(enabled: Boolean) {

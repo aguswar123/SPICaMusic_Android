@@ -15,9 +15,13 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - Source: https://github.com/Clash-Projects/LastWave-Native
 - Copyright (C) 2026 LastWave Authors
 - License: GPL-3.0-only
-- Its audio engine code is being brought into this fork in upcoming changes.
-  Copied files keep their original copyright headers.
+- DSP, equalizer and PCM conversion code is in
+  `feature-player-native-engine/src/main/cpp/lastwave/` with its original headers.
+  More of its audio engine follows in later changes.
 
 ## Other components
+
+- Oboe (Apache-2.0): https://github.com/google/oboe
+- libsoxr (LGPL-2.1-or-later): https://github.com/chirlu/soxr
 
 Third-party libraries keep their own licenses.
