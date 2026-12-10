@@ -1,0 +1,1 @@
+-keep class me.spica27.spicamusic.engine.NativeEngineInfo { *; }

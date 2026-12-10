@@ -88,6 +88,7 @@ android {
     }
     jniLibs {
       useLegacyPackaging = true
+      pickFirsts += '**/libc++_shared.so'
     }
   }
 }
@@ -117,6 +118,7 @@ dependencies {
   implementation project(':feature-library-data')
   implementation project(':feature-player-data')
   implementation project(':feature-player-native-dsp')
+  implementation project(':feature-player-native-engine')
   implementation project(':feature-lyrics-data')
   implementation project(':feature-library-domain')
   implementation project(':feature-player-domain')

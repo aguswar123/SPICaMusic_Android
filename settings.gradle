@@ -37,6 +37,7 @@ include ':core-preferences'
 include ':feature-library-data'
 include ':feature-player-data'
 include ':feature-player-native-dsp'
+include ':feature-player-native-engine'
 //include(':decoder_flac')
 //include(":starrysky")
 include ':feature-lyrics-data'
