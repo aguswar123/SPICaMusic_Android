@@ -124,5 +124,5 @@ jobs:
         with:
           name: ${{ steps.apk.outputs.file }}
           path: ${{ steps.apk.outputs.file }}
-          compression-level: 0
+          compression-level: 9
           retention-days: 14
