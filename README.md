@@ -6,7 +6,7 @@
 
 多来源歌词 · 原生音频处理 · 动态视觉效果
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 [![Android](https://img.shields.io/badge/Android-10+-green.svg)](https://developer.android.com)
 [![GitHub release](https://img.shields.io/github/v/release/yangSpica27/SPICaMusic_Android?include_prereleases)](https://github.com/yangSpica27/SPICaMusic_Android/releases)
 
@@ -75,4 +75,6 @@ Windows 使用 `gradlew.bat :app:assembleDebug`。生成的 APK 位于 `app/buil
 
 ## 许可证
 
-项目源码采用 [MIT License](LICENSE)。FFmpeg 解码器使用 [jellyfin-androidx-media](https://github.com/jellyfin/jellyfin-androidx-media/releases) 的预编译产物；FFmpeg 与其他第三方依赖遵循各自的许可证。
+This fork is licensed under [GPL-3.0-only](LICENSE). The original SPICaMusic code was released under the [MIT License](LICENSE-MIT). See [NOTICE.md](NOTICE.md) for credits.
+
+FFmpeg 解码器使用 [jellyfin-androidx-media](https://github.com/jellyfin/jellyfin-androidx-media/releases) 的预编译产物；FFmpeg 与其他第三方依赖遵循各自的许可证。

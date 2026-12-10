@@ -90,7 +90,7 @@ fun AboutScreen() {
                 AboutItemDivider()
                 AboutRow(
                     title = stringResource(R.string.about_app_license),
-                    subtitle = stringResource(R.string.about_app_license_subtitle),
+                    subtitle = stringResource(R.string.about_app_license_subtitle_gpl),
                     icon = Icons.Default.Description,
                     onClick = { backStack.add(AppLicenseRoute) },
                     trailingContent = { ChevronRightIcon() },

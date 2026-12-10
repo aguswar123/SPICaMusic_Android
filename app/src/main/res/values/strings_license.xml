@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="about_app_license_subtitle_gpl">Released under GPL-3.0</string>
+  <string name="license_fork_notice">This app is a modified version of SPICaMusic and is licensed under GPL-3.0-only. It comes with no warranty. Source code: github.com/aguswar123/SPICaMusic_Android\n\nOriginal SPICaMusic notice:</string>
+</resources>
