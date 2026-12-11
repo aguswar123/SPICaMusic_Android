@@ -52,4 +52,14 @@
   <string name="morph_font">Font</string>
   <string name="morph_font_inter">Inter</string>
   <string name="morph_font_system">System</string>
+  <string name="morph_demo_switch">Demo button</string>
+  <string name="morph_demo_desc">Show a floating test button with a sample Morph menu on every screen. Needs Morph on.</string>
+  <string name="morph_demo_cd">Morph demo menu</string>
+  <string name="morph_demo_grid">Grid</string>
+  <string name="morph_demo_list">List</string>
+  <string name="morph_demo_title">Title</string>
+  <string name="morph_demo_date_added">Date Added</string>
+  <string name="morph_demo_last_played">Last Played Date</string>
+  <string name="morph_demo_updated">Updated Date</string>
+  <string name="morph_demo_playlist_type">Playlist Type</string>
 </resources>

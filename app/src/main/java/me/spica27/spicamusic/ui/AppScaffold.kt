@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui
 
+import me.spica27.spicamusic.addons.morph.MorphDemoButton
 import android.app.Activity
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -129,6 +130,7 @@ fun AppScaffold() {
                     sharedTransitionScope = this,
                 )
             }
+            MorphDemoButton() // add-on hook: floating Morph test button
         }
     }
 }

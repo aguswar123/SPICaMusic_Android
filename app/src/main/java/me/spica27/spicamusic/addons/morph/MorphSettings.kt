@@ -65,6 +65,8 @@ data class MorphSettings(
     val alignment: String = "auto",
     val menuWidth: Float = -1f,
     val fontFamily: String = "inter",
+    // Testing
+    val demoButton: Boolean = false,
 )
 
 private fun Int.toTint(): Color? = if (this == 0) null else Color.valueOf(this)

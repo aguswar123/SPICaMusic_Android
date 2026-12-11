@@ -65,8 +65,6 @@ private fun MorphSortButton(
     spec: MorphSortSpec,
     active: Boolean,
 ) {
-    val store = rememberMorphSettingsStore()
-    val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
     val select = rememberUpdatedState(spec.onSelect)
     val titles = spec.options.map { stringResource(it.labelRes) }
     val items =
@@ -75,14 +73,33 @@ private fun MorphSortButton(
                 GlassMenuItemRecord(id = o.id, title = titles[i], icon = iconFor(o.id), checked = o.id == spec.selectedId)
             }
         }
+    val tint = (if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).toArgb()
+    MorphGlassButton(
+        items = items,
+        tint = tint,
+        label = stringResource(R.string.music_sort_cd),
+        onSelect = { select.value(it) },
+    )
+}
+
+/** The glass trigger button with the Morph menu. Used by the Music sort button and the demo button. */
+@Composable
+fun MorphGlassButton(
+    items: List<GlassMenuItemRecord>,
+    tint: Int,
+    label: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val store = rememberMorphSettingsStore()
+    val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
+    val select = rememberUpdatedState(onSelect)
     val menuConfig = remember(s) { s.toMenuConfig() }
     val triggerConfig = remember(s) { s.toTriggerConfig() }
-    val tint = (if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).toArgb()
-    val label = stringResource(R.string.music_sort_cd)
 
     AndroidView(
         modifier =
-            Modifier
+            modifier
                 .size(48.dp)
                 .semantics {
                     contentDescription = label
