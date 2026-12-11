@@ -1,0 +1,194 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphDemoButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphDemoButton.kt
+new file mode 100644
+index 0000000..71a3793
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphDemoButton.kt
+@@ -0,0 +1,66 @@
++package me.spica27.spicamusic.addons.morph
++
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.toArgb
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
++
++/**
++ * Hook for AppScaffold: a floating test button with a sample menu, shown on every screen
++ * when Morph is on and the "Demo button" setting is on. It does not touch any app data.
++ */
++@Composable
++fun MorphDemoButton() {
++    val manager = rememberAddonManager()
++    val store = rememberMorphSettingsStore()
++    val flow = remember(manager) { manager.isActive(MorphAddon) }
++    val active by flow.collectAsStateWithLifecycle(initialValue = false)
++    val settings by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
++    if (!active || !settings.demoButton) return
++
++    var layout by remember { mutableStateOf("list") }
++    var sort by remember { mutableStateOf("playlist_type") }
++    val grid = stringResource(R.string.morph_demo_grid)
++    val list = stringResource(R.string.morph_demo_list)
++    val sorts =
++        listOf(
++            "title" to stringResource(R.string.morph_demo_title),
++            "date_added" to stringResource(R.string.morph_demo_date_added),
++            "last_played" to stringResource(R.string.morph_demo_last_played),
++            "updated" to stringResource(R.string.morph_demo_updated),
++            "playlist_type" to stringResource(R.string.morph_demo_playlist_type),
++        )
++    val items =
++        remember(layout, sort, grid, list, sorts) {
++            buildList {
++                add(GlassMenuItemRecord(id = "grid", title = grid, icon = "grid", checked = layout == "grid"))
++                add(GlassMenuItemRecord(id = "list", title = list, icon = "list", checked = layout == "list"))
++                add(GlassMenuItemRecord(separator = true))
++                sorts.forEach { (id, title) -> add(GlassMenuItemRecord(id = id, title = title, checked = sort == id)) }
++            }
++        }
++
++    Box(Modifier.fillMaxSize()) {
++        MorphGlassButton(
++            items = items,
++            tint = MaterialTheme.colorScheme.onSurface.toArgb(),
++            label = stringResource(R.string.morph_demo_cd),
++            onSelect = { id -> if (id == "grid" || id == "list") layout = id else sort = id },
++            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
+index 4fde3f8..f7d56ae 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
+@@ -65,6 +65,8 @@ data class MorphSettings(
+     val alignment: String = "auto",
+     val menuWidth: Float = -1f,
+     val fontFamily: String = "inter",
++    // Testing
++    val demoButton: Boolean = false,
+ )
+ 
+ private fun Int.toTint(): Color? = if (this == 0) null else Color.valueOf(this)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
+index 1d7c47a..e731b3d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
+@@ -92,6 +92,16 @@ fun MorphSettingsScreen() {
+                     },
+                 )
+                 AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.morph_demo_switch),
++                    subtitle = stringResource(R.string.morph_demo_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { update { copy(demoButton = !demoButton) } },
++                    trailingContent = {
++                        Switch(checked = s.demoButton, onCheckedChange = { update { copy(demoButton = it) } })
++                    },
++                )
++                AboutItemDivider()
+                 AboutRow(
+                     title = stringResource(R.string.morph_reset),
+                     subtitle = stringResource(R.string.morph_reset_desc),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+index 3ba8deb..00c311a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+@@ -65,8 +65,6 @@ private fun MorphSortButton(
+     spec: MorphSortSpec,
+     active: Boolean,
+ ) {
+-    val store = rememberMorphSettingsStore()
+-    val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
+     val select = rememberUpdatedState(spec.onSelect)
+     val titles = spec.options.map { stringResource(it.labelRes) }
+     val items =
+@@ -75,14 +73,33 @@ private fun MorphSortButton(
+                 GlassMenuItemRecord(id = o.id, title = titles[i], icon = iconFor(o.id), checked = o.id == spec.selectedId)
+             }
+         }
++    val tint = (if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).toArgb()
++    MorphGlassButton(
++        items = items,
++        tint = tint,
++        label = stringResource(R.string.music_sort_cd),
++        onSelect = { select.value(it) },
++    )
++}
++
++/** The glass trigger button with the Morph menu. Used by the Music sort button and the demo button. */
++@Composable
++fun MorphGlassButton(
++    items: List<GlassMenuItemRecord>,
++    tint: Int,
++    label: String,
++    onSelect: (String) -> Unit,
++    modifier: Modifier = Modifier,
++) {
++    val store = rememberMorphSettingsStore()
++    val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
++    val select = rememberUpdatedState(onSelect)
+     val menuConfig = remember(s) { s.toMenuConfig() }
+     val triggerConfig = remember(s) { s.toTriggerConfig() }
+-    val tint = (if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).toArgb()
+-    val label = stringResource(R.string.music_sort_cd)
+ 
+     AndroidView(
+         modifier =
+-            Modifier
++            modifier
+                 .size(48.dp)
+                 .semantics {
+                     contentDescription = label
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+index 6ac295b..2a03853 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.ui
+ 
++import me.spica27.spicamusic.addons.morph.MorphDemoButton
+ import android.app.Activity
+ import androidx.compose.animation.SharedTransitionLayout
+ import androidx.compose.foundation.layout.fillMaxSize
+@@ -129,6 +130,7 @@ fun AppScaffold() {
+                     sharedTransitionScope = this,
+                 )
+             }
++            MorphDemoButton() // add-on hook: floating Morph test button
+         }
+     }
+ }
+diff --git a/app/src/main/res/values/strings_morph.xml b/app/src/main/res/values/strings_morph.xml
+index f30ee74..bbcbc32 100644
+--- a/app/src/main/res/values/strings_morph.xml
++++ b/app/src/main/res/values/strings_morph.xml
+@@ -52,4 +52,14 @@
+   <string name="morph_font">Font</string>
+   <string name="morph_font_inter">Inter</string>
+   <string name="morph_font_system">System</string>
++  <string name="morph_demo_switch">Demo button</string>
++  <string name="morph_demo_desc">Show a floating test button with a sample Morph menu on every screen. Needs Morph on.</string>
++  <string name="morph_demo_cd">Morph demo menu</string>
++  <string name="morph_demo_grid">Grid</string>
++  <string name="morph_demo_list">List</string>
++  <string name="morph_demo_title">Title</string>
++  <string name="morph_demo_date_added">Date Added</string>
++  <string name="morph_demo_last_played">Last Played Date</string>
++  <string name="morph_demo_updated">Updated Date</string>
++  <string name="morph_demo_playlist_type">Playlist Type</string>
+ </resources>
