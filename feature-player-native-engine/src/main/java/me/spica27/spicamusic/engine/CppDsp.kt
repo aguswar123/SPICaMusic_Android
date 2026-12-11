@@ -98,6 +98,7 @@ class CppDsp(
         if (rust.process(scratch, output, byteCount) != byteCount) {
             output.duplicate().put(scratch)
         }
+        if (rust.isFftEnabled.value) nativeSpectrumPush(handle, output, output.position(), byteCount)
         return byteCount
     }
 
@@ -147,6 +148,7 @@ class CppDsp(
 
     @Synchronized
     fun close() {
+        rust.setSpectrumSource(null)
         if (handle != 0L) nativeDestroy(handle)
         handle = 0L
         supported = false
@@ -157,6 +159,7 @@ class CppDsp(
         applied = state
         val active = supported && handle != 0L && state.engine
         val cppEq = active && state.equalizer
+        rust.setSpectrumSource(if (active) CppSpectrum else null)
         rust.setEqEnabled(eqEnabled && !cppEq)
         appliedLoudness = EngineSwitch.loudness.value.mode
         rust.setLoudnessEnabled(spicaLoudness && !(active && appliedLoudness != LoudnessMode.OFF))
@@ -182,6 +185,8 @@ class CppDsp(
     private external fun nativePack(handle: Long, floats: ByteBuffer, output: ByteBuffer, byteCount: Int)
 
     private external fun nativeReset(handle: Long)
+
+    private external fun nativeSpectrumPush(handle: Long, output: ByteBuffer, offset: Int, byteCount: Int)
 
     private external fun nativeSetSound(handle: Long, eq: Boolean, gains: FloatArray, clarity: Boolean, preset: Int)
 }

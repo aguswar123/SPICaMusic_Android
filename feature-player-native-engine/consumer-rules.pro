@@ -1,3 +1,4 @@
 -keep class me.spica27.spicamusic.engine.NativeEngineInfo { *; }
 -keep class me.spica27.spicamusic.engine.CppDsp { *; }
 -keep class com.lastwave.app.playback.eq.ParametricEqNative { *; }
+-keep class me.spica27.spicamusic.engine.CppSpectrum { *; }

@@ -8,6 +8,7 @@
 #include <cstring>
 #include <new>
 
+#include "SpectrumAnalyzer.h"
 #include "lastwave/DspProcessor.h"
 #include "lastwave/PcmConverter.h"
 
@@ -22,6 +23,9 @@ struct Session {
     PcmFormat format{PcmFormat::Int16};
     std::int32_t channels{2};
 };
+
+// One per process, so the reader thread can never outlive it.
+spica::SpectrumAnalyzer gSpectrum;
 
 Session* from(jlong handle) { return reinterpret_cast<Session*>(handle); }
 
@@ -62,6 +66,7 @@ SPICA_JNI(void, nativeConfigure)(JNIEnv*, jobject, jlong handle, jint sampleRate
     s->channels = channels;
     s->dsp.configure(static_cast<double>(sampleRate));
     s->dsp.reset();
+    gSpectrum.configure(sampleRate);
 }
 
 // Converts to float and runs the DSP. The result stays in `floats` for loudness.
@@ -88,7 +93,41 @@ SPICA_JNI(void, nativePack)(JNIEnv* env, jobject, jlong handle, jobject floats,
               s->format, out);
 }
 
-SPICA_JNI(void, nativeReset)(JNIEnv*, jobject, jlong handle) { from(handle)->dsp.reset(); }
+SPICA_JNI(void, nativeReset)(JNIEnv*, jobject, jlong handle) {
+    from(handle)->dsp.reset();
+    gSpectrum.reset();
+}
+
+// Feeds the visualizer with the final output, in the source format.
+SPICA_JNI(void, nativeSpectrumPush)(JNIEnv* env, jobject, jlong handle, jobject output,
+                                    jint offset, jint byteCount) {
+    Session* s = from(handle);
+    auto* data = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(output));
+    if (data == nullptr) return;
+    data += offset;
+    const std::size_t width = PcmConverter::bytesPerSample(s->format);
+    const auto channels = static_cast<std::size_t>(s->channels);
+    std::size_t frames = static_cast<std::size_t>(byteCount) / (width * channels);
+    float chunk[512];
+    while (frames > 0) {
+        const std::size_t take = std::min<std::size_t>(frames, 256);
+        if (!PcmConverter::toFloat(data, take * channels, s->format, chunk)) return;
+        gSpectrum.push(chunk, take, channels);
+        data += take * channels * width;
+        frames -= take;
+    }
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_me_spica27_spicamusic_engine_CppSpectrum_nativeAwait(JNIEnv* env, jobject, jlong after,
+                                                          jfloatArray output, jint timeoutMs) {
+    float bands[spica::SpectrumAnalyzer::kBandCount]{};
+    const auto sequence = gSpectrum.await(after, bands, timeoutMs);
+    if (sequence != after) {
+        env->SetFloatArrayRegion(output, 0, static_cast<jsize>(spica::SpectrumAnalyzer::kBandCount), bands);
+    }
+    return static_cast<jlong>(sequence);
+}
 
 SPICA_JNI(void, nativeSetSound)(JNIEnv* env, jobject, jlong handle, jboolean eq,
                                 jfloatArray gains, jboolean clarity, jint preset) {

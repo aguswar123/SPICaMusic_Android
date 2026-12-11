@@ -63,6 +63,7 @@ class NativeDspEngine : Closeable, PcmDspProcessor {
     @Volatile private var playbackActive = false
     @Volatile private var configured = false
     @Volatile private var lastBandSequence = 0L
+    @Volatile private var spectrumSource: SpectrumSource? = null
     @Volatile private var bandStateGeneration = 0L
     @Volatile private var closing = false
     private var pollBuffer = FloatArray(BAND_COUNT)
@@ -155,10 +156,23 @@ class NativeDspEngine : Closeable, PcmDspProcessor {
         }
     }
 
+    /** Null returns to the Rust analyzer. */
+    fun setSpectrumSource(source: SpectrumSource?) {
+        if (spectrumSource === source) return
+        synchronized(stateLock) {
+            spectrumSource = source
+            bandStateGeneration++
+            handle.get().takeIf { it != 0L }?.let {
+                nativeSetFftEnabled(it, source == null && _isFftEnabled.value)
+            }
+            clearSpectrumLocked()
+        }
+    }
+
     fun enableFft() {
         _isFftEnabled.value = true
         synchronized(stateLock) {
-            handle.get().takeIf { it != 0L }?.let { nativeSetFftEnabled(it, true) }
+            handle.get().takeIf { it != 0L }?.let { nativeSetFftEnabled(it, spectrumSource == null) }
         }
         wakeBandReader()
     }
@@ -221,7 +235,7 @@ class NativeDspEngine : Closeable, PcmDspProcessor {
                 eqEnabled,
                 loudnessEnabled,
                 targetLufs,
-                _isFftEnabled.value,
+                _isFftEnabled.value && spectrumSource == null,
             )
         }
     }
@@ -244,12 +258,13 @@ class NativeDspEngine : Closeable, PcmDspProcessor {
                 if (handle.get() != currentHandle) {
                     0L
                 } else {
-                    nativeAwaitBands(
-                        currentHandle,
-                        observedSequence,
-                        pollBuffer,
-                        BAND_WAIT_TIMEOUT_MS,
-                    )
+                    spectrumSource?.awaitBands(observedSequence, pollBuffer, BAND_WAIT_TIMEOUT_MS)
+                        ?: nativeAwaitBands(
+                            currentHandle,
+                            observedSequence,
+                            pollBuffer,
+                            BAND_WAIT_TIMEOUT_MS,
+                        )
                 }
             }
             if (sequence == 0L || sequence == observedSequence) continue
