@@ -21,6 +21,15 @@ As a whole it is distributed under the GNU General Public License v3.0 only
   `feature-player-native-engine/src/main/cpp/lastwave/` with its original headers.
   More of its audio engine follows in later changes.
 
+## Glass menu (Morph)
+
+- Source: https://github.com/rit3zh/expo-glass-custom-menu
+- Used in `app/src/main/java/me/spica27/spicamusic/addons/morph/engine/`.
+  The Android module was copied with only the Expo and React Native glue removed.
+- License: MIT. The notice is in `app/src/main/assets/license/mit-expo-glass-menu.txt`.
+- Inter font (`app/src/main/assets/fonts/Inter-Regular.ttf`): SIL Open Font License 1.1,
+  https://rsms.me/inter/
+
 ## Other components
 
 - Oboe (Apache-2.0): https://github.com/google/oboe

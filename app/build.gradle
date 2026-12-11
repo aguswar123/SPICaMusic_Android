@@ -137,6 +137,7 @@ dependencies {
   implementation libs.androidx.ui.tooling.preview
   implementation libs.androidautosize
   implementation libs.androidx.constraintlayout
+  implementation "androidx.customview:customview:1.1.0"
   testImplementation libs.junit
   testImplementation 'org.jetbrains.kotlinx:kotlinx-coroutines-test:1.11.0'
   androidTestImplementation libs.androidx.junit
