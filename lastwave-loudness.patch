@@ -1,0 +1,1181 @@
+diff --git a/app/src/main/java/com/lastwave/app/playback/LoudnessPrefs.kt b/app/src/main/java/com/lastwave/app/playback/LoudnessPrefs.kt
+new file mode 100644
+index 0000000..78f29fc
+--- /dev/null
++++ b/app/src/main/java/com/lastwave/app/playback/LoudnessPrefs.kt
+@@ -0,0 +1,86 @@
++package com.lastwave.app.playback
++
++import android.content.Context
++import android.util.Log
++import androidx.datastore.core.DataStore
++import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
++import androidx.datastore.preferences.core.Preferences
++import androidx.datastore.preferences.core.edit
++import androidx.datastore.preferences.core.emptyPreferences
++import androidx.datastore.preferences.core.floatPreferencesKey
++import androidx.datastore.preferences.core.stringPreferencesKey
++import androidx.datastore.preferences.preferencesDataStore
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.SharingStarted
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.catch
++import kotlinx.coroutines.flow.map
++import kotlinx.coroutines.flow.stateIn
++
++/**
++ * Dedicated DataStore file for loudness normalization, separate from the
++ * shared app preferences so the feature owns its keys and defaults.
++ */
++internal val Context.loudnessDataStore: DataStore<Preferences> by preferencesDataStore(
++    name = "loudness_prefs",
++    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
++)
++
++
++/**
++ * Persists loudness-normalization preferences (default OFF: zero behavior
++ * change until the user opts in). Exposes the combined [settings] plus the
++ * individual [mode] and [preampDb] StateFlows for collectors.
++ */
++class LoudnessPrefs(
++    private val context: Context,
++    applicationScope: CoroutineScope,
++) {
++    private object Keys {
++        val MODE = stringPreferencesKey("lw_loudness_mode")
++        val PREAMP_DB = floatPreferencesKey("lw_loudness_preamp_db")
++    }
++
++    private val data: Flow<Preferences> = context.loudnessDataStore.data
++        .catch { error ->
++            Log.e(TAG, "Loudness preferences unavailable; using safe defaults", error)
++            emit(emptyPreferences())
++        }
++
++    val settings: StateFlow<LoudnessSettings> = data
++        .map { prefs ->
++            LoudnessSettings(
++                mode = LoudnessMode.fromId(prefs[Keys.MODE]),
++                preampDb = sanitizePreamp(prefs[Keys.PREAMP_DB]),
++            )
++        }
++        .stateIn(applicationScope, SharingStarted.Eagerly, LoudnessSettings())
++
++    val mode: StateFlow<LoudnessMode> = data
++        .map { prefs -> LoudnessMode.fromId(prefs[Keys.MODE]) }
++        .stateIn(applicationScope, SharingStarted.Eagerly, LoudnessMode.OFF)
++
++    val preampDb: StateFlow<Float> = data
++        .map { prefs -> sanitizePreamp(prefs[Keys.PREAMP_DB]) }
++        .stateIn(applicationScope, SharingStarted.Eagerly, 0f)
++
++    suspend fun setMode(mode: LoudnessMode) {
++        context.loudnessDataStore.edit { it[Keys.MODE] = mode.id }
++    }
++
++    suspend fun setPreampDb(preampDb: Float) {
++        context.loudnessDataStore.edit { it[Keys.PREAMP_DB] = sanitizePreamp(preampDb) }
++    }
++
++    private fun sanitizePreamp(value: Float?): Float =
++        if (value != null && value.isFinite()) {
++            value.coerceIn(-LOUDNESS_PREAMP_MAX_DB, LOUDNESS_PREAMP_MAX_DB)
++        } else {
++            0f
++        }
++
++    private companion object {
++        const val TAG = "LoudnessPrefs"
++    }
++}
+diff --git a/app/src/main/java/com/lastwave/app/ui/settings/LoudnessModeDialog.kt b/app/src/main/java/com/lastwave/app/ui/settings/LoudnessModeDialog.kt
+new file mode 100644
+index 0000000..7514168
+--- /dev/null
++++ b/app/src/main/java/com/lastwave/app/ui/settings/LoudnessModeDialog.kt
+@@ -0,0 +1,98 @@
++package com.lastwave.app.ui.settings
++
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.foundation.verticalScroll
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.RadioButton
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.dp
++import com.lastwave.app.playback.LoudnessMode
++import me.spica27.spicamusic.R
++
++// From LastWave 5.3.0 SettingsAudioSection.kt (GPL-3.0-only)
++internal fun loudnessModeTitle(context: android.content.Context, mode: LoudnessMode): String = when (mode) {
++    LoudnessMode.TRACK -> context.getString(R.string.set_loud_track)
++    LoudnessMode.ALBUM -> context.getString(R.string.set_loud_album)
++    else -> context.getString(R.string.set_loud_off)
++}
++
++internal fun loudnessModeSubtitle(context: android.content.Context, mode: LoudnessMode): String = when (mode) {
++    LoudnessMode.TRACK -> context.getString(R.string.set_loud_track_sub)
++    LoudnessMode.ALBUM -> context.getString(R.string.set_loud_album_sub)
++    else -> context.getString(R.string.set_loud_off_sub)
++}
++
++@OptIn(ExperimentalMaterial3Api::class)
++@Composable
++internal fun LoudnessModeDialog(
++    current: LoudnessMode,
++    onSelect: (LoudnessMode) -> Unit,
++    onDismiss: () -> Unit,
++) {
++    AlertDialog(
++        onDismissRequest = onDismiss,
++        title = { Text(stringResource(R.string.set_loud_title)) },
++        text = {
++            Column(
++                modifier = Modifier.verticalScroll(rememberScrollState()),
++                verticalArrangement = Arrangement.spacedBy(4.dp),
++            ) {
++                Text(
++                    stringResource(R.string.set_loud_desc),
++                    style = MaterialTheme.typography.bodySmall,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
++                Spacer(Modifier.height(4.dp))
++                LoudnessMode.entries.forEach { mode ->
++                    val selected = mode == current
++                    Row(
++                        modifier = Modifier
++                            .fillMaxWidth()
++                            .clip(RoundedCornerShape(12.dp))
++                            .clickable { onSelect(mode) }
++                            .padding(vertical = 6.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                    ) {
++                        RadioButton(selected = selected, onClick = { onSelect(mode) })
++                        Spacer(Modifier.width(8.dp))
++                        Column(Modifier.weight(1f)) {
++                            Text(
++                                loudnessModeTitle(LocalContext.current, mode),
++                                style = MaterialTheme.typography.bodyMedium,
++                                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
++                            )
++                            Text(
++                                loudnessModeSubtitle(LocalContext.current, mode),
++                                style = MaterialTheme.typography.bodySmall,
++                                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                            )
++                        }
++                    }
++                }
++            }
++        },
++        confirmButton = {
++            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done)) }
++        },
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/App.kt b/app/src/main/java/me/spica27/spicamusic/App.kt
+index 80c1806..ee59842 100644
+--- a/app/src/main/java/me/spica27/spicamusic/App.kt
++++ b/app/src/main/java/me/spica27/spicamusic/App.kt
+@@ -2,6 +2,7 @@ package me.spica27.spicamusic
+ 
+ import com.lastwave.app.data.autoeq.AutoEqController
+ import com.lastwave.app.data.local.EqualizerPreferences
++import com.lastwave.app.playback.LoudnessPrefs
+ import me.spica27.spicamusic.addons.audio.lastWaveEqModule
+ import me.spica27.spicamusic.addons.audio.startAudioAddons
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+@@ -105,7 +106,7 @@ class App : Application() {
+ 
+         // Koin 启动后：加载并应用持久化音效设置
+         audioEffectsApplier.start(appScope)
+-        startAudioAddons(get<PreferencesManager>(), get<EqualizerPreferences>(), this, appScope)
++        startAudioAddons(get<PreferencesManager>(), get<EqualizerPreferences>(), this, get<LoudnessPrefs>(), appScope)
+         // Publishes the saved parametric EQ to the engine, also without any UI.
+         get<AutoEqController>()
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioAddons.kt b/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioAddons.kt
+index d040956..ea51cb3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioAddons.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioAddons.kt
+@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.combine
+ import kotlinx.coroutines.launch
+ import android.content.Context
+ import com.lastwave.app.data.local.EqualizerPreferences
++import com.lastwave.app.playback.LoudnessPrefs
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.core.Addon
+ import me.spica27.spicamusic.addons.core.AddonManager
+@@ -28,9 +29,11 @@ fun startAudioAddons(
+     preferences: PreferencesManager,
+     equalizer: EqualizerPreferences,
+     context: Context,
++    loudness: LoudnessPrefs,
+     scope: CoroutineScope,
+ ) {
+     val manager = AddonManager(AddonPreferences(preferences))
++    scope.launch { loudness.settings.collect { EngineSwitch.loudness.value = it } }
+     scope.launch {
+         combine(
+             manager.isActive(AudioAddon.ENGINE),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioFeaturesScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioFeaturesScene.kt
+index 0172b53..fa304b0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioFeaturesScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/audio/AudioFeaturesScene.kt
+@@ -13,6 +13,9 @@ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.lastwave.app.playback.ClarityPresets
++import com.lastwave.app.playback.LoudnessMode
++import com.lastwave.app.playback.LoudnessPrefs
++import com.lastwave.app.ui.settings.LoudnessModeDialog
+ import com.lastwave.app.ui.settings.ClarityPresetDialog
+ import com.lastwave.app.ui.settings.clarityPresetName
+ import kotlinx.coroutines.launch
+@@ -23,6 +26,7 @@ import me.spica27.spicamusic.ui.about.AboutItemDivider
+ import me.spica27.spicamusic.ui.about.AboutRow
+ import me.spica27.spicamusic.ui.about.AboutScaffold
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
++import org.koin.compose.koinInject
+ 
+ @Composable
+ fun AudioFeaturesScreen() {
+@@ -51,7 +55,7 @@ fun AudioFeaturesScreen() {
+                 AboutItemDivider()
+                 OpenRow(R.string.audio_peq, enabled = engineOn) { openAutoEq = true }
+                 AboutItemDivider()
+-                SoonRow(R.string.audio_loudness)
++                LoudnessRow(enabled = engineOn)
+             }
+         }
+         item(key = "output") {
+@@ -120,6 +124,34 @@ private fun ClarityPresetRow(enabled: Boolean) {
+     )
+ }
+ 
++@Composable
++private fun LoudnessRow(enabled: Boolean) {
++    val preferences: LoudnessPrefs = koinInject()
++    val mode by preferences.mode.collectAsStateWithLifecycle()
++    val scope = rememberCoroutineScope()
++    var open by remember { mutableStateOf(false) }
++    if (open) {
++        LoudnessModeDialog(
++            current = mode,
++            onSelect = { scope.launch { preferences.setMode(it) } },
++            onDismiss = { open = false },
++        )
++    }
++    val summary =
++        when {
++            !enabled -> R.string.audio_needs_engine
++            mode == LoudnessMode.TRACK -> R.string.set_loud_row_track
++            mode == LoudnessMode.ALBUM -> R.string.set_loud_row_album
++            else -> R.string.set_loud_row_off
++        }
++    AboutRow(
++        title = stringResource(R.string.set_loud_title),
++        subtitle = stringResource(summary),
++        icon = Icons.Default.GraphicEq,
++        onClick = if (enabled) ({ open = true }) else null,
++    )
++}
++
+ @Composable
+ private fun OpenRow(
+     titleRes: Int,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/audio/LastWaveEqModule.kt b/app/src/main/java/me/spica27/spicamusic/addons/audio/LastWaveEqModule.kt
+index fbcb442..a0d26c9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/audio/LastWaveEqModule.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/audio/LastWaveEqModule.kt
+@@ -6,7 +6,11 @@ import com.lastwave.app.data.autoeq.AutoEqCatalog
+ import com.lastwave.app.data.autoeq.AutoEqController
+ import com.lastwave.app.data.autoeq.AutoEqTargets
+ import com.lastwave.app.data.local.EqualizerPreferences
++import com.lastwave.app.playback.LoudnessPrefs
+ import com.lastwave.app.ui.settings.autoeq.AutoEqViewModel
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
+ import okhttp3.OkHttpClient
+ import org.koin.android.ext.koin.androidContext
+ import org.koin.core.module.dsl.viewModel
+@@ -21,6 +25,7 @@ val lastWaveEqModule =
+         single { AutoEqCatalog(androidContext(), OkHttpClient()) }
+         single { AutoEqTargets(androidContext()) }
+         single { AutoEqController(androidContext(), get(), get()) }
++        single { LoudnessPrefs(androidContext(), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+         viewModel { AutoEqViewModel(get(), get()) }
+         viewModel { LastWaveEqViewModel(get()) }
+     }
+diff --git a/app/src/main/res/values/strings_lastwave_loudness.xml b/app/src/main/res/values/strings_lastwave_loudness.xml
+new file mode 100644
+index 0000000..dbb1bac
+--- /dev/null
++++ b/app/src/main/res/values/strings_lastwave_loudness.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="set_loud_album">Album</string>
++  <string name="set_loud_album_sub">Keep intentional album dynamics (falls back to track tags)</string>
++  <string name="set_loud_desc">Evens out volume jumps between tracks. Bypassed in Bit-Perfect and USB exclusive modes.</string>
++  <string name="set_loud_off">Off</string>
++  <string name="set_loud_off_sub">Play tracks at their original level</string>
++  <string name="set_loud_row_album">Album • Keep intentional album dynamics</string>
++  <string name="set_loud_row_off">Off • Play tagged tracks at original level</string>
++  <string name="set_loud_row_track">Track • Match every track to -14 LUFS</string>
++  <string name="set_loud_title">Loudness Normalization</string>
++  <string name="set_loud_track">Track</string>
++  <string name="set_loud_track_sub">Match every track to -14 LUFS (needs ReplayGain tags)</string>
++</resources>
+diff --git a/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt b/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
+index 67de69c..75c88bf 100644
+--- a/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
++++ b/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
+@@ -613,6 +613,7 @@ class SpicaPlayer(
+ 
+         Timber.e("onMediaItemTransition $mediaItem $reason")
+         _currentMediaItem.value = mediaItem
++        _cppDsp.setAlbum(mediaItem?.mediaMetadata?.albumTitle?.toString())
+         _currentMediaItemIndex.value = browserInstance?.currentMediaItemIndex ?: -1
+         // 单曲循环时媒体 ID 可能不变，但进度会归零，因此也需要重新建立进度基准。
+         // 此处不读取 browser.currentPosition，因为回调期间它可能仍是上一媒体项的最终进度。
+@@ -786,7 +787,7 @@ class SpicaPlayer(
+     }
+ 
+     override fun setLoudnessNormalizationEnabled(enabled: Boolean) {
+-        _nativeDspEngine.setLoudnessEnabled(enabled)
++        _cppDsp.setLoudnessEnabled(enabled)
+     }
+ 
+     override fun setLoudnessTargetLufs(targetLufs: Float) {
+diff --git a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/PcmDspProcessor.kt b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/PcmDspProcessor.kt
+index b59a444..f55ae9a 100644
+--- a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/PcmDspProcessor.kt
++++ b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/PcmDspProcessor.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.dsp
+ 
++import androidx.media3.common.Format
+ import java.nio.ByteBuffer
+ 
+ /** 原生引擎与 Media3 音频输出层共用的交错 PCM 处理接口。 */
+@@ -17,4 +18,7 @@ interface PcmDspProcessor {
+     fun process(input: ByteBuffer, output: ByteBuffer, byteCount: Int): Int
+ 
+     fun reset()
++
++    /** Called with the decoded format when the sink is set up for a track. */
++    fun beginTrack(format: Format) {}
+ }
+diff --git a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
+index f4b20f8..eb0c0ec 100644
+--- a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
++++ b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
+@@ -63,6 +63,7 @@ class SpicaDspAudioSink(
+         if (configured) {
+             output = ByteBuffer.allocateDirect(chunkFrames * frameSize).order(ByteOrder.nativeOrder())
+             output.limit(0)
++            engine.beginTrack(format)
+         }
+     }
+ 
+diff --git a/feature-player-native-engine/build.gradle b/feature-player-native-engine/build.gradle
+index bdafeb9..953b502 100644
+--- a/feature-player-native-engine/build.gradle
++++ b/feature-player-native-engine/build.gradle
+@@ -41,5 +41,7 @@ android {
+ 
+ dependencies {
+   implementation 'com.google.oboe:oboe:1.10.0'
++  implementation libs.kotlinx.coroutines.core
++  implementation "androidx.media3:media3-extractor:${libs.versions.media3ExoplayerVersion.get()}"
+   implementation project(':feature-player-native-dsp')
+ }
+diff --git a/feature-player-native-engine/src/main/cpp/SpicaDspBridge.cpp b/feature-player-native-engine/src/main/cpp/SpicaDspBridge.cpp
+index ec40663..771b13d 100644
+--- a/feature-player-native-engine/src/main/cpp/SpicaDspBridge.cpp
++++ b/feature-player-native-engine/src/main/cpp/SpicaDspBridge.cpp
+@@ -7,7 +7,6 @@
+ #include <cstdint>
+ #include <cstring>
+ #include <new>
+-#include <vector>
+ 
+ #include "lastwave/DspProcessor.h"
+ #include "lastwave/PcmConverter.h"
+@@ -20,7 +19,6 @@ namespace {
+ 
+ struct Session {
+     DspProcessor dsp;
+-    std::vector<float> samples;
+     PcmFormat format{PcmFormat::Int16};
+     std::int32_t channels{2};
+ };
+@@ -58,30 +56,38 @@ SPICA_JNI(void, nativeDestroy)(JNIEnv*, jobject, jlong handle) { delete from(han
+ 
+ // format: 0 = 16-bit, 1 = 24-bit packed, 2 = 32-bit, 3 = float
+ SPICA_JNI(void, nativeConfigure)(JNIEnv*, jobject, jlong handle, jint sampleRate,
+-                                 jint channels, jint format, jint maxFrames) {
++                                 jint channels, jint format) {
+     Session* s = from(handle);
+     s->format = static_cast<PcmFormat>(format);
+     s->channels = channels;
+-    s->samples.assign(static_cast<std::size_t>(maxFrames) * static_cast<std::size_t>(channels), 0.0F);
+     s->dsp.configure(static_cast<double>(sampleRate));
+     s->dsp.reset();
+ }
+ 
++// Converts to float and runs the DSP. The result stays in `floats` for loudness.
+ SPICA_JNI(jboolean, nativeProcess)(JNIEnv* env, jobject, jlong handle, jobject input,
+-                                   jobject output, jint inputOffset, jint outputOffset,
+-                                   jint byteCount) {
++                                   jobject floats, jint inputOffset, jint byteCount) {
+     Session* s = from(handle);
+     auto* in = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(input));
+-    auto* out = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(output));
+-    const std::size_t width = PcmConverter::bytesPerSample(s->format);
+-    const std::size_t count = static_cast<std::size_t>(byteCount) / width;
+-    if (in == nullptr || out == nullptr || count > s->samples.size()) return JNI_FALSE;
+-    if (!PcmConverter::toFloat(in + inputOffset, count, s->format, s->samples.data())) return JNI_FALSE;
+-    s->dsp.process(s->samples.data(), static_cast<std::int32_t>(count) / s->channels, s->channels);
+-    fromFloat(s->samples.data(), count, s->format, out + outputOffset);
++    auto* samples = static_cast<float*>(env->GetDirectBufferAddress(floats));
++    const std::size_t count = static_cast<std::size_t>(byteCount) / PcmConverter::bytesPerSample(s->format);
++    if (in == nullptr || samples == nullptr) return JNI_FALSE;
++    if (!PcmConverter::toFloat(in + inputOffset, count, s->format, samples)) return JNI_FALSE;
++    s->dsp.process(samples, static_cast<std::int32_t>(count) / s->channels, s->channels);
+     return JNI_TRUE;
+ }
+ 
++// Converts the float samples back to the source format.
++SPICA_JNI(void, nativePack)(JNIEnv* env, jobject, jlong handle, jobject floats,
++                            jobject output, jint byteCount) {
++    Session* s = from(handle);
++    auto* samples = static_cast<float*>(env->GetDirectBufferAddress(floats));
++    auto* out = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(output));
++    if (samples == nullptr || out == nullptr) return;
++    fromFloat(samples, static_cast<std::size_t>(byteCount) / PcmConverter::bytesPerSample(s->format),
++              s->format, out);
++}
++
+ SPICA_JNI(void, nativeReset)(JNIEnv*, jobject, jlong handle) { from(handle)->dsp.reset(); }
+ 
+ SPICA_JNI(void, nativeSetSound)(JNIEnv* env, jobject, jlong handle, jboolean eq,
+diff --git a/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessNormalizer.kt b/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessNormalizer.kt
+new file mode 100644
+index 0000000..0136119
+--- /dev/null
++++ b/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessNormalizer.kt
+@@ -0,0 +1,233 @@
++package com.lastwave.app.playback
++
++import androidx.media3.common.Format
++import androidx.media3.extractor.metadata.vorbis.VorbisComment
++import androidx.media3.extractor.metadata.id3.TextInformationFrame
++import kotlin.math.log10
++import kotlin.math.pow
++
++/**
++ * Loudness-normalization mode. [OFF] (the default) leaves the signal
++ * untouched; [TRACK] matches every track's own loudness; [ALBUM] keeps
++ * intentional inter-track dynamics by using the album value, falling back
++ * to the track value when the album value is absent (and vice versa).
++ */
++enum class LoudnessMode(val id: String) {
++    OFF("off"),
++    TRACK("track"),
++    ALBUM("album");
++
++    companion object {
++        fun fromId(id: String?): LoudnessMode =
++            entries.firstOrNull { it.id == id?.trim()?.lowercase() } ?: OFF
++    }
++}
++
++/** ReplayGain tag keys (case-insensitive on read). */
++private const val KEY_TRACK_GAIN = "REPLAYGAIN_TRACK_GAIN"
++private const val KEY_ALBUM_GAIN = "REPLAYGAIN_ALBUM_GAIN"
++private const val KEY_TRACK_PEAK = "REPLAYGAIN_TRACK_PEAK"
++private const val KEY_ALBUM_PEAK = "REPLAYGAIN_ALBUM_PEAK"
++
++/** Target level, in LUFS, normalization aims for. */
++const val LOUDNESS_TARGET_LUFS = -14f
++
++/**
++ * ReplayGain 2.0 gains bring a track to -18 LUFS. Without this offset tagged
++ * files would play 4 dB quieter than measured streams at [LOUDNESS_TARGET_LUFS].
++ */
++private const val REPLAYGAIN_REFERENCE_LUFS = -18f
++
++/** Hard clamp applied to the final correction, in dB. */
++const val LOUDNESS_GAIN_CLAMP_DB = 15f
++
++/** Allowed user preamp range, in dB. */
++const val LOUDNESS_PREAMP_MAX_DB = 12f
++
++/**
++ * Parsed ReplayGain-1.0 values. Gains are in dB (adjustment that brings the
++ * track/album to the reference level); peaks are linear amplitudes where
++ * 1.0 equals 0 dBFS. Any field may be absent when the file carries no tags.
++ */
++data class ReplayGainTags(
++    val trackGainDb: Float? = null,
++    val albumGainDb: Float? = null,
++    val trackPeak: Float? = null,
++    val albumPeak: Float? = null,
++) {
++    val hasGain: Boolean get() = trackGainDb != null || albumGainDb != null
++}
++
++/**
++ * Pure ReplayGain-1.0 gain arithmetic: tag parsing plus the standard
++ * correction computation (stored gain + preamp, clamped, peak-guarded).
++ *
++ * Only gain/peak tag math lives here — no loudness measurement, no filters,
++ * no resampling. With no tags, or when [LoudnessMode.OFF] is selected, the
++ * correction is exactly 0 dB so the signal passes through unchanged.
++ */
++object LoudnessNormalizer {
++
++    /**
++     * Parses a gain string such as "-7.5 dB" or "3.0". Returns null for
++     * missing, non-numeric, non-finite, or implausible (> +/-51 dB) input.
++     */
++    fun parseDbString(value: String?): Float? {
++        if (value.isNullOrBlank()) return null
++        var text = value.trim().lowercase()
++        if (text.endsWith("db")) text = text.removeSuffix("db").trim()
++        val parsed = text.toFloatOrNull() ?: return null
++        if (!parsed.isFinite()) return null
++        if (parsed < -51f || parsed > 51f) return null
++        return parsed
++    }
++
++    /**
++     * Parses a peak string. The standard form is a linear amplitude such as
++     * "0.831" (1.0 = 0 dBFS, values above 1.0 indicate over-peak); a dB form
++     * such as "-1.6 dB" is also accepted and converted. Returns null for
++     * missing, non-numeric, non-positive, or implausible input.
++     */
++    fun parsePeakString(value: String?): Float? {
++        if (value.isNullOrBlank()) return null
++        val text = value.trim()
++        if (text.lowercase().endsWith("db")) {
++            val db = parseDbString(text) ?: return null
++            val linear = 10f.pow(db / 20f)
++            if (!linear.isFinite() || linear <= 0f || linear > 100f) return null
++            return linear
++        }
++        val linear = text.toFloatOrNull() ?: return null
++        if (!linear.isFinite() || linear <= 0f || linear > 100f) return null
++        return linear
++    }
++
++    /**
++     * Parses ReplayGain tags from a plain key/value map (file tags, cached
++     * metadata). Keys match case-insensitively; unknown keys are ignored.
++     */
++    fun parseFromMap(tags: Map<String, String>): ReplayGainTags {
++        if (tags.isEmpty()) return ReplayGainTags()
++        val normalized = HashMap<String, String>(tags.size)
++        for ((key, value) in tags) {
++            val clean = key.trim().uppercase()
++            if (clean.isNotEmpty() && !normalized.containsKey(clean)) {
++                normalized[clean] = value
++            }
++        }
++        return ReplayGainTags(
++            trackGainDb = parseDbString(normalized[KEY_TRACK_GAIN]),
++            albumGainDb = parseDbString(normalized[KEY_ALBUM_GAIN]),
++            trackPeak = parsePeakString(normalized[KEY_TRACK_PEAK]),
++            albumPeak = parsePeakString(normalized[KEY_ALBUM_PEAK]),
++        )
++    }
++
++    /**
++     * Extracts ReplayGain tags from an ExoPlayer [Format]'s container
++     * metadata where the demuxer exposes it: Vorbis comments (FLAC, Opus,
++     * Vorbis) carry the REPLAYGAIN_* keys directly; ID3 TXXX frames carry
++     * the key in the frame description. Returns empty tags when nothing is
++     * exposed rather than null, so callers can feed the result straight
++     * into [gainForTags].
++     */
++    fun parseFromFormat(format: Format?): ReplayGainTags {
++        val metadata = format?.metadata ?: return ReplayGainTags()
++        if (metadata.length() == 0) return ReplayGainTags()
++        val tags = HashMap<String, String>()
++        for (index in 0 until metadata.length()) {
++            when (val entry = metadata.get(index)) {
++                is VorbisComment -> {
++                    val key = entry.key.trim()
++                    if (key.isNotEmpty() && !tags.containsKey(key)) {
++                        tags[key] = entry.value
++                    }
++                }
++                is TextInformationFrame -> {
++                    val key = if (entry.id == "TXXX") entry.description.orEmpty() else entry.id
++                    val value = entry.value?.ifBlank { entry.values.firstOrNull().orEmpty() }.orEmpty()
++                    if (key.isNotBlank() && value.isNotBlank() && !tags.containsKey(key)) {
++                        tags[key] = value
++                    }
++                }
++                else -> Unit
++            }
++        }
++        return parseFromMap(tags)
++    }
++
++    /**
++     * Computes the correction for parsed tags under [mode].
++     *
++     * TRACK uses the track gain (falling back to album gain); ALBUM uses
++     * the album gain (falling back to track gain). The stored gain targets
++     * the ReplayGain reference, so the correction is that gain moved to
++     * [LOUDNESS_TARGET_LUFS], plus [preampDb], clamped to +/- [LOUDNESS_GAIN_CLAMP_DB];
++     * [applyPeakGuard] then lowers it if the corrected peak would exceed
++     * 0 dBFS while no limiter is engaged. Returns 0 dB when normalization
++     * is off or no usable gain tag is present.
++     */
++    fun gainForTags(
++        tags: ReplayGainTags?,
++        mode: LoudnessMode,
++        preampDb: Float = 0f,
++        limiterEngaged: Boolean = false,
++    ): Float {
++        if (mode == LoudnessMode.OFF || tags == null || !tags.hasGain) return 0f
++        val selectedGain = when (mode) {
++            LoudnessMode.ALBUM -> tags.albumGainDb ?: tags.trackGainDb
++            else -> tags.trackGainDb ?: tags.albumGainDb
++        } ?: return 0f
++        val selectedPeak = when (mode) {
++            LoudnessMode.ALBUM -> tags.albumPeak ?: tags.trackPeak
++            else -> tags.trackPeak ?: tags.albumPeak
++        }
++        val preamp = sanitizePreamp(preampDb)
++        val referenceOffset = LOUDNESS_TARGET_LUFS - REPLAYGAIN_REFERENCE_LUFS
++        val clamped = (selectedGain + referenceOffset + preamp).coerceIn(-LOUDNESS_GAIN_CLAMP_DB, LOUDNESS_GAIN_CLAMP_DB)
++        return applyPeakGuard(clamped, selectedPeak, limiterEngaged)
++    }
++
++    /**
++     * Computes the correction from a measured integrated loudness:
++     * gain = target - measured, plus [preampDb], clamped to +/-
++     * [LOUDNESS_GAIN_CLAMP_DB], then peak-guarded. Returns 0 dB for
++     * non-finite input.
++     */
++    fun gainForMeasuredLufs(
++        measuredLufs: Float,
++        targetLufs: Float = LOUDNESS_TARGET_LUFS,
++        preampDb: Float = 0f,
++        peakLinear: Float? = null,
++        limiterEngaged: Boolean = false,
++    ): Float {
++        if (!measuredLufs.isFinite() || !targetLufs.isFinite()) return 0f
++        val clamped = (targetLufs - measuredLufs + sanitizePreamp(preampDb))
++            .coerceIn(-LOUDNESS_GAIN_CLAMP_DB, LOUDNESS_GAIN_CLAMP_DB)
++        return applyPeakGuard(clamped, peakLinear, limiterEngaged)
++    }
++
++    /**
++     * Peak-limit guard: when the corrected peak (linear peak times the
++     * applied linear gain) would exceed 0 dBFS, the gain is lowered to the
++     * highest value that keeps the peak at or below full scale. Skipped
++     * when [limiterEngaged] is true or no valid peak is available. The
++     * guard only ever reduces gain, never raises it.
++     */
++    fun applyPeakGuard(gainDb: Float, peakLinear: Float?, limiterEngaged: Boolean): Float {
++        if (limiterEngaged) return gainDb
++        val peak = peakLinear ?: return gainDb
++        if (!peak.isFinite() || peak <= 0f) return gainDb
++        if (!gainDb.isFinite()) return 0f
++        val ceilingDb = 20f * log10(1f / peak)
++        if (!ceilingDb.isFinite()) return gainDb
++        return minOf(gainDb, ceilingDb)
++    }
++
++    private fun sanitizePreamp(preampDb: Float): Float =
++        if (preampDb.isFinite()) {
++            preampDb.coerceIn(-LOUDNESS_PREAMP_MAX_DB, LOUDNESS_PREAMP_MAX_DB)
++        } else {
++            0f
++        }
++}
+diff --git a/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessSettings.kt b/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessSettings.kt
+new file mode 100644
+index 0000000..e8e92af
+--- /dev/null
++++ b/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessSettings.kt
+@@ -0,0 +1,7 @@
++package com.lastwave.app.playback
++
++// From LastWave 5.3.0 LoudnessPrefs.kt (GPL-3.0-only)
++data class LoudnessSettings(
++    val mode: LoudnessMode = LoudnessMode.OFF,
++    val preampDb: Float = 0f,
++)
+diff --git a/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessStage.kt b/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessStage.kt
+new file mode 100644
+index 0000000..93b543b
+--- /dev/null
++++ b/feature-player-native-engine/src/main/java/com/lastwave/app/playback/LoudnessStage.kt
+@@ -0,0 +1,294 @@
++package com.lastwave.app.playback
++
++import androidx.media3.common.Format
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import java.nio.FloatBuffer
++import kotlin.math.PI
++import kotlin.math.abs
++import kotlin.math.ceil
++import kotlin.math.exp
++import kotlin.math.log10
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.pow
++import kotlin.math.tan
++import kotlinx.coroutines.flow.StateFlow
++
++/**
++ * Loudness normalization on the native Float32 output, i.e. ordinary playback.
++ * [AudioEffectsEngine] only runs when native DSP is unavailable, so without
++ * this stage the setting never reached normal playback at all.
++ *
++ * Tagged files use their ReplayGain values. Streams carry no tags, so their
++ * integrated loudness is measured live (BS.1770 K-weighting, EBU R128 gating)
++ * and the gain glides toward [LOUDNESS_TARGET_LUFS]. In ALBUM mode the
++ * measurement keeps running across consecutive tracks of one album, so a quiet
++ * interlude stays quieter than the album's loud tracks.
++ *
++ * Renderer thread only; the two StateFlows are only read.
++ */
++class LoudnessStage(
++    private val settings: StateFlow<LoudnessSettings>,
++    private val albumKey: StateFlow<String?>,
++) {
++    private val meter = LoudnessMeter()
++    private var tags = ReplayGainTags()
++    private var meterAlbumKey: String? = null
++    private var gainDb = 0f
++
++    /** Called from AudioSink.configure: Media3 passes the container metadata there. */
++    fun beginTrack(format: Format) {
++        tags = LoudnessNormalizer.parseFromFormat(format)
++        val key = albumKey.value
++        val sameAlbum = settings.value.mode == LoudnessMode.ALBUM && key != null && key == meterAlbumKey
++        if (!sameAlbum) {
++            meter.reset()
++            meterAlbumKey = key
++            // Start the unmeasured track no louder than unity: a brief dip
++            // while the meter settles is far less jarring than a blast.
++            gainDb = min(gainDb, 0f)
++        }
++    }
++
++    /** Scales [output] (interleaved native-order Float32) in place. */
++    fun process(output: ByteBuffer, channelCount: Int, sampleRate: Int) {
++        if (channelCount !in 1..2 || sampleRate <= 0) return
++        val current = settings.value
++        if (current.mode == LoudnessMode.OFF) {
++            if (gainDb == 0f) return
++        } else if (current.mode == LoudnessMode.ALBUM) {
++            val key = albumKey.value
++            if (key != meterAlbumKey) {
++                meter.reset()
++                meterAlbumKey = key
++            }
++        }
++
++        val samples = output.duplicate().order(ByteOrder.nativeOrder()).asFloatBuffer()
++        val frames = samples.remaining() / channelCount
++        if (frames == 0) return
++
++        val targetDb: Float
++        val timeConstantSec: Float
++        if (current.mode == LoudnessMode.OFF) {
++            targetDb = 0f
++            timeConstantSec = TAG_TIME_CONSTANT_SEC
++        } else if (tags.hasGain) {
++            meter.trackPeak(samples, channelCount)
++            targetDb = LoudnessNormalizer.gainForTags(tags, current.mode, current.preampDb)
++            timeConstantSec = TAG_TIME_CONSTANT_SEC
++        } else {
++            meter.measure(samples, channelCount, sampleRate)
++            val measured = meter.integratedLufs
++            targetDb = if (measured == null) {
++                gainDb
++            } else {
++                LoudnessNormalizer.gainForMeasuredLufs(
++                    measuredLufs = measured,
++                    preampDb = current.preampDb,
++                    peakLinear = meter.peak,
++                ).coerceAtMost(MAX_MEASURED_BOOST_DB)
++            }
++            timeConstantSec = if (targetDb < gainDb) ATTACK_TIME_CONSTANT_SEC else RELEASE_TIME_CONSTANT_SEC
++        }
++
++        // A new peak that the current boost would clip is cut at once; the
++        // smoothed glide would let the first loud transient distort.
++        val startDb = if (gainDb > 0f && meter.peak > 0f) {
++            min(gainDb, max(0f, -20f * log10(meter.peak)))
++        } else {
++            gainDb
++        }
++        val blend = 1f - exp(-(frames.toFloat() / sampleRate) / timeConstantSec)
++        val endDb = startDb + (targetDb - startDb) * blend
++        gainDb = endDb
++        applyRamp(samples, channelCount, frames, dbToLinear(startDb), dbToLinear(endDb))
++    }
++
++    private fun applyRamp(samples: FloatBuffer, channelCount: Int, frames: Int, from: Float, to: Float) {
++        if (from == 1f && to == 1f) return
++        val base = samples.position()
++        val step = (to - from) / frames
++        for (frame in 0 until frames) {
++            val gain = from + step * frame
++            val index = base + frame * channelCount
++            for (channel in 0 until channelCount) {
++                val scaled = samples.get(index + channel) * gain
++                samples.put(index + channel, if (gain > 1f) scaled.coerceIn(-1f, 1f) else scaled)
++            }
++        }
++    }
++
++    private fun dbToLinear(db: Float): Float = if (db == 0f) 1f else 10f.pow(db / 20f)
++
++    private companion object {
++        /** Tags are known up front, so only a click-free step is needed. */
++        const val TAG_TIME_CONSTANT_SEC = 0.03f
++        const val ATTACK_TIME_CONSTANT_SEC = 0.3f
++        const val RELEASE_TIME_CONSTANT_SEC = 1.5f
++        /** A quiet intro reads low; a large boost would then hit the drop hard. */
++        const val MAX_MEASURED_BOOST_DB = 6f
++    }
++}
++
++/** BS.1770-4 integrated loudness with EBU R128 absolute and relative gates. */
++private class LoudnessMeter {
++    private val filters = arrayOf(KWeightingFilter(), KWeightingFilter())
++    private var sampleRate = 0
++    private var subBlockFrames = 0
++    private var subBlockFill = 0
++    private var subBlockEnergy = 0.0
++    private val recentSubBlocks = DoubleArray(SUB_BLOCKS_PER_BLOCK)
++    private var recentCount = 0
++    private var recentIndex = 0
++    private val histogramCount = IntArray(HISTOGRAM_BINS)
++    private val histogramEnergy = DoubleArray(HISTOGRAM_BINS)
++    private var gatedBlocks = 0
++
++    var peak = 0f
++        private set
++    var integratedLufs: Float? = null
++        private set
++
++    fun reset() {
++        filters.forEach(KWeightingFilter::reset)
++        subBlockFill = 0
++        subBlockEnergy = 0.0
++        recentCount = 0
++        recentIndex = 0
++        histogramCount.fill(0)
++        histogramEnergy.fill(0.0)
++        gatedBlocks = 0
++        peak = 0f
++        integratedLufs = null
++    }
++
++    fun trackPeak(samples: FloatBuffer, channelCount: Int) {
++        val base = samples.position()
++        val count = (samples.remaining() / channelCount) * channelCount
++        for (i in 0 until count) peak = max(peak, abs(samples.get(base + i)))
++    }
++
++    fun measure(samples: FloatBuffer, channelCount: Int, rate: Int) {
++        if (rate != sampleRate) {
++            sampleRate = rate
++            filters.forEach { it.configure(rate) }
++            subBlockFrames = rate / 10
++            subBlockFill = 0
++            subBlockEnergy = 0.0
++        }
++        // A mono stream plays on both speakers: BS.1770 dual-mono weighting.
++        val channelWeight = if (channelCount == 1) 2.0 else 1.0
++        val base = samples.position()
++        val frames = samples.remaining() / channelCount
++        for (frame in 0 until frames) {
++            var energy = 0.0
++            for (channel in 0 until channelCount) {
++                val sample = samples.get(base + frame * channelCount + channel)
++                peak = max(peak, abs(sample))
++                val weighted = filters[channel].process(sample.toDouble())
++                energy += weighted * weighted
++            }
++            subBlockEnergy += energy * channelWeight
++            if (++subBlockFill == subBlockFrames) closeSubBlock()
++        }
++    }
++
++    /** 400 ms blocks with 75 % overlap, assembled from 100 ms sub-blocks. */
++    private fun closeSubBlock() {
++        recentSubBlocks[recentIndex] = subBlockEnergy / subBlockFrames
++        recentIndex = (recentIndex + 1) % SUB_BLOCKS_PER_BLOCK
++        if (recentCount < SUB_BLOCKS_PER_BLOCK) recentCount++
++        subBlockFill = 0
++        subBlockEnergy = 0.0
++        if (recentCount < SUB_BLOCKS_PER_BLOCK) return
++
++        val blockEnergy = recentSubBlocks.average()
++        val blockLufs = energyToLufs(blockEnergy)
++        if (!blockLufs.isFinite() || blockLufs <= ABSOLUTE_GATE_LUFS) return
++        val bin = ((blockLufs - ABSOLUTE_GATE_LUFS) * BINS_PER_LU).toInt().coerceIn(0, HISTOGRAM_BINS - 1)
++        histogramCount[bin]++
++        histogramEnergy[bin] += blockEnergy
++        if (++gatedBlocks >= MIN_BLOCKS_FOR_ESTIMATE) integratedLufs = computeIntegrated()
++    }
++
++    private fun computeIntegrated(): Float? {
++        val relativeGate = energyToLufs(sumEnergy(0) / gatedBlocks) + RELATIVE_GATE_LU
++        val firstBin = ceil((relativeGate - ABSOLUTE_GATE_LUFS) * BINS_PER_LU).toInt().coerceIn(0, HISTOGRAM_BINS - 1)
++        var count = 0
++        for (bin in firstBin until HISTOGRAM_BINS) count += histogramCount[bin]
++        if (count == 0) return null
++        return energyToLufs(sumEnergy(firstBin) / count).toFloat().takeIf { it.isFinite() }
++    }
++
++    private fun sumEnergy(fromBin: Int): Double {
++        var sum = 0.0
++        for (bin in fromBin until HISTOGRAM_BINS) sum += histogramEnergy[bin]
++        return sum
++    }
++
++    private fun energyToLufs(energy: Double): Double = -0.691 + 10.0 * log10(energy)
++
++    private companion object {
++        const val SUB_BLOCKS_PER_BLOCK = 4
++        const val ABSOLUTE_GATE_LUFS = -70.0
++        const val RELATIVE_GATE_LU = -10.0
++        const val BINS_PER_LU = 10.0
++        /** 0.1 LU bins spanning -70 .. +30 LUFS. */
++        const val HISTOGRAM_BINS = 1_000
++        /** ~0.8 s of audio before the first estimate drives the gain. */
++        const val MIN_BLOCKS_FOR_ESTIMATE = 5
++    }
++}
++
++/** BS.1770 K-weighting: high-shelf pre-filter then RLB high-pass, any sample rate. */
++private class KWeightingFilter {
++    private val shelf = DoubleArray(5)
++    private val highPass = DoubleArray(5)
++    private var shelfZ1 = 0.0
++    private var shelfZ2 = 0.0
++    private var highPassZ1 = 0.0
++    private var highPassZ2 = 0.0
++
++    fun configure(rate: Int) {
++        // Coefficient derivation from libebur128, exact at 48 kHz and valid at any rate.
++        var k = tan(PI * 1681.974450955533 / rate)
++        val vh = 10.0.pow(3.999843853973347 / 20.0)
++        val vb = vh.pow(0.4996667741545416)
++        var q = 0.7071752369554196
++        var a0 = 1.0 + k / q + k * k
++        shelf[0] = (vh + vb * k / q + k * k) / a0
++        shelf[1] = 2.0 * (k * k - vh) / a0
++        shelf[2] = (vh - vb * k / q + k * k) / a0
++        shelf[3] = 2.0 * (k * k - 1.0) / a0
++        shelf[4] = (1.0 - k / q + k * k) / a0
++
++        k = tan(PI * 38.13547087602444 / rate)
++        q = 0.5003270373238773
++        a0 = 1.0 + k / q + k * k
++        highPass[0] = 1.0
++        highPass[1] = -2.0
++        highPass[2] = 1.0
++        highPass[3] = 2.0 * (k * k - 1.0) / a0
++        highPass[4] = (1.0 - k / q + k * k) / a0
++        reset()
++    }
++
++    fun reset() {
++        shelfZ1 = 0.0
++        shelfZ2 = 0.0
++        highPassZ1 = 0.0
++        highPassZ2 = 0.0
++    }
++
++    fun process(x: Double): Double {
++        val s = shelf[0] * x + shelfZ1
++        shelfZ1 = shelf[1] * x - shelf[3] * s + shelfZ2
++        shelfZ2 = shelf[2] * x - shelf[4] * s
++        val y = highPass[0] * s + highPassZ1
++        highPassZ1 = highPass[1] * s - highPass[3] * y + highPassZ2
++        highPassZ2 = highPass[2] * s - highPass[4] * y
++        return y
++    }
++}
+diff --git a/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/CppDsp.kt b/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/CppDsp.kt
+index 60f1920..22216f4 100644
+--- a/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/CppDsp.kt
++++ b/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/CppDsp.kt
+@@ -1,8 +1,12 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ package me.spica27.spicamusic.engine
+ 
++import androidx.media3.common.Format
++import com.lastwave.app.playback.LoudnessMode
++import com.lastwave.app.playback.LoudnessStage
+ import java.nio.ByteBuffer
+ import java.nio.ByteOrder
++import kotlinx.coroutines.flow.MutableStateFlow
+ import me.spica27.spicamusic.dsp.NativeDspEngine
+ import me.spica27.spicamusic.dsp.PcmDspProcessor
+ 
+@@ -26,6 +30,14 @@ class CppDsp(
+     private var eqEnabled = false
+     private val gains = FloatArray(10)
+     private var scratch = ByteBuffer.allocateDirect(0)
++    private var floats = ByteBuffer.allocateDirect(0)
++    private var sampleRate = 0
++    private var channels = 0
++    private var sampleBytes = 2
++    private var spicaLoudness = false
++    private var appliedLoudness = LoudnessMode.OFF
++    private val albumKey = MutableStateFlow<String?>(null)
++    private val loudness = LoudnessStage(EngineSwitch.loudness, albumKey)
+ 
+     override val isAvailable: Boolean
+         get() = rust.isAvailable
+@@ -50,7 +62,14 @@ class CppDsp(
+             }
+         supported = ok && handle != 0L && format >= 0 && channelCount in 1..2
+         if (supported) {
+-            nativeConfigure(handle, sampleRate, channelCount, format, maxFrames)
++            nativeConfigure(handle, sampleRate, channelCount, format)
++            this.sampleRate = sampleRate
++            channels = channelCount
++            sampleBytes = intArrayOf(2, 3, 4, 4)[format]
++            val floatBytes = maxFrames * channelCount * 4
++            if (floats.capacity() < floatBytes) {
++                floats = ByteBuffer.allocateDirect(floatBytes).order(ByteOrder.nativeOrder())
++            }
+             val bytes = maxFrames * channelCount * 4
+             if (scratch.capacity() < bytes) {
+                 scratch = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
+@@ -62,14 +81,19 @@ class CppDsp(
+ 
+     @Synchronized
+     override fun process(input: ByteBuffer, output: ByteBuffer, byteCount: Int): Int {
+-        if (applied != EngineSwitch.state) apply()
++        if (applied != EngineSwitch.state || appliedLoudness != EngineSwitch.loudness.value.mode) apply()
+         if (!supported || handle == 0L || applied?.engine != true || byteCount > scratch.capacity()) {
+             return rust.process(input, output, byteCount)
+         }
+-        scratch.clear()
+-        if (!nativeProcess(handle, input, scratch, input.position(), 0, byteCount)) {
++        floats.clear()
++        if (!nativeProcess(handle, input, floats, input.position(), byteCount)) {
+             return rust.process(input, output, byteCount)
+         }
++        // LastWave order: loudness runs on the float output of the DSP.
++        floats.limit(byteCount / sampleBytes * 4)
++        loudness.process(floats, channels, sampleRate)
++        scratch.clear()
++        nativePack(handle, floats, scratch, byteCount)
+         scratch.limit(byteCount)
+         if (rust.process(scratch, output, byteCount) != byteCount) {
+             output.duplicate().put(scratch)
+@@ -77,6 +101,22 @@ class CppDsp(
+         return byteCount
+     }
+ 
++    @Synchronized
++    override fun beginTrack(format: Format) {
++        loudness.beginTrack(format)
++    }
++
++    /** SPICa's own loudness switch. Paused while LastWave loudness is in use. */
++    @Synchronized
++    fun setLoudnessEnabled(enabled: Boolean) {
++        spicaLoudness = enabled
++        apply()
++    }
++
++    fun setAlbum(album: String?) {
++        albumKey.value = album?.trim()?.lowercase()?.takeIf(String::isNotEmpty)
++    }
++
+     @Synchronized
+     override fun reset() {
+         rust.reset()
+@@ -118,6 +158,8 @@ class CppDsp(
+         val active = supported && handle != 0L && state.engine
+         val cppEq = active && state.equalizer
+         rust.setEqEnabled(eqEnabled && !cppEq)
++        appliedLoudness = EngineSwitch.loudness.value.mode
++        rust.setLoudnessEnabled(spicaLoudness && !(active && appliedLoudness != LoudnessMode.OFF))
+         if (handle != 0L) {
+             nativeSetSound(handle, cppEq && state.eqEnabled, state.eqGains.toFloatArray(), active && state.clarity, state.clarityPreset)
+         }
+@@ -127,17 +169,18 @@ class CppDsp(
+ 
+     private external fun nativeDestroy(handle: Long)
+ 
+-    private external fun nativeConfigure(handle: Long, sampleRate: Int, channels: Int, format: Int, maxFrames: Int)
++    private external fun nativeConfigure(handle: Long, sampleRate: Int, channels: Int, format: Int)
+ 
+     private external fun nativeProcess(
+         handle: Long,
+         input: ByteBuffer,
+-        output: ByteBuffer,
++        floats: ByteBuffer,
+         inputOffset: Int,
+-        outputOffset: Int,
+         byteCount: Int,
+     ): Boolean
+ 
++    private external fun nativePack(handle: Long, floats: ByteBuffer, output: ByteBuffer, byteCount: Int)
++
+     private external fun nativeReset(handle: Long)
+ 
+     private external fun nativeSetSound(handle: Long, eq: Boolean, gains: FloatArray, clarity: Boolean, preset: Int)
+diff --git a/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/EngineSwitch.kt b/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/EngineSwitch.kt
+index 6b276da..fab6770 100644
+--- a/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/EngineSwitch.kt
++++ b/feature-player-native-engine/src/main/java/me/spica27/spicamusic/engine/EngineSwitch.kt
+@@ -1,8 +1,14 @@
+ // SPDX-License-Identifier: GPL-3.0-only
+ package me.spica27.spicamusic.engine
+ 
++import com.lastwave.app.playback.LoudnessSettings
++import kotlinx.coroutines.flow.MutableStateFlow
++
+ /** The user's choices from Add-ons > Audio features. Written by the app, read by the audio thread. */
+ object EngineSwitch {
++    /** LastWave loudness choice, read by its LoudnessStage. */
++    val loudness = MutableStateFlow(LoudnessSettings())
++
+     data class State(
+         val engine: Boolean = false,
+         val equalizer: Boolean = true,
