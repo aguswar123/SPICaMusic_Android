@@ -2,6 +2,7 @@ package me.spica27.spicamusic
 
 import com.lastwave.app.data.autoeq.AutoEqController
 import com.lastwave.app.data.local.EqualizerPreferences
+import com.lastwave.app.playback.LoudnessPrefs
 import me.spica27.spicamusic.addons.audio.lastWaveEqModule
 import me.spica27.spicamusic.addons.audio.startAudioAddons
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -105,7 +106,7 @@ class App : Application() {
 
         // Koin 启动后：加载并应用持久化音效设置
         audioEffectsApplier.start(appScope)
-        startAudioAddons(get<PreferencesManager>(), get<EqualizerPreferences>(), this, appScope)
+        startAudioAddons(get<PreferencesManager>(), get<EqualizerPreferences>(), this, get<LoudnessPrefs>(), appScope)
         // Publishes the saved parametric EQ to the engine, also without any UI.
         get<AutoEqController>()
 

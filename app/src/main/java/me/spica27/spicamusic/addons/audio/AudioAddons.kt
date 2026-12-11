@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import android.content.Context
 import com.lastwave.app.data.local.EqualizerPreferences
+import com.lastwave.app.playback.LoudnessPrefs
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.core.AddonManager
@@ -28,9 +29,11 @@ fun startAudioAddons(
     preferences: PreferencesManager,
     equalizer: EqualizerPreferences,
     context: Context,
+    loudness: LoudnessPrefs,
     scope: CoroutineScope,
 ) {
     val manager = AddonManager(AddonPreferences(preferences))
+    scope.launch { loudness.settings.collect { EngineSwitch.loudness.value = it } }
     scope.launch {
         combine(
             manager.isActive(AudioAddon.ENGINE),

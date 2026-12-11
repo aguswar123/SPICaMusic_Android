@@ -613,6 +613,7 @@ class SpicaPlayer(
 
         Timber.e("onMediaItemTransition $mediaItem $reason")
         _currentMediaItem.value = mediaItem
+        _cppDsp.setAlbum(mediaItem?.mediaMetadata?.albumTitle?.toString())
         _currentMediaItemIndex.value = browserInstance?.currentMediaItemIndex ?: -1
         // 单曲循环时媒体 ID 可能不变，但进度会归零，因此也需要重新建立进度基准。
         // 此处不读取 browser.currentPosition，因为回调期间它可能仍是上一媒体项的最终进度。
@@ -786,7 +787,7 @@ class SpicaPlayer(
     }
 
     override fun setLoudnessNormalizationEnabled(enabled: Boolean) {
-        _nativeDspEngine.setLoudnessEnabled(enabled)
+        _cppDsp.setLoudnessEnabled(enabled)
     }
 
     override fun setLoudnessTargetLufs(targetLufs: Float) {

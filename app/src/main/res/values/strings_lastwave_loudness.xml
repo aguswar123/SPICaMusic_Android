@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="set_loud_album">Album</string>
+  <string name="set_loud_album_sub">Keep intentional album dynamics (falls back to track tags)</string>
+  <string name="set_loud_desc">Evens out volume jumps between tracks. Bypassed in Bit-Perfect and USB exclusive modes.</string>
+  <string name="set_loud_off">Off</string>
+  <string name="set_loud_off_sub">Play tracks at their original level</string>
+  <string name="set_loud_row_album">Album • Keep intentional album dynamics</string>
+  <string name="set_loud_row_off">Off • Play tagged tracks at original level</string>
+  <string name="set_loud_row_track">Track • Match every track to -14 LUFS</string>
+  <string name="set_loud_title">Loudness Normalization</string>
+  <string name="set_loud_track">Track</string>
+  <string name="set_loud_track_sub">Match every track to -14 LUFS (needs ReplayGain tags)</string>
+</resources>

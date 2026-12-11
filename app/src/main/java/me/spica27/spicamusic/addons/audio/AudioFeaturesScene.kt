@@ -13,6 +13,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lastwave.app.playback.ClarityPresets
+import com.lastwave.app.playback.LoudnessMode
+import com.lastwave.app.playback.LoudnessPrefs
+import com.lastwave.app.ui.settings.LoudnessModeDialog
 import com.lastwave.app.ui.settings.ClarityPresetDialog
 import com.lastwave.app.ui.settings.clarityPresetName
 import kotlinx.coroutines.launch
@@ -23,6 +26,7 @@ import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
+import org.koin.compose.koinInject
 
 @Composable
 fun AudioFeaturesScreen() {
@@ -51,7 +55,7 @@ fun AudioFeaturesScreen() {
                 AboutItemDivider()
                 OpenRow(R.string.audio_peq, enabled = engineOn) { openAutoEq = true }
                 AboutItemDivider()
-                SoonRow(R.string.audio_loudness)
+                LoudnessRow(enabled = engineOn)
             }
         }
         item(key = "output") {
@@ -115,6 +119,34 @@ private fun ClarityPresetRow(enabled: Boolean) {
             } else {
                 stringResource(R.string.audio_needs_engine)
             },
+        icon = Icons.Default.GraphicEq,
+        onClick = if (enabled) ({ open = true }) else null,
+    )
+}
+
+@Composable
+private fun LoudnessRow(enabled: Boolean) {
+    val preferences: LoudnessPrefs = koinInject()
+    val mode by preferences.mode.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    if (open) {
+        LoudnessModeDialog(
+            current = mode,
+            onSelect = { scope.launch { preferences.setMode(it) } },
+            onDismiss = { open = false },
+        )
+    }
+    val summary =
+        when {
+            !enabled -> R.string.audio_needs_engine
+            mode == LoudnessMode.TRACK -> R.string.set_loud_row_track
+            mode == LoudnessMode.ALBUM -> R.string.set_loud_row_album
+            else -> R.string.set_loud_row_off
+        }
+    AboutRow(
+        title = stringResource(R.string.set_loud_title),
+        subtitle = stringResource(summary),
         icon = Icons.Default.GraphicEq,
         onClick = if (enabled) ({ open = true }) else null,
     )

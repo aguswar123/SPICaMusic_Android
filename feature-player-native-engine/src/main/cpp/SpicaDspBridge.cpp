@@ -7,7 +7,6 @@
 #include <cstdint>
 #include <cstring>
 #include <new>
-#include <vector>
 
 #include "lastwave/DspProcessor.h"
 #include "lastwave/PcmConverter.h"
@@ -20,7 +19,6 @@ namespace {
 
 struct Session {
     DspProcessor dsp;
-    std::vector<float> samples;
     PcmFormat format{PcmFormat::Int16};
     std::int32_t channels{2};
 };
@@ -58,28 +56,36 @@ SPICA_JNI(void, nativeDestroy)(JNIEnv*, jobject, jlong handle) { delete from(han
 
 // format: 0 = 16-bit, 1 = 24-bit packed, 2 = 32-bit, 3 = float
 SPICA_JNI(void, nativeConfigure)(JNIEnv*, jobject, jlong handle, jint sampleRate,
-                                 jint channels, jint format, jint maxFrames) {
+                                 jint channels, jint format) {
     Session* s = from(handle);
     s->format = static_cast<PcmFormat>(format);
     s->channels = channels;
-    s->samples.assign(static_cast<std::size_t>(maxFrames) * static_cast<std::size_t>(channels), 0.0F);
     s->dsp.configure(static_cast<double>(sampleRate));
     s->dsp.reset();
 }
 
+// Converts to float and runs the DSP. The result stays in `floats` for loudness.
 SPICA_JNI(jboolean, nativeProcess)(JNIEnv* env, jobject, jlong handle, jobject input,
-                                   jobject output, jint inputOffset, jint outputOffset,
-                                   jint byteCount) {
+                                   jobject floats, jint inputOffset, jint byteCount) {
     Session* s = from(handle);
     auto* in = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(input));
-    auto* out = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(output));
-    const std::size_t width = PcmConverter::bytesPerSample(s->format);
-    const std::size_t count = static_cast<std::size_t>(byteCount) / width;
-    if (in == nullptr || out == nullptr || count > s->samples.size()) return JNI_FALSE;
-    if (!PcmConverter::toFloat(in + inputOffset, count, s->format, s->samples.data())) return JNI_FALSE;
-    s->dsp.process(s->samples.data(), static_cast<std::int32_t>(count) / s->channels, s->channels);
-    fromFloat(s->samples.data(), count, s->format, out + outputOffset);
+    auto* samples = static_cast<float*>(env->GetDirectBufferAddress(floats));
+    const std::size_t count = static_cast<std::size_t>(byteCount) / PcmConverter::bytesPerSample(s->format);
+    if (in == nullptr || samples == nullptr) return JNI_FALSE;
+    if (!PcmConverter::toFloat(in + inputOffset, count, s->format, samples)) return JNI_FALSE;
+    s->dsp.process(samples, static_cast<std::int32_t>(count) / s->channels, s->channels);
     return JNI_TRUE;
+}
+
+// Converts the float samples back to the source format.
+SPICA_JNI(void, nativePack)(JNIEnv* env, jobject, jlong handle, jobject floats,
+                            jobject output, jint byteCount) {
+    Session* s = from(handle);
+    auto* samples = static_cast<float*>(env->GetDirectBufferAddress(floats));
+    auto* out = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(output));
+    if (samples == nullptr || out == nullptr) return;
+    fromFloat(samples, static_cast<std::size_t>(byteCount) / PcmConverter::bytesPerSample(s->format),
+              s->format, out);
 }
 
 SPICA_JNI(void, nativeReset)(JNIEnv*, jobject, jlong handle) { from(handle)->dsp.reset(); }

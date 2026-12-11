@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package me.spica27.spicamusic.engine
 
+import androidx.media3.common.Format
+import com.lastwave.app.playback.LoudnessMode
+import com.lastwave.app.playback.LoudnessStage
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlinx.coroutines.flow.MutableStateFlow
 import me.spica27.spicamusic.dsp.NativeDspEngine
 import me.spica27.spicamusic.dsp.PcmDspProcessor
 
@@ -26,6 +30,14 @@ class CppDsp(
     private var eqEnabled = false
     private val gains = FloatArray(10)
     private var scratch = ByteBuffer.allocateDirect(0)
+    private var floats = ByteBuffer.allocateDirect(0)
+    private var sampleRate = 0
+    private var channels = 0
+    private var sampleBytes = 2
+    private var spicaLoudness = false
+    private var appliedLoudness = LoudnessMode.OFF
+    private val albumKey = MutableStateFlow<String?>(null)
+    private val loudness = LoudnessStage(EngineSwitch.loudness, albumKey)
 
     override val isAvailable: Boolean
         get() = rust.isAvailable
@@ -50,7 +62,14 @@ class CppDsp(
             }
         supported = ok && handle != 0L && format >= 0 && channelCount in 1..2
         if (supported) {
-            nativeConfigure(handle, sampleRate, channelCount, format, maxFrames)
+            nativeConfigure(handle, sampleRate, channelCount, format)
+            this.sampleRate = sampleRate
+            channels = channelCount
+            sampleBytes = intArrayOf(2, 3, 4, 4)[format]
+            val floatBytes = maxFrames * channelCount * 4
+            if (floats.capacity() < floatBytes) {
+                floats = ByteBuffer.allocateDirect(floatBytes).order(ByteOrder.nativeOrder())
+            }
             val bytes = maxFrames * channelCount * 4
             if (scratch.capacity() < bytes) {
                 scratch = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
@@ -62,19 +81,40 @@ class CppDsp(
 
     @Synchronized
     override fun process(input: ByteBuffer, output: ByteBuffer, byteCount: Int): Int {
-        if (applied != EngineSwitch.state) apply()
+        if (applied != EngineSwitch.state || appliedLoudness != EngineSwitch.loudness.value.mode) apply()
         if (!supported || handle == 0L || applied?.engine != true || byteCount > scratch.capacity()) {
             return rust.process(input, output, byteCount)
         }
-        scratch.clear()
-        if (!nativeProcess(handle, input, scratch, input.position(), 0, byteCount)) {
+        floats.clear()
+        if (!nativeProcess(handle, input, floats, input.position(), byteCount)) {
             return rust.process(input, output, byteCount)
         }
+        // LastWave order: loudness runs on the float output of the DSP.
+        floats.limit(byteCount / sampleBytes * 4)
+        loudness.process(floats, channels, sampleRate)
+        scratch.clear()
+        nativePack(handle, floats, scratch, byteCount)
         scratch.limit(byteCount)
         if (rust.process(scratch, output, byteCount) != byteCount) {
             output.duplicate().put(scratch)
         }
         return byteCount
+    }
+
+    @Synchronized
+    override fun beginTrack(format: Format) {
+        loudness.beginTrack(format)
+    }
+
+    /** SPICa's own loudness switch. Paused while LastWave loudness is in use. */
+    @Synchronized
+    fun setLoudnessEnabled(enabled: Boolean) {
+        spicaLoudness = enabled
+        apply()
+    }
+
+    fun setAlbum(album: String?) {
+        albumKey.value = album?.trim()?.lowercase()?.takeIf(String::isNotEmpty)
     }
 
     @Synchronized
@@ -118,6 +158,8 @@ class CppDsp(
         val active = supported && handle != 0L && state.engine
         val cppEq = active && state.equalizer
         rust.setEqEnabled(eqEnabled && !cppEq)
+        appliedLoudness = EngineSwitch.loudness.value.mode
+        rust.setLoudnessEnabled(spicaLoudness && !(active && appliedLoudness != LoudnessMode.OFF))
         if (handle != 0L) {
             nativeSetSound(handle, cppEq && state.eqEnabled, state.eqGains.toFloatArray(), active && state.clarity, state.clarityPreset)
         }
@@ -127,16 +169,17 @@ class CppDsp(
 
     private external fun nativeDestroy(handle: Long)
 
-    private external fun nativeConfigure(handle: Long, sampleRate: Int, channels: Int, format: Int, maxFrames: Int)
+    private external fun nativeConfigure(handle: Long, sampleRate: Int, channels: Int, format: Int)
 
     private external fun nativeProcess(
         handle: Long,
         input: ByteBuffer,
-        output: ByteBuffer,
+        floats: ByteBuffer,
         inputOffset: Int,
-        outputOffset: Int,
         byteCount: Int,
     ): Boolean
+
+    private external fun nativePack(handle: Long, floats: ByteBuffer, output: ByteBuffer, byteCount: Int)
 
     private external fun nativeReset(handle: Long)
 

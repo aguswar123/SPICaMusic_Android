@@ -63,6 +63,7 @@ class SpicaDspAudioSink(
         if (configured) {
             output = ByteBuffer.allocateDirect(chunkFrames * frameSize).order(ByteOrder.nativeOrder())
             output.limit(0)
+            engine.beginTrack(format)
         }
     }
 

@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.dsp
 
+import androidx.media3.common.Format
 import java.nio.ByteBuffer
 
 /** 原生引擎与 Media3 音频输出层共用的交错 PCM 处理接口。 */
@@ -17,4 +18,7 @@ interface PcmDspProcessor {
     fun process(input: ByteBuffer, output: ByteBuffer, byteCount: Int): Int
 
     fun reset()
+
+    /** Called with the decoded format when the sink is set up for a track. */
+    fun beginTrack(format: Format) {}
 }
