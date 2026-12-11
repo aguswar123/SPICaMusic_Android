@@ -190,14 +190,6 @@ fun MorphSettingsScreen() {
                     s.alignment,
                 ) { update { copy(alignment = it) } }
                 OptionalSliderRow(stringResource(R.string.morph_width), s.menuWidth, 250f..400f, 250f, "dp") { update { copy(menuWidth = it) } }
-                ChoiceRow(
-                    stringResource(R.string.morph_font),
-                    listOf(
-                        "inter" to stringResource(R.string.morph_font_inter),
-                        "system" to stringResource(R.string.morph_font_system),
-                    ),
-                    s.fontFamily,
-                ) { update { copy(fontFamily = it) } }
             }
         }
     }

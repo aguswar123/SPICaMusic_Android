@@ -64,7 +64,6 @@ data class MorphSettings(
     val colorScheme: String = "auto",
     val alignment: String = "auto",
     val menuWidth: Float = -1f,
-    val fontFamily: String = "inter",
     // Testing
     val demoButton: Boolean = false,
 )

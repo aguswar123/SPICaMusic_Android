@@ -49,9 +49,6 @@
   <string name="morph_center">Center</string>
   <string name="morph_end">End</string>
   <string name="morph_width">Menu width</string>
-  <string name="morph_font">Font</string>
-  <string name="morph_font_inter">Inter</string>
-  <string name="morph_font_system">System</string>
   <string name="morph_demo_switch">Demo button</string>
   <string name="morph_demo_desc">Show a floating test button with a sample Morph menu on every screen. Needs Morph on.</string>
   <string name="morph_demo_cd">Morph demo menu</string>

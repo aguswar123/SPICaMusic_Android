@@ -78,7 +78,7 @@ internal class GlassMenuSession(
     val margin = 16f * density
     availableWidth = windowWidth - margin * 2f
     content.dark = anchor.isDark()
-    content.setItems(anchor.items, anchor.menuWidth, availableWidth, anchor.fontFamily)
+    content.setItems(anchor.items, anchor.menuWidth, availableWidth)
     overlay.anchorRect(anchor, source)
     throughRect.set(through ?: source)
 
@@ -114,7 +114,7 @@ internal class GlassMenuSession(
 
   fun refreshItems() {
     if (!expanded) return
-    content.setItems(anchor.items, anchor.menuWidth, availableWidth, anchor.fontFamily)
+    content.setItems(anchor.items, anchor.menuWidth, availableWidth)
     val height = min(content.height, maximumHeight)
     maximumScroll = max(content.height - height, 0f)
     scroll = min(scroll, maximumScroll)

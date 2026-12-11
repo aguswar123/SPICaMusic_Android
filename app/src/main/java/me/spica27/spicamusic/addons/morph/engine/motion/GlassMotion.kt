@@ -263,6 +263,10 @@ internal class GlassMotion {
     if (abs(shell.left - source.left) > epsilon || abs(shell.top - source.top) > epsilon ||
       abs(shell.right - source.right) > epsilon || abs(shell.bottom - source.bottom) > epsilon
     ) return false
+    // Morph add-on: do not cut the spring while the button is still moving, or the end looks abrupt.
+    val side = min(source.width(), source.height())
+    val lobeSpeed = max(max(sourceX.speed, sourceY.speed), max(max(sourceWidth.speed, sourceHeight.speed), sourceScale.speed * side))
+    if (lobeSpeed > RestSpeed * density) return false
     val incoming = frame.bounds
     return incoming.left >= source.left - epsilon && incoming.top >= source.top - epsilon &&
       incoming.right <= source.right + epsilon && incoming.bottom <= source.bottom + epsilon &&
@@ -351,6 +355,7 @@ internal class GlassMotion {
     const val GeometrySpeed = 0.7f
     const val MaxGrowth = 1.2f
     const val ClosePinch = .84f
+    const val RestSpeed = 8f
     const val RowsBlur = 18f
     const val PortalBlur = 6f
     const val CorrectionDelay = 0.1f * GeometrySpeed

@@ -137,7 +137,6 @@ fun MorphGlassButton(
             v.cornerRadius = s.cornerRadius.takeIf { it >= 0f }
             if (v.colorScheme != s.colorScheme) v.colorScheme = s.colorScheme
             v.menuWidth = s.menuWidth.takeIf { it >= 0f }
-            v.fontFamily = if (s.fontFamily == "system") "sans-serif" else null
             v.alignment = s.alignment
             (v.getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(tint)
         },

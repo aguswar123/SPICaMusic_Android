@@ -21,6 +21,9 @@ internal class GlassSpring(
   private var velocity = 0f
   private var destination = 0f
   private var spec = GlassSpringSpec(1f, 0.3f)
+  /** Current speed (always positive). */
+  val speed: Float get() = abs(velocity)
+
   val isSettled: Boolean
     get() = abs(value - destination) < valueTolerance && abs(velocity) < velocityTolerance
 

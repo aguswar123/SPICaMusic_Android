@@ -65,8 +65,9 @@ internal class GlassMenuContent(
     private set
   var dark = true
 
-  fun setItems(items: List<GlassMenuItemRecord>, requestedWidth: Float?, maximumWidth: Float, fontFamily: String?) {
-    val typeface = resolveTypeface(fontFamily)
+  fun setItems(items: List<GlassMenuItemRecord>, requestedWidth: Float?, maximumWidth: Float) {
+    // Same font as the rest of the app (the system default).
+    val typeface = Typeface.DEFAULT
     val fontScale = min(context.resources.configuration.fontScale, 1.35f)
     titlePaint.typeface = typeface
     subtitlePaint.typeface = typeface
@@ -115,14 +116,6 @@ internal class GlassMenuContent(
   }
 
   private fun hasIcon(item: GlassMenuItemRecord) = item.icon != null || item.iconPath != null || item.iconSlot != null
-
-  private fun resolveTypeface(family: String?): Typeface {
-    if (family != null) {
-      return Typeface.create(family, Typeface.NORMAL)
-    }
-    return runCatching { Typeface.createFromAsset(context.assets, "fonts/Inter-Regular.ttf") }
-      .getOrDefault(Typeface.DEFAULT)
-  }
 
   fun rowAt(x: Float, y: Float): GlassRow? =
     rows.firstOrNull { it.selectable && y >= it.rect.top && y < it.rect.bottom && x >= 0f && x <= width }

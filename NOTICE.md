@@ -27,8 +27,6 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - Used in `app/src/main/java/me/spica27/spicamusic/addons/morph/engine/`.
   The Android module was copied with only the Expo and React Native glue removed.
 - License: MIT. The notice is in `app/src/main/assets/license/mit-expo-glass-menu.txt`.
-- Inter font (`app/src/main/assets/fonts/Inter-Regular.ttf`): SIL Open Font License 1.1,
-  https://rsms.me/inter/
 
 ## Other components
 
