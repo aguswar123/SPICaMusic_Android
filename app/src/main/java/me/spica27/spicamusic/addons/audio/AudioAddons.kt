@@ -21,6 +21,7 @@ enum class AudioAddon(
 ) : Addon {
     ENGINE("cpp_engine", R.string.audio_engine, R.string.audio_engine_desc),
     CLARITY("clarity", R.string.audio_clarity, R.string.audio_clarity_desc, true),
+    HIRES("cpp_hires", R.string.audio_hires, R.string.audio_hires_desc, true),
     EQUALIZER("cpp_eq", R.string.audio_eq, R.string.audio_eq_desc, true),
 }
 
@@ -44,6 +45,7 @@ fun startAudioAddons(
         ) { engine, useCppEq, clarity, eq, preset ->
             EngineSwitch.State(engine, useCppEq, clarity, eq.enabled, eq.gainsDb, preset)
         }
+            .combine(manager.isActive(AudioAddon.HIRES)) { state, hiRes -> state.copy(hiRes = hiRes) }
             .collect { EngineSwitch.state = it }
     }
 }

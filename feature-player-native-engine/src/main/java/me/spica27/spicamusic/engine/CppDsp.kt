@@ -34,6 +34,10 @@ class CppDsp(
     private var sampleRate = 0
     private var channels = 0
     private var sampleBytes = 2
+    private var sourceFormat = -1
+    private var floatOutput = false
+    private var maxFrames = 0
+    private var channelMask = -1
     private var spicaLoudness = false
     private var appliedLoudness = LoudnessMode.OFF
     private val albumKey = MutableStateFlow<String?>(null)
@@ -61,6 +65,10 @@ class CppDsp(
                 else -> -1
             }
         supported = ok && handle != 0L && format >= 0 && channelCount in 1..2
+        sourceFormat = format
+        floatOutput = false
+        this.maxFrames = maxFrames
+        this.channelMask = channelMask
         if (supported) {
             nativeConfigure(handle, sampleRate, channelCount, format)
             this.sampleRate = sampleRate
@@ -79,14 +87,45 @@ class CppDsp(
         return ok
     }
 
+    /** LastWave keeps its output in float. Only needed when the source is not float already. */
+    @Synchronized
+    override fun preferFloatOutput(): Boolean {
+        val state = EngineSwitch.state
+        return supported && state.engine && state.hiRes && sourceFormat != FLOAT
+    }
+
+    @Synchronized
+    override fun useFloatOutput(enabled: Boolean) {
+        if (!enabled || !supported) return
+        // The Rust stage runs last, so it has to read and write float too.
+        rust.configure(sampleRate, channels, MEDIA3_FLOAT, maxFrames, channelMask)
+        // The sink now expects float even if Rust refused; processFloat then skips it.
+        floatOutput = true
+        apply()
+    }
+
+    /** Float output keeps this path even if the engine is switched off mid-song. */
+    private fun processFloat(input: ByteBuffer, output: ByteBuffer, byteCount: Int): Int {
+        val active = applied?.engine == true
+        floats.clear()
+        if (!nativeProcess(handle, input, floats, input.position(), byteCount, active)) return -1
+        floats.limit(byteCount / sampleBytes * 4)
+        if (active) loudness.process(floats, channels, sampleRate)
+        val bytes = floats.limit()
+        if (rust.process(floats, output, bytes) != bytes) output.duplicate().put(floats.duplicate())
+        if (rust.isFftEnabled.value) nativeSpectrumPush(handle, output, output.position(), bytes, true)
+        return byteCount
+    }
+
     @Synchronized
     override fun process(input: ByteBuffer, output: ByteBuffer, byteCount: Int): Int {
         if (applied != EngineSwitch.state || appliedLoudness != EngineSwitch.loudness.value.mode) apply()
+        if (floatOutput && handle != 0L) return processFloat(input, output, byteCount)
         if (!supported || handle == 0L || applied?.engine != true || byteCount > scratch.capacity()) {
             return rust.process(input, output, byteCount)
         }
         floats.clear()
-        if (!nativeProcess(handle, input, floats, input.position(), byteCount)) {
+        if (!nativeProcess(handle, input, floats, input.position(), byteCount, true)) {
             return rust.process(input, output, byteCount)
         }
         // LastWave order: loudness runs on the float output of the DSP.
@@ -98,7 +137,7 @@ class CppDsp(
         if (rust.process(scratch, output, byteCount) != byteCount) {
             output.duplicate().put(scratch)
         }
-        if (rust.isFftEnabled.value) nativeSpectrumPush(handle, output, output.position(), byteCount)
+        if (rust.isFftEnabled.value) nativeSpectrumPush(handle, output, output.position(), byteCount, false)
         return byteCount
     }
 
@@ -180,13 +219,19 @@ class CppDsp(
         floats: ByteBuffer,
         inputOffset: Int,
         byteCount: Int,
+        runDsp: Boolean,
     ): Boolean
 
     private external fun nativePack(handle: Long, floats: ByteBuffer, output: ByteBuffer, byteCount: Int)
 
     private external fun nativeReset(handle: Long)
 
-    private external fun nativeSpectrumPush(handle: Long, output: ByteBuffer, offset: Int, byteCount: Int)
+    private external fun nativeSpectrumPush(handle: Long, output: ByteBuffer, offset: Int, byteCount: Int, isFloat: Boolean)
 
     private external fun nativeSetSound(handle: Long, eq: Boolean, gains: FloatArray, clarity: Boolean, preset: Int)
+
+    private companion object {
+        const val FLOAT = 3
+        const val MEDIA3_FLOAT = 4
+    }
 }

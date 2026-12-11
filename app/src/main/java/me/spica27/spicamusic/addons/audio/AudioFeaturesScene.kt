@@ -60,7 +60,7 @@ fun AudioFeaturesScreen() {
         }
         item(key = "output") {
             AboutSectionCard(title = stringResource(R.string.audio_group_output)) {
-                SoonRow(R.string.audio_hires)
+                SwitchRow(AudioAddon.HIRES, manager, enabled = engineOn)
                 AboutItemDivider()
                 SoonRow(R.string.audio_usb)
                 AboutItemDivider()

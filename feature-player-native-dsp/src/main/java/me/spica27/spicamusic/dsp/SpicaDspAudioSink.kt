@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.dsp
 
+import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -22,6 +23,7 @@ class SpicaDspAudioSink(
     private var configured = false
     private var sampleRate = 0
     private var frameSize = 0
+    private var outputFrameSize = 0
     private var source: ByteBuffer? = null
     private var sourceStart = 0
     private var sourceChunkEnd = 0
@@ -48,7 +50,6 @@ class SpicaDspAudioSink(
     }
 
     override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
-        super.configure(audioSinkConfig)
         clearPending()
         val format = audioSinkConfig.format
         val linearPcm = format.sampleMimeType == MimeTypes.AUDIO_RAW &&
@@ -60,12 +61,33 @@ class SpicaDspAudioSink(
         // 原生层只接受能逐样本编解码的编码（不含大端浮点和 double），其余由 configure 拒绝后直接旁路。
         configured = linearPcm && engine.isAvailable &&
             engine.configure(format.sampleRate, format.channelCount, format.pcmEncoding, chunkFrames, format.channelMask)
+        val floatOutput = configured && engine.preferFloatOutput() && configureFloat(audioSinkConfig)
+        if (!floatOutput) super.configure(audioSinkConfig)
+        if (configured) engine.useFloatOutput(floatOutput)
+        outputFrameSize = if (floatOutput) format.channelCount * Float.SIZE_BYTES else frameSize
         if (configured) {
-            output = ByteBuffer.allocateDirect(chunkFrames * frameSize).order(ByteOrder.nativeOrder())
+            output = ByteBuffer.allocateDirect(chunkFrames * outputFrameSize).order(ByteOrder.nativeOrder())
             output.limit(0)
             engine.beginTrack(format)
         }
     }
+
+    /** Returns false if the device refuses float, so the caller keeps the input format. */
+    private fun configureFloat(config: AudioSink.AudioSinkConfig): Boolean =
+        try {
+            val format = config.format.buildUpon().setPcmEncoding(C.ENCODING_PCM_FLOAT).build()
+            super.configure(
+                AudioSink.AudioSinkConfig
+                    .Builder(format)
+                    .setMediaPeriodId(config.mediaPeriodId)
+                    .setTimeline(config.timeline)
+                    .setOutputChannelMapping(config.outputChannelMapping)
+                    .build(),
+            )
+            true
+        } catch (_: AudioSink.ConfigurationException) {
+            false
+        }
 
     override fun handleBuffer(
         buffer: ByteBuffer,
@@ -97,17 +119,23 @@ class SpicaDspAudioSink(
                 source = null
                 return true
             }
-            val size = minOf(buffer.remaining(), output.capacity())
-            output.clear().limit(size)
+            val size = minOf(buffer.remaining(), output.capacity() / outputFrameSize * frameSize)
+            val outputSize = size / frameSize * outputFrameSize
+            output.clear().limit(outputSize)
             val processed = if (buffer.isDirect) engine.process(buffer, output, size) else -1
             if (processed != size) {
                 // 原生处理按整块报告成功或失败；失败时复制原始字节，保证播放继续。
-                output.clear().limit(size)
-                val original = buffer.duplicate()
-                original.limit(original.position() + size)
-                output.put(original)
+                output.clear().limit(outputSize)
+                if (outputSize == size) {
+                    val original = buffer.duplicate()
+                    original.limit(original.position() + size)
+                    output.put(original)
+                } else {
+                    // Input bytes are not float samples: write silence instead of noise.
+                    while (output.hasRemaining()) output.put(0)
+                }
             }
-            output.position(0).limit(size)
+            output.position(0).limit(outputSize)
             chunkPending = true
             sourceChunkEnd = buffer.position() + size
             chunkTimestampUs = presentationTimeUs +

@@ -18,6 +18,8 @@ object EngineSwitch {
         val eqGains: List<Float> = List(15) { 0f },
         /** LastWave ClarityPresets index. */
         val clarityPreset: Int = 0,
+        /** Float output; takes effect when the sink is next configured. */
+        val hiRes: Boolean = true,
     )
 
     @Volatile

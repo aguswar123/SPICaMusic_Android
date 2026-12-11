@@ -23,4 +23,5 @@
   <string name="audio_open_eq">15-band equalizer</string>
   <string name="audio_tap_to_open">Tap to open</string>
   <string name="audio_needs_engine">Turn on the C++ audio engine first</string>
+  <string name="audio_hires_desc">32-bit float output. Applies from the next song</string>
 </resources>

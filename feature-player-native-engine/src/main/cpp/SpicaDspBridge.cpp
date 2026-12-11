@@ -71,14 +71,17 @@ SPICA_JNI(void, nativeConfigure)(JNIEnv*, jobject, jlong handle, jint sampleRate
 
 // Converts to float and runs the DSP. The result stays in `floats` for loudness.
 SPICA_JNI(jboolean, nativeProcess)(JNIEnv* env, jobject, jlong handle, jobject input,
-                                   jobject floats, jint inputOffset, jint byteCount) {
+                                   jobject floats, jint inputOffset, jint byteCount,
+                                   jboolean runDsp) {
     Session* s = from(handle);
     auto* in = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(input));
     auto* samples = static_cast<float*>(env->GetDirectBufferAddress(floats));
     const std::size_t count = static_cast<std::size_t>(byteCount) / PcmConverter::bytesPerSample(s->format);
     if (in == nullptr || samples == nullptr) return JNI_FALSE;
     if (!PcmConverter::toFloat(in + inputOffset, count, s->format, samples)) return JNI_FALSE;
-    s->dsp.process(samples, static_cast<std::int32_t>(count) / s->channels, s->channels);
+    if (runDsp == JNI_TRUE) {
+        s->dsp.process(samples, static_cast<std::int32_t>(count) / s->channels, s->channels);
+    }
     return JNI_TRUE;
 }
 
@@ -100,18 +103,19 @@ SPICA_JNI(void, nativeReset)(JNIEnv*, jobject, jlong handle) {
 
 // Feeds the visualizer with the final output, in the source format.
 SPICA_JNI(void, nativeSpectrumPush)(JNIEnv* env, jobject, jlong handle, jobject output,
-                                    jint offset, jint byteCount) {
+                                    jint offset, jint byteCount, jboolean isFloat) {
     Session* s = from(handle);
     auto* data = static_cast<std::uint8_t*>(env->GetDirectBufferAddress(output));
     if (data == nullptr) return;
     data += offset;
-    const std::size_t width = PcmConverter::bytesPerSample(s->format);
+    const PcmFormat format = isFloat == JNI_TRUE ? PcmFormat::Float32 : s->format;
+    const std::size_t width = PcmConverter::bytesPerSample(format);
     const auto channels = static_cast<std::size_t>(s->channels);
     std::size_t frames = static_cast<std::size_t>(byteCount) / (width * channels);
     float chunk[512];
     while (frames > 0) {
         const std::size_t take = std::min<std::size_t>(frames, 256);
-        if (!PcmConverter::toFloat(data, take * channels, s->format, chunk)) return;
+        if (!PcmConverter::toFloat(data, take * channels, format, chunk)) return;
         gSpectrum.push(chunk, take, channels);
         data += take * channels * width;
         frames -= take;

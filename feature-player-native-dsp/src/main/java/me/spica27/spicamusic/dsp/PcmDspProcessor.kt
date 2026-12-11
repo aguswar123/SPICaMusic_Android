@@ -21,4 +21,10 @@ interface PcmDspProcessor {
 
     /** Called with the decoded format when the sink is set up for a track. */
     fun beginTrack(format: Format) {}
+
+    /** Asked after [configure]: should the output be 32-bit float instead of the input format? */
+    fun preferFloatOutput(): Boolean = false
+
+    /** Whether the sink accepted float output. [process] then writes float samples. */
+    fun useFloatOutput(enabled: Boolean) {}
 }
