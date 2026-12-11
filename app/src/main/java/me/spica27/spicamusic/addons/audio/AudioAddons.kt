@@ -18,7 +18,7 @@ enum class AudioAddon(
     override val defaultEnabled: Boolean = false,
 ) : Addon {
     ENGINE("cpp_engine", R.string.audio_engine, R.string.audio_engine_desc),
-    CLARITY("clarity", R.string.audio_clarity, R.string.audio_clarity_desc),
+    CLARITY("clarity", R.string.audio_clarity, R.string.audio_clarity_desc, true),
     EQUALIZER("cpp_eq", R.string.audio_eq, R.string.audio_eq_desc, true),
 }
 
