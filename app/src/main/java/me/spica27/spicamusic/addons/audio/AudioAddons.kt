@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.audio
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import com.lastwave.app.data.local.EqualizerPreferences
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.core.AddonManager
@@ -24,6 +25,7 @@ enum class AudioAddon(
 /** Keeps the player's [EngineSwitch] in step with the stored switches, also without any UI. */
 fun startAudioAddons(
     preferences: PreferencesManager,
+    equalizer: EqualizerPreferences,
     scope: CoroutineScope,
 ) {
     val manager = AddonManager(AddonPreferences(preferences))
@@ -32,7 +34,10 @@ fun startAudioAddons(
             manager.isActive(AudioAddon.ENGINE),
             manager.isActive(AudioAddon.EQUALIZER),
             manager.isActive(AudioAddon.CLARITY),
-        ) { engine, equalizer, clarity -> EngineSwitch.State(engine, equalizer, clarity) }
+            equalizer.settings,
+        ) { engine, useCppEq, clarity, eq ->
+            EngineSwitch.State(engine, useCppEq, clarity, eq.enabled, eq.gainsDb)
+        }
             .collect { EngineSwitch.state = it }
     }
 }

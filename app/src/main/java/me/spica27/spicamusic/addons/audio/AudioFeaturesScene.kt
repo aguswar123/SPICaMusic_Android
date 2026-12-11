@@ -5,7 +5,10 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -22,6 +25,10 @@ fun AudioFeaturesScreen() {
     val manager = rememberAddonManager()
     val engineOn by manager.addonSwitch(AudioAddon.ENGINE).collectAsStateWithLifecycle(initialValue = false)
 
+    // null = closed, false = graphic equalizer, true = AutoEQ
+    var openAutoEq by remember { mutableStateOf<Boolean?>(null) }
+    openAutoEq?.let { LastWaveEqHost(startWithAutoEq = it, onDismiss = { openAutoEq = null }) }
+
     AboutScaffold(title = stringResource(R.string.audio_features_title)) {
         item(key = "engine") {
             AboutSectionCard(title = stringResource(R.string.audio_group_engine)) {
@@ -34,7 +41,9 @@ fun AudioFeaturesScreen() {
                 AboutItemDivider()
                 SwitchRow(AudioAddon.EQUALIZER, manager, enabled = engineOn)
                 AboutItemDivider()
-                SoonRow(R.string.audio_peq)
+                OpenRow(R.string.audio_open_eq, enabled = engineOn) { openAutoEq = false }
+                AboutItemDivider()
+                OpenRow(R.string.audio_peq, enabled = engineOn) { openAutoEq = true }
                 AboutItemDivider()
                 SoonRow(R.string.audio_loudness)
             }
@@ -75,6 +84,20 @@ private fun SwitchRow(
         trailingContent = {
             Switch(checked = on, enabled = enabled, onCheckedChange = { toggle() })
         },
+    )
+}
+
+@Composable
+private fun OpenRow(
+    titleRes: Int,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    AboutRow(
+        title = stringResource(titleRes),
+        subtitle = stringResource(if (enabled) R.string.audio_tap_to_open else R.string.audio_needs_engine),
+        icon = Icons.Default.GraphicEq,
+        onClick = if (enabled) onClick else null,
     )
 }
 

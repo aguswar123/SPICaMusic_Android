@@ -7,6 +7,9 @@ object EngineSwitch {
         val engine: Boolean = false,
         val equalizer: Boolean = true,
         val clarity: Boolean = false,
+        val eqEnabled: Boolean = false,
+        /** LastWave 15-band gains in dB. */
+        val eqGains: List<Float> = List(15) { 0f },
     )
 
     @Volatile

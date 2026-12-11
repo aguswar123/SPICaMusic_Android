@@ -15,6 +15,8 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - Source: https://github.com/Clash-Projects/LastWave-Native
 - Copyright (C) 2026 LastWave Authors
 - License: GPL-3.0-only
+- Equalizer and AutoEQ screens (from 5.3.0) are in `app/src/main/java/com/lastwave/`.
+- AutoEQ profiles and targets: https://github.com/jaakkopasanen/AutoEq (MIT)
 - DSP, equalizer and PCM conversion code is in
   `feature-player-native-engine/src/main/cpp/lastwave/` with its original headers.
   More of its audio engine follows in later changes.

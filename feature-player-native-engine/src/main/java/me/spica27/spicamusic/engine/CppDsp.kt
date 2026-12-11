@@ -3,7 +3,6 @@ package me.spica27.spicamusic.engine
 
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.ln
 import me.spica27.spicamusic.dsp.NativeDspEngine
 import me.spica27.spicamusic.dsp.PcmDspProcessor
 
@@ -25,7 +24,7 @@ class CppDsp(
     private var supported = false
     private var applied: EngineSwitch.State? = null
     private var eqEnabled = false
-    private val gains = FloatArray(SOURCE_HZ.size)
+    private val gains = FloatArray(10)
     private var scratch = ByteBuffer.allocateDirect(0)
 
     override val isAvailable: Boolean
@@ -120,24 +119,9 @@ class CppDsp(
         val cppEq = active && state.equalizer
         rust.setEqEnabled(eqEnabled && !cppEq)
         if (handle != 0L) {
-            nativeSetSound(handle, eqEnabled && cppEq, toLastWaveBands(), active && state.clarity)
+            nativeSetSound(handle, cppEq && state.eqEnabled, state.eqGains.toFloatArray(), active && state.clarity)
         }
     }
-
-    /** Maps SPICa's 10 bands onto LastWave's 15 bands (linear on a log-frequency scale). */
-    private fun toLastWaveBands(): FloatArray =
-        FloatArray(TARGET_HZ.size) { i ->
-            val hz = TARGET_HZ[i]
-            val upper = SOURCE_HZ.indexOfFirst { it >= hz }
-            when {
-                upper == 0 -> gains.first()
-                upper < 0 -> gains.last()
-                else -> {
-                    val t = ln(hz / SOURCE_HZ[upper - 1]) / ln(SOURCE_HZ[upper] / SOURCE_HZ[upper - 1])
-                    gains[upper - 1] + (gains[upper] - gains[upper - 1]) * t
-                }
-            }
-        }
 
     private external fun nativeCreate(): Long
 
@@ -157,10 +141,4 @@ class CppDsp(
     private external fun nativeReset(handle: Long)
 
     private external fun nativeSetSound(handle: Long, eq: Boolean, gains: FloatArray, clarity: Boolean)
-
-    private companion object {
-        val SOURCE_HZ = floatArrayOf(31f, 62f, 125f, 250f, 500f, 1000f, 2000f, 4000f, 8000f, 16000f)
-        val TARGET_HZ =
-            floatArrayOf(25f, 40f, 63f, 100f, 160f, 250f, 400f, 630f, 1000f, 1600f, 2500f, 4000f, 6300f, 10000f, 16000f)
-    }
 }

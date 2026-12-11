@@ -20,4 +20,7 @@
   <string name="audio_automix">Automix</string>
   <string name="audio_haptics">Music haptics</string>
   <string name="audio_soon">Coming soon</string>
+  <string name="audio_open_eq">15-band equalizer</string>
+  <string name="audio_tap_to_open">Tap to open</string>
+  <string name="audio_needs_engine">Turn on the C++ audio engine first</string>
 </resources>

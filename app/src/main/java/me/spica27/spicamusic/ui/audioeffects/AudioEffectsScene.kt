@@ -42,6 +42,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.audio.LastWaveEqCard
+import me.spica27.spicamusic.addons.audio.rememberCppEqActive
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.theme.Shapes
@@ -64,9 +66,13 @@ fun AudioEffectsScreen() {
     val loudnessEnabled by viewModel.loudnessNormalizationEnabled.collectAsStateWithLifecycle()
     val loudnessTargetLufs by viewModel.loudnessTargetLufs.collectAsStateWithLifecycle()
 
+    val cppEq = rememberCppEqActive()
+
     AboutScaffold(title = stringResource(R.string.settings_sound_effects)) {
         item {
-            AboutSectionCard(
+            if (cppEq) {
+                LastWaveEqCard()
+            } else AboutSectionCard(
                 title = stringResource(R.string.audio_effects_section_equalizer),
                 subtitle = stringResource(R.string.audio_effects_subtitle),
             ) {
