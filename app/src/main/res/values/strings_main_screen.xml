@@ -8,6 +8,7 @@
   <string name="main_ui_switch">Use new main screen</string>
   <string name="main_ui_reset_button">Reset settings button</string>
   <string name="main_ui_reset_button_desc">Move the floating settings button back to the top right.</string>
+  <string name="main_ui_group_menu">Menu</string>
   <string name="main_ui_group_parts">Removed while on</string>
   <string name="main_ui_bottom_bar">Bottom bar</string>
   <string name="main_ui_mini_player">Mini player</string>

@@ -82,6 +82,9 @@ data object AudioFeaturesRoute : ScreenRoute
 data object MainScreenUiRoute : ScreenRoute
 
 @Serializable
+data object MorphRoute : ScreenRoute
+
+@Serializable
 data object AppLicenseRoute : ScreenRoute
 
 @Serializable
