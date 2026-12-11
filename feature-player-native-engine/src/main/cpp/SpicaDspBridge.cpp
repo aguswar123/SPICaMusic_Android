@@ -85,11 +85,12 @@ SPICA_JNI(jboolean, nativeProcess)(JNIEnv* env, jobject, jlong handle, jobject i
 SPICA_JNI(void, nativeReset)(JNIEnv*, jobject, jlong handle) { from(handle)->dsp.reset(); }
 
 SPICA_JNI(void, nativeSetSound)(JNIEnv* env, jobject, jlong handle, jboolean eq,
-                                jfloatArray gains, jboolean clarity) {
+                                jfloatArray gains, jboolean clarity, jint preset) {
     float values[DspProcessor::kEqualizerBandCount]{};
     const auto length = std::min<jsize>(env->GetArrayLength(gains),
                                         static_cast<jsize>(DspProcessor::kEqualizerBandCount));
     env->GetFloatArrayRegion(gains, 0, length, values);
     from(handle)->dsp.setEqualizer(eq == JNI_TRUE, values, DspProcessor::kEqualizerBandCount);
+    from(handle)->dsp.setClarityPreset(preset);
     from(handle)->dsp.setStudioMasterClarity(clarity == JNI_TRUE);
 }

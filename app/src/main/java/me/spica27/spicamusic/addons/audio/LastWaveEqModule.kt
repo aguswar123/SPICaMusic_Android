@@ -12,7 +12,7 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
-private val Context.lastWaveEqStore by preferencesDataStore(name = "lastwave_eq")
+internal val Context.lastWaveEqStore by preferencesDataStore(name = "lastwave_eq")
 
 /** Replaces LastWave's Hilt setup for the ported equalizer code. */
 val lastWaveEqModule =

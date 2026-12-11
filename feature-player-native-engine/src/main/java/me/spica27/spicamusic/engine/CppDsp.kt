@@ -119,7 +119,7 @@ class CppDsp(
         val cppEq = active && state.equalizer
         rust.setEqEnabled(eqEnabled && !cppEq)
         if (handle != 0L) {
-            nativeSetSound(handle, cppEq && state.eqEnabled, state.eqGains.toFloatArray(), active && state.clarity)
+            nativeSetSound(handle, cppEq && state.eqEnabled, state.eqGains.toFloatArray(), active && state.clarity, state.clarityPreset)
         }
     }
 
@@ -140,5 +140,5 @@ class CppDsp(
 
     private external fun nativeReset(handle: Long)
 
-    private external fun nativeSetSound(handle: Long, eq: Boolean, gains: FloatArray, clarity: Boolean)
+    private external fun nativeSetSound(handle: Long, eq: Boolean, gains: FloatArray, clarity: Boolean, preset: Int)
 }

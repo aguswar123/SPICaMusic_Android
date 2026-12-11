@@ -10,6 +10,8 @@ object EngineSwitch {
         val eqEnabled: Boolean = false,
         /** LastWave 15-band gains in dB. */
         val eqGains: List<Float> = List(15) { 0f },
+        /** LastWave ClarityPresets index. */
+        val clarityPreset: Int = 0,
     )
 
     @Volatile

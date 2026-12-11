@@ -105,7 +105,7 @@ class App : Application() {
 
         // Koin 启动后：加载并应用持久化音效设置
         audioEffectsApplier.start(appScope)
-        startAudioAddons(get<PreferencesManager>(), get<EqualizerPreferences>(), appScope)
+        startAudioAddons(get<PreferencesManager>(), get<EqualizerPreferences>(), this, appScope)
         // Publishes the saved parametric EQ to the engine, also without any UI.
         get<AutoEqController>()
 

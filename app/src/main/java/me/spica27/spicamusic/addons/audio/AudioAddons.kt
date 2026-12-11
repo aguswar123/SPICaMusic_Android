@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.audio
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import android.content.Context
 import com.lastwave.app.data.local.EqualizerPreferences
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.Addon
@@ -26,6 +27,7 @@ enum class AudioAddon(
 fun startAudioAddons(
     preferences: PreferencesManager,
     equalizer: EqualizerPreferences,
+    context: Context,
     scope: CoroutineScope,
 ) {
     val manager = AddonManager(AddonPreferences(preferences))
@@ -35,8 +37,9 @@ fun startAudioAddons(
             manager.isActive(AudioAddon.EQUALIZER),
             manager.isActive(AudioAddon.CLARITY),
             equalizer.settings,
-        ) { engine, useCppEq, clarity, eq ->
-            EngineSwitch.State(engine, useCppEq, clarity, eq.enabled, eq.gainsDb)
+            context.clarityPreset(),
+        ) { engine, useCppEq, clarity, eq, preset ->
+            EngineSwitch.State(engine, useCppEq, clarity, eq.enabled, eq.gainsDb, preset)
         }
             .collect { EngineSwitch.state = it }
     }

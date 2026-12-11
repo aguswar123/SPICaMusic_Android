@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="common_done">Done</string>
+  <string name="set_clarity_title">Clarity Output Preset</string>
+  <string name="set_preset_dac">DAC</string>
+  <string name="set_preset_dac_desc">Gentler air (-1.5 dB shelf, -1.0 dB exciter) for revealing chains.</string>
+  <string name="set_preset_headphone">Headphone</string>
+  <string name="set_preset_headphone_desc">Lighter bass (-0.5 dB) and softer presence (-1.0 dB) for close-coupled drivers.</string>
+  <string name="set_preset_reference">Reference</string>
+  <string name="set_preset_reference_desc">Unmodified shipping curve; every stage trim is 0 dB.</string>
+  <string name="set_preset_speaker">Speaker</string>
+  <string name="set_preset_speaker_desc">Reduced sub-bass lift (-1.5 dB) and gentler air (-0.5 dB) for small drivers.</string>
+</resources>

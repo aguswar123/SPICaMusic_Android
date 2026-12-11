@@ -9,8 +9,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lastwave.app.playback.ClarityPresets
+import com.lastwave.app.ui.settings.ClarityPresetDialog
+import com.lastwave.app.ui.settings.clarityPresetName
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.AddonManager
@@ -38,6 +42,8 @@ fun AudioFeaturesScreen() {
         item(key = "sound") {
             AboutSectionCard(title = stringResource(R.string.audio_group_sound)) {
                 SwitchRow(AudioAddon.CLARITY, manager, enabled = engineOn)
+                AboutItemDivider()
+                ClarityPresetRow(enabled = engineOn)
                 AboutItemDivider()
                 SwitchRow(AudioAddon.EQUALIZER, manager, enabled = engineOn)
                 AboutItemDivider()
@@ -84,6 +90,33 @@ private fun SwitchRow(
         trailingContent = {
             Switch(checked = on, enabled = enabled, onCheckedChange = { toggle() })
         },
+    )
+}
+
+@Composable
+private fun ClarityPresetRow(enabled: Boolean) {
+    val context = LocalContext.current.applicationContext
+    val flow = remember(context) { context.clarityPreset() }
+    val index by flow.collectAsStateWithLifecycle(initialValue = 0)
+    val scope = rememberCoroutineScope()
+    var open by remember { mutableStateOf(false) }
+    if (open) {
+        ClarityPresetDialog(
+            currentIndex = index,
+            onSelect = { scope.launch { context.setClarityPreset(it) } },
+            onDismiss = { open = false },
+        )
+    }
+    AboutRow(
+        title = stringResource(R.string.set_clarity_title),
+        subtitle =
+            if (enabled) {
+                clarityPresetName(ClarityPresets.fromIndex(index))
+            } else {
+                stringResource(R.string.audio_needs_engine)
+            },
+        icon = Icons.Default.GraphicEq,
+        onClick = if (enabled) ({ open = true }) else null,
     )
 }
 
