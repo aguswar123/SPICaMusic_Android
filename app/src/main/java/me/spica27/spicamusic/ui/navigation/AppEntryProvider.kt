@@ -6,6 +6,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.DialogSceneStrategy
 import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
+import me.spica27.spicamusic.addons.mainscreen.MainScreenUiScreen
 import me.spica27.spicamusic.addons.ui.AddonsScreen
 import me.spica27.spicamusic.ui.about.AboutScreen
 import me.spica27.spicamusic.ui.about.AppLicenseScreen
@@ -77,6 +78,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is AboutRoute -> NavEntry(key) { AboutScreen() }
                 is AddonsRoute -> NavEntry(key) { AddonsScreen() }
                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
+                is MainScreenUiRoute -> NavEntry(key) { MainScreenUiScreen() }
                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }
                 is OpenSourceLicensesRoute -> NavEntry(key) { OpenSourceLicensesScreen() }
                 is PrivacyPolicyRoute -> NavEntry(key) { PrivacyPolicyScreen() }

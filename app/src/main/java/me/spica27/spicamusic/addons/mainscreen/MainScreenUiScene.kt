@@ -1,0 +1,215 @@
+package me.spica27.spicamusic.addons.mainscreen
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dashboard
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.core.preferences.PreferencesManager
+import me.spica27.spicamusic.ui.about.AboutItemDivider
+import me.spica27.spicamusic.ui.about.AboutRow
+import me.spica27.spicamusic.ui.about.AboutScaffold
+import me.spica27.spicamusic.ui.about.AboutSectionCard
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import me.spica27.spicamusic.ui.navigation.MainScreenUiRoute
+import me.spica27.spicamusic.ui.navigation.SettingsRoute
+import org.koin.compose.koinInject
+import kotlin.math.roundToInt
+
+/** Row shown in the Add-ons list. Opens the Main screen UI menu. */
+@Composable
+fun MainScreenUiEntryRow() {
+    val manager = rememberAddonManager()
+    val backStack = LocalBackStack.current
+    val on by manager.addonSwitch(MainScreenUiAddon).collectAsStateWithLifecycle(initialValue = false)
+    AboutRow(
+        title = stringResource(R.string.main_ui_title),
+        subtitle = stringResource(if (on) R.string.main_ui_entry_on else R.string.main_ui_entry_off),
+        icon = Icons.Default.Dashboard,
+        onClick = { backStack.add(MainScreenUiRoute) },
+    )
+}
+
+/** The Main screen UI menu: the switch plus the two parts that are removed. */
+@Composable
+fun MainScreenUiScreen() {
+    val manager = rememberAddonManager()
+    val on by manager.addonSwitch(MainScreenUiAddon).collectAsStateWithLifecycle(initialValue = false)
+    val scope = rememberCoroutineScope()
+    val prefs = koinInject<PreferencesManager>()
+
+    AboutScaffold(title = stringResource(R.string.main_ui_title)) {
+        item(key = "switch") {
+            AboutSectionCard(title = stringResource(R.string.main_ui_group_main)) {
+                AboutRow(
+                    title = stringResource(R.string.main_ui_switch),
+                    subtitle = stringResource(R.string.main_ui_desc),
+                    icon = Icons.Default.Dashboard,
+                    onClick = { scope.launch { manager.setEnabled(MainScreenUiAddon, !on) } },
+                    trailingContent = {
+                        Switch(
+                            checked = on,
+                            onCheckedChange = { scope.launch { manager.setEnabled(MainScreenUiAddon, it) } },
+                        )
+                    },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.main_ui_reset_button),
+                    subtitle = stringResource(R.string.main_ui_reset_button_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = {
+                        scope.launch {
+                            prefs.setFloat(FabXKey, -1f)
+                            prefs.setFloat(FabYKey, -1f)
+                        }
+                    },
+                )
+            }
+        }
+        item(key = "parts") {
+            AboutSectionCard(title = stringResource(R.string.main_ui_group_parts)) {
+                AboutRow(
+                    title = stringResource(R.string.main_ui_bottom_bar),
+                    subtitle = stringResource(R.string.main_ui_part_desc),
+                    icon = Icons.Default.Menu,
+                    trailingContent = { Switch(checked = false, enabled = false, onCheckedChange = null) },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.main_ui_mini_player),
+                    subtitle = stringResource(R.string.main_ui_part_desc),
+                    icon = Icons.Default.PlayArrow,
+                    trailingContent = { Switch(checked = false, enabled = false, onCheckedChange = null) },
+                )
+            }
+        }
+    }
+}
+
+/** The blank canvas with a floating settings button the user can drag anywhere. */
+@Composable
+internal fun MainScreenUiCanvas() {
+    val prefs = koinInject<PreferencesManager>()
+    val backStack = LocalBackStack.current
+    val scope = rememberCoroutineScope()
+    val savedX by prefs.getFloat(FabXKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
+    val savedY by prefs.getFloat(FabYKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
+    val buttonSize = 56.dp
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        Column(
+            Modifier.align(Alignment.Center).padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.main_ui_blank_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.main_ui_blank_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
+            val density = LocalDensity.current
+            val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
+            val maxY = with(density) { (maxHeight - buttonSize).toPx() }.coerceAtLeast(0f)
+            // Default spot: top right. Saved as fractions so rotation / other screens still fit.
+            val base = Offset(
+                (if (savedX < 0f) 1f else savedX).coerceIn(0f, 1f) * maxX,
+                (if (savedY < 0f) 0f else savedY).coerceIn(0f, 1f) * maxY,
+            )
+            val currentBase by rememberUpdatedState(base)
+            var drag by remember { mutableStateOf<Offset?>(null) }
+            val pos = drag ?: base
+
+            Box(
+                Modifier
+                    .offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
+                    .size(buttonSize)
+                    .shadow(6.dp, CircleShape)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .clickable { backStack.add(SettingsRoute) }
+                    .pointerInput(maxX, maxY) {
+                        detectDragGestures(
+                            onDragStart = { drag = currentBase },
+                            onDragCancel = { drag = null },
+                            onDragEnd = {
+                                val end = drag
+                                if (end != null && maxX > 0f && maxY > 0f) {
+                                    scope.launch {
+                                        prefs.setFloat(FabXKey, end.x / maxX)
+                                        prefs.setFloat(FabYKey, end.y / maxY)
+                                        drag = null
+                                    }
+                                } else {
+                                    drag = null
+                                }
+                            },
+                        ) { change, amount ->
+                            change.consume()
+                            val cur = drag ?: currentBase
+                            drag = Offset(
+                                (cur.x + amount.x).coerceIn(0f, maxX),
+                                (cur.y + amount.y).coerceIn(0f, maxY),
+                            )
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Settings,
+                    contentDescription = stringResource(R.string.main_ui_settings_button),
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+        }
+    }
+}

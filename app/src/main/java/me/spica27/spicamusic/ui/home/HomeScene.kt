@@ -27,6 +27,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.chrisbanes.haze.rememberHazeState
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.mainscreen.MainScreenUiHome
+import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.glass.LocalLiquidGlassConfig
 import me.spica27.spicamusic.ui.glass.liquidGlassSource
@@ -49,6 +51,12 @@ import org.koin.compose.viewmodel.koinActivityViewModel
 
 @Composable
 fun HomeScreen() {
+    // Add-on hook: "Main screen UI" replaces the whole original home.
+    val mainScreenUi = rememberMainScreenUiActive()
+    if (mainScreenUi != false) {
+        MainScreenUiHome(ready = mainScreenUi == true)
+        return
+    }
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val playerViewModel = LocalPlayerViewModel.current
     val backStack = LocalBackStack.current
