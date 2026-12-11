@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mini_height">Height</string>
+    <string name="mini_side">Side margin</string>
+    <string name="mini_bottom">Bottom margin</string>
+    <string name="mini_radius">Corner radius</string>
+    <string name="mini_squircle">Bar squircle</string>
+    <string name="mini_padding">Inner padding</string>
+    <string name="mini_art">Artwork size</string>
+    <string name="mini_art_radius">Artwork corners</string>
+    <string name="mini_art_squircle">Artwork squircle</string>
+    <string name="mini_title">Title size</string>
+    <string name="mini_icon">Button size</string>
+    <string name="mini_outline">Outline weight</string>
+    <string name="mini_outline_alpha">Outline opacity</string>
+    <string name="mini_show">Show mini player</string>
+    <string name="mini_artist">Show artist</string>
+    <string name="mini_next">Show next button</string>
+    <string name="mini_group">Mini player</string>
+    <string name="mini_reset">Reset mini player to default</string>
+    <string name="mini_empty">Nothing playing</string>
+    <string name="mini_play">Play or pause</string>
+    <string name="mini_skip">Next song</string>
+</resources>
