@@ -14,4 +14,5 @@ class GlassMenuConfigRecord(
   val highlightOpacity: Float = 1f,
   val jelly: Float = 1f,
   val speed: Float = 1f,
+  val kyant: GlassKyantRecord? = null,
 )

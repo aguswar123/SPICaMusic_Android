@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="morph_group_glass_style">Glass style</string>
+  <string name="morph_glass_style_note">Kyant uses the Liquid glass v2 settings (Main screen UI → Liquid glass v2 → Glass look). Motion stays the same.</string>
+  <string name="morph_glass_style">Material</string>
+  <string name="morph_glass_style_default">Default</string>
+  <string name="morph_glass_style_kyant">Kyant (Liquid glass v2)</string>
+</resources>

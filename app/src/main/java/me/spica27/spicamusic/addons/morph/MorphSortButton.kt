@@ -23,6 +23,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
+import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
 import me.spica27.spicamusic.addons.morph.engine.GlassMenuAndroidView
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
@@ -105,8 +107,13 @@ fun MorphGlassButton(
     val click = rememberUpdatedState(onClick)
     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
     val select = rememberUpdatedState(onSelect)
-    val menuConfig = remember(s) { s.toMenuConfig() }
-    val triggerConfig = remember(s) { s.toTriggerConfig() }
+    // Kyant glass look (Liquid glass v2 values). Only read when the Kyant style is on.
+    val kyantOn = s.glassStyle == MorphGlassKyant
+    val kyantValues = if (kyantOn) rememberGlassValues(MorphKyantOpts) else null
+    val kyantHighlight = if (kyantOn) rememberGlassHighlightStyle() else MorphGlassDefault
+    val kyant = remember(kyantValues, kyantHighlight) { kyantValues?.let { kyantRecordOf(it, kyantHighlight) } }
+    val menuConfig = remember(s, kyant) { s.toMenuConfig(kyant) }
+    val triggerConfig = remember(s, kyant) { s.toTriggerConfig(kyant) }
     val menuStyle = remember(s) { s.toMenuStyle() }
 
     AndroidView(

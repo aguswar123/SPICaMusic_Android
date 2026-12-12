@@ -14,4 +14,5 @@ class GlassTriggerConfigRecord(
   val morphOrigin: String = "trigger",
   val shrink: GlassShrinkRecord? = null,
   val absorb: GlassAbsorbRecord? = null,
+  val kyant: GlassKyantRecord? = null,
 )

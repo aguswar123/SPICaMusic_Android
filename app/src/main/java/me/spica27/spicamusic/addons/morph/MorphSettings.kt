@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.morph.engine.records.GlassAbsorbRecord
+import me.spica27.spicamusic.addons.morph.engine.records.GlassKyantRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuConfigRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuStyleRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassShrinkRecord
@@ -61,6 +62,7 @@ data class MorphSettings(
     val triggerJelly: Float = 1f,
     // Menu options
     val glass: Boolean = true,
+    val glassStyle: String = MorphGlassDefault,
     val cornerRadius: Float = -1f,
     val colorScheme: String = "auto",
     val alignment: String = "auto",
@@ -89,7 +91,7 @@ private fun Int.toTint(): Color? = if (this == 0) null else Color.valueOf(this)
 private fun Float.orNull(): Float? = if (this < 0f) null else this
 
 /** Settings of the open menu, in the engine's own type. */
-fun MorphSettings.toMenuConfig() =
+fun MorphSettings.toMenuConfig(kyant: GlassKyantRecord? = null) =
     GlassMenuConfigRecord(
         blur = menuBlur,
         morphBlur = menuMorphBlur,
@@ -102,6 +104,7 @@ fun MorphSettings.toMenuConfig() =
         highlightOpacity = menuHighlightOpacity,
         jelly = menuJelly,
         speed = speed,
+        kyant = kyant,
     )
 
 /** Layout of the open menu (sizes, spacing, dividers, corner radius), in the engine's own type. */
@@ -143,7 +146,7 @@ fun MorphSettings.withOriginalLayout(): MorphSettings {
 }
 
 /** Settings of the button and the morph, in the engine's own type. */
-fun MorphSettings.toTriggerConfig() =
+fun MorphSettings.toTriggerConfig(kyant: GlassKyantRecord? = null) =
     GlassTriggerConfigRecord(
         blur = triggerBlur,
         tintColor = triggerTintColor.toTint(),
@@ -156,6 +159,7 @@ fun MorphSettings.toTriggerConfig() =
         morphOrigin = morphOrigin,
         shrink = GlassShrinkRecord(duration = shrinkDuration, damping = shrinkDamping.orNull(), scale = shrinkScale),
         absorb = GlassAbsorbRecord(duration = absorbDuration, damping = absorbDamping),
+        kyant = kyant,
     )
 
 class MorphSettingsStore(

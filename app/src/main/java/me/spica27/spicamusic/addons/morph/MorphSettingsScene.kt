@@ -120,6 +120,21 @@ fun MorphSettingsScreen() {
                 )
             }
         }
+        item(key = "glass_style") {
+            AboutSectionCard(
+                title = stringResource(R.string.morph_group_glass_style),
+                subtitle = stringResource(R.string.morph_glass_style_note),
+            ) {
+                ChoiceRow(
+                    stringResource(R.string.morph_glass_style),
+                    listOf(
+                        MorphGlassDefault to stringResource(R.string.morph_glass_style_default),
+                        MorphGlassKyant to stringResource(R.string.morph_glass_style_kyant),
+                    ),
+                    s.glassStyle,
+                ) { update { copy(glassStyle = it) } }
+            }
+        }
         item(key = "motion") {
             AboutSectionCard(title = stringResource(R.string.morph_group_motion)) {
                 ChoiceRow(
