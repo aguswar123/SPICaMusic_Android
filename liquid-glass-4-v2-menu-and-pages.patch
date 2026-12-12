@@ -1,0 +1,207 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+index 6ad136b..464c24a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+@@ -46,7 +46,7 @@ internal enum class GlassCard(
+     @StringRes val title: Int,
+     val accentKey: Preferences.Key<String>? = null,
+ ) {
+-    Glass(R.string.lg_title),
++    Glass(R.string.lg_glass_look),
+     Button(R.string.lg_button_title),
+     Toggle(R.string.lg_toggle_title, stringPreferencesKey("liquid_toggle_accent")),
+     Slider(R.string.lg_slider_title, stringPreferencesKey("liquid_slider_accent")),
+@@ -170,9 +170,9 @@ internal val GlassHighlightStyleKey = stringPreferencesKey("liquid_glass_highlig
+ 
+ /** Current value of every liquid glass option. Also used later by the bar and mini player. */
+ @Composable
+-internal fun rememberGlassValues(): Map<GlassOpt, Float> {
++internal fun rememberGlassValues(opts: List<GlassOpt> = GlassOpt.entries): Map<GlassOpt, Float> {
+     val prefs = koinInject<PreferencesManager>()
+-    return GlassOpt.entries.associateWith { opt ->
++    return opts.associateWith { opt ->
+         val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
+         flow.collectAsStateWithLifecycle(initialValue = opt.default).value
+     }
+@@ -186,20 +186,9 @@ internal fun rememberGlassHighlightStyle(): String {
+     return style
+ }
+ 
+-/** All liquid glass cards: the shared glass look, then one card per component. */
++/** The settings of one page (glass look, button, toggle, slider or bottom tabs). */
+ @Composable
+-internal fun LiquidGlassSettingsCard() {
+-    val v = rememberGlassValues()
+-    val style = rememberGlassHighlightStyle()
+-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+-        GlassCard.entries.forEach { card ->
+-            key(card) { GlassCardSection(card, v, style) }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun GlassCardSection(
++internal fun GlassCardSection(
+     card: GlassCard,
+     v: Map<GlassOpt, Float>,
+     style: String,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt
+new file mode 100644
+index 0000000..05a2d3a
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt
+@@ -0,0 +1,78 @@
++package me.spica27.spicamusic.addons.mainscreen
++
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.LensBlur
++import androidx.compose.material.icons.filled.SmartButton
++import androidx.compose.material.icons.filled.Tab
++import androidx.compose.material.icons.filled.ToggleOn
++import androidx.compose.material.icons.filled.Tune
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.res.stringResource
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.LiquidGlassV2PageRoute
++import me.spica27.spicamusic.ui.navigation.LiquidGlassV2Route
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++
++/*
++ * Liquid glass v2 (the Backdrop library). Separate from the original "Liquid glass"
++ * switch in Settings. Menu: Main screen UI -> Liquid glass v2 -> one page per part.
++ */
++
++private fun GlassCard.icon() =
++    when (this) {
++        GlassCard.Glass -> Icons.Default.LensBlur
++        GlassCard.Button -> Icons.Default.SmartButton
++        GlassCard.Toggle -> Icons.Default.ToggleOn
++        GlassCard.Slider -> Icons.Default.Tune
++        GlassCard.Tabs -> Icons.Default.Tab
++    }
++
++/** Section shown in the Main screen UI menu. Opens the Liquid glass v2 list. */
++@Composable
++internal fun LiquidGlassSettingsCard() {
++    val backStack = LocalBackStack.current
++    AboutSectionCard(title = stringResource(R.string.lg_section)) {
++        AboutRow(
++            title = stringResource(R.string.lg_title),
++            subtitle = stringResource(R.string.lg_entry_desc),
++            icon = Icons.Default.LensBlur,
++            onClick = { backStack.add(LiquidGlassV2Route) },
++        )
++    }
++}
++
++/** The Liquid glass v2 list: tap a row to open its settings. */
++@Composable
++fun LiquidGlassV2Screen() {
++    val backStack = LocalBackStack.current
++    AboutScaffold(title = stringResource(R.string.lg_title)) {
++        item(key = "parts") {
++            AboutSectionCard(title = stringResource(R.string.lg_list_header)) {
++                GlassCard.entries.forEachIndexed { index, card ->
++                    if (index > 0) AboutItemDivider()
++                    AboutRow(
++                        title = stringResource(card.title),
++                        subtitle = stringResource(R.string.lg_tap_to_open),
++                        icon = card.icon(),
++                        onClick = { backStack.add(LiquidGlassV2PageRoute(card.name)) },
++                    )
++                }
++            }
++        }
++    }
++}
++
++/** One settings page. [page] is the name of a [GlassCard]. */
++@Composable
++fun LiquidGlassV2PageScreen(page: String) {
++    val card = GlassCard.entries.firstOrNull { it.name == page } ?: GlassCard.Glass
++    val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == card })
++    val style = rememberGlassHighlightStyle()
++    AboutScaffold(title = stringResource(card.title)) {
++        item(key = "settings") { GlassCardSection(card, values, style) }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index c3732a1..096062b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -6,6 +6,8 @@ import androidx.compose.ui.window.DialogProperties
+ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
+ import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
++import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2PageScreen
++import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2Screen
+ import me.spica27.spicamusic.addons.mainscreen.MainScreenUiScreen
+ import me.spica27.spicamusic.addons.morph.MorphSettingsScreen
+ import me.spica27.spicamusic.addons.ui.AddonsScreen
+@@ -81,6 +83,8 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
+                 is MainScreenUiRoute -> NavEntry(key) { MainScreenUiScreen() }
+                 is MorphRoute -> NavEntry(key) { MorphSettingsScreen() }
++                is LiquidGlassV2Route -> NavEntry(key) { LiquidGlassV2Screen() }
++                is LiquidGlassV2PageRoute -> NavEntry(key) { LiquidGlassV2PageScreen(page = key.page) }
+                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }
+                 is OpenSourceLicensesRoute -> NavEntry(key) { OpenSourceLicensesScreen() }
+                 is PrivacyPolicyRoute -> NavEntry(key) { PrivacyPolicyScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index 638bca8..c231fc3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -84,6 +84,14 @@ data object MainScreenUiRoute : ScreenRoute
+ @Serializable
+ data object MorphRoute : ScreenRoute
+ 
++@Serializable
++data object LiquidGlassV2Route : ScreenRoute
++
++@Serializable
++data class LiquidGlassV2PageRoute(
++    val page: String,
++) : ScreenRoute
++
+ @Serializable
+ data object AppLicenseRoute : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_liquid_glass.xml b/app/src/main/res/values/strings_liquid_glass.xml
+index 68fe166..9c18a9f 100644
+--- a/app/src/main/res/values/strings_liquid_glass.xml
++++ b/app/src/main/res/values/strings_liquid_glass.xml
+@@ -1,8 +1,8 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="lg_title">Liquid glass</string>
++    <string name="lg_title">Liquid glass v2</string>
+     <string name="lg_note">Settings are saved, but they are not applied to the bottom bar or mini player yet.</string>
+-    <string name="lg_reset">Reset liquid glass to default</string>
++    <string name="lg_reset">Reset glass look to default</string>
+ 
+     <string name="lg_group_general">General</string>
+     <string name="lg_group_blur">Blur</string>
+@@ -13,7 +13,7 @@
+     <string name="lg_group_inner_shadow">Inner shadow</string>
+     <string name="lg_group_surface">Surface</string>
+ 
+-    <string name="lg_enabled">Enable liquid glass</string>
++    <string name="lg_enabled">Enable liquid glass v2</string>
+     <string name="lg_on_bottom_bar">Use on bottom bar</string>
+     <string name="lg_on_mini_player">Use on mini player</string>
+     <string name="lg_blur_radius">Blur radius</string>
+@@ -68,4 +68,9 @@
+     <string name="lg_indicator_height">Indicator height</string>
+     <string name="lg_inner_padding">Inner padding</string>
+     <string name="lg_container_opacity">Container opacity</string>
++    <string name="lg_glass_look">Glass look</string>
++    <string name="lg_section">Glass</string>
++    <string name="lg_entry_desc">Glass look, button, toggle, slider and bottom tabs</string>
++    <string name="lg_list_header">Settings</string>
++    <string name="lg_tap_to_open">Tap to open</string>
+ </resources>
