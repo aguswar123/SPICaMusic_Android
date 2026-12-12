@@ -1,0 +1,237 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphGlassStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphGlassStyle.kt
+new file mode 100644
+index 0000000..db5bd08
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphGlassStyle.kt
+@@ -0,0 +1,49 @@
++package me.spica27.spicamusic.addons.morph
++
++import me.spica27.spicamusic.addons.mainscreen.GlassCard
++import me.spica27.spicamusic.addons.mainscreen.GlassOpt
++import me.spica27.spicamusic.addons.morph.engine.records.GlassKyantRecord
++
++/** Glass style of Morph: the original engine glass, or the Kyant look from Liquid glass v2. */
++const val MorphGlassDefault = "default"
++const val MorphGlassKyant = "kyant"
++
++/** The Liquid glass v2 options that make the shared glass look. */
++internal val MorphKyantOpts: List<GlassOpt> = GlassOpt.entries.filter { it.group.card == GlassCard.Glass }
++
++/** Builds the engine record from the stored Liquid glass v2 values. Percent values become fractions. */
++internal fun kyantRecordOf(
++    v: Map<GlassOpt, Float>,
++    highlightStyle: String,
++): GlassKyantRecord {
++    fun f(o: GlassOpt) = v[o] ?: o.default
++    fun on(o: GlassOpt) = f(o) >= 0.5f
++    fun pct(o: GlassOpt) = f(o) / 100f
++    return GlassKyantRecord(
++        blurRadius = f(GlassOpt.BlurRadius),
++        vibrancy = on(GlassOpt.Vibrancy),
++        brightness = pct(GlassOpt.Brightness),
++        contrast = pct(GlassOpt.Contrast),
++        saturation = pct(GlassOpt.Saturation),
++        depthEffect = on(GlassOpt.DepthEffect),
++        chromatic = on(GlassOpt.Chromatic),
++        refractionHeight = f(GlassOpt.RefractionHeight),
++        refractionAmount = f(GlassOpt.RefractionAmount),
++        highlightOn = on(GlassOpt.HighlightOn),
++        highlightWidth = f(GlassOpt.HighlightWidth),
++        highlightAlpha = pct(GlassOpt.HighlightAlpha),
++        highlightAngle = f(GlassOpt.HighlightAngle),
++        highlightFalloff = pct(GlassOpt.HighlightFalloff),
++        highlightIntensity = pct(GlassOpt.HighlightIntensity),
++        highlightStyle = highlightStyle,
++        shadowOn = on(GlassOpt.ShadowOn),
++        shadowRadius = f(GlassOpt.ShadowRadius),
++        shadowOffsetY = f(GlassOpt.ShadowOffsetY),
++        shadowAlpha = pct(GlassOpt.ShadowAlpha),
++        innerShadowOn = on(GlassOpt.InnerShadowOn),
++        innerShadowRadius = f(GlassOpt.InnerShadowRadius),
++        innerShadowOffsetY = f(GlassOpt.InnerShadowOffsetY),
++        innerShadowAlpha = pct(GlassOpt.InnerShadowAlpha),
++        surfaceAlpha = pct(GlassOpt.SurfaceAlpha),
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
+index 7e250f8..0c56360 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
+@@ -10,6 +10,7 @@ import kotlinx.serialization.json.Json
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.core.Addon
+ import me.spica27.spicamusic.addons.morph.engine.records.GlassAbsorbRecord
++import me.spica27.spicamusic.addons.morph.engine.records.GlassKyantRecord
+ import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuConfigRecord
+ import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuStyleRecord
+ import me.spica27.spicamusic.addons.morph.engine.records.GlassShrinkRecord
+@@ -61,6 +62,7 @@ data class MorphSettings(
+     val triggerJelly: Float = 1f,
+     // Menu options
+     val glass: Boolean = true,
++    val glassStyle: String = MorphGlassDefault,
+     val cornerRadius: Float = -1f,
+     val colorScheme: String = "auto",
+     val alignment: String = "auto",
+@@ -89,7 +91,7 @@ private fun Int.toTint(): Color? = if (this == 0) null else Color.valueOf(this)
+ private fun Float.orNull(): Float? = if (this < 0f) null else this
+ 
+ /** Settings of the open menu, in the engine's own type. */
+-fun MorphSettings.toMenuConfig() =
++fun MorphSettings.toMenuConfig(kyant: GlassKyantRecord? = null) =
+     GlassMenuConfigRecord(
+         blur = menuBlur,
+         morphBlur = menuMorphBlur,
+@@ -102,6 +104,7 @@ fun MorphSettings.toMenuConfig() =
+         highlightOpacity = menuHighlightOpacity,
+         jelly = menuJelly,
+         speed = speed,
++        kyant = kyant,
+     )
+ 
+ /** Layout of the open menu (sizes, spacing, dividers, corner radius), in the engine's own type. */
+@@ -143,7 +146,7 @@ fun MorphSettings.withOriginalLayout(): MorphSettings {
+ }
+ 
+ /** Settings of the button and the morph, in the engine's own type. */
+-fun MorphSettings.toTriggerConfig() =
++fun MorphSettings.toTriggerConfig(kyant: GlassKyantRecord? = null) =
+     GlassTriggerConfigRecord(
+         blur = triggerBlur,
+         tintColor = triggerTintColor.toTint(),
+@@ -156,6 +159,7 @@ fun MorphSettings.toTriggerConfig() =
+         morphOrigin = morphOrigin,
+         shrink = GlassShrinkRecord(duration = shrinkDuration, damping = shrinkDamping.orNull(), scale = shrinkScale),
+         absorb = GlassAbsorbRecord(duration = absorbDuration, damping = absorbDamping),
++        kyant = kyant,
+     )
+ 
+ class MorphSettingsStore(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
+index d7990b2..d1010d0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
+@@ -120,6 +120,21 @@ fun MorphSettingsScreen() {
+                 )
+             }
+         }
++        item(key = "glass_style") {
++            AboutSectionCard(
++                title = stringResource(R.string.morph_group_glass_style),
++                subtitle = stringResource(R.string.morph_glass_style_note),
++            ) {
++                ChoiceRow(
++                    stringResource(R.string.morph_glass_style),
++                    listOf(
++                        MorphGlassDefault to stringResource(R.string.morph_glass_style_default),
++                        MorphGlassKyant to stringResource(R.string.morph_glass_style_kyant),
++                    ),
++                    s.glassStyle,
++                ) { update { copy(glassStyle = it) } }
++            }
++        }
+         item(key = "motion") {
+             AboutSectionCard(title = stringResource(R.string.morph_group_motion)) {
+                 ChoiceRow(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+index d07810b..9111c9a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+@@ -23,6 +23,8 @@ import androidx.compose.ui.viewinterop.AndroidView
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+ import me.spica27.spicamusic.addons.morph.engine.GlassMenuAndroidView
+ import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+ import me.spica27.spicamusic.ui.dialog.SortMenuOption
+@@ -105,8 +107,13 @@ fun MorphGlassButton(
+     val click = rememberUpdatedState(onClick)
+     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
+     val select = rememberUpdatedState(onSelect)
+-    val menuConfig = remember(s) { s.toMenuConfig() }
+-    val triggerConfig = remember(s) { s.toTriggerConfig() }
++    // Kyant glass look (Liquid glass v2 values). Only read when the Kyant style is on.
++    val kyantOn = s.glassStyle == MorphGlassKyant
++    val kyantValues = if (kyantOn) rememberGlassValues(MorphKyantOpts) else null
++    val kyantHighlight = if (kyantOn) rememberGlassHighlightStyle() else MorphGlassDefault
++    val kyant = remember(kyantValues, kyantHighlight) { kyantValues?.let { kyantRecordOf(it, kyantHighlight) } }
++    val menuConfig = remember(s, kyant) { s.toMenuConfig(kyant) }
++    val triggerConfig = remember(s, kyant) { s.toTriggerConfig(kyant) }
+     val menuStyle = remember(s) { s.toMenuStyle() }
+ 
+     AndroidView(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassKyantRecord.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassKyantRecord.kt
+new file mode 100644
+index 0000000..cad2d3d
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassKyantRecord.kt
+@@ -0,0 +1,33 @@
++package me.spica27.spicamusic.addons.morph.engine.records
++
++/**
++ * Kyant glass look for the Morph engine (values of Liquid glass v2 -> Glass look).
++ * Sizes are in dp, fractions are 0..1 (1 = 100%). Defaults equal the Liquid glass v2 defaults.
++ */
++data class GlassKyantRecord(
++  val blurRadius: Float = 4f,
++  val vibrancy: Boolean = true,
++  val brightness: Float = 0f,
++  val contrast: Float = 1f,
++  val saturation: Float = 1f,
++  val depthEffect: Boolean = false,
++  val chromatic: Boolean = false,
++  val refractionHeight: Float = 16f,
++  val refractionAmount: Float = 32f,
++  val highlightOn: Boolean = true,
++  val highlightWidth: Float = 0.5f,
++  val highlightAlpha: Float = 1f,
++  val highlightAngle: Float = 45f,
++  val highlightFalloff: Float = 1f,
++  val highlightIntensity: Float = 0.38f,
++  val highlightStyle: String = "default",
++  val shadowOn: Boolean = true,
++  val shadowRadius: Float = 24f,
++  val shadowOffsetY: Float = 4f,
++  val shadowAlpha: Float = 0.1f,
++  val innerShadowOn: Boolean = false,
++  val innerShadowRadius: Float = 24f,
++  val innerShadowOffsetY: Float = 24f,
++  val innerShadowAlpha: Float = 0.15f,
++  val surfaceAlpha: Float = 0.3f,
++)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassMenuConfigRecord.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassMenuConfigRecord.kt
+index 22a6872..c7983db 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassMenuConfigRecord.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassMenuConfigRecord.kt
+@@ -14,4 +14,5 @@ class GlassMenuConfigRecord(
+   val highlightOpacity: Float = 1f,
+   val jelly: Float = 1f,
+   val speed: Float = 1f,
++  val kyant: GlassKyantRecord? = null,
+ )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassTriggerConfigRecord.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassTriggerConfigRecord.kt
+index c51eb2e..8106c8d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassTriggerConfigRecord.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassTriggerConfigRecord.kt
+@@ -14,4 +14,5 @@ class GlassTriggerConfigRecord(
+   val morphOrigin: String = "trigger",
+   val shrink: GlassShrinkRecord? = null,
+   val absorb: GlassAbsorbRecord? = null,
++  val kyant: GlassKyantRecord? = null,
+ )
+diff --git a/app/src/main/res/values/strings_morph_kyant.xml b/app/src/main/res/values/strings_morph_kyant.xml
+new file mode 100644
+index 0000000..3758aa4
+--- /dev/null
++++ b/app/src/main/res/values/strings_morph_kyant.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="morph_group_glass_style">Glass style</string>
++  <string name="morph_glass_style_note">Kyant uses the Liquid glass v2 settings (Main screen UI → Liquid glass v2 → Glass look). Motion stays the same.</string>
++  <string name="morph_glass_style">Material</string>
++  <string name="morph_glass_style_default">Default</string>
++  <string name="morph_glass_style_kyant">Kyant (Liquid glass v2)</string>
++</resources>
