@@ -5,4 +5,5 @@
   <string name="morph_glass_style">Material</string>
   <string name="morph_glass_style_default">Default</string>
   <string name="morph_glass_style_kyant">Kyant (Liquid glass v2)</string>
+  <string name="morph_glass_locked_note">Greyed settings follow Liquid glass v2 → Glass look while Kyant is on.</string>
 </resources>

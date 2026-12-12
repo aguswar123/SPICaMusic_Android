@@ -25,6 +25,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -66,6 +67,12 @@ fun MorphSettingsScreen() {
     fun update(block: MorphSettings.() -> MorphSettings) {
         scope.launch { store.save(s.block()) }
     }
+
+    // With the Kyant style the glass look comes from Liquid glass v2, so these rows are locked.
+    val kyant = s.glassStyle == MorphGlassKyant
+    val glassNote = stringResource(R.string.morph_glass_note)
+    val lockedNote = stringResource(R.string.morph_glass_locked_note)
+    val glassSubtitle = if (kyant) "$glassNote $lockedNote" else glassNote
 
     val auto = stringResource(R.string.morph_auto)
     val tints =
@@ -194,31 +201,31 @@ fun MorphSettingsScreen() {
         item(key = "menu_glass") {
             AboutSectionCard(
                 title = stringResource(R.string.morph_group_menu),
-                subtitle = stringResource(R.string.morph_glass_note),
+                subtitle = glassSubtitle,
             ) {
-                SliderRow(stringResource(R.string.morph_blur), s.menuBlur, 0f..40f) { update { copy(menuBlur = it) } }
+                SliderRow(stringResource(R.string.morph_blur), s.menuBlur, 0f..40f, enabled = !kyant) { update { copy(menuBlur = it) } }
                 SliderRow(stringResource(R.string.morph_morph_blur), s.menuMorphBlur, 0f..3f) { update { copy(menuMorphBlur = it) } }
                 ChoiceRow(stringResource(R.string.morph_tint_color), tints, s.menuTintColor.toString()) { update { copy(menuTintColor = it.toInt()) } }
-                OptionalSliderRow(stringResource(R.string.morph_tint_opacity), s.menuTintOpacity, 0f..1f, 0.6f) { update { copy(menuTintOpacity = it) } }
-                SliderRow(stringResource(R.string.morph_saturation), s.menuSaturation, 0f..2f) { update { copy(menuSaturation = it) } }
-                SliderRow(stringResource(R.string.morph_refraction), s.menuRefraction, 0f..2f) { update { copy(menuRefraction = it) } }
-                SliderRow(stringResource(R.string.morph_rim), s.menuRim, 0f..2f) { update { copy(menuRim = it) } }
+                OptionalSliderRow(stringResource(R.string.morph_tint_opacity), s.menuTintOpacity, 0f..1f, 0.6f, enabled = !kyant) { update { copy(menuTintOpacity = it) } }
+                SliderRow(stringResource(R.string.morph_saturation), s.menuSaturation, 0f..2f, enabled = !kyant) { update { copy(menuSaturation = it) } }
+                SliderRow(stringResource(R.string.morph_refraction), s.menuRefraction, 0f..2f, enabled = !kyant) { update { copy(menuRefraction = it) } }
+                SliderRow(stringResource(R.string.morph_rim), s.menuRim, 0f..2f, enabled = !kyant) { update { copy(menuRim = it) } }
                 SliderRow(stringResource(R.string.morph_shine), s.menuShine, 0f..2f) { update { copy(menuShine = it) } }
-                SliderRow(stringResource(R.string.morph_highlight), s.menuHighlightOpacity, 0f..1f) { update { copy(menuHighlightOpacity = it) } }
+                SliderRow(stringResource(R.string.morph_highlight), s.menuHighlightOpacity, 0f..1f, enabled = !kyant) { update { copy(menuHighlightOpacity = it) } }
                 SliderRow(stringResource(R.string.morph_jelly), s.menuJelly, 0f..2f) { update { copy(menuJelly = it) } }
             }
         }
         item(key = "button_glass") {
             AboutSectionCard(
                 title = stringResource(R.string.morph_group_button),
-                subtitle = stringResource(R.string.morph_glass_note),
+                subtitle = glassSubtitle,
             ) {
-                SliderRow(stringResource(R.string.morph_blur), s.triggerBlur, 0f..40f) { update { copy(triggerBlur = it) } }
+                SliderRow(stringResource(R.string.morph_blur), s.triggerBlur, 0f..40f, enabled = !kyant) { update { copy(triggerBlur = it) } }
                 ChoiceRow(stringResource(R.string.morph_tint_color), tints, s.triggerTintColor.toString()) { update { copy(triggerTintColor = it.toInt()) } }
-                OptionalSliderRow(stringResource(R.string.morph_tint_opacity), s.triggerTintOpacity, 0f..1f, 0.3f) { update { copy(triggerTintOpacity = it) } }
-                SliderRow(stringResource(R.string.morph_saturation), s.triggerSaturation, 0f..2f) { update { copy(triggerSaturation = it) } }
-                SliderRow(stringResource(R.string.morph_refraction), s.triggerRefraction, 0f..2f) { update { copy(triggerRefraction = it) } }
-                SliderRow(stringResource(R.string.morph_rim), s.triggerRim, 0f..2f) { update { copy(triggerRim = it) } }
+                OptionalSliderRow(stringResource(R.string.morph_tint_opacity), s.triggerTintOpacity, 0f..1f, 0.3f, enabled = !kyant) { update { copy(triggerTintOpacity = it) } }
+                SliderRow(stringResource(R.string.morph_saturation), s.triggerSaturation, 0f..2f, enabled = !kyant) { update { copy(triggerSaturation = it) } }
+                SliderRow(stringResource(R.string.morph_refraction), s.triggerRefraction, 0f..2f, enabled = !kyant) { update { copy(triggerRefraction = it) } }
+                SliderRow(stringResource(R.string.morph_rim), s.triggerRim, 0f..2f, enabled = !kyant) { update { copy(triggerRim = it) } }
                 SliderRow(stringResource(R.string.morph_shine), s.triggerShine, 0f..2f) { update { copy(triggerShine = it) } }
                 SliderRow(stringResource(R.string.morph_jelly), s.triggerJelly, 0f..2f) { update { copy(triggerJelly = it) } }
             }
@@ -264,15 +271,16 @@ private fun SliderRow(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     unit: String = "",
+    enabled: Boolean = true,
     onCommit: (Float) -> Unit,
 ) {
     var v by remember(value) { mutableFloatStateOf(value.coerceIn(range.start, range.endInclusive)) }
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+    Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row(Modifier.fillMaxWidth()) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text("%.2f%s".format(v, unit), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Slider(value = v, onValueChange = { v = it }, onValueChangeFinished = { onCommit(v) }, valueRange = range)
+        Slider(value = v, onValueChange = { v = it }, onValueChangeFinished = { onCommit(v) }, valueRange = range, enabled = enabled)
     }
 }
 
@@ -284,9 +292,10 @@ private fun OptionalSliderRow(
     range: ClosedFloatingPointRange<Float>,
     startValue: Float,
     unit: String = "",
+    enabled: Boolean = true,
     onCommit: (Float) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f)) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -296,10 +305,11 @@ private fun OptionalSliderRow(
             Switch(
                 modifier = Modifier.padding(start = 8.dp),
                 checked = value < 0f,
+                enabled = enabled,
                 onCheckedChange = { isAuto -> onCommit(if (isAuto) -1f else startValue) },
             )
         }
-        if (value >= 0f) SliderRow(title, value, range, unit, onCommit)
+        if (value >= 0f) SliderRow(title, value, range, unit, enabled, onCommit)
     }
 }
 
