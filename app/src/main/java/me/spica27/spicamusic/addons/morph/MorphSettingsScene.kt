@@ -103,6 +103,16 @@ fun MorphSettingsScreen() {
                 )
                 AboutItemDivider()
                 AboutRow(
+                    title = stringResource(R.string.morph_apps_switch),
+                    subtitle = stringResource(R.string.morph_apps_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { update { copy(appButtons = !appButtons) } },
+                    trailingContent = {
+                        Switch(checked = s.appButtons, onCheckedChange = { update { copy(appButtons = it) } })
+                    },
+                )
+                AboutItemDivider()
+                AboutRow(
                     title = stringResource(R.string.morph_reset),
                     subtitle = stringResource(R.string.morph_reset_desc),
                     icon = Icons.Default.Refresh,

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="morph_apps_switch">Use Morph on app buttons</string>
+  <string name="morph_apps_desc">Music sort button and Main screen bar buttons. Off: they keep their original menus. The demo button always uses Morph.</string>
+</resources>

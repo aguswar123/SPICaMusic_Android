@@ -78,6 +78,8 @@ data class MorphSettings(
     val dividerOpacity: Float = -1f,
     val menuCornerRadius: Float = 34f,
     val checkOnRight: Boolean = false,
+    // Where Morph is used (false = only the demo button)
+    val appButtons: Boolean = false,
     // Testing
     val demoButton: Boolean = false,
 )
