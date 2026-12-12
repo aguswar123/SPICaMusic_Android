@@ -1,0 +1,711 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+new file mode 100644
+index 0000000..79f8f84
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -0,0 +1,459 @@
++package me.spica27.spicamusic.addons.mainscreen
++
++import android.os.Build
++import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
++import androidx.annotation.DrawableRes
++import androidx.annotation.StringRes
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.matchParentSize
++import androidx.compose.foundation.layout.navigationBarsPadding
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Check
++import androidx.compose.material.icons.filled.Menu
++import androidx.compose.material3.DropdownMenu
++import androidx.compose.material3.DropdownMenuItem
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.graphics.toArgb
++import androidx.compose.ui.res.painterResource
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import androidx.datastore.preferences.core.stringPreferencesKey
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.addons.morph.MorphAddon
++import me.spica27.spicamusic.addons.morph.MorphGlassButton
++import me.spica27.spicamusic.addons.morph.MorphSettings
++import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
++import me.spica27.spicamusic.addons.morph.rememberMorphSettingsStore
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++import me.spica27.spicamusic.ui.navigation.SettingsRoute
++import org.koin.compose.koinInject
++import kotlin.math.roundToInt
++
++/** Back + menu buttons and the Discover / Library / Search bar, drawn above the mini player. */
++object BottomBarAddon : Addon {
++    override val id = "main_screen_bottom_bar"
++    override val titleRes = R.string.bbar_title
++    override val descriptionRes = R.string.bbar_desc
++    override val defaultEnabled = true
++}
++
++private enum class BarOpt(
++    id: String,
++    @StringRes val label: Int,
++    val min: Float,
++    val max: Float,
++    val default: Float,
++    val unit: String,
++) {
++    Height("height", R.string.bbar_height, 40f, 64f, 48f, "dp"),
++    Icon("icon", R.string.bbar_icon, 18f, 32f, 24f, "dp"),
++    Gap("gap", R.string.bbar_gap, 0f, 32f, 10f, "dp"),
++    LeftGap("left_gap", R.string.bbar_left_gap, 0f, 32f, 10f, "dp"),
++    Radius("radius", R.string.bbar_radius, 0f, 32f, 24f, "dp"),
++    Squircle("squircle", R.string.bbar_squircle, 0f, 100f, 0f, "%"),
++    ;
++
++    val key = stringPreferencesKey("bottom_bar_$id")
++}
++
++private val SelectedKey = stringPreferencesKey("bottom_bar_selected")
++private val LibraryViewKey = stringPreferencesKey("bottom_bar_library_view")
++
++// Same keys as the mini player settings (read only), so the bar lines up with it.
++private val MiniSideKey = stringPreferencesKey("mini_player_side")
++private val MiniBottomKey = stringPreferencesKey("mini_player_bottom")
++private val MiniShowKey = stringPreferencesKey("mini_player_show")
++
++@Composable
++private fun barValues(): Map<BarOpt, Float> {
++    val prefs = koinInject<PreferencesManager>()
++    return BarOpt.entries.associateWith { opt ->
++        val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
++        flow.collectAsStateWithLifecycle(initialValue = opt.default).value
++    }
++}
++
++/** Bottom bar on top, mini player below it. */
++@Composable
++internal fun AddonBottomStack(modifier: Modifier = Modifier) {
++    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
++        AddonBottomBar()
++        AddonMiniPlayer()
++    }
++}
++
++@Composable
++private fun AddonBottomBar() {
++    val manager = rememberAddonManager()
++    val activeFlow = remember(manager) { manager.isActive(BottomBarAddon) }
++    val active by activeFlow.collectAsStateWithLifecycle(initialValue = false)
++    if (!active) return
++
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    val v = barValues()
++    val miniSide by prefs.getFloat(MiniSideKey, 16f).collectAsStateWithLifecycle(initialValue = 16f)
++    val miniBottom by prefs.getFloat(MiniBottomKey, 20f).collectAsStateWithLifecycle(initialValue = 20f)
++    val miniShow by prefs.getFloat(MiniShowKey, 1f).collectAsStateWithLifecycle(initialValue = 1f)
++    val selected by prefs.getString(SelectedKey, "search").collectAsStateWithLifecycle(initialValue = "search")
++    val libView by prefs.getString(LibraryViewKey, "songs").collectAsStateWithLifecycle(initialValue = "songs")
++    val morphFlow = remember(manager) { manager.isActive(MorphAddon) }
++    val morphOn by morphFlow.collectAsStateWithLifecycle(initialValue = false)
++    val morphStore = rememberMorphSettingsStore()
++    val morph by morphStore.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
++    val glassOn = morphOn && morph.glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
++
++    val colors = MaterialTheme.colorScheme
++    val dark = colors.background.luminance() < 0.5f
++    val h = v.getValue(BarOpt.Height).dp
++    val iconSize = v.getValue(BarOpt.Icon).dp
++    val radius = minOf(v.getValue(BarOpt.Radius), v.getValue(BarOpt.Height) / 2f)
++    val smooth = v.getValue(BarOpt.Squircle) / 100f
++    val pillShape = SquircleShape(radius.dp, smooth)
++    val cellH = h - 8.dp
++    val cellW = h * 1.1f
++    val cellShape = SquircleShape(minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
++    val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
++    val dim = colors.onSurfaceVariant
++
++    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
++    val backStack = LocalBackStack.current
++
++    val settingsLabel = stringResource(R.string.bbar_settings)
++    val songs = stringResource(R.string.bbar_songs)
++    val artists = stringResource(R.string.bbar_artists)
++    val albums = stringResource(R.string.bbar_albums)
++    val dotsItems = remember(settingsLabel) { listOf(GlassMenuItemRecord(id = "settings", title = settingsLabel)) }
++    val libItems =
++        remember(libView, songs, artists, albums) {
++            listOf("songs" to songs, "artists" to artists, "albums" to albums).map { (id, title) ->
++                GlassMenuItemRecord(id = id, title = title, checked = id == libView)
++            }
++        }
++    val noItems = remember { emptyList<GlassMenuItemRecord>() }
++
++    Row(
++        Modifier
++            .widthIn(max = 480.dp)
++            .fillMaxWidth()
++            .then(
++                if (miniShow > 0.5f) {
++                    Modifier
++                } else {
++                    Modifier.navigationBarsPadding().padding(bottom = miniBottom.dp)
++                },
++            ).padding(start = miniSide.dp, end = miniSide.dp, bottom = v.getValue(BarOpt.Gap).dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.SpaceBetween,
++    ) {
++        Row(horizontalArrangement = Arrangement.spacedBy(v.getValue(BarOpt.LeftGap).dp)) {
++            BarCircle(
++                size = h,
++                morphOn = morphOn,
++                glassOn = glassOn,
++                icon = R.drawable.ic_bbar_back,
++                label = stringResource(R.string.bbar_back),
++                iconSize = iconSize,
++                items = noItems,
++                onSelect = {},
++                onClick = { dispatcher?.onBackPressed() },
++            )
++            BarCircle(
++                size = h,
++                morphOn = morphOn,
++                glassOn = glassOn,
++                icon = R.drawable.ic_bbar_dots,
++                label = stringResource(R.string.bbar_menu),
++                iconSize = iconSize,
++                items = dotsItems,
++                onSelect = { if (it == "settings") backStack.add(SettingsRoute) },
++                onClick = null,
++            )
++        }
++        Row(
++            Modifier
++                .height(h)
++                .clip(pillShape)
++                .background(colors.surfaceContainerHigh.copy(alpha = 0.85f))
++                .border(1.dp, colors.onSurface.copy(alpha = 0.15f), pillShape)
++                .padding(4.dp),
++            horizontalArrangement = Arrangement.spacedBy(2.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            // Discover and Search have no page yet: they only react to touch.
++            TabCell(cellW, cellH, cellShape, selected == "discover", selectedBg, R.drawable.ic_bbar_home, stringResource(R.string.bbar_discover), iconSize, dim)
++            LibraryCell(
++                w = cellW,
++                h = cellH,
++                shape = cellShape,
++                selected = selected == "library",
++                selectedBg = selectedBg,
++                morphOn = morphOn,
++                iconSize = iconSize,
++                dim = dim,
++                items = libItems,
++                onSelect = { id -> scope.launch { prefs.setString(LibraryViewKey, id) } },
++            )
++            TabCell(cellW, cellH, cellShape, selected == "search", selectedBg, R.drawable.ic_bbar_search, stringResource(R.string.bbar_search), iconSize, dim)
++        }
++    }
++}
++
++@Composable
++private fun BarCircle(
++    size: Dp,
++    morphOn: Boolean,
++    glassOn: Boolean,
++    @DrawableRes icon: Int,
++    label: String,
++    iconSize: Dp,
++    items: List<GlassMenuItemRecord>,
++    onSelect: (String) -> Unit,
++    onClick: (() -> Unit)?,
++) {
++    val colors = MaterialTheme.colorScheme
++    if (morphOn) {
++        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
++            // Without real glass the Morph trigger draws only the icon, so give it a backing.
++            if (!glassOn) Box(Modifier.matchParentSize().clip(CircleShape).background(colors.surfaceContainerHigh))
++            MorphGlassButton(
++                items = items,
++                tint = colors.onSurface.toArgb(),
++                label = label,
++                onSelect = onSelect,
++                buttonSize = size,
++                iconRes = icon,
++                iconPadding = (size - iconSize) / 2f,
++                onClick = onClick,
++            )
++        }
++    } else {
++        var open by remember { mutableStateOf(false) }
++        Box(Modifier.size(size)) {
++            Box(
++                Modifier
++                    .matchParentSize()
++                    .clip(CircleShape)
++                    .background(colors.surfaceContainerHigh)
++                    .border(1.dp, colors.onSurface.copy(alpha = 0.15f), CircleShape)
++                    .semantics { contentDescription = label }
++                    .clickable(role = Role.Button) { if (onClick != null) onClick() else open = true },
++                contentAlignment = Alignment.Center,
++            ) {
++                Icon(painterResource(icon), contentDescription = null, tint = colors.onSurface, modifier = Modifier.size(iconSize))
++            }
++            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
++                items.forEach { item ->
++                    DropdownMenuItem(
++                        text = { Text(item.title) },
++                        trailingIcon = if (item.checked == true) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
++                        onClick = {
++                            open = false
++                            onSelect(item.id)
++                        },
++                    )
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun TabCell(
++    w: Dp,
++    h: Dp,
++    shape: androidx.compose.ui.graphics.Shape,
++    selected: Boolean,
++    selectedBg: Color,
++    @DrawableRes icon: Int,
++    label: String,
++    iconSize: Dp,
++    dim: Color,
++) {
++    Box(
++        Modifier
++            .size(w, h)
++            .clip(shape)
++            .then(if (selected) Modifier.background(selectedBg) else Modifier)
++            .semantics { contentDescription = label }
++            .clickable(role = Role.Button) { },
++        contentAlignment = Alignment.Center,
++    ) {
++        Icon(painterResource(icon), contentDescription = null, tint = if (selected) Color.White else dim, modifier = Modifier.size(iconSize))
++    }
++}
++
++@Composable
++private fun LibraryCell(
++    w: Dp,
++    h: Dp,
++    shape: androidx.compose.ui.graphics.Shape,
++    selected: Boolean,
++    selectedBg: Color,
++    morphOn: Boolean,
++    iconSize: Dp,
++    dim: Color,
++    items: List<GlassMenuItemRecord>,
++    onSelect: (String) -> Unit,
++) {
++    val label = stringResource(R.string.bbar_library)
++    val tint = if (selected) Color.White else dim
++    if (morphOn) {
++        Box(Modifier.size(w, h).clip(shape).then(if (selected) Modifier.background(selectedBg) else Modifier)) {
++            // glass = false: no glass bubble inside the bar, but the menu still morphs out of the icon.
++            MorphGlassButton(
++                items = items,
++                tint = tint.toArgb(),
++                label = label,
++                onSelect = onSelect,
++                buttonSize = h,
++                buttonWidth = w,
++                iconRes = R.drawable.ic_bbar_library,
++                iconPadding = (h - iconSize) / 2f,
++                glass = false,
++            )
++        }
++    } else {
++        var open by remember { mutableStateOf(false) }
++        Box(Modifier.size(w, h)) {
++            Box(
++                Modifier
++                    .matchParentSize()
++                    .clip(shape)
++                    .then(if (selected) Modifier.background(selectedBg) else Modifier)
++                    .semantics { contentDescription = label }
++                    .clickable(role = Role.Button) { open = true },
++                contentAlignment = Alignment.Center,
++            ) {
++                Icon(painterResource(R.drawable.ic_bbar_library), contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
++            }
++            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
++                items.forEach { item ->
++                    DropdownMenuItem(
++                        text = { Text(item.title) },
++                        trailingIcon = if (item.checked == true) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
++                        onClick = {
++                            open = false
++                            onSelect(item.id)
++                        },
++                    )
++                }
++            }
++        }
++    }
++}
++
++/** Settings card in the Main screen UI menu: switch, highlighted tab, sizes. */
++@Composable
++internal fun BottomBarSettingsCard() {
++    val manager = rememberAddonManager()
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    val on by manager.addonSwitch(BottomBarAddon).collectAsStateWithLifecycle(initialValue = true)
++    val v = barValues()
++    val selected by prefs.getString(SelectedKey, "search").collectAsStateWithLifecycle(initialValue = "search")
++
++    AboutSectionCard(title = stringResource(R.string.bbar_group)) {
++        AboutRow(
++            title = stringResource(R.string.bbar_switch),
++            subtitle = stringResource(R.string.bbar_desc),
++            icon = Icons.Default.Menu,
++            onClick = { scope.launch { manager.setEnabled(BottomBarAddon, !on) } },
++            trailingContent = {
++                Switch(checked = on, onCheckedChange = { scope.launch { manager.setEnabled(BottomBarAddon, it) } })
++            },
++        )
++        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
++            Text(stringResource(R.string.bbar_selected))
++            Row(
++                Modifier.horizontalScroll(rememberScrollState()),
++                horizontalArrangement = Arrangement.spacedBy(6.dp),
++            ) {
++                listOf(
++                    "discover" to R.string.bbar_discover,
++                    "library" to R.string.bbar_library,
++                    "search" to R.string.bbar_search,
++                    "none" to R.string.bbar_none,
++                ).forEach { (id, res) ->
++                    FilterChip(
++                        selected = selected == id,
++                        onClick = { scope.launch { prefs.setString(SelectedKey, id) } },
++                        label = { Text(stringResource(res)) },
++                    )
++                }
++            }
++            BarOpt.entries.forEach { opt ->
++                key(opt) {
++                    var drag by remember { mutableStateOf<Float?>(null) }
++                    val value = drag ?: v.getValue(opt)
++                    Text("${stringResource(opt.label)}: ${value.roundToInt()} ${opt.unit}")
++                    Slider(
++                        value = value,
++                        onValueChange = { drag = it.roundToInt().toFloat() },
++                        valueRange = opt.min..opt.max,
++                        onValueChangeFinished = {
++                            val end = drag
++                            if (end != null) {
++                                scope.launch {
++                                    prefs.setFloat(opt.key, end)
++                                    drag = null
++                                }
++                            }
++                        },
++                    )
++                }
++            }
++            TextButton(
++                onClick = {
++                    scope.launch {
++                        BarOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
++                        prefs.setString(SelectedKey, "search")
++                    }
++                },
++            ) { Text(stringResource(R.string.bbar_reset)) }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+index 4c7f752..10f1b25 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+@@ -111,16 +111,7 @@ fun MainScreenUiScreen() {
+             }
+         }
+         item(key = "mini_player") { MiniPlayerSettingsCard() }
+-        item(key = "parts") {
+-            AboutSectionCard(title = stringResource(R.string.main_ui_group_parts)) {
+-                AboutRow(
+-                    title = stringResource(R.string.main_ui_bottom_bar),
+-                    subtitle = stringResource(R.string.main_ui_part_desc),
+-                    icon = Icons.Default.Menu,
+-                    trailingContent = { Switch(checked = false, enabled = false, onCheckedChange = null) },
+-                )
+-            }
+-        }
++        item(key = "bottom_bar") { BottomBarSettingsCard() }
+     }
+ }
+ 
+@@ -156,7 +147,7 @@ internal fun MainScreenUiCanvas() {
+             )
+         }
+         // Drawn before the settings button, so the button always stays on top.
+-        AddonMiniPlayer(Modifier.align(Alignment.BottomCenter))
++        AddonBottomStack(Modifier.align(Alignment.BottomCenter))
+         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
+             val density = LocalDensity.current
+             val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index ced15fb..a7b9be6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -71,7 +71,7 @@ private fun miniValues(): Map<MiniOpt, Float> {
+ }
+ 
+ /** Rounded rectangle with superellipse corners. smooth = 0 gives normal round corners. */
+-private data class SquircleShape(val radius: Dp, val smooth: Float) : Shape {
++internal data class SquircleShape(val radius: Dp, val smooth: Float) : Shape {
+     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+         val w = size.width
+         val h = size.height
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+index 5b484e8..c660bba 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.morph
+ import android.content.res.ColorStateList
+ import android.view.View
+ import android.widget.ImageView
++import androidx.annotation.DrawableRes
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+@@ -16,6 +17,7 @@ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.semantics.contentDescription
+ import androidx.compose.ui.semantics.role
+ import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.viewinterop.AndroidView
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+@@ -90,8 +92,15 @@ fun MorphGlassButton(
+     label: String,
+     onSelect: (String) -> Unit,
+     modifier: Modifier = Modifier,
++    buttonSize: Dp = 48.dp,
++    buttonWidth: Dp? = null,
++    @DrawableRes iconRes: Int = R.drawable.ic_morph_sort,
++    iconPadding: Dp = 14.dp,
++    glass: Boolean? = null,
++    onClick: (() -> Unit)? = null,
+ ) {
+     val store = rememberMorphSettingsStore()
++    val click = rememberUpdatedState(onClick)
+     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
+     val select = rememberUpdatedState(onSelect)
+     val menuConfig = remember(s) { s.toMenuConfig() }
+@@ -100,7 +109,7 @@ fun MorphGlassButton(
+     AndroidView(
+         modifier =
+             modifier
+-                .size(48.dp)
++                .size(buttonWidth ?: buttonSize, buttonSize)
+                 .semantics {
+                     contentDescription = label
+                     role = Role.Button
+@@ -109,9 +118,10 @@ fun MorphGlassButton(
+             GlassMenuAndroidView(ctx).apply {
+                 val icon =
+                     ImageView(ctx).apply {
+-                        setImageResource(R.drawable.ic_morph_sort)
++                        setImageResource(iconRes)
++                        tag = iconRes
+                         scaleType = ImageView.ScaleType.CENTER_INSIDE
+-                        val pad = (14 * resources.displayMetrics.density).toInt()
++                        val pad = (iconPadding.value * resources.displayMetrics.density).toInt()
+                         setPadding(pad, pad, pad, pad)
+                     }
+                 addView(icon)
+@@ -125,7 +135,7 @@ fun MorphGlassButton(
+                     )
+                     icon.layout(0, 0, w, h)
+                 }
+-                setOnClickListener { open(null, null, null, null) }
++                setOnClickListener { click.value?.invoke() ?: open(null, null, null, null) }
+                 onItemSelect = { id, _, _ -> select.value(id) }
+             }
+         },
+@@ -133,12 +143,21 @@ fun MorphGlassButton(
+             if (v.items !== items) v.items = items
+             if (v.config !== menuConfig) v.config = menuConfig
+             if (v.triggerConfig !== triggerConfig) v.triggerConfig = triggerConfig
+-            if (v.glass != s.glass) v.glass = s.glass
++            val wantGlass = glass ?: s.glass
++            if (v.glass != wantGlass) v.glass = wantGlass
+             v.cornerRadius = s.cornerRadius.takeIf { it >= 0f }
+             if (v.colorScheme != s.colorScheme) v.colorScheme = s.colorScheme
+             v.menuWidth = s.menuWidth.takeIf { it >= 0f }
+             v.alignment = s.alignment
+-            (v.getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(tint)
++            (v.getChildAt(0) as? ImageView)?.let { icon ->
++                if (icon.tag != iconRes) {
++                    icon.setImageResource(iconRes)
++                    icon.tag = iconRes
++                }
++                val pad = (iconPadding.value * icon.resources.displayMetrics.density).toInt()
++                if (icon.paddingLeft != pad) icon.setPadding(pad, pad, pad, pad)
++                icon.imageTintList = ColorStateList.valueOf(tint)
++            }
+         },
+     )
+ }
+diff --git a/app/src/main/res/drawable/ic_bbar_back.xml b/app/src/main/res/drawable/ic_bbar_back.xml
+new file mode 100644
+index 0000000..b7b0b00
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_bbar_back.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++  <path
++      android:fillColor="#FFFFFFFF"
++      android:pathData="M20,11H7.83l5.59,-5.59L12,4l-8,8 8,8 1.41,-1.41L7.83,13H20v-2z" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_bbar_dots.xml b/app/src/main/res/drawable/ic_bbar_dots.xml
+new file mode 100644
+index 0000000..b47a317
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_bbar_dots.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++  <path
++      android:fillColor="#FFFFFFFF"
++      android:pathData="M6,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM18,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2zM12,10c-1.1,0 -2,0.9 -2,2s0.9,2 2,2 2,-0.9 2,-2 -0.9,-2 -2,-2z" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_bbar_home.xml b/app/src/main/res/drawable/ic_bbar_home.xml
+new file mode 100644
+index 0000000..da8ee9f
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_bbar_home.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++  <path
++      android:fillColor="#FFFFFFFF"
++      android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_bbar_library.xml b/app/src/main/res/drawable/ic_bbar_library.xml
+new file mode 100644
+index 0000000..ec5868e
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_bbar_library.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++  <path
++      android:fillColor="#FFFFFFFF"
++      android:pathData="M20,2H8c-1.1,0 -2,0.9 -2,2v12c0,1.1 0.9,2 2,2h12c1.1,0 2,-0.9 2,-2V4c0,-1.1 -0.9,-2 -2,-2zM18,6h-3v5.5c0,1.38 -1.12,2.5 -2.5,2.5S10,12.88 10,11.5s1.12,-2.5 2.5,-2.5c0.57,0 1.08,0.19 1.5,0.51V5h4v1zM4,6H2v14c0,1.1 0.9,2 2,2h14v-2H4V6z" />
++</vector>
+diff --git a/app/src/main/res/drawable/ic_bbar_search.xml b/app/src/main/res/drawable/ic_bbar_search.xml
+new file mode 100644
+index 0000000..3e94bac
+--- /dev/null
++++ b/app/src/main/res/drawable/ic_bbar_search.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="24dp"
++    android:viewportWidth="24"
++    android:viewportHeight="24">
++  <path
++      android:fillColor="#FFFFFFFF"
++      android:pathData="M15.5,14h-0.79l-0.28,-0.27C15.41,12.59 16,11.11 16,9.5 16,5.91 13.09,3 9.5,3S3,5.91 3,9.5 5.91,16 9.5,16c1.61,0 3.09,-0.59 4.23,-1.57l0.27,0.28v0.79l5,4.99L20.49,19l-4.99,-5zM9.5,14C7.01,14 5,11.99 5,9.5S7.01,5 9.5,5 14,7.01 14,9.5 11.99,14 9.5,14z" />
++</vector>
+diff --git a/app/src/main/res/values/strings_bottom_bar.xml b/app/src/main/res/values/strings_bottom_bar.xml
+new file mode 100644
+index 0000000..30769b8
+--- /dev/null
++++ b/app/src/main/res/values/strings_bottom_bar.xml
+@@ -0,0 +1,25 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="bbar_title">Bottom bar</string>
++    <string name="bbar_desc">Back and menu buttons plus a Discover, Library and Search bar above the mini player.</string>
++    <string name="bbar_switch">Show bottom bar</string>
++    <string name="bbar_group">Bottom bar</string>
++    <string name="bbar_height">Button and bar height</string>
++    <string name="bbar_icon">Icon size</string>
++    <string name="bbar_gap">Gap above mini player</string>
++    <string name="bbar_left_gap">Gap between left buttons</string>
++    <string name="bbar_radius">Right bar corner radius</string>
++    <string name="bbar_squircle">Right bar squircle</string>
++    <string name="bbar_selected">Highlighted tab</string>
++    <string name="bbar_reset">Reset bottom bar</string>
++    <string name="bbar_discover">Discover</string>
++    <string name="bbar_library">Library</string>
++    <string name="bbar_search">Search</string>
++    <string name="bbar_none">None</string>
++    <string name="bbar_back">Back</string>
++    <string name="bbar_menu">Menu</string>
++    <string name="bbar_settings">Settings</string>
++    <string name="bbar_songs">Songs</string>
++    <string name="bbar_artists">Artists</string>
++    <string name="bbar_albums">Albums</string>
++</resources>
