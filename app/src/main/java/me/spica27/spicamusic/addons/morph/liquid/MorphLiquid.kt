@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.morph.liquid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -24,21 +25,47 @@ class MorphLiquidRequest(
     val anchor: Rect,
     val items: List<GlassMenuItemRecord>,
     val tint: Int,
+    /** The trigger that opened the menu, so only that trigger fades while the menu is out. */
+    val owner: Any,
     val onSelect: (String) -> Unit,
 )
 
 /** Which menu is open. Shared by every Morph trigger through [LocalMorphLiquid]. */
 @Stable
 class MorphLiquidController {
+    /** The menu on screen (also while it is closing). */
     var request by mutableStateOf<MorphLiquidRequest?>(null)
         private set
 
+    /** True from the close request until the close animation is done. */
+    var closing by mutableStateOf(false)
+        private set
+    var activeOwner by mutableStateOf<Any?>(null)
+        private set
+
+    /** Written by the host every frame: how visible the trigger should be (1 = normal). */
+    var sourceOpacity by mutableFloatStateOf(1f)
+
     fun open(value: MorphLiquidRequest) {
         request = value
+        closing = false
+        activeOwner = value.owner
+        sourceOpacity = 1f
     }
 
+    /** Starts the close (absorb) animation. */
     fun close() {
-        request = null
+        if (request != null) closing = true
+    }
+
+    /** Called by the host when the close animation has finished. */
+    fun finish(value: MorphLiquidRequest) {
+        if (request === value) {
+            request = null
+            closing = false
+            activeOwner = null
+            sourceOpacity = 1f
+        }
     }
 }
 

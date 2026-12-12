@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.res.painterResource
@@ -53,12 +54,17 @@ fun MorphLiquidTrigger(
     val select = rememberUpdatedState(onSelect)
     val click = rememberUpdatedState(onClick)
     var bounds by remember { mutableStateOf(Rect.Zero) }
+    val owner = remember { Any() }
     val shape = RoundedCornerShape(buttonSize / 2)
     Box(
         modifier =
             modifier
                 .size(buttonWidth ?: buttonSize, buttonSize)
-                .onGloballyPositioned { bounds = it.boundsInWindow() }
+                .graphicsLayer {
+                    // The trigger fades while its menu is out (the menu grows from it).
+                    val controller = morph?.controller
+                    alpha = if (controller != null && controller.activeOwner === owner) controller.sourceOpacity else 1f
+                }.onGloballyPositioned { bounds = it.boundsInWindow() }
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .semantics {
@@ -69,7 +75,7 @@ fun MorphLiquidTrigger(
                     if (action != null) {
                         action()
                     } else {
-                        morph?.controller?.open(MorphLiquidRequest(bounds, items, tint) { select.value(it) })
+                        morph?.controller?.open(MorphLiquidRequest(bounds, items, tint, owner) { select.value(it) })
                     }
                 },
         contentAlignment = Alignment.Center,
