@@ -46,7 +46,7 @@ internal enum class GlassCard(
     @StringRes val title: Int,
     val accentKey: Preferences.Key<String>? = null,
 ) {
-    Glass(R.string.lg_title),
+    Glass(R.string.lg_glass_look),
     Button(R.string.lg_button_title),
     Toggle(R.string.lg_toggle_title, stringPreferencesKey("liquid_toggle_accent")),
     Slider(R.string.lg_slider_title, stringPreferencesKey("liquid_slider_accent")),
@@ -170,9 +170,9 @@ internal val GlassHighlightStyleKey = stringPreferencesKey("liquid_glass_highlig
 
 /** Current value of every liquid glass option. Also used later by the bar and mini player. */
 @Composable
-internal fun rememberGlassValues(): Map<GlassOpt, Float> {
+internal fun rememberGlassValues(opts: List<GlassOpt> = GlassOpt.entries): Map<GlassOpt, Float> {
     val prefs = koinInject<PreferencesManager>()
-    return GlassOpt.entries.associateWith { opt ->
+    return opts.associateWith { opt ->
         val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
         flow.collectAsStateWithLifecycle(initialValue = opt.default).value
     }
@@ -186,20 +186,9 @@ internal fun rememberGlassHighlightStyle(): String {
     return style
 }
 
-/** All liquid glass cards: the shared glass look, then one card per component. */
+/** The settings of one page (glass look, button, toggle, slider or bottom tabs). */
 @Composable
-internal fun LiquidGlassSettingsCard() {
-    val v = rememberGlassValues()
-    val style = rememberGlassHighlightStyle()
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GlassCard.entries.forEach { card ->
-            key(card) { GlassCardSection(card, v, style) }
-        }
-    }
-}
-
-@Composable
-private fun GlassCardSection(
+internal fun GlassCardSection(
     card: GlassCard,
     v: Map<GlassOpt, Float>,
     style: String,

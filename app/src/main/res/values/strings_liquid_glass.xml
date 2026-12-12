@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="lg_title">Liquid glass</string>
+    <string name="lg_title">Liquid glass v2</string>
     <string name="lg_note">Settings are saved, but they are not applied to the bottom bar or mini player yet.</string>
-    <string name="lg_reset">Reset liquid glass to default</string>
+    <string name="lg_reset">Reset glass look to default</string>
 
     <string name="lg_group_general">General</string>
     <string name="lg_group_blur">Blur</string>
@@ -13,7 +13,7 @@
     <string name="lg_group_inner_shadow">Inner shadow</string>
     <string name="lg_group_surface">Surface</string>
 
-    <string name="lg_enabled">Enable liquid glass</string>
+    <string name="lg_enabled">Enable liquid glass v2</string>
     <string name="lg_on_bottom_bar">Use on bottom bar</string>
     <string name="lg_on_mini_player">Use on mini player</string>
     <string name="lg_blur_radius">Blur radius</string>
@@ -68,4 +68,9 @@
     <string name="lg_indicator_height">Indicator height</string>
     <string name="lg_inner_padding">Inner padding</string>
     <string name="lg_container_opacity">Container opacity</string>
+    <string name="lg_glass_look">Glass look</string>
+    <string name="lg_section">Glass</string>
+    <string name="lg_entry_desc">Glass look, button, toggle, slider and bottom tabs</string>
+    <string name="lg_list_header">Settings</string>
+    <string name="lg_tap_to_open">Tap to open</string>
 </resources>

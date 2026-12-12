@@ -85,6 +85,14 @@ data object MainScreenUiRoute : ScreenRoute
 data object MorphRoute : ScreenRoute
 
 @Serializable
+data object LiquidGlassV2Route : ScreenRoute
+
+@Serializable
+data class LiquidGlassV2PageRoute(
+    val page: String,
+) : ScreenRoute
+
+@Serializable
 data object AppLicenseRoute : ScreenRoute
 
 @Serializable
