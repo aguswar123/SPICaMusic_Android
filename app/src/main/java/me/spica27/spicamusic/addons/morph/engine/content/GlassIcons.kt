@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.morph.engine.content
 
 import android.graphics.Path
 import android.graphics.RectF
+import androidx.core.graphics.PathParser
 
 internal object GlassIcons {
   private val cache = HashMap<String, Path>()
@@ -62,6 +63,22 @@ internal object GlassIcons {
       addCircle(12f, 12f, 8.5f, Path.Direction.CW)
       moveTo(12f, 7f); lineTo(12f, 12f); lineTo(15.5f, 14f)
     }
+    "star" -> data("M12 3.5 l2.6 5.4 5.9 0.8 -4.3 4.1 1 5.9 L12 17 l-5.2 2.7 1 -5.9 -4.3 -4.1 5.9 -0.8 z")
+    "download" -> data("M3 12 a9 9 0 1 0 18 0 a9 9 0 1 0 -18 0 M12 7 v9 M8 12.5 l4 4 4 -4")
+    "play" -> data("M7 4.5 l12 7.5 -12 7.5 z")
+    "shuffle" -> data("M3 7 h3.5 c5 0 5 10 10 10 H21 M3 17 h3.5 c1.6 0 2.7 -0.8 3.6 -2 M13.5 9 c0.8 -1.2 1.9 -2 3 -2 H21 M18.5 4.5 L21 7 l-2.5 2.5 M18.5 14.5 L21 17 l-2.5 2.5")
+    "pin" -> data("M9 4 h6 M10 4 v6 l-3 4 h10 l-3 -4 V4 M12 14 v6")
+    "playlist" -> data("M4 7 h4 M6 5 v4 M11 7 h9 M4 13 h16 M4 18 h16")
+    "next" -> data("M5 5 l9 7 -9 7 z M18 5 v14")
+    "mic" -> data("M14 4 l6 6 -5 5 -6 -6 z M10 13 l-6 7 M8 17 l-2 -2")
+    "radio" -> data("M2.5 12 a2.5 2.5 0 1 0 5 0 a2.5 2.5 0 1 0 -5 0 M11 8.5 a5 5 0 0 1 0 7 M15 6 a9 9 0 0 1 0 12")
+    "chevron" -> data("M9 5 l7 7 -7 7")
+    "album" -> Path().apply {
+      addRoundRect(RectF(4f, 4f, 20f, 20f), 3.5f, 3.5f, Path.Direction.CW)
+      addCircle(12f, 12f, 3f, Path.Direction.CW)
+    }
     else -> null
   }
+
+  private fun data(pathData: String): Path? = runCatching { PathParser.createPathFromPathData(pathData) }.getOrNull()
 }

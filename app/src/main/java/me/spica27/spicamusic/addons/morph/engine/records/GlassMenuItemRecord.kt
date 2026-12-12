@@ -13,4 +13,8 @@ class GlassMenuItemRecord(
   val keepOpen: Boolean = false,
   val separator: Boolean = false,
   val heading: Boolean = false,
+  /** Shows a ">" at the right side of the row. */
+  val chevron: Boolean = false,
+  /** A header row: these buttons (icon above label) are shown side by side. Other fields of this item are ignored. */
+  val actions: List<GlassMenuItemRecord>? = null,
 )

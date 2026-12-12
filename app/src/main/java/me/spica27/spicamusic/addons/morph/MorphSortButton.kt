@@ -105,6 +105,7 @@ fun MorphGlassButton(
     val select = rememberUpdatedState(onSelect)
     val menuConfig = remember(s) { s.toMenuConfig() }
     val triggerConfig = remember(s) { s.toTriggerConfig() }
+    val menuStyle = remember(s) { s.toMenuStyle() }
 
     AndroidView(
         modifier =
@@ -143,6 +144,7 @@ fun MorphGlassButton(
             if (v.items !== items) v.items = items
             if (v.config !== menuConfig) v.config = menuConfig
             if (v.triggerConfig !== triggerConfig) v.triggerConfig = triggerConfig
+            if (v.menuStyle !== menuStyle) v.menuStyle = menuStyle
             val wantGlass = glass ?: s.glass
             if (v.glass != wantGlass) v.glass = wantGlass
             v.cornerRadius = s.cornerRadius.takeIf { it >= 0f }

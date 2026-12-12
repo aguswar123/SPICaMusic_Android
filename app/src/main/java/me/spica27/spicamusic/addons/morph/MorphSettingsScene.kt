@@ -128,6 +128,44 @@ fun MorphSettingsScreen() {
                 SliderRow(stringResource(R.string.morph_absorb_damping), s.absorbDamping, 0.1f..1f) { update { copy(absorbDamping = it) } }
             }
         }
+        item(key = "menu_layout") {
+            AboutSectionCard(
+                title = stringResource(R.string.morph_group_layout),
+                subtitle = stringResource(R.string.morph_layout_note),
+            ) {
+                AboutRow(
+                    title = stringResource(R.string.morph_layout_apple),
+                    subtitle = stringResource(R.string.morph_layout_apple_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { update { withAppleLayout() } },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.morph_layout_original),
+                    subtitle = stringResource(R.string.morph_layout_original_desc),
+                    icon = Icons.Default.Refresh,
+                    onClick = { update { withOriginalLayout() } },
+                )
+                SliderRow(stringResource(R.string.morph_header_text), s.headerTextSize, 9f..20f, "dp") { update { copy(headerTextSize = it) } }
+                SliderRow(stringResource(R.string.morph_text_size), s.menuTextSize, 12f..24f, "dp") { update { copy(menuTextSize = it) } }
+                SliderRow(stringResource(R.string.morph_subtitle_size), s.menuSubtitleSize, 9f..18f, "dp") { update { copy(menuSubtitleSize = it) } }
+                SliderRow(stringResource(R.string.morph_icon_size), s.menuIconSize, 12f..32f, "dp") { update { copy(menuIconSize = it) } }
+                SliderRow(stringResource(R.string.morph_icon_position), s.menuIconX, 16f..64f, "dp") { update { copy(menuIconX = it) } }
+                SliderRow(stringResource(R.string.morph_text_gap), s.menuTextGap, 4f..32f, "dp") { update { copy(menuTextGap = it) } }
+                SliderRow(stringResource(R.string.morph_row_height), s.menuRowHeight, 32f..68f, "dp") { update { copy(menuRowHeight = it) } }
+                SliderRow(stringResource(R.string.morph_divider_spacing), s.dividerSpacing, 0f..30f, "dp") { update { copy(dividerSpacing = it) } }
+                SliderRow(stringResource(R.string.morph_divider_height), s.dividerHeight, 0.5f..8f, "dp") { update { copy(dividerHeight = it) } }
+                OptionalSliderRow(stringResource(R.string.morph_divider_opacity), s.dividerOpacity, 0f..1f, 0.18f) { update { copy(dividerOpacity = it) } }
+                SliderRow(stringResource(R.string.morph_menu_radius), s.menuCornerRadius, 8f..64f, "dp") { update { copy(menuCornerRadius = it) } }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.morph_check_right), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                    Switch(checked = s.checkOnRight, onCheckedChange = { update { copy(checkOnRight = it) } })
+                }
+            }
+        }
         item(key = "menu_glass") {
             AboutSectionCard(
                 title = stringResource(R.string.morph_group_menu),

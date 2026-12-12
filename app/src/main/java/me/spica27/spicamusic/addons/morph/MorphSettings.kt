@@ -11,6 +11,7 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.morph.engine.records.GlassAbsorbRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuConfigRecord
+import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuStyleRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassShrinkRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassTriggerConfigRecord
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -64,6 +65,19 @@ data class MorphSettings(
     val colorScheme: String = "auto",
     val alignment: String = "auto",
     val menuWidth: Float = -1f,
+    // Menu layout (defaults = original look)
+    val headerTextSize: Float = 13f,
+    val menuTextSize: Float = 17f,
+    val menuSubtitleSize: Float = 13f,
+    val menuIconSize: Float = 19.5f,
+    val menuIconX: Float = 40f,
+    val menuTextGap: Float = 14.25f,
+    val menuRowHeight: Float = 42f,
+    val dividerSpacing: Float = 10f,
+    val dividerHeight: Float = 1f,
+    val dividerOpacity: Float = -1f,
+    val menuCornerRadius: Float = 34f,
+    val checkOnRight: Boolean = false,
     // Testing
     val demoButton: Boolean = false,
 )
@@ -87,6 +101,44 @@ fun MorphSettings.toMenuConfig() =
         jelly = menuJelly,
         speed = speed,
     )
+
+/** Layout of the open menu (sizes, spacing, dividers, corner radius), in the engine's own type. */
+fun MorphSettings.toMenuStyle() =
+    GlassMenuStyleRecord(
+        headerTextSize = headerTextSize,
+        textSize = menuTextSize,
+        subtitleSize = menuSubtitleSize,
+        iconSize = menuIconSize,
+        iconX = menuIconX,
+        textGap = menuTextGap,
+        rowHeight = menuRowHeight,
+        dividerSpacing = dividerSpacing,
+        dividerHeight = dividerHeight,
+        dividerOpacity = dividerOpacity.orNull(),
+        cornerRadius = menuCornerRadius,
+        checkOnRight = checkOnRight,
+    )
+
+/** Ready-made layout: Apple Music style. Only touches the layout settings and the menu width. */
+fun MorphSettings.withAppleLayout() =
+    copy(
+        headerTextSize = 13f, menuTextSize = 17f, menuSubtitleSize = 13f, menuIconSize = 22f,
+        menuIconX = 34f, menuTextGap = 16f, menuRowHeight = 48f, dividerSpacing = 12f,
+        dividerHeight = 1f, dividerOpacity = 0.18f, menuCornerRadius = 40f, checkOnRight = true,
+        menuWidth = 280f,
+    )
+
+/** Back to the original layout. Other settings stay. */
+fun MorphSettings.withOriginalLayout(): MorphSettings {
+    val d = MorphSettings()
+    return copy(
+        headerTextSize = d.headerTextSize, menuTextSize = d.menuTextSize, menuSubtitleSize = d.menuSubtitleSize,
+        menuIconSize = d.menuIconSize, menuIconX = d.menuIconX, menuTextGap = d.menuTextGap,
+        menuRowHeight = d.menuRowHeight, dividerSpacing = d.dividerSpacing, dividerHeight = d.dividerHeight,
+        dividerOpacity = d.dividerOpacity, menuCornerRadius = d.menuCornerRadius, checkOnRight = d.checkOnRight,
+        menuWidth = d.menuWidth,
+    )
+}
 
 /** Settings of the button and the morph, in the engine's own type. */
 fun MorphSettings.toTriggerConfig() =

@@ -16,6 +16,7 @@ import me.spica27.spicamusic.addons.morph.engine.motion.GlassJelly
 import me.spica27.spicamusic.addons.morph.engine.overlay.GlassMenuOverlay
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuConfigRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuStyleRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassTriggerConfigRecord
 import me.spica27.spicamusic.addons.morph.engine.render.GlassRenderer
 import me.spica27.spicamusic.addons.morph.engine.render.GlassSurfaceState
@@ -50,6 +51,11 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
 
   internal val surfaceState = GlassSurfaceState()
   internal var items: List<GlassMenuItemRecord> = emptyList()
+    set(value) {
+      field = value
+      overlay?.menuSession?.takeIf { it.anchor === this }?.refreshItems()
+    }
+  internal var menuStyle = GlassMenuStyleRecord()
     set(value) {
       field = value
       overlay?.menuSession?.takeIf { it.anchor === this }?.refreshItems()

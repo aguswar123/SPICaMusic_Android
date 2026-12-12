@@ -47,6 +47,8 @@ internal class GlassMenuSession(
 
   private val plateTop = GlassSpring(.25f, 8f)
   private val plateHeight = GlassSpring(.25f, 8f)
+  private val plateLeft = GlassSpring(.25f, 8f)
+  private val plateWidth = GlassSpring(.25f, 8f)
   private val plateAlpha = GlassSpring(.004f, .05f)
   private val jelly = GlassJelly()
   private val plateRect = RectF()
@@ -71,13 +73,14 @@ internal class GlassMenuSession(
   var expanded = true
     private set
   val needsFrame: Boolean
-    get() = animating || !plateAlpha.isSettled || !plateTop.isSettled || !plateHeight.isSettled ||
+    get() = animating || !plateAlpha.isSettled || !plateTop.isSettled || !plateHeight.isSettled || !plateLeft.isSettled || !plateWidth.isSettled ||
       !jelly.isSettled
 
   init {
     val margin = 16f * density
     availableWidth = windowWidth - margin * 2f
     content.dark = anchor.isDark()
+    content.style = anchor.menuStyle
     content.setItems(anchor.items, anchor.menuWidth, availableWidth)
     overlay.anchorRect(anchor, source)
     throughRect.set(through ?: source)
@@ -104,16 +107,19 @@ internal class GlassMenuSession(
     updateCaptureBounds()
 
     motion.initialize(
-      source, target, CornerRadius * density, density, throughRect, anchor.followsPress,
+      source, target, anchor.menuStyle.cornerRadius * density, density, throughRect, anchor.followsPress,
       GlassMorphTuning(anchor.triggerConfig.shrink, anchor.triggerConfig.absorb))
     motion.retarget(true)
     plateAlpha.reset(0f)
     plateTop.reset(0f)
     plateHeight.reset(0f)
+    plateLeft.reset(0f)
+    plateWidth.reset(0f)
   }
 
   fun refreshItems() {
     if (!expanded) return
+    content.style = anchor.menuStyle
     content.setItems(anchor.items, anchor.menuWidth, availableWidth)
     val height = min(content.height, maximumHeight)
     maximumScroll = max(content.height - height, 0f)
@@ -127,7 +133,7 @@ internal class GlassMenuSession(
       val top = if (opensAbove) target.bottom - height else target.top
       target.set(left, top, left + content.width, top + height)
       updateCaptureBounds()
-      motion.updateTarget(target, CornerRadius * density)
+      motion.updateTarget(target, anchor.menuStyle.cornerRadius * density)
       animating = true
     }
     overlay.requestFrame()
@@ -156,6 +162,8 @@ internal class GlassMenuSession(
     if (settled) animating = false
     plateTop.advance(seconds)
     plateHeight.advance(seconds)
+    plateLeft.advance(seconds)
+    plateWidth.advance(seconds)
     plateAlpha.advance(seconds)
     jelly.advance(seconds)
     return settled && !expanded
@@ -300,7 +308,7 @@ internal class GlassMenuSession(
 
   private fun updatePlateRect() {
     val top = plateTop.value - scroll
-    plateRect.set(PlateInset * density, top, target.width() - PlateInset * density, top + plateHeight.value)
+    plateRect.set(plateLeft.value, top, plateLeft.value + plateWidth.value, top + plateHeight.value)
   }
 
   fun drawFallback(canvas: Canvas) {
@@ -385,9 +393,13 @@ internal class GlassMenuSession(
       if (!plateVisible && !hadRow) {
         plateTop.reset(row.rect.top)
         plateHeight.reset(row.rect.height())
+        plateLeft.reset(row.rect.left)
+        plateWidth.reset(row.rect.width())
       } else {
         plateTop.target(row.rect.top, PlateSlide)
         plateHeight.target(row.rect.height(), PlateSlide)
+        plateLeft.target(row.rect.left, PlateSlide)
+        plateWidth.target(row.rect.width(), PlateSlide)
         overlay.hapticTick()
       }
       plateVisible = true
@@ -423,8 +435,6 @@ internal class GlassMenuSession(
   }
 
   private companion object {
-    const val CornerRadius = 34f
-    const val PlateInset = 8f
     const val ScrubSlack = 24f
     const val CaptureMargin = 48f
     const val MinimumRowsScale = .25f

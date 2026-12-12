@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="morph_group_layout">Menu layout</string>
+  <string name="morph_layout_note">Size and spacing of the menu content. Every Morph menu uses these.</string>
+  <string name="morph_layout_apple">Apple Music style</string>
+  <string name="morph_layout_apple_desc">Large corners, roomy rows, check mark on the right.</string>
+  <string name="morph_layout_original">Original layout</string>
+  <string name="morph_layout_original_desc">Back to the original sizes. Glass settings stay.</string>
+  <string name="morph_header_text">Header text size</string>
+  <string name="morph_text_size">Text size</string>
+  <string name="morph_subtitle_size">Subtitle size</string>
+  <string name="morph_icon_size">Icon size</string>
+  <string name="morph_icon_position">Icon position (left to right)</string>
+  <string name="morph_text_gap">Text padding from icon</string>
+  <string name="morph_row_height">Row height</string>
+  <string name="morph_divider_spacing">Divider spacing</string>
+  <string name="morph_divider_height">Divider height</string>
+  <string name="morph_divider_opacity">Divider opacity</string>
+  <string name="morph_menu_radius">Menu corner radius</string>
+  <string name="morph_check_right">Check mark on the right</string>
+  <string name="morph_demo_fav">Favorite</string>
+  <string name="morph_demo_share">Share</string>
+  <string name="morph_demo_delete">Delete</string>
+  <string name="morph_demo_play">Play</string>
+  <string name="morph_demo_shuffle">Shuffle</string>
+  <string name="morph_demo_pin">Pin album</string>
+  <string name="morph_demo_playlist">Add to playlist</string>
+  <string name="morph_demo_album">Go to album</string>
+  <string name="morph_demo_album_name">Midnight Echoes</string>
+</resources>

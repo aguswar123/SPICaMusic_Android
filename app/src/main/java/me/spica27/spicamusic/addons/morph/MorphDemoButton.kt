@@ -36,6 +36,15 @@ fun MorphDemoButton() {
     var sort by remember { mutableStateOf("playlist_type") }
     val grid = stringResource(R.string.morph_demo_grid)
     val list = stringResource(R.string.morph_demo_list)
+    val fav = stringResource(R.string.morph_demo_fav)
+    val share = stringResource(R.string.morph_demo_share)
+    val delete = stringResource(R.string.morph_demo_delete)
+    val play = stringResource(R.string.morph_demo_play)
+    val shuffle = stringResource(R.string.morph_demo_shuffle)
+    val pin = stringResource(R.string.morph_demo_pin)
+    val playlist = stringResource(R.string.morph_demo_playlist)
+    val album = stringResource(R.string.morph_demo_album)
+    val albumName = stringResource(R.string.morph_demo_album_name)
     val sorts =
         listOf(
             "title" to stringResource(R.string.morph_demo_title),
@@ -45,8 +54,26 @@ fun MorphDemoButton() {
             "playlist_type" to stringResource(R.string.morph_demo_playlist_type),
         )
     val items =
-        remember(layout, sort, grid, list, sorts) {
+        remember(layout, sort, grid, list, sorts, fav, share, delete, play, shuffle, pin, playlist, album, albumName) {
             buildList {
+                add(
+                    GlassMenuItemRecord(
+                        actions =
+                            listOf(
+                                GlassMenuItemRecord(id = "fav", title = fav, icon = "star"),
+                                GlassMenuItemRecord(id = "share", title = share, icon = "share"),
+                                GlassMenuItemRecord(id = "delete", title = delete, icon = "trash", destructive = true),
+                            ),
+                    ),
+                )
+                add(GlassMenuItemRecord(separator = true))
+                add(GlassMenuItemRecord(id = "play", title = play, icon = "play"))
+                add(GlassMenuItemRecord(id = "shuffle", title = shuffle, icon = "shuffle"))
+                add(GlassMenuItemRecord(separator = true))
+                add(GlassMenuItemRecord(id = "pin", title = pin, icon = "pin"))
+                add(GlassMenuItemRecord(id = "playlist", title = playlist, icon = "playlist", chevron = true))
+                add(GlassMenuItemRecord(id = "album", title = album, subtitle = albumName, icon = "album"))
+                add(GlassMenuItemRecord(separator = true))
                 add(GlassMenuItemRecord(id = "grid", title = grid, icon = "grid", checked = layout == "grid"))
                 add(GlassMenuItemRecord(id = "list", title = list, icon = "list", checked = layout == "list"))
                 add(GlassMenuItemRecord(separator = true))
@@ -59,7 +86,13 @@ fun MorphDemoButton() {
             items = items,
             tint = MaterialTheme.colorScheme.onSurface.toArgb(),
             label = stringResource(R.string.morph_demo_cd),
-            onSelect = { id -> if (id == "grid" || id == "list") layout = id else sort = id },
+            onSelect = { id ->
+                if (id == "grid" || id == "list") {
+                    layout = id
+                } else if (sorts.any { it.first == id }) {
+                    sort = id
+                }
+            },
             modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
         )
     }
