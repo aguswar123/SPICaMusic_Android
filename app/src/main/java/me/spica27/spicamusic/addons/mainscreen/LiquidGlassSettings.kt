@@ -85,7 +85,8 @@ internal enum class GlassOpt(
     // 1 = whole numbers, 2 = half steps.
     val step: Float = 1f,
 ) {
-    Enabled("enabled", GlassGroup.General, R.string.lg_enabled, 0f, 1f, 0f),
+    // Not "enabled": the key "liquid_glass_enabled" already belongs to the original Boolean switch.
+    Enabled("master_enabled", GlassGroup.General, R.string.lg_enabled, 0f, 1f, 0f),
     OnBottomBar("on_bottom_bar", GlassGroup.General, R.string.lg_on_bottom_bar, 0f, 1f, 1f),
     OnMiniPlayer("on_mini_player", GlassGroup.General, R.string.lg_on_mini_player, 0f, 1f, 1f),
 
