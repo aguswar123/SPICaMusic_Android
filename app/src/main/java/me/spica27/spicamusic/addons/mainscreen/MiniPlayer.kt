@@ -118,7 +118,8 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val playing by player.isPlaying.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
-    val shape = SquircleShape(dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
+    val cornerStyle = rememberCornerStyle()
+    val shape = cornerShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
     val outline = dp(MiniOpt.Outline)
     val title = v.getValue(MiniOpt.Title)
     val icon = dp(MiniOpt.Icon)

@@ -28,6 +28,14 @@ As a whole it is distributed under the GNU General Public License v3.0 only
   The Android module was copied with only the Expo and React Native glue removed.
 - License: MIT. The notice is in `app/src/main/assets/license/mit-expo-glass-menu.txt`.
 
+## Shapes (continuous rounded corners)
+
+- Source: https://github.com/Kyant0/Shapes
+- Copyright Kyant
+- License: Apache-2.0. The text is in `app/src/main/assets/license/apache-2.0-kyant-shapes.txt`.
+- The common Kotlin source was copied unchanged into
+  `app/src/main/java/com/kyant/shapes/`. Used for the mini player and the bottom bar.
+
 ## Other components
 
 - Oboe (Apache-2.0): https://github.com/google/oboe

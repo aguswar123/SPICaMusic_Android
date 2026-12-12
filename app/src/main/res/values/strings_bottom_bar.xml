@@ -9,7 +9,11 @@
     <string name="bbar_gap">Gap above mini player</string>
     <string name="bbar_left_gap">Gap between left buttons</string>
     <string name="bbar_radius">Right bar corner radius</string>
-    <string name="bbar_squircle">Right bar squircle</string>
+    <string name="bbar_squircle">Right bar squircle (Old squircle style only)</string>
+    <string name="bbar_corner_style">Corner style (bar and mini player)</string>
+    <string name="bbar_style_continuous">Continuous</string>
+    <string name="bbar_style_circular">Circular</string>
+    <string name="bbar_style_squircle">Old squircle</string>
     <string name="bbar_selected">Highlighted tab</string>
     <string name="bbar_reset">Reset bottom bar</string>
     <string name="bbar_discover">Discover</string>

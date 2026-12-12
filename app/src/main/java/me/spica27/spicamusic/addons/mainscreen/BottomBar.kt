@@ -91,7 +91,7 @@ private enum class BarOpt(
     Icon("icon", R.string.bbar_icon, 18f, 32f, 24f, "dp"),
     Gap("gap", R.string.bbar_gap, 0f, 32f, 10f, "dp"),
     LeftGap("left_gap", R.string.bbar_left_gap, 0f, 32f, 10f, "dp"),
-    Radius("radius", R.string.bbar_radius, 0f, 32f, 24f, "dp"),
+    Radius("radius", R.string.bbar_radius, 0f, 32f, 32f, "dp"),
     Squircle("squircle", R.string.bbar_squircle, 0f, 100f, 0f, "%"),
     ;
 
@@ -151,10 +151,11 @@ private fun AddonBottomBar() {
     val iconSize = v.getValue(BarOpt.Icon).dp
     val radius = minOf(v.getValue(BarOpt.Radius), v.getValue(BarOpt.Height) / 2f)
     val smooth = v.getValue(BarOpt.Squircle) / 100f
-    val pillShape = SquircleShape(radius.dp, smooth)
+    val cornerStyle = rememberCornerStyle()
+    val pillShape = cornerShape(cornerStyle, radius.dp, smooth)
     val cellH = h - 8.dp
     val cellW = h * 1.1f
-    val cellShape = SquircleShape(minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
+    val cellShape = cornerShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
     val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
     val dim = colors.onSurfaceVariant
 
@@ -424,6 +425,24 @@ internal fun BottomBarSettingsCard() {
                     )
                 }
             }
+            val cornerStyle = rememberCornerStyle()
+            Text(stringResource(R.string.bbar_corner_style))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    CornerContinuous to R.string.bbar_style_continuous,
+                    CornerCircular to R.string.bbar_style_circular,
+                    CornerSquircle to R.string.bbar_style_squircle,
+                ).forEach { (id, res) ->
+                    FilterChip(
+                        selected = cornerStyle == id,
+                        onClick = { scope.launch { prefs.setString(CornerStyleKey, id) } },
+                        label = { Text(stringResource(res)) },
+                    )
+                }
+            }
             BarOpt.entries.forEach { opt ->
                 key(opt) {
                     var drag by remember { mutableStateOf<Float?>(null) }
@@ -450,6 +469,7 @@ internal fun BottomBarSettingsCard() {
                     scope.launch {
                         BarOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
                         prefs.setString(SelectedKey, "search")
+                        prefs.setString(CornerStyleKey, CornerContinuous)
                     }
                 },
             ) { Text(stringResource(R.string.bbar_reset)) }
