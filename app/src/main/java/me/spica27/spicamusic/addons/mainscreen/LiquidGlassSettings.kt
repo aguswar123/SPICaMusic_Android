@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -40,17 +41,37 @@ import kotlin.math.roundToInt
  * Options whose max is 1 are switches. All values are stored as floats.
  */
 
-internal enum class GlassGroup(
-    @StringRes val label: Int,
+/** One settings card each. Only [Glass] is the shared glass look; the rest are the components. */
+internal enum class GlassCard(
+    @StringRes val title: Int,
+    val accentKey: Preferences.Key<String>? = null,
 ) {
-    General(R.string.lg_group_general),
-    Blur(R.string.lg_group_blur),
-    Colors(R.string.lg_group_colors),
-    Lens(R.string.lg_group_lens),
-    Highlight(R.string.lg_group_highlight),
-    Shadow(R.string.lg_group_shadow),
-    InnerShadow(R.string.lg_group_inner_shadow),
-    Surface(R.string.lg_group_surface),
+    Glass(R.string.lg_title),
+    Button(R.string.lg_button_title),
+    Toggle(R.string.lg_toggle_title, stringPreferencesKey("liquid_toggle_accent")),
+    Slider(R.string.lg_slider_title, stringPreferencesKey("liquid_slider_accent")),
+    Tabs(R.string.lg_tabs_title, stringPreferencesKey("liquid_tabs_accent")),
+}
+
+internal const val GlassAccentIos = "ios"
+internal const val GlassAccentApp = "app"
+
+internal enum class GlassGroup(
+    val card: GlassCard,
+    @StringRes val label: Int? = null,
+) {
+    General(GlassCard.Glass, R.string.lg_group_general),
+    Blur(GlassCard.Glass, R.string.lg_group_blur),
+    Colors(GlassCard.Glass, R.string.lg_group_colors),
+    Lens(GlassCard.Glass, R.string.lg_group_lens),
+    Highlight(GlassCard.Glass, R.string.lg_group_highlight),
+    Shadow(GlassCard.Glass, R.string.lg_group_shadow),
+    InnerShadow(GlassCard.Glass, R.string.lg_group_inner_shadow),
+    Surface(GlassCard.Glass, R.string.lg_group_surface),
+    ButtonGroup(GlassCard.Button),
+    ToggleGroup(GlassCard.Toggle),
+    SliderGroup(GlassCard.Slider),
+    TabsGroup(GlassCard.Tabs),
 }
 
 internal enum class GlassOpt(
@@ -98,6 +119,42 @@ internal enum class GlassOpt(
     InnerShadowAlpha("inner_shadow_alpha", GlassGroup.InnerShadow, R.string.lg_inner_shadow_alpha, 0f, 100f, 15f, "%"),
 
     SurfaceAlpha("surface_alpha", GlassGroup.Surface, R.string.lg_surface_alpha, 0f, 100f, 30f, "%"),
+
+    ButtonInteractive("button_interactive", GlassGroup.ButtonGroup, R.string.lg_button_interactive, 0f, 1f, 1f),
+    ButtonHeight("button_height", GlassGroup.ButtonGroup, R.string.lg_height, 32f, 72f, 48f, "dp"),
+    ButtonPadding("button_padding", GlassGroup.ButtonGroup, R.string.lg_side_padding, 0f, 32f, 16f, "dp"),
+    ButtonBlur("button_blur", GlassGroup.ButtonGroup, R.string.lg_blur_radius, 0f, 16f, 2f, "dp"),
+    ButtonRefractionHeight("button_refraction_height", GlassGroup.ButtonGroup, R.string.lg_refraction_height, 0f, 32f, 12f, "dp"),
+    ButtonRefractionAmount("button_refraction_amount", GlassGroup.ButtonGroup, R.string.lg_refraction_amount, 0f, 64f, 24f, "dp"),
+    ButtonPressGrow("button_press_grow", GlassGroup.ButtonGroup, R.string.lg_press_grow, 0f, 12f, 4f, "dp"),
+    ButtonTint("button_tint", GlassGroup.ButtonGroup, R.string.lg_tint_strength, 0f, 100f, 75f, "%"),
+
+    ToggleTrackWidth("toggle_track_width", GlassGroup.ToggleGroup, R.string.lg_track_width, 40f, 96f, 64f, "dp"),
+    ToggleTrackHeight("toggle_track_height", GlassGroup.ToggleGroup, R.string.lg_track_height, 20f, 40f, 28f, "dp"),
+    ToggleThumbWidth("toggle_thumb_width", GlassGroup.ToggleGroup, R.string.lg_thumb_width, 24f, 56f, 40f, "dp"),
+    ToggleThumbHeight("toggle_thumb_height", GlassGroup.ToggleGroup, R.string.lg_thumb_height, 16f, 40f, 24f, "dp"),
+    ToggleThumbInset("toggle_thumb_inset", GlassGroup.ToggleGroup, R.string.lg_thumb_inset, 0f, 6f, 2f, "dp"),
+    TogglePressScale("toggle_press_scale", GlassGroup.ToggleGroup, R.string.lg_press_scale, 100f, 200f, 150f, "%"),
+    ToggleBlur("toggle_blur", GlassGroup.ToggleGroup, R.string.lg_blur_radius, 0f, 16f, 8f, "dp"),
+    ToggleRefractionHeight("toggle_refraction_height", GlassGroup.ToggleGroup, R.string.lg_refraction_height, 0f, 16f, 5f, "dp"),
+    ToggleRefractionAmount("toggle_refraction_amount", GlassGroup.ToggleGroup, R.string.lg_refraction_amount, 0f, 32f, 10f, "dp"),
+
+    SliderTrackHeight("slider_track_height", GlassGroup.SliderGroup, R.string.lg_track_height, 2f, 16f, 6f, "dp"),
+    SliderThumbWidth("slider_thumb_width", GlassGroup.SliderGroup, R.string.lg_thumb_width, 24f, 56f, 40f, "dp"),
+    SliderThumbHeight("slider_thumb_height", GlassGroup.SliderGroup, R.string.lg_thumb_height, 16f, 40f, 24f, "dp"),
+    SliderPressScale("slider_press_scale", GlassGroup.SliderGroup, R.string.lg_press_scale, 100f, 200f, 150f, "%"),
+    SliderBlur("slider_blur", GlassGroup.SliderGroup, R.string.lg_blur_radius, 0f, 16f, 8f, "dp"),
+    SliderRefractionHeight("slider_refraction_height", GlassGroup.SliderGroup, R.string.lg_refraction_height, 0f, 32f, 10f, "dp"),
+    SliderRefractionAmount("slider_refraction_amount", GlassGroup.SliderGroup, R.string.lg_refraction_amount, 0f, 48f, 14f, "dp"),
+
+    TabsBarHeight("tabs_bar_height", GlassGroup.TabsGroup, R.string.lg_bar_height, 48f, 88f, 64f, "dp"),
+    TabsIndicatorHeight("tabs_indicator_height", GlassGroup.TabsGroup, R.string.lg_indicator_height, 40f, 80f, 56f, "dp"),
+    TabsPadding("tabs_padding", GlassGroup.TabsGroup, R.string.lg_inner_padding, 0f, 12f, 4f, "dp"),
+    TabsContainerAlpha("tabs_container_alpha", GlassGroup.TabsGroup, R.string.lg_container_opacity, 0f, 100f, 40f, "%"),
+    TabsBlur("tabs_blur", GlassGroup.TabsGroup, R.string.lg_blur_radius, 0f, 24f, 8f, "dp"),
+    TabsRefractionHeight("tabs_refraction_height", GlassGroup.TabsGroup, R.string.lg_refraction_height, 0f, 48f, 24f, "dp"),
+    TabsRefractionAmount("tabs_refraction_amount", GlassGroup.TabsGroup, R.string.lg_refraction_amount, 0f, 48f, 24f, "dp"),
+    TabsPressScale("tabs_press_scale", GlassGroup.TabsGroup, R.string.lg_press_scale, 100f, 200f, 139f, "%"),
     ;
 
     val key = stringPreferencesKey("liquid_glass_$id")
@@ -128,92 +185,145 @@ internal fun rememberGlassHighlightStyle(): String {
     return style
 }
 
+/** All liquid glass cards: the shared glass look, then one card per component. */
 @Composable
 internal fun LiquidGlassSettingsCard() {
-    val prefs = koinInject<PreferencesManager>()
-    val scope = rememberCoroutineScope()
     val v = rememberGlassValues()
     val style = rememberGlassHighlightStyle()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        GlassCard.entries.forEach { card ->
+            key(card) { GlassCardSection(card, v, style) }
+        }
+    }
+}
 
-    AboutSectionCard(title = stringResource(R.string.lg_title)) {
+@Composable
+private fun GlassCardSection(
+    card: GlassCard,
+    v: Map<GlassOpt, Float>,
+    style: String,
+) {
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
+    val accentKey = card.accentKey
+    val accent =
+        if (accentKey == null) {
+            GlassAccentIos
+        } else {
+            val flow = remember(accentKey) { prefs.getString(accentKey, GlassAccentIos) }
+            flow.collectAsStateWithLifecycle(initialValue = GlassAccentIos).value
+        }
+
+    AboutSectionCard(title = stringResource(card.title)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            Text(
-                text = stringResource(R.string.lg_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            GlassGroup.entries.forEach { group ->
+            if (card == GlassCard.Glass) {
+                Text(
+                    text = stringResource(R.string.lg_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (accentKey != null) {
+                Text(stringResource(R.string.lg_accent), Modifier.padding(top = 8.dp))
+                Row(
+                    Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(
+                        GlassAccentIos to R.string.lg_accent_ios,
+                        GlassAccentApp to R.string.lg_accent_app,
+                    ).forEach { (id, res) ->
+                        FilterChip(
+                            selected = accent == id,
+                            onClick = { scope.launch { prefs.setString(accentKey, id) } },
+                            label = { Text(stringResource(res)) },
+                        )
+                    }
+                }
+            }
+            GlassGroup.entries.filter { it.card == card }.forEach { group ->
                 key(group) {
-                    Text(
-                        text = stringResource(group.label),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 16.dp),
-                    )
+                    group.label?.let {
+                        Text(
+                            text = stringResource(it),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 16.dp),
+                        )
+                    }
                     GlassOpt.entries.filter { it.group == group }.forEach { opt ->
-                        key(opt) {
-                            val saved = v.getValue(opt)
-                            if (opt.isSwitch) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(stringResource(opt.label), Modifier.weight(1f))
-                                    Switch(
-                                        checked = saved > 0.5f,
-                                        onCheckedChange = {
-                                            scope.launch { prefs.setFloat(opt.key, if (it) 1f else 0f) }
-                                        },
-                                    )
-                                }
-                                if (opt == GlassOpt.HighlightOn) {
-                                    Text(stringResource(R.string.lg_highlight_style))
-                                    Row(
-                                        Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        listOf(
-                                            GlassHighlightDefault to R.string.lg_style_default,
-                                            GlassHighlightPlain to R.string.lg_style_plain,
-                                            GlassHighlightAmbient to R.string.lg_style_ambient,
-                                        ).forEach { (id, res) ->
-                                            FilterChip(
-                                                selected = style == id,
-                                                onClick = { scope.launch { prefs.setString(GlassHighlightStyleKey, id) } },
-                                                label = { Text(stringResource(res)) },
-                                            )
-                                        }
-                                    }
-                                }
-                            } else {
-                                var drag by remember { mutableStateOf<Float?>(null) }
-                                val value = drag ?: saved
-                                val shown = if (opt.step == 1f) value.roundToInt().toString() else value.toString()
-                                Text("${stringResource(opt.label)}: $shown ${opt.unit}")
-                                Slider(
-                                    value = value,
-                                    onValueChange = { drag = (it * opt.step).roundToInt() / opt.step },
-                                    valueRange = opt.min..opt.max,
-                                    onValueChangeFinished = {
-                                        val end = drag
-                                        if (end != null) {
-                                            scope.launch {
-                                                prefs.setFloat(opt.key, end)
-                                                drag = null
-                                            }
-                                        }
-                                    },
-                                )
-                            }
-                        }
+                        key(opt) { GlassOptRow(opt, v.getValue(opt), style) }
                     }
                 }
             }
             TextButton(
                 onClick = {
                     scope.launch {
-                        GlassOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
-                        prefs.setString(GlassHighlightStyleKey, GlassHighlightDefault)
+                        GlassOpt.entries.filter { it.group.card == card }.forEach { prefs.setFloat(it.key, it.default) }
+                        if (card == GlassCard.Glass) prefs.setString(GlassHighlightStyleKey, GlassHighlightDefault)
+                        if (accentKey != null) prefs.setString(accentKey, GlassAccentIos)
                     }
                 },
-            ) { Text(stringResource(R.string.lg_reset)) }
+            ) {
+                Text(stringResource(if (card == GlassCard.Glass) R.string.lg_reset else R.string.lg_reset_card))
+            }
         }
+    }
+}
+
+@Composable
+private fun GlassOptRow(
+    opt: GlassOpt,
+    saved: Float,
+    style: String,
+) {
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
+    if (opt.isSwitch) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(opt.label), Modifier.weight(1f))
+            Switch(
+                checked = saved > 0.5f,
+                onCheckedChange = { scope.launch { prefs.setFloat(opt.key, if (it) 1f else 0f) } },
+            )
+        }
+        if (opt == GlassOpt.HighlightOn) {
+            Text(stringResource(R.string.lg_highlight_style))
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                listOf(
+                    GlassHighlightDefault to R.string.lg_style_default,
+                    GlassHighlightPlain to R.string.lg_style_plain,
+                    GlassHighlightAmbient to R.string.lg_style_ambient,
+                ).forEach { (id, res) ->
+                    FilterChip(
+                        selected = style == id,
+                        onClick = { scope.launch { prefs.setString(GlassHighlightStyleKey, id) } },
+                        label = { Text(stringResource(res)) },
+                    )
+                }
+            }
+        }
+    } else {
+        var drag by remember { mutableStateOf<Float?>(null) }
+        val value = drag ?: saved
+        val shown = if (opt.step == 1f) value.roundToInt().toString() else value.toString()
+        Text("${stringResource(opt.label)}: $shown ${opt.unit}")
+        Slider(
+            value = value,
+            onValueChange = { drag = (it * opt.step).roundToInt() / opt.step },
+            valueRange = opt.min..opt.max,
+            onValueChangeFinished = {
+                val end = drag
+                if (end != null) {
+                    scope.launch {
+                        prefs.setFloat(opt.key, end)
+                        drag = null
+                    }
+                }
+            },
+        )
     }
 }

@@ -44,4 +44,28 @@
     <string name="lg_inner_shadow_offset_y">Inner shadow offset</string>
     <string name="lg_inner_shadow_alpha">Inner shadow opacity</string>
     <string name="lg_surface_alpha">Surface tint opacity</string>
+
+    <string name="lg_button_title">Liquid button</string>
+    <string name="lg_toggle_title">Liquid toggle</string>
+    <string name="lg_slider_title">Liquid slider</string>
+    <string name="lg_tabs_title">Liquid bottom tabs</string>
+    <string name="lg_reset_card">Reset to default</string>
+    <string name="lg_accent">Accent color</string>
+    <string name="lg_accent_ios">iOS style</string>
+    <string name="lg_accent_app">App color</string>
+    <string name="lg_button_interactive">Press and drag effect</string>
+    <string name="lg_height">Height</string>
+    <string name="lg_side_padding">Side padding</string>
+    <string name="lg_press_grow">Press grow</string>
+    <string name="lg_tint_strength">Tint strength</string>
+    <string name="lg_track_width">Track width</string>
+    <string name="lg_track_height">Track height</string>
+    <string name="lg_thumb_width">Thumb width</string>
+    <string name="lg_thumb_height">Thumb height</string>
+    <string name="lg_thumb_inset">Thumb inset</string>
+    <string name="lg_press_scale">Thumb size when pressed</string>
+    <string name="lg_bar_height">Bar height</string>
+    <string name="lg_indicator_height">Indicator height</string>
+    <string name="lg_inner_padding">Inner padding</string>
+    <string name="lg_container_opacity">Container opacity</string>
 </resources>
