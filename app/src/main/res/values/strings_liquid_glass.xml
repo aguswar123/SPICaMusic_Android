@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lg_title">Liquid glass</string>
+    <string name="lg_note">Settings are saved, but they are not applied to the bottom bar or mini player yet.</string>
+    <string name="lg_reset">Reset liquid glass to default</string>
+
+    <string name="lg_group_general">General</string>
+    <string name="lg_group_blur">Blur</string>
+    <string name="lg_group_colors">Colors</string>
+    <string name="lg_group_lens">Lens (refraction)</string>
+    <string name="lg_group_highlight">Highlight</string>
+    <string name="lg_group_shadow">Shadow</string>
+    <string name="lg_group_inner_shadow">Inner shadow</string>
+    <string name="lg_group_surface">Surface</string>
+
+    <string name="lg_enabled">Enable liquid glass</string>
+    <string name="lg_on_bottom_bar">Use on bottom bar</string>
+    <string name="lg_on_mini_player">Use on mini player</string>
+    <string name="lg_blur_radius">Blur radius</string>
+    <string name="lg_vibrancy">Vibrancy</string>
+    <string name="lg_brightness">Brightness</string>
+    <string name="lg_contrast">Contrast</string>
+    <string name="lg_saturation">Saturation</string>
+    <string name="lg_depth_effect">Depth effect</string>
+    <string name="lg_chromatic">Chromatic aberration</string>
+    <string name="lg_refraction_height">Refraction height</string>
+    <string name="lg_refraction_amount">Refraction amount</string>
+    <string name="lg_highlight_on">Edge highlight</string>
+    <string name="lg_highlight_style">Highlight style</string>
+    <string name="lg_style_default">Default</string>
+    <string name="lg_style_plain">Plain</string>
+    <string name="lg_style_ambient">Ambient</string>
+    <string name="lg_highlight_width">Highlight width</string>
+    <string name="lg_highlight_alpha">Highlight opacity</string>
+    <string name="lg_highlight_angle">Highlight angle</string>
+    <string name="lg_highlight_falloff">Highlight falloff</string>
+    <string name="lg_highlight_intensity">Ambient intensity</string>
+    <string name="lg_shadow_on">Drop shadow</string>
+    <string name="lg_shadow_radius">Shadow radius</string>
+    <string name="lg_shadow_offset_y">Shadow offset</string>
+    <string name="lg_shadow_alpha">Shadow opacity</string>
+    <string name="lg_inner_shadow_on">Inner shadow</string>
+    <string name="lg_inner_shadow_radius">Inner shadow radius</string>
+    <string name="lg_inner_shadow_offset_y">Inner shadow offset</string>
+    <string name="lg_inner_shadow_alpha">Inner shadow opacity</string>
+    <string name="lg_surface_alpha">Surface tint opacity</string>
+</resources>

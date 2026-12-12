@@ -112,6 +112,7 @@ fun MainScreenUiScreen() {
         }
         item(key = "mini_player") { MiniPlayerSettingsCard() }
         item(key = "bottom_bar") { BottomBarSettingsCard() }
+        item(key = "liquid_glass") { LiquidGlassSettingsCard() }
     }
 }
 
