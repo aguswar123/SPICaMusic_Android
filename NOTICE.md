@@ -36,6 +36,17 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - The common Kotlin source was copied unchanged into
   `app/src/main/java/com/kyant/shapes/`. Used for the mini player and the bottom bar.
 
+## Backdrop (liquid glass effects)
+
+- Source: https://github.com/Kyant0/AndroidLiquidGlass (module `backdrop`, version 2.0.2)
+- Copyright Kyant
+- License: Apache-2.0. The text is in `app/src/main/assets/license/apache-2.0-kyant-shapes.txt`
+  (same license text as Shapes).
+- The common and Android Kotlin sources were copied into
+  `app/src/main/java/com/kyant/backdrop/`. The Kotlin Multiplatform `expect`/`actual`
+  files were merged into plain Android files and the `@Language` hints were removed.
+  Nothing else was changed. Not used by any screen yet.
+
 ## Other components
 
 - Oboe (Apache-2.0): https://github.com/google/oboe
