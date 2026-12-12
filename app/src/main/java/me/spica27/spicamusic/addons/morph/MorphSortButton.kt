@@ -25,6 +25,8 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.morph.engine.GlassMenuAndroidView
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+import me.spica27.spicamusic.addons.morph.liquid.LocalMorphLiquid
+import me.spica27.spicamusic.addons.morph.liquid.MorphLiquidTrigger
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
 
 /** What the Music page sort menu offers, so the Morph button can show the same options. */
@@ -101,6 +103,11 @@ fun MorphGlassButton(
     glass: Boolean? = null,
     onClick: (() -> Unit)? = null,
 ) {
+    // Liquid morph (Liquid glass v2 renderer): a Compose trigger that opens the menu in MorphLiquidHost.
+    if (LocalMorphLiquid.current?.rendererOn == true) {
+        MorphLiquidTrigger(items, tint, label, onSelect, modifier, buttonSize, buttonWidth, iconRes, iconPadding, onClick)
+        return
+    }
     val store = rememberMorphSettingsStore()
     val click = rememberUpdatedState(onClick)
     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())

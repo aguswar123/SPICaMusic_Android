@@ -51,6 +51,7 @@ internal enum class GlassCard(
     Toggle(R.string.lg_toggle_title, stringPreferencesKey("liquid_toggle_accent")),
     Slider(R.string.lg_slider_title, stringPreferencesKey("liquid_slider_accent")),
     Tabs(R.string.lg_tabs_title, stringPreferencesKey("liquid_tabs_accent")),
+    Morph(R.string.lm_title),
 }
 
 internal const val GlassAccentIos = "ios"
@@ -72,6 +73,7 @@ internal enum class GlassGroup(
     ToggleGroup(GlassCard.Toggle),
     SliderGroup(GlassCard.Slider),
     TabsGroup(GlassCard.Tabs),
+    MorphGroup(GlassCard.Morph),
 }
 
 internal enum class GlassOpt(
@@ -89,6 +91,7 @@ internal enum class GlassOpt(
     Enabled("master_enabled", GlassGroup.General, R.string.lg_enabled, 0f, 1f, 0f),
     OnBottomBar("on_bottom_bar", GlassGroup.General, R.string.lg_on_bottom_bar, 0f, 1f, 1f),
     OnMiniPlayer("on_mini_player", GlassGroup.General, R.string.lg_on_mini_player, 0f, 1f, 1f),
+    OnMorph("on_morph", GlassGroup.General, R.string.lm_on_morph, 0f, 1f, 1f),
 
     BlurRadius("blur_radius", GlassGroup.Blur, R.string.lg_blur_radius, 0f, 32f, 4f, "dp"),
 
@@ -156,6 +159,8 @@ internal enum class GlassOpt(
     TabsRefractionHeight("tabs_refraction_height", GlassGroup.TabsGroup, R.string.lg_refraction_height, 0f, 48f, 24f, "dp"),
     TabsRefractionAmount("tabs_refraction_amount", GlassGroup.TabsGroup, R.string.lg_refraction_amount, 0f, 48f, 24f, "dp"),
     TabsPressScale("tabs_press_scale", GlassGroup.TabsGroup, R.string.lg_press_scale, 100f, 200f, 139f, "%"),
+
+    MorphV2("morph_v2", GlassGroup.MorphGroup, R.string.lm_renderer, 0f, 1f, 0f),
     ;
 
     val key = stringPreferencesKey("liquid_glass_$id")

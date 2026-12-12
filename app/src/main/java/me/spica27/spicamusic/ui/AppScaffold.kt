@@ -1,6 +1,10 @@
 package me.spica27.spicamusic.ui
 
 import me.spica27.spicamusic.addons.morph.MorphDemoButton
+import me.spica27.spicamusic.addons.morph.liquid.LocalMorphLiquid
+import me.spica27.spicamusic.addons.morph.liquid.MorphLiquidHost
+import me.spica27.spicamusic.addons.morph.liquid.morphBackdropSource
+import me.spica27.spicamusic.addons.morph.liquid.rememberMorphLiquid
 import android.app.Activity
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -93,6 +97,7 @@ fun AppScaffold() {
     val dialogHazeState = rememberHazeState()
 
     val windowLayout = rememberWindowLayout()
+    val morphLiquid = rememberMorphLiquid()
 
     SPICaMusicTheme(
         darkTheme = isDarkMode,
@@ -108,6 +113,7 @@ fun AppScaffold() {
             LocalWindowLayout provides windowLayout,
             LocalShellInsets provides ShellInsets(),
             LocalPaneInfo provides PaneInfo(),
+            LocalMorphLiquid provides morphLiquid,
         ) {
             // 页面层单独提供模糊源，避免对话框采样到自身。
             SharedTransitionLayout {
@@ -115,7 +121,8 @@ fun AppScaffold() {
                     modifier =
                         Modifier
                             .fillMaxSize()
-                            .liquidGlassSource(dialogHazeState),
+                            .liquidGlassSource(dialogHazeState)
+                            .morphBackdropSource(morphLiquid),
                     backStack = navigator.entries,
                     onBack = { navigator.removeLastOrNull() },
                     entryDecorators = entryDecorators,
@@ -131,6 +138,7 @@ fun AppScaffold() {
                 )
             }
             MorphDemoButton() // add-on hook: floating Morph test button
+            MorphLiquidHost(morphLiquid) // add-on hook: Liquid glass v2 Morph menu
         }
     }
 }

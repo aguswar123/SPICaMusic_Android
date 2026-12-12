@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="lm_title">Liquid morph</string>
+  <string name="lm_on_morph">Use on Morph</string>
+  <string name="lm_renderer">Liquid glass v2 renderer (test)</string>
+</resources>
