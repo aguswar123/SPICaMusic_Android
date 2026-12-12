@@ -111,16 +111,7 @@ fun MainScreenUiScreen() {
             }
         }
         item(key = "mini_player") { MiniPlayerSettingsCard() }
-        item(key = "parts") {
-            AboutSectionCard(title = stringResource(R.string.main_ui_group_parts)) {
-                AboutRow(
-                    title = stringResource(R.string.main_ui_bottom_bar),
-                    subtitle = stringResource(R.string.main_ui_part_desc),
-                    icon = Icons.Default.Menu,
-                    trailingContent = { Switch(checked = false, enabled = false, onCheckedChange = null) },
-                )
-            }
-        }
+        item(key = "bottom_bar") { BottomBarSettingsCard() }
     }
 }
 
@@ -156,7 +147,7 @@ internal fun MainScreenUiCanvas() {
             )
         }
         // Drawn before the settings button, so the button always stays on top.
-        AddonMiniPlayer(Modifier.align(Alignment.BottomCenter))
+        AddonBottomStack(Modifier.align(Alignment.BottomCenter))
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
             val density = LocalDensity.current
             val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)

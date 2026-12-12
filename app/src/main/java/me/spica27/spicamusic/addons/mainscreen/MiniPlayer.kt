@@ -71,7 +71,7 @@ private fun miniValues(): Map<MiniOpt, Float> {
 }
 
 /** Rounded rectangle with superellipse corners. smooth = 0 gives normal round corners. */
-private data class SquircleShape(val radius: Dp, val smooth: Float) : Shape {
+internal data class SquircleShape(val radius: Dp, val smooth: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val w = size.width
         val h = size.height

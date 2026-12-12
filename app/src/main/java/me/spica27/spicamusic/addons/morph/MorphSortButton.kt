@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.morph
 import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -90,8 +92,15 @@ fun MorphGlassButton(
     label: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    buttonSize: Dp = 48.dp,
+    buttonWidth: Dp? = null,
+    @DrawableRes iconRes: Int = R.drawable.ic_morph_sort,
+    iconPadding: Dp = 14.dp,
+    glass: Boolean? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     val store = rememberMorphSettingsStore()
+    val click = rememberUpdatedState(onClick)
     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
     val select = rememberUpdatedState(onSelect)
     val menuConfig = remember(s) { s.toMenuConfig() }
@@ -100,7 +109,7 @@ fun MorphGlassButton(
     AndroidView(
         modifier =
             modifier
-                .size(48.dp)
+                .size(buttonWidth ?: buttonSize, buttonSize)
                 .semantics {
                     contentDescription = label
                     role = Role.Button
@@ -109,9 +118,10 @@ fun MorphGlassButton(
             GlassMenuAndroidView(ctx).apply {
                 val icon =
                     ImageView(ctx).apply {
-                        setImageResource(R.drawable.ic_morph_sort)
+                        setImageResource(iconRes)
+                        tag = iconRes
                         scaleType = ImageView.ScaleType.CENTER_INSIDE
-                        val pad = (14 * resources.displayMetrics.density).toInt()
+                        val pad = (iconPadding.value * resources.displayMetrics.density).toInt()
                         setPadding(pad, pad, pad, pad)
                     }
                 addView(icon)
@@ -125,7 +135,7 @@ fun MorphGlassButton(
                     )
                     icon.layout(0, 0, w, h)
                 }
-                setOnClickListener { open(null, null, null, null) }
+                setOnClickListener { click.value?.invoke() ?: open(null, null, null, null) }
                 onItemSelect = { id, _, _ -> select.value(id) }
             }
         },
@@ -133,12 +143,21 @@ fun MorphGlassButton(
             if (v.items !== items) v.items = items
             if (v.config !== menuConfig) v.config = menuConfig
             if (v.triggerConfig !== triggerConfig) v.triggerConfig = triggerConfig
-            if (v.glass != s.glass) v.glass = s.glass
+            val wantGlass = glass ?: s.glass
+            if (v.glass != wantGlass) v.glass = wantGlass
             v.cornerRadius = s.cornerRadius.takeIf { it >= 0f }
             if (v.colorScheme != s.colorScheme) v.colorScheme = s.colorScheme
             v.menuWidth = s.menuWidth.takeIf { it >= 0f }
             v.alignment = s.alignment
-            (v.getChildAt(0) as? ImageView)?.imageTintList = ColorStateList.valueOf(tint)
+            (v.getChildAt(0) as? ImageView)?.let { icon ->
+                if (icon.tag != iconRes) {
+                    icon.setImageResource(iconRes)
+                    icon.tag = iconRes
+                }
+                val pad = (iconPadding.value * icon.resources.displayMetrics.density).toInt()
+                if (icon.paddingLeft != pad) icon.setPadding(pad, pad, pad, pad)
+                icon.imageTintList = ColorStateList.valueOf(tint)
+            }
         },
     )
 }
