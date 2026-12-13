@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceIn
@@ -63,15 +64,25 @@ fun LiquidBottomTabs(
     backdrop: Backdrop,
     tabsCount: Int,
     modifier: Modifier = Modifier,
+    // Optional look values (defaults = the original look). Null accent = iOS blue.
+    accentColor: Color? = null,
+    barHeight: Dp = 64f.dp,
+    indicatorHeight: Dp = 56f.dp,
+    innerPadding: Dp = 4f.dp,
+    containerAlpha: Float = 0.4f,
+    blurRadius: Dp = 8f.dp,
+    refractionHeight: Dp = 24f.dp,
+    refractionAmount: Dp = 24f.dp,
+    pressScale: Float = 78f / 56f,
     content: @Composable RowScope.() -> Unit
 ) {
     val isLightTheme = !isSystemInDarkTheme()
-    val accentColor =
-        if (isLightTheme) Color(0xFF0088FF)
+    val accent =
+        accentColor ?: if (isLightTheme) Color(0xFF0088FF)
         else Color(0xFF0091FF)
     val containerColor =
-        if (isLightTheme) Color(0xFFFAFAFA).copy(0.4f)
-        else Color(0xFF121212).copy(0.4f)
+        if (isLightTheme) Color(0xFFFAFAFA).copy(containerAlpha)
+        else Color(0xFF121212).copy(containerAlpha)
 
     val tabsBackdrop = rememberLayerBackdrop()
 
@@ -81,7 +92,7 @@ fun LiquidBottomTabs(
     ) {
         val density = LocalDensity.current
         val tabWidth = with(density) {
-            (constraints.maxWidth.toFloat() - 8f.dp.toPx()) / tabsCount
+            (constraints.maxWidth.toFloat() - innerPadding.toPx() * 2f) / tabsCount
         }
 
         val offsetAnimation = remember { Animatable(0f) }
@@ -99,14 +110,14 @@ fun LiquidBottomTabs(
         var currentIndex by remember(selectedTabIndex) {
             mutableIntStateOf(selectedTabIndex())
         }
-        val dampedDragAnimation = remember(animationScope) {
+        val dampedDragAnimation = remember(animationScope, pressScale) {
             DampedDragAnimation(
                 animationScope = animationScope,
                 initialValue = selectedTabIndex().toFloat(),
                 valueRange = 0f..(tabsCount - 1).toFloat(),
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
-                pressedScale = 78f / 56f,
+                pressedScale = pressScale,
                 onDragStarted = {},
                 onDragStopped = {
                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
@@ -168,8 +179,8 @@ fun LiquidBottomTabs(
                     shape = { Capsule() },
                     effects = {
                         vibrancy()
-                        blur(8f.dp.toPx())
-                        lens(24f.dp.toPx(), 24f.dp.toPx())
+                        blur(blurRadius.toPx())
+                        lens(refractionHeight.toPx(), refractionAmount.toPx())
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
@@ -180,9 +191,9 @@ fun LiquidBottomTabs(
                     onDrawSurface = { drawRect(containerColor) }
                 )
                 .then(interactiveHighlight.modifier)
-                .height(64f.dp)
+                .height(barHeight)
                 .fillMaxWidth()
-                .padding(4f.dp),
+                .padding(innerPadding),
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
@@ -206,10 +217,10 @@ fun LiquidBottomTabs(
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
                             vibrancy()
-                            blur(8f.dp.toPx())
+                            blur(blurRadius.toPx())
                             lens(
-                                24f.dp.toPx() * progress,
-                                24f.dp.toPx() * progress
+                                refractionHeight.toPx() * progress,
+                                refractionAmount.toPx() * progress
                             )
                         },
                         highlight = {
@@ -219,10 +230,10 @@ fun LiquidBottomTabs(
                         onDrawSurface = { drawRect(containerColor) }
                     )
                     .then(interactiveHighlight.modifier)
-                    .height(56f.dp)
+                    .height(indicatorHeight)
                     .fillMaxWidth()
-                    .padding(horizontal = 4f.dp)
-                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
+                    .padding(horizontal = innerPadding)
+                    .graphicsLayer(colorFilter = ColorFilter.tint(accent)),
                 verticalAlignment = Alignment.CenterVertically,
                 content = content
             )
@@ -230,7 +241,7 @@ fun LiquidBottomTabs(
 
         Box(
             Modifier
-                .padding(horizontal = 4f.dp)
+                .padding(horizontal = innerPadding)
                 .graphicsLayer {
                     translationX =
                         if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
@@ -281,7 +292,7 @@ fun LiquidBottomTabs(
                         drawRect(Color.Black.copy(alpha = 0.03f * progress))
                     }
                 )
-                .height(56f.dp)
+                .height(indicatorHeight)
                 .fillMaxWidth(1f / tabsCount)
         )
     }

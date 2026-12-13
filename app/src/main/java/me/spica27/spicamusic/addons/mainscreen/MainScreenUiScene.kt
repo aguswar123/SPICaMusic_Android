@@ -21,6 +21,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -126,11 +129,15 @@ internal fun MainScreenUiCanvas() {
     val savedY by prefs.getFloat(FabYKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
     val buttonSize = 56.dp
 
-    Box(
-        Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
+    // The picture behind the glass tabs (only used when Liquid glass v2 is on).
+    val glassBackdrop = rememberLayerBackdrop()
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .layerBackdrop(glassBackdrop)
+                .background(MaterialTheme.colorScheme.background),
+        )
         Column(
             Modifier.align(Alignment.Center).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -148,7 +155,9 @@ internal fun MainScreenUiCanvas() {
             )
         }
         // Drawn before the settings button, so the button always stays on top.
-        AddonBottomStack(Modifier.align(Alignment.BottomCenter))
+        CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
+            AddonBottomStack(Modifier.align(Alignment.BottomCenter))
+        }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
             val density = LocalDensity.current
             val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)

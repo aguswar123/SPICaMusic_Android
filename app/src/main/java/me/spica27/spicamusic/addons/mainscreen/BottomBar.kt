@@ -143,6 +143,10 @@ private fun AddonBottomBar() {
     // Morph is unbound from the bar buttons for now (original look). The Morph code stays for later.
     val morphOn = false
     val glassOn = false
+    // "Enable liquid glass v2" decides the look of the three tabs: on = glass tabs, off = plain pill.
+    val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
+    val glassBackdrop = LocalGlassBackdrop.current
+    val liquidTabs = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
 
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < 0.5f
@@ -212,7 +216,14 @@ private fun AddonBottomBar() {
                 onClick = null,
             )
         }
-        Row(
+        if (liquidTabs && glassBackdrop != null) {
+            LiquidTabsBar(
+                backdrop = glassBackdrop,
+                width = cellW * 3 + 12.dp,
+                libraryItems = libItems,
+                onLibrarySelect = { id -> scope.launch { prefs.setString(LibraryViewKey, id) } },
+            )
+        } else Row(
             Modifier
                 .height(h)
                 .clip(pillShape)
