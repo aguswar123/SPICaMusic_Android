@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="lg_backdrop_opacity">Backdrop opacity</string>
+  <string name="lg_highlight_blur">Highlight blur radius</string>
+  <string name="lg_shadow_offset_x">Shadow offset X (sideways)</string>
+  <string name="lg_shadow_white">White shadow (off = black)</string>
+  <string name="lg_inner_shadow_offset_x">Inner shadow offset X (sideways)</string>
+  <string name="lg_inner_shadow_white">White inner shadow (off = black)</string>
+</resources>

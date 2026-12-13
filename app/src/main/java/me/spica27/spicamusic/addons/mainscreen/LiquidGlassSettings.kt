@@ -96,6 +96,7 @@ internal enum class GlassOpt(
     Brightness("brightness", GlassGroup.Colors, R.string.lg_brightness, -50f, 50f, 0f, "%"),
     Contrast("contrast", GlassGroup.Colors, R.string.lg_contrast, 50f, 150f, 100f, "%"),
     Saturation("saturation", GlassGroup.Colors, R.string.lg_saturation, 0f, 200f, 100f, "%"),
+    BackdropOpacity("backdrop_opacity", GlassGroup.Colors, R.string.lg_backdrop_opacity, 0f, 100f, 100f, "%"),
 
     DepthEffect("depth_effect", GlassGroup.Lens, R.string.lg_depth_effect, 0f, 1f, 0f),
     Chromatic("chromatic", GlassGroup.Lens, R.string.lg_chromatic, 0f, 1f, 0f),
@@ -104,6 +105,8 @@ internal enum class GlassOpt(
 
     HighlightOn("highlight_on", GlassGroup.Highlight, R.string.lg_highlight_on, 0f, 1f, 1f),
     HighlightWidth("highlight_width", GlassGroup.Highlight, R.string.lg_highlight_width, 0f, 4f, 0.5f, "dp", step = 2f),
+    // Quarter steps. 0.25 dp is the library default (half of the default width).
+    HighlightBlur("highlight_blur", GlassGroup.Highlight, R.string.lg_highlight_blur, 0f, 4f, 0.25f, "dp", step = 4f),
     HighlightAlpha("highlight_alpha", GlassGroup.Highlight, R.string.lg_highlight_alpha, 0f, 100f, 100f, "%"),
     HighlightAngle("highlight_angle", GlassGroup.Highlight, R.string.lg_highlight_angle, 0f, 360f, 45f, "°"),
     HighlightFalloff("highlight_falloff", GlassGroup.Highlight, R.string.lg_highlight_falloff, 0f, 300f, 100f, "%"),
@@ -111,13 +114,17 @@ internal enum class GlassOpt(
 
     ShadowOn("shadow_on", GlassGroup.Shadow, R.string.lg_shadow_on, 0f, 1f, 1f),
     ShadowRadius("shadow_radius", GlassGroup.Shadow, R.string.lg_shadow_radius, 0f, 48f, 24f, "dp"),
+    ShadowOffsetX("shadow_offset_x", GlassGroup.Shadow, R.string.lg_shadow_offset_x, -24f, 24f, 0f, "dp"),
     ShadowOffsetY("shadow_offset_y", GlassGroup.Shadow, R.string.lg_shadow_offset_y, 0f, 24f, 4f, "dp"),
     ShadowAlpha("shadow_alpha", GlassGroup.Shadow, R.string.lg_shadow_alpha, 0f, 100f, 10f, "%"),
+    ShadowWhite("shadow_white", GlassGroup.Shadow, R.string.lg_shadow_white, 0f, 1f, 0f),
 
     InnerShadowOn("inner_shadow_on", GlassGroup.InnerShadow, R.string.lg_inner_shadow_on, 0f, 1f, 0f),
     InnerShadowRadius("inner_shadow_radius", GlassGroup.InnerShadow, R.string.lg_inner_shadow_radius, 0f, 48f, 24f, "dp"),
+    InnerShadowOffsetX("inner_shadow_offset_x", GlassGroup.InnerShadow, R.string.lg_inner_shadow_offset_x, -48f, 48f, 0f, "dp"),
     InnerShadowOffsetY("inner_shadow_offset_y", GlassGroup.InnerShadow, R.string.lg_inner_shadow_offset_y, 0f, 48f, 24f, "dp"),
     InnerShadowAlpha("inner_shadow_alpha", GlassGroup.InnerShadow, R.string.lg_inner_shadow_alpha, 0f, 100f, 15f, "%"),
+    InnerShadowWhite("inner_shadow_white", GlassGroup.InnerShadow, R.string.lg_inner_shadow_white, 0f, 1f, 0f),
 
     SurfaceAlpha("surface_alpha", GlassGroup.Surface, R.string.lg_surface_alpha, 0f, 100f, 30f, "%"),
 
