@@ -1,0 +1,330 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/GlassRenderer.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/GlassRenderer.kt
+index 3502d5d..a2d258b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/GlassRenderer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/GlassRenderer.kt
+@@ -14,6 +14,7 @@ import android.os.Build
+ import androidx.annotation.RequiresApi
+ import me.spica27.spicamusic.addons.morph.engine.field.GlassFieldTexture
+ import me.spica27.spicamusic.addons.morph.engine.field.GlassGaussianField
++import me.spica27.spicamusic.addons.morph.engine.records.GlassKyantRecord
+ import kotlin.math.ceil
+ import kotlin.math.floor
+ import kotlin.math.max
+@@ -24,6 +25,8 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
+   private val material = RuntimeShader(GlassMaterialShader)
+   private val shadow = RuntimeShader(GlassShadowShader)
+   private val shadowPaint = Paint().apply { shader = shadow }
++  // Kyant glass material. Null if its shader fails to compile: then the original glass is used.
++  private val kyantMaterial: RuntimeShader? by lazy { runCatching { RuntimeShader(KyantMaterialShader) }.getOrNull() }
+   private val shadowRect = RectF()
+   private val foregroundRect = Rect()
+   private val warmPaint = Paint().apply { color = Color.WHITE }
+@@ -99,6 +102,7 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
+     bindField(material, state)
+     bindField(portal, state)
+     bindField(shadow, state)
++    if (state.config.kyant != null || state.trigger.kyant != null) kyantMaterial?.let { bindField(it, state) }
+   }
+ 
+   private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
+@@ -121,9 +125,13 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
+     val t = state.materialProgress.coerceIn(0f, 1f)
+     val config = state.config
+     val trigger = state.trigger
++    val kyantLook = (config.kyant ?: trigger.kyant)?.takeIf { kyantMaterial != null }
++    val kyantShader = if (kyantLook != null) kyantMaterial else null
+     val clearing = min(t * 6f, 1f)
+-    val base = trigger.blur + (MorphBlur - trigger.blur) * clearing
+-    val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density
++    val fromBlur = kyantLook?.blurRadius ?: trigger.blur
++    val toBlur = kyantLook?.blurRadius ?: config.blur
++    val base = fromBlur + (MorphBlur - fromBlur) * clearing
++    val blurRadius = max(base + (toBlur - base) * t * t * t, .01f) * density
+ 
+     val shadowRadius = (4f + 20f * t) * density
+     val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
+@@ -132,13 +140,19 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
+     shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
+     canvas.drawRect(shadowRect, shadowPaint)
+ 
+-    val guard = max(2f * density, max(config.blur, trigger.blur) * density * BlurReach) + 2f
++    val widestBlur = max(max(config.blur, trigger.blur), kyantLook?.blurRadius ?: 0f)
++    val guard = max(2f * density, widestBlur * density * BlurReach) + 2f
+     windowLimits.set(limits)
+     clampedRect(nodeRect, state.captureBounds, guard, limits)
+     if (nodeRect.isEmpty) return
+     val width = nodeRect.width()
+     val height = nodeRect.height()
+ 
++    if (kyantShader != null && kyantLook != null) {
++      drawKyantMaterial(canvas, backdrop, state, kyantLook, kyantShader, blurRadius, t)
++      return
++    }
++
+     val control = if (state.dark) GlassRecipe.ControlDark else GlassRecipe.ControlLight
+     val menu = if (state.dark) GlassRecipe.MenuDark else GlassRecipe.MenuLight
+     fun mix(a: Float, b: Float) = a + (b - a) * t
+@@ -197,6 +211,74 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
+     canvas.drawRenderNode(glassNode)
+   }
+ 
++  /** Kyant material: vibrancy, color controls, blur, then the lens, over the Morph shape. */
++  private fun drawKyantMaterial(
++    canvas: Canvas, backdrop: RenderNode, state: GlassSurfaceState, kyant: GlassKyantRecord,
++    shader: RuntimeShader, blurRadius: Float, t: Float,
++  ) {
++    val width = nodeRect.width()
++    val height = nodeRect.height()
++    val config = state.config
++    val trigger = state.trigger
++    val menu = if (state.dark) GlassRecipe.MenuDark else GlassRecipe.MenuLight
++    shader.setFloatUniform("nodeOrigin", nodeRect.left.toFloat(), nodeRect.top.toFloat())
++    shader.setFloatUniform("sampleExtent", width.toFloat(), height.toFloat())
++    shader.setFloatUniform("density", density)
++
++    // Kyant refraction (dp), plus the lens that the morph motion adds while it moves.
++    val half = min(union.width(), union.height()) / 2f
++    val kyantHeight = min(kyant.refractionHeight * density, half)
++    shader.setFloatUniform("lensHeight", max(state.lensHeight, kyantHeight))
++    shader.setFloatUniform("lensAmount", max(-state.lensAmount, kyant.refractionAmount * density))
++    shader.setFloatUniform("depthEffect", if (kyant.depthEffect) 1f else 0f)
++    shader.setFloatUniform("chromatic", if (kyant.chromatic) 1f else 0f)
++
++    // Surface tint: the menu always has it, the button only when a tint color is chosen.
++    val tintProgress = min(t * 3f, 1f)
++    fun channel(menuValue: Float?, triggerValue: Float?): Float {
++      val to = menuValue ?: menu.tint
++      val from = triggerValue ?: to
++      return from + (to - from) * tintProgress
++    }
++    val menuTint = config.tintColor
++    val triggerTint = trigger.tintColor
++    val triggerAlpha = if (triggerTint != null) kyant.surfaceAlpha else 0f
++    shader.setFloatUniform(
++      "tint",
++      channel(menuTint?.red(), triggerTint?.red()),
++      channel(menuTint?.green(), triggerTint?.green()),
++      channel(menuTint?.blue(), triggerTint?.blue()),
++      triggerAlpha + (kyant.surfaceAlpha - triggerAlpha) * tintProgress,
++    )
++
++    // Edge light, ring and press light of the original glass (replaced by the Kyant highlight later).
++    shader.setFloatUniform("keyThreshold", if (state.dark) .2588f else -.2756f)
++    shader.setFloatUniform("highlightAlpha", 1f)
++    shader.setFloatUniform("rimAlpha", if (state.dark) RimAlphaDark else RimAlphaLight)
++    shader.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
++    shader.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
++    shader.setFloatUniform("pressLift", state.pressLift)
++    shader.setFloatUniform("rimLift", state.rimLift)
++
++    // Same order as the Backdrop library: vibrancy, color controls, blur, lens.
++    var effect: RenderEffect? = null
++    for (filter in kyantColorFilters(kyant)) {
++      effect = if (effect == null) RenderEffect.createColorFilterEffect(filter)
++      else RenderEffect.createColorFilterEffect(filter, effect)
++    }
++    effect = if (effect == null) RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
++    else RenderEffect.createBlurEffect(blurRadius, blurRadius, effect, Shader.TileMode.CLAMP)
++    glassNode.setRenderEffect(
++      RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), effect),
++    )
++    glassNode.setPosition(nodeRect)
++    val recording = glassNode.beginRecording(width, height)
++    recording.translate(-nodeRect.left.toFloat(), -nodeRect.top.toFloat())
++    recording.drawRenderNode(backdrop)
++    glassNode.endRecording()
++    canvas.drawRenderNode(glassNode)
++  }
++
+   fun drawForeground(
+     canvas: Canvas, state: GlassSurfaceState, warp: Boolean, portalBlur: Float,
+     record: (RecordingCanvas) -> Unit,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/GlassShaders.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/GlassShaders.kt
+index 18babae..27e8547 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/GlassShaders.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/GlassShaders.kt
+@@ -45,7 +45,7 @@ float3 nativeGlassRoundedField(float2 point, float2 halfExtent, float2 radii, fl
+     return float3(distance, normal * inverseAxis);
+ }
+ """
+-private const val FieldFunctions = SdfFunctions + """
++internal const val FieldFunctions = SdfFunctions + """
+ uniform float2 center;
+ uniform float2 halfSize;
+ uniform float2 cornerRadii;
+@@ -99,7 +99,7 @@ float3 liquidFieldGradient(float2 point) {
+     return liquidAnalyticFieldGradient(point);
+ }
+ """
+-private const val EdgeFunctions = """
++internal const val EdgeFunctions = """
+ float nativeGaussianTail(float value) {
+     float x = clamp(value, -2.0, 2.0);
+     float q = x * x;
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/KyantGlass.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/KyantGlass.kt
+new file mode 100644
+index 0000000..b01f43d
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/render/KyantGlass.kt
+@@ -0,0 +1,161 @@
++package me.spica27.spicamusic.addons.morph.engine.render
++
++import android.graphics.ColorFilter
++import android.graphics.ColorMatrix
++import android.graphics.ColorMatrixColorFilter
++import me.spica27.spicamusic.addons.morph.engine.records.GlassKyantRecord
++
++/*
++ * Kyant glass material for the Morph engine.
++ * The refraction, dispersion, vibrancy and color controls follow the Backdrop library
++ * (com.kyant.backdrop, Apache License 2.0). The shape, the morph and the press light still come
++ * from the Morph field, so the motion is the same as the original glass.
++ * Everything else in this shader (edge key light, ring, press pool, rim) is the original look and
++ * is replaced by the Kyant highlight and shadow in a later step.
++ */
++internal const val KyantMaterialShader = """
++uniform shader content;
++uniform float2 nodeOrigin;
++uniform float2 sampleExtent;
++uniform float density;
++uniform float lensHeight;
++uniform float lensAmount;
++uniform float depthEffect;
++uniform float chromatic;
++uniform float4 tint;
++uniform float keyThreshold;
++uniform float highlightAlpha;
++uniform float rimAlpha;
++uniform float surfaceOpacity;
++uniform float4 press;
++uniform float pressLift;
++uniform float rimLift;
++""" + FieldFunctions + EdgeFunctions + """
++float kyantCircleMap(float x) {
++    return 1.0 - sqrt(max(1.0 - x * x, 0.0));
++}
++float3 kyantSample(float2 coord) {
++    half4 color = content.eval(clamp(coord, float2(0.5), sampleExtent - float2(0.5)));
++    return float3(color.rgb) / max(float(color.a), 0.000001);
++}
++float3 kyantFace(float3 color) {
++    return mix(color, tint.rgb, tint.a);
++}
++float3 kyantVibrant(float3 c) {
++    return float3(
++        dot(float3(1.1201999187, -.1894000024, -.0189999994), c),
++        dot(float3(-.0562999994, .9870999455, -.0190999992), c),
++        dot(float3(-.0562999994, -.1893000007, 1.1574000120), c)) + .1471000016;
++}
++half4 main(float2 coord) {
++    float2 p = coord + nodeOrigin;
++    float3 field = liquidFieldGradient(p);
++    float depth = -field.x;
++    float coverage = nativeGlassShapeCoverage(field);
++    float key = depth < 2.0 ? nativeGlassStrokeKeyFill(field, density, keyThreshold) : 0.0;
++    float ring = 0.0;
++    if (depth < 22.0 * density) {
++        float shifted = liquidFieldGradient(p - float2(0.0, 8.0 * density)).x;
++        ring = nativeGlassRingCoverage(shifted, coverage, density);
++    }
++    if (coverage <= 0.0 && key <= .000001) return half4(0.0);
++
++    float3 original = kyantSample(coord);
++    float3 filtered = original;
++    if (coverage > 0.0 && lensHeight > 0.0 && lensAmount > 0.0 && depth < lensHeight) {
++        float2 grad = field.yz;
++        float2 centered = p - center;
++        if (depthEffect > 0.0 && length(centered) > 0.0001) {
++            float2 bent = grad + depthEffect * normalize(centered);
++            if (length(bent) > 0.0001) grad = normalize(bent);
++        }
++        float pull = kyantCircleMap(1.0 - clamp(depth, 0.0, lensHeight) / lensHeight) * lensAmount;
++        float2 shift = -pull * grad;
++        if (chromatic > 0.0) {
++            float2 halfExtent = max(halfSize, float2(1.0));
++            float intensity = chromatic * ((centered.x * centered.y) / (halfExtent.x * halfExtent.y));
++            float2 spread = shift * intensity;
++            float3 red = kyantSample(coord + shift + spread);
++            float3 orange = kyantSample(coord + shift + spread * (2.0 / 3.0));
++            float3 yellow = kyantSample(coord + shift + spread * (1.0 / 3.0));
++            float3 green = kyantSample(coord + shift);
++            float3 cyan = kyantSample(coord + shift - spread * (1.0 / 3.0));
++            float3 blue = kyantSample(coord + shift - spread * (2.0 / 3.0));
++            float3 purple = kyantSample(coord + shift - spread);
++            filtered = float3(
++                red.r / 3.5 + orange.r / 3.5 + yellow.r / 3.5 + purple.r / 7.0,
++                orange.g / 7.0 + yellow.g / 3.5 + green.g / 3.5 + cyan.g / 3.5,
++                cyan.b / 3.0 + blue.b / 3.0 + purple.b / 3.0);
++        } else {
++            filtered = kyantSample(coord + shift);
++        }
++    }
++
++    float4 covered = float4(kyantFace(filtered), 1.0) * coverage;
++    covered.rgb *= 1.0 - ring;
++    covered.a = covered.a * (1.0 - ring) + ring;
++
++    if (key > .000001 && covered.a < 1.0) {
++        float3 corrected = min(kyantFace(original), original);
++        covered.rgb += (1.0 - covered.a) * mix(original, corrected, key);
++        covered.a = mix(covered.a, 1.0, key);
++    }
++
++    float pool = 0.0;
++    if (coverage > 0.0 && (press.w > 0.0 || pressLift > 0.0)) {
++        float2 v = p - press.xy;
++        pool = exp(-dot(v, v) / (2.0 * press.z * press.z));
++        covered.rgb += (pressLift + pool * press.w) * coverage * covered.a;
++    }
++
++    float mask = 0.0;
++    float aa = max(abs(field.y) + abs(field.z), .0001);
++    float strip = 0.0;
++    if (depth < 9.0 * density) {
++        strip = nativeHighlightStrip(depth, density, .75, aa);
++        float directional = nativeCasdfHighlightCoverage(field.x, field.yz, density, 0.0, .75) * highlightAlpha;
++        mask = clamp(max(directional, strip * rimAlpha), 0.0, 1.0);
++    }
++    if (mask > 0.0) {
++        float3 actual = covered.rgb + (1.0 - covered.a) * original;
++        float3 light = clamp(kyantVibrant(actual), float3(-.75), float3(1.2));
++        covered = float4(light * mask + covered.rgb * (1.0 - mask), mask + covered.a * (1.0 - mask));
++        covered.rgb += (rimLift * (.45 + .55 * pool)) * strip;
++    }
++    return half4(covered * surfaceOpacity);
++}
++"""
++
++/** Kyant color effects in the order of the Backdrop library: vibrancy first, then color controls. */
++internal fun kyantColorFilters(kyant: GlassKyantRecord): List<ColorFilter> {
++  val filters = ArrayList<ColorFilter>(2)
++  if (kyant.vibrancy) filters.add(kyantColorControls(0f, 1f, 1.5f))
++  if (kyant.brightness != 0f || kyant.contrast != 1f || kyant.saturation != 1f) {
++    filters.add(kyantColorControls(kyant.brightness, kyant.contrast, kyant.saturation))
++  }
++  return filters
++}
++
++private fun kyantColorControls(brightness: Float, contrast: Float, saturation: Float): ColorFilter {
++  val invSat = 1f - saturation
++  val r = 0.213f * invSat
++  val g = 0.715f * invSat
++  val b = 0.072f * invSat
++  val c = contrast
++  val t = (0.5f - c * 0.5f + brightness) * 255f
++  val s = saturation
++  val cr = c * r
++  val cg = c * g
++  val cb = c * b
++  val cs = c * s
++  return ColorMatrixColorFilter(
++    ColorMatrix(
++      floatArrayOf(
++        cr + cs, cg, cb, 0f, t,
++        cr, cg + cs, cb, 0f, t,
++        cr, cg, cb + cs, 0f, t,
++        0f, 0f, 0f, 1f, 0f,
++      ),
++    ),
++  )
++}
