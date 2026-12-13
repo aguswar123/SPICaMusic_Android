@@ -233,7 +233,7 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     shader.setFloatUniform("depthEffect", if (kyant.depthEffect) 1f else 0f)
     shader.setFloatUniform("chromatic", if (kyant.chromatic) 1f else 0f)
 
-    // Surface tint: the menu always has it, the button only when a tint color is chosen.
+    // Surface tint (Surface tint opacity from Glass look): the same strength on the button and the menu.
     val tintProgress = min(t * 3f, 1f)
     fun channel(menuValue: Float?, triggerValue: Float?): Float {
       val to = menuValue ?: menu.tint
@@ -242,13 +242,12 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     }
     val menuTint = config.tintColor
     val triggerTint = trigger.tintColor
-    val triggerAlpha = if (triggerTint != null) kyant.surfaceAlpha else 0f
     shader.setFloatUniform(
       "tint",
       channel(menuTint?.red(), triggerTint?.red()),
       channel(menuTint?.green(), triggerTint?.green()),
       channel(menuTint?.blue(), triggerTint?.blue()),
-      triggerAlpha + (kyant.surfaceAlpha - triggerAlpha) * tintProgress,
+      kyant.surfaceAlpha,
     )
 
     // Edge light, ring and press light of the original glass (replaced by the Kyant highlight later).
