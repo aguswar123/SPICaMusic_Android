@@ -14,7 +14,6 @@
     <string name="bbar_style_continuous">Continuous</string>
     <string name="bbar_style_circular">Circular</string>
     <string name="bbar_style_squircle">Old squircle</string>
-    <string name="bbar_selected">Highlighted tab</string>
     <string name="bbar_reset">Reset bottom bar</string>
     <string name="bbar_discover">Discover</string>
     <string name="bbar_library">Library</string>
