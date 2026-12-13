@@ -1,0 +1,472 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+index 845fe42..208aa76 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.ui.Alignment
+@@ -27,6 +28,7 @@ import androidx.compose.ui.draw.alpha
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.LocalLayoutDirection
+@@ -57,6 +59,29 @@ import kotlinx.coroutines.launch
+ import kotlin.math.abs
+ import kotlin.math.sign
+ 
++/** Look of the tabs. The defaults are the original look of the library demo. */
++class LiquidTabsLook(
++    // Bar (the shared Glass look values)
++    val blur: Dp = 8f.dp,
++    val vibrancy: Boolean = true,
++    val lensHeight: Dp = 24f.dp,
++    val lensAmount: Dp = 24f.dp,
++    val chromatic: Boolean = false,
++    val highlightAlpha: Float = 1f,
++    val shadowAlpha: Float = 1f,
++    val innerShadowRadius: Dp = 24f.dp,
++    val innerShadowAlpha: Float = 0f,
++    val surfaceAlpha: Float = 0.4f,
++    // Bubble (own look)
++    val bubbleLensHeight: Dp = 10f.dp,
++    val bubbleLensAmount: Dp = 14f.dp,
++    val bubbleTint: Float = 0.1f,
++    val shine: Float = 1f,
++    // Glow that follows the finger
++    val glowStrength: Float = 1f,
++    val glowSize: Float = 1.5f,
++)
++
+ @Composable
+ fun LiquidBottomTabs(
+     selectedTabIndex: () -> Int,
+@@ -69,11 +94,12 @@ fun LiquidBottomTabs(
+     barHeight: Dp = 64f.dp,
+     indicatorHeight: Dp = 56f.dp,
+     innerPadding: Dp = 4f.dp,
+-    containerAlpha: Float = 0.4f,
+-    blurRadius: Dp = 8f.dp,
+-    refractionHeight: Dp = 24f.dp,
+-    refractionAmount: Dp = 24f.dp,
+     pressScale: Float = 78f / 56f,
++    barShape: Shape? = null,
++    indicatorShape: Shape? = null,
++    look: LiquidTabsLook = LiquidTabsLook(),
++    // Called when the selected tab (the glass bubble) is tapped, not dragged.
++    onSelectedTabTap: ((Int) -> Unit)? = null,
+     content: @Composable RowScope.() -> Unit
+ ) {
+     val isLightTheme = !isSystemInDarkTheme()
+@@ -81,8 +107,8 @@ fun LiquidBottomTabs(
+         accentColor ?: if (isLightTheme) Color(0xFF0088FF)
+         else Color(0xFF0091FF)
+     val containerColor =
+-        if (isLightTheme) Color(0xFFFAFAFA).copy(containerAlpha)
+-        else Color(0xFF121212).copy(containerAlpha)
++        if (isLightTheme) Color(0xFFFAFAFA).copy(look.surfaceAlpha)
++        else Color(0xFF121212).copy(look.surfaceAlpha)
+ 
+     val tabsBackdrop = rememberLayerBackdrop()
+ 
+@@ -107,6 +133,9 @@ fun LiquidBottomTabs(
+ 
+         val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
+         val animationScope = rememberCoroutineScope()
++        val tapCallback by rememberUpdatedState(onSelectedTabTap)
++        val dragDistance = remember { floatArrayOf(0f) }
++        val tapSlop = with(density) { 8f.dp.toPx() }
+         var currentIndex by remember(selectedTabIndex) {
+             mutableIntStateOf(selectedTabIndex())
+         }
+@@ -118,9 +147,10 @@ fun LiquidBottomTabs(
+                 visibilityThreshold = 0.001f,
+                 initialScale = 1f,
+                 pressedScale = pressScale,
+-                onDragStarted = {},
++                onDragStarted = { dragDistance[0] = 0f },
+                 onDragStopped = {
+                     val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
++                    if (dragDistance[0] < tapSlop) tapCallback?.invoke(targetIndex)
+                     currentIndex = targetIndex
+                     animateToValue(targetIndex.toFloat())
+                     animationScope.launch {
+@@ -131,6 +161,7 @@ fun LiquidBottomTabs(
+                     }
+                 },
+                 onDrag = { _, dragAmount ->
++                    dragDistance[0] += abs(dragAmount.x) + abs(dragAmount.y)
+                     updateValue(
+                         (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                             .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+@@ -156,9 +187,13 @@ fun LiquidBottomTabs(
+                 }
+         }
+ 
++        val glowStrength by rememberUpdatedState(look.glowStrength)
++        val glowSize by rememberUpdatedState(look.glowSize)
+         val interactiveHighlight = remember(animationScope) {
+             InteractiveHighlight(
+                 animationScope = animationScope,
++                glowStrength = { glowStrength },
++                glowSize = { glowSize },
+                 position = { size, offset ->
+                     Offset(
+                         if (isLtr) (dampedDragAnimation.value + 0.5f) * tabWidth + panelOffset
+@@ -176,11 +211,23 @@ fun LiquidBottomTabs(
+                 }
+                 .drawBackdrop(
+                     backdrop = backdrop,
+-                    shape = { Capsule() },
++                    shape = { barShape ?: Capsule() },
+                     effects = {
+-                        vibrancy()
+-                        blur(blurRadius.toPx())
+-                        lens(refractionHeight.toPx(), refractionAmount.toPx())
++                        if (look.vibrancy) vibrancy()
++                        blur(look.blur.toPx())
++                        lens(
++                            look.lensHeight.toPx(),
++                            look.lensAmount.toPx(),
++                            chromaticAberration = look.chromatic
++                        )
++                    },
++                    highlight = { Highlight.Default.copy(alpha = look.highlightAlpha) },
++                    shadow = { Shadow(alpha = look.shadowAlpha) },
++                    innerShadow = {
++                        InnerShadow(
++                            radius = look.innerShadowRadius,
++                            alpha = look.innerShadowAlpha
++                        )
+                     },
+                     layerBlock = {
+                         val progress = dampedDragAnimation.pressProgress
+@@ -213,14 +260,14 @@ fun LiquidBottomTabs(
+                     }
+                     .drawBackdrop(
+                         backdrop = backdrop,
+-                        shape = { Capsule() },
++                        shape = { indicatorShape ?: barShape ?: Capsule() },
+                         effects = {
+                             val progress = dampedDragAnimation.pressProgress
+-                            vibrancy()
+-                            blur(blurRadius.toPx())
++                            if (look.vibrancy) vibrancy()
++                            blur(look.blur.toPx())
+                             lens(
+-                                refractionHeight.toPx() * progress,
+-                                refractionAmount.toPx() * progress
++                                look.lensHeight.toPx() * progress,
++                                look.lensAmount.toPx() * progress
+                             )
+                         },
+                         highlight = {
+@@ -251,18 +298,18 @@ fun LiquidBottomTabs(
+                 .then(dampedDragAnimation.modifier)
+                 .drawBackdrop(
+                     backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+-                    shape = { Capsule() },
++                    shape = { indicatorShape ?: Capsule() },
+                     effects = {
+                         val progress = dampedDragAnimation.pressProgress
+                         lens(
+-                            10f.dp.toPx() * progress,
+-                            14f.dp.toPx() * progress,
++                            look.bubbleLensHeight.toPx() * progress,
++                            look.bubbleLensAmount.toPx() * progress,
+                             chromaticAberration = true
+                         )
+                     },
+                     highlight = {
+                         val progress = dampedDragAnimation.pressProgress
+-                        Highlight.Default.copy(alpha = progress)
++                        Highlight.Default.copy(alpha = progress * look.shine)
+                     },
+                     shadow = {
+                         val progress = dampedDragAnimation.pressProgress
+@@ -285,8 +332,8 @@ fun LiquidBottomTabs(
+                     onDrawSurface = {
+                         val progress = dampedDragAnimation.pressProgress
+                         drawRect(
+-                            if (isLightTheme) Color.Black.copy(0.1f)
+-                            else Color.White.copy(0.1f),
++                            if (isLightTheme) Color.Black.copy(look.bubbleTint)
++                            else Color.White.copy(look.bubbleTint),
+                             alpha = 1f - progress
+                         )
+                         drawRect(Color.Black.copy(alpha = 0.03f * progress))
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/InteractiveHighlight.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/InteractiveHighlight.kt
+index e346142..68123b9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/InteractiveHighlight.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/InteractiveHighlight.kt
+@@ -21,7 +21,11 @@ import kotlinx.coroutines.launch
+ 
+ class InteractiveHighlight(
+     val animationScope: CoroutineScope,
+-    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset }
++    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
++    // Glow settings (read while drawing, so changes apply at once). 1 = the original glow.
++    val glowStrength: () -> Float = { 1f },
++    // Radius as a multiple of the shorter side. 1.5 = the original size.
++    val glowSize: () -> Float = { 1.5f },
+ ) {
+ 
+     private val pressProgressAnimationSpec =
+@@ -61,16 +65,17 @@ half4 main(float2 coord) {
+         Modifier.drawWithContent {
+             val progress = pressProgressAnimation.value
+             if (progress > 0f) {
++                val strength = glowStrength()
+                 if (shader != null) {
+                     drawRect(
+-                        Color.White.copy(0.08f * progress),
++                        Color.White.copy((0.08f * progress * strength).fastCoerceIn(0f, 1f)),
+                         blendMode = BlendMode.Plus
+                     )
+                     shader.apply {
+                         val position = position(size, positionAnimation.value)
+                         setFloatUniform("size", size.width, size.height)
+-                        setColorUniform("color", Color.White.copy(0.15f * progress))
+-                        setFloatUniform("radius", size.minDimension * 1.5f)
++                        setColorUniform("color", Color.White.copy((0.15f * progress * strength).fastCoerceIn(0f, 1f)))
++                        setFloatUniform("radius", size.minDimension * glowSize())
+                         setFloatUniform(
+                             "position",
+                             position.x.fastCoerceIn(0f, size.width),
+@@ -83,7 +88,7 @@ half4 main(float2 coord) {
+                     )
+                 } else {
+                     drawRect(
+-                        Color.White.copy(0.25f * progress),
++                        Color.White.copy((0.25f * progress * strength).fastCoerceIn(0f, 1f)),
+                         blendMode = BlendMode.Plus
+                     )
+                 }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index e388b32..b5ccad1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -220,6 +220,10 @@ private fun AddonBottomBar() {
+             LiquidTabsBar(
+                 backdrop = glassBackdrop,
+                 width = cellW * 3 + 12.dp,
++                barHeight = h,
++                iconSize = iconSize,
++                barShape = pillShape,
++                indicatorShape = cellShape,
+                 libraryItems = libItems,
+                 onLibrarySelect = { id -> scope.launch { prefs.setString(LibraryViewKey, id) } },
+             )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+index 9c590a9..24f6dad 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+@@ -153,14 +153,14 @@ internal enum class GlassOpt(
+     SliderRefractionHeight("slider_refraction_height", GlassGroup.SliderGroup, R.string.lg_refraction_height, 0f, 32f, 10f, "dp"),
+     SliderRefractionAmount("slider_refraction_amount", GlassGroup.SliderGroup, R.string.lg_refraction_amount, 0f, 48f, 14f, "dp"),
+ 
+-    TabsBarHeight("tabs_bar_height", GlassGroup.TabsGroup, R.string.lg_bar_height, 48f, 88f, 64f, "dp"),
+-    TabsIndicatorHeight("tabs_indicator_height", GlassGroup.TabsGroup, R.string.lg_indicator_height, 40f, 80f, 56f, "dp"),
+-    TabsPadding("tabs_padding", GlassGroup.TabsGroup, R.string.lg_inner_padding, 0f, 12f, 4f, "dp"),
+-    TabsContainerAlpha("tabs_container_alpha", GlassGroup.TabsGroup, R.string.lg_container_opacity, 0f, 100f, 40f, "%"),
+-    TabsBlur("tabs_blur", GlassGroup.TabsGroup, R.string.lg_blur_radius, 0f, 24f, 8f, "dp"),
+-    TabsRefractionHeight("tabs_refraction_height", GlassGroup.TabsGroup, R.string.lg_refraction_height, 0f, 48f, 24f, "dp"),
+-    TabsRefractionAmount("tabs_refraction_amount", GlassGroup.TabsGroup, R.string.lg_refraction_amount, 0f, 48f, 24f, "dp"),
+     TabsPressScale("tabs_press_scale", GlassGroup.TabsGroup, R.string.lg_press_scale, 100f, 200f, 139f, "%"),
++    TabsBubbleLensHeight("tabs_bubble_lens_height", GlassGroup.TabsGroup, R.string.lg_tabs_bubble_lens_height, 0f, 48f, 10f, "dp"),
++    TabsBubbleLensAmount("tabs_bubble_lens_amount", GlassGroup.TabsGroup, R.string.lg_tabs_bubble_lens_amount, 0f, 48f, 14f, "dp"),
++    TabsBubbleTint("tabs_bubble_tint", GlassGroup.TabsGroup, R.string.lg_tabs_bubble_tint, 0f, 40f, 10f, "%"),
++    TabsShine("tabs_shine", GlassGroup.TabsGroup, R.string.lg_tabs_shine, 0f, 100f, 100f, "%"),
++    TabsGlowOn("tabs_glow_on", GlassGroup.TabsGroup, R.string.lg_tabs_glow_on, 0f, 1f, 1f),
++    TabsGlowStrength("tabs_glow_strength", GlassGroup.TabsGroup, R.string.lg_tabs_glow_strength, 0f, 300f, 100f, "%"),
++    TabsGlowSize("tabs_glow_size", GlassGroup.TabsGroup, R.string.lg_tabs_glow_size, 50f, 300f, 150f, "%"),
+     ;
+ 
+     val key = stringPreferencesKey("liquid_glass_$id")
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index 79ea254..87181f1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+-import androidx.compose.foundation.text.BasicText
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Check
+ import androidx.compose.material3.DropdownMenu
+@@ -15,6 +14,8 @@ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+@@ -22,13 +23,14 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.staticCompositionLocalOf
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.draw.paint
+ import androidx.compose.ui.res.painterResource
+ import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+-import androidx.compose.ui.unit.sp
+ import androidx.datastore.preferences.core.stringPreferencesKey
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.kyant.backdrop.Backdrop
+@@ -36,6 +38,7 @@ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.liquidglass.components.LiquidBottomTab
+ import me.spica27.spicamusic.addons.liquidglass.components.LiquidBottomTabs
++import me.spica27.spicamusic.addons.liquidglass.components.LiquidTabsLook
+ import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import org.koin.compose.koinInject
+@@ -55,12 +58,39 @@ private val TabIds = listOf("discover", "library", "search")
+ internal fun LiquidTabsBar(
+     backdrop: Backdrop,
+     width: Dp,
++    barHeight: Dp,
++    iconSize: Dp,
++    barShape: Shape,
++    indicatorShape: Shape,
+     libraryItems: List<GlassMenuItemRecord>,
+     onLibrarySelect: (String) -> Unit,
+ ) {
+     val prefs = koinInject<PreferencesManager>()
+     val scope = rememberCoroutineScope()
++    // Own settings of the tabs (accent, bubble, glow) and the shared Glass look (the bar).
+     val v = rememberGlassValues(GlassOpt.entries.filter { it.group == GlassGroup.TabsGroup })
++    val g = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
++    fun gv(o: GlassOpt) = g.getValue(o)
++    val glowOn = v.getValue(GlassOpt.TabsGlowOn) >= 0.5f
++    val look =
++        LiquidTabsLook(
++            blur = gv(GlassOpt.BlurRadius).dp,
++            vibrancy = gv(GlassOpt.Vibrancy) >= 0.5f,
++            lensHeight = gv(GlassOpt.RefractionHeight).dp,
++            lensAmount = gv(GlassOpt.RefractionAmount).dp,
++            chromatic = gv(GlassOpt.Chromatic) >= 0.5f,
++            highlightAlpha = if (gv(GlassOpt.HighlightOn) >= 0.5f) gv(GlassOpt.HighlightAlpha) / 100f else 0f,
++            shadowAlpha = if (gv(GlassOpt.ShadowOn) >= 0.5f) gv(GlassOpt.ShadowAlpha) / 10f else 0f,
++            innerShadowRadius = gv(GlassOpt.InnerShadowRadius).dp,
++            innerShadowAlpha = if (gv(GlassOpt.InnerShadowOn) >= 0.5f) gv(GlassOpt.InnerShadowAlpha) / 15f else 0f,
++            surfaceAlpha = gv(GlassOpt.SurfaceAlpha) / 100f,
++            bubbleLensHeight = v.getValue(GlassOpt.TabsBubbleLensHeight).dp,
++            bubbleLensAmount = v.getValue(GlassOpt.TabsBubbleLensAmount).dp,
++            bubbleTint = v.getValue(GlassOpt.TabsBubbleTint) / 100f,
++            shine = v.getValue(GlassOpt.TabsShine) / 100f,
++            glowStrength = if (glowOn) v.getValue(GlassOpt.TabsGlowStrength) / 100f else 0f,
++            glowSize = v.getValue(GlassOpt.TabsGlowSize) / 100f,
++        )
+     val accentKey = GlassCard.Tabs.accentKey
+     val accentId =
+         if (accentKey == null) {
+@@ -71,7 +101,9 @@ internal fun LiquidTabsBar(
+         }
+     val accent = if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
+     val saved by prefs.getString(TabKey, TabIds[0]).collectAsStateWithLifecycle(initialValue = TabIds[0])
+-    val index = TabIds.indexOf(saved).coerceAtLeast(0)
++    // The selected tab is a State, so the bar always sees a tap at once.
++    var selectedIndex by remember { mutableIntStateOf(0) }
++    LaunchedEffect(saved) { selectedIndex = TabIds.indexOf(saved).coerceAtLeast(0) }
+     var menuOpen by remember { mutableStateOf(false) }
+     val tint = MaterialTheme.colorScheme.onSurface
+     val icons = listOf(R.drawable.ic_bbar_home, R.drawable.ic_bbar_library, R.drawable.ic_bbar_search)
+@@ -81,26 +113,28 @@ internal fun LiquidTabsBar(
+             stringResource(R.string.bbar_library),
+             stringResource(R.string.bbar_search),
+         )
++    val pressScale = v.getValue(GlassOpt.TabsPressScale) / 100f
+ 
+     fun select(i: Int) {
++        selectedIndex = i
+         scope.launch { prefs.setString(TabKey, TabIds[i]) }
+     }
+ 
+     Box(Modifier.width(width)) {
+         LiquidBottomTabs(
+-            selectedTabIndex = { index },
++            selectedTabIndex = { selectedIndex },
+             onTabSelected = { select(it) },
+             backdrop = backdrop,
+             tabsCount = 3,
+             accentColor = accent,
+-            barHeight = v.getValue(GlassOpt.TabsBarHeight).dp,
+-            indicatorHeight = v.getValue(GlassOpt.TabsIndicatorHeight).dp,
+-            innerPadding = v.getValue(GlassOpt.TabsPadding).dp,
+-            containerAlpha = v.getValue(GlassOpt.TabsContainerAlpha) / 100f,
+-            blurRadius = v.getValue(GlassOpt.TabsBlur).dp,
+-            refractionHeight = v.getValue(GlassOpt.TabsRefractionHeight).dp,
+-            refractionAmount = v.getValue(GlassOpt.TabsRefractionAmount).dp,
+-            pressScale = v.getValue(GlassOpt.TabsPressScale) / 100f,
++            barHeight = barHeight,
++            indicatorHeight = barHeight - 8.dp,
++            innerPadding = 4.dp,
++            pressScale = pressScale,
++            barShape = barShape,
++            indicatorShape = indicatorShape,
++            look = look,
++            onSelectedTabTap = { i -> if (i == 1) menuOpen = true },
+             modifier = Modifier.width(width),
+         ) {
+             icons.forEachIndexed { i, icon ->
+@@ -109,13 +143,13 @@ internal fun LiquidTabsBar(
+                         select(i)
+                         if (i == 1) menuOpen = true
+                     },
++                    modifier = Modifier.semantics { contentDescription = labels[i] },
+                 ) {
+                     Box(
+                         Modifier
+-                            .size(28.dp)
++                            .size(iconSize)
+                             .paint(painterResource(icon), colorFilter = ColorFilter.tint(tint)),
+                     )
+-                    BasicText(labels[i], style = TextStyle(color = tint, fontSize = 12.sp))
+                 }
+             }
+         }
+diff --git a/app/src/main/res/values/strings_lg_tabs.xml b/app/src/main/res/values/strings_lg_tabs.xml
+new file mode 100644
+index 0000000..5fe3d34
+--- /dev/null
++++ b/app/src/main/res/values/strings_lg_tabs.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="lg_tabs_bubble_lens_height">Bubble lens height</string>
++    <string name="lg_tabs_bubble_lens_amount">Bubble lens amount</string>
++    <string name="lg_tabs_bubble_tint">Bubble tint</string>
++    <string name="lg_tabs_shine">Bubble edge shine</string>
++    <string name="lg_tabs_glow_on">Finger glow</string>
++    <string name="lg_tabs_glow_strength">Glow strength</string>
++    <string name="lg_tabs_glow_size">Glow size</string>
++</resources>
+diff --git a/app/src/main/res/values/strings_liquid_glass.xml b/app/src/main/res/values/strings_liquid_glass.xml
+index 98157dc..fc66e74 100644
+--- a/app/src/main/res/values/strings_liquid_glass.xml
++++ b/app/src/main/res/values/strings_liquid_glass.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="lg_title">Liquid glass v2</string>
+-    <string name="lg_note">Settings are saved, but they are not applied to the bottom bar or mini player yet.</string>
++    <string name="lg_note">The bottom tabs use the blur, lens, highlight, shadow and surface values. Colors, depth, highlight details and shadow offsets are not applied yet. The mini player is not connected yet.</string>
+     <string name="lg_reset">Reset glass look to default</string>
+ 
+     <string name="lg_group_general">General</string>
