@@ -50,12 +50,8 @@ fun MorphSortSlot(
         fallback()
         return
     }
-    val manager = rememberAddonManager()
-    val flow = remember(manager) { manager.isActive(MorphAddon) }
-    val on by flow.collectAsStateWithLifecycle(initialValue = false)
-    val store = rememberMorphSettingsStore()
-    val settings by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
-    if (on && settings.appButtons) MorphSortButton(spec, active) else fallback()
+    // Unbound for now: always the original button. MorphSortButton below is kept for later.
+    fallback()
 }
 
 private fun iconFor(id: String): String? =

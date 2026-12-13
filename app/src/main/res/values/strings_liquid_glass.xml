@@ -14,8 +14,6 @@
     <string name="lg_group_surface">Surface</string>
 
     <string name="lg_enabled">Enable liquid glass v2</string>
-    <string name="lg_on_bottom_bar">Use on bottom bar</string>
-    <string name="lg_on_mini_player">Use on mini player</string>
     <string name="lg_blur_radius">Blur radius</string>
     <string name="lg_vibrancy">Vibrancy</string>
     <string name="lg_brightness">Brightness</string>

@@ -87,8 +87,6 @@ internal enum class GlassOpt(
 ) {
     // Not "enabled": the key "liquid_glass_enabled" already belongs to the original Boolean switch.
     Enabled("master_enabled", GlassGroup.General, R.string.lg_enabled, 0f, 1f, 0f),
-    OnBottomBar("on_bottom_bar", GlassGroup.General, R.string.lg_on_bottom_bar, 0f, 1f, 1f),
-    OnMiniPlayer("on_mini_player", GlassGroup.General, R.string.lg_on_mini_player, 0f, 1f, 1f),
 
     BlurRadius("blur_radius", GlassGroup.Blur, R.string.lg_blur_radius, 0f, 32f, 4f, "dp"),
 

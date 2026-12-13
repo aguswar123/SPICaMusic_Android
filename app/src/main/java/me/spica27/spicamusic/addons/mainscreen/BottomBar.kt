@@ -139,13 +139,9 @@ private fun AddonBottomBar() {
     val miniShow by prefs.getFloat(MiniShowKey, 1f).collectAsStateWithLifecycle(initialValue = 1f)
     val selected by prefs.getString(SelectedKey, "search").collectAsStateWithLifecycle(initialValue = "search")
     val libView by prefs.getString(LibraryViewKey, "songs").collectAsStateWithLifecycle(initialValue = "songs")
-    val morphFlow = remember(manager) { manager.isActive(MorphAddon) }
-    val morphActive by morphFlow.collectAsStateWithLifecycle(initialValue = false)
-    val morphStore = rememberMorphSettingsStore()
-    val morph by morphStore.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
-    // Morph on the bar buttons only when "Use Morph on app buttons" is on.
-    val morphOn = morphActive && morph.appButtons
-    val glassOn = morphOn && morph.glass && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    // Morph is unbound from the bar buttons for now (original look). The Morph code stays for later.
+    val morphOn = false
+    val glassOn = false
 
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < 0.5f
