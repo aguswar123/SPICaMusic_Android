@@ -224,10 +224,16 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     val paint = kyantShadowPaint ?: return false
     if (!kyant.shadowOn || kyant.shadowAlpha <= 0f) return true
     val sigma = kyantSigma(kyant.shadowRadius, density)
+    val offsetX = kyant.shadowOffsetX * density
     val offset = kyant.shadowOffsetY * density
     val guard = sigma * 3f + 4f * density + state.smoothing
-    shadowRect.set(union.left - guard, union.top - guard, union.right + guard, union.bottom + guard + offset)
-    shader.setFloatUniform("shadowParams", sigma, kyant.shadowAlpha, offset, 0f)
+    shadowRect.set(
+      union.left - guard + min(offsetX, 0f), union.top - guard,
+      union.right + guard + max(offsetX, 0f), union.bottom + guard + offset,
+    )
+    shader.setFloatUniform("shadowParams", sigma, kyant.shadowAlpha, offsetX, offset)
+    val shade = if (kyant.shadowWhite) 1f else 0f
+    shader.setFloatUniform("shadowColor", shade, shade, shade)
     shader.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     canvas.drawRect(shadowRect, paint)
     return true
@@ -272,13 +278,13 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
       kyant.surfaceAlpha,
     )
 
-    // Kyant highlight: stroke width and blur are in dp (blur = half the width), as in the library.
+    // Kyant highlight: stroke width and blur radius are in dp, as in the library.
     val highlightWidth = if (kyant.highlightOn) {
       min(ceil(kyant.highlightWidth * density), half)
     } else {
       0f
     }
-    val highlightSigma = 0.57735f * (kyant.highlightWidth / 2f * density) + 0.5f
+    val highlightSigma = kyantSigma(kyant.highlightBlur, density)
     val mode = when (kyant.highlightStyle) {
       "plain" -> 1f
       "ambient" -> 2f
@@ -304,9 +310,12 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
       "innerParams",
       kyantSigma(kyant.innerShadowRadius, density),
       if (kyant.innerShadowOn) kyant.innerShadowAlpha else 0f,
+      kyant.innerShadowOffsetX * density,
       kyant.innerShadowOffsetY * density,
-      0f,
     )
+    val innerShade = if (kyant.innerShadowWhite) 1f else 0f
+    shader.setFloatUniform("innerColor", innerShade, innerShade, innerShade)
+    shader.setFloatUniform("backdropOpacity", kyant.backdropOpacity.coerceIn(0f, 1f))
     // Press light of the original glass, which belongs to the motion.
     shader.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     shader.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)

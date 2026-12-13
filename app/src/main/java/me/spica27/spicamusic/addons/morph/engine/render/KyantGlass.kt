@@ -26,6 +26,8 @@ uniform float4 tint;
 uniform float4 highlightParams;
 uniform float4 highlightShape;
 uniform float4 innerParams;
+uniform float3 innerColor;
+uniform float backdropOpacity;
 uniform float surfaceOpacity;
 uniform float4 press;
 uniform float pressLift;
@@ -40,9 +42,6 @@ float kyantTail(float distance, float sigma) {
 float3 kyantSample(float2 coord) {
     half4 color = content.eval(clamp(coord, float2(0.5), sampleExtent - float2(0.5)));
     return float3(color.rgb) / max(float(color.a), 0.000001);
-}
-float3 kyantFace(float3 color) {
-    return mix(color, tint.rgb, tint.a);
 }
 half4 main(float2 coord) {
     float2 p = coord + nodeOrigin;
@@ -82,14 +81,17 @@ half4 main(float2 coord) {
         }
     }
 
-    float4 covered = float4(kyantFace(filtered), 1.0) * coverage;
+    // Backdrop opacity, then the surface tint over it (as the library draws them).
+    float3 backdrop = filtered * backdropOpacity;
+    float faceAlpha = tint.a + backdropOpacity * (1.0 - tint.a);
+    float4 covered = float4(tint.rgb * tint.a + backdrop * (1.0 - tint.a), faceAlpha) * coverage;
 
     // Kyant inner shadow: the shape minus the shifted shape, blurred, clipped to the shape.
     if (innerParams.y > 0.0 && coverage > 0.0) {
-        float shifted = liquidFieldGradient(p - float2(0.0, innerParams.z)).x;
+        float shifted = liquidFieldGradient(p - innerParams.zw).x;
         float inner = kyantTail(-shifted, innerParams.x) * kyantTail(field.x, innerParams.x)
             * innerParams.y * coverage;
-        covered = float4(0.0, 0.0, 0.0, inner) + covered * (1.0 - inner);
+        covered = float4(innerColor * inner, inner) + covered * (1.0 - inner);
     }
 
     float pool = 0.0;
@@ -127,14 +129,16 @@ half4 main(float2 coord) {
 /** Kyant shadow: the shape shifted by the offset and blurred, drawn only outside the shape. */
 internal const val KyantShadowShader = """
 uniform float4 shadowParams;
+uniform float3 shadowColor;
 uniform float surfaceOpacity;
 """ + FieldFunctions + EdgeFunctions + """
 half4 main(float2 p) {
-    float distance = liquidFieldGradient(p - float2(0.0, shadowParams.z)).x;
+    float distance = liquidFieldGradient(p - shadowParams.zw).x;
     float spread = nativeGaussianTail(distance / (max(shadowParams.x, 0.0001) * 1.4142135));
     if (spread <= 0.0005) return half4(0.0);
     float outside = 1.0 - nativeGlassShapeCoverage(liquidFieldGradient(p));
-    return half4(0.0, 0.0, 0.0, spread * outside * shadowParams.y * surfaceOpacity);
+    float shade = spread * outside * shadowParams.y * surfaceOpacity;
+    return half4(float4(shadowColor * shade, shade));
 }
 """
 
