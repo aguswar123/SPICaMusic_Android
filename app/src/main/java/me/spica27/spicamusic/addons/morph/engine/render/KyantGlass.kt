@@ -10,8 +10,8 @@ import me.spica27.spicamusic.addons.morph.engine.records.GlassKyantRecord
  * The refraction, dispersion, vibrancy and color controls follow the Backdrop library
  * (com.kyant.backdrop, Apache License 2.0). The shape, the morph and the press light still come
  * from the Morph field, so the motion is the same as the original glass.
- * The highlight, shadow and inner shadow follow the Backdrop library too. Only the press light and
- * the edge key fill are kept from the original glass, because they belong to the motion.
+ * The highlight, shadow and inner shadow follow the Backdrop library too. Only the press light is
+ * kept from the original glass, because it belongs to the motion. The original outline is gone.
  */
 internal const val KyantMaterialShader = """
 uniform shader content;
@@ -26,7 +26,6 @@ uniform float4 tint;
 uniform float4 highlightParams;
 uniform float4 highlightShape;
 uniform float4 innerParams;
-uniform float keyThreshold;
 uniform float surfaceOpacity;
 uniform float4 press;
 uniform float pressLift;
@@ -50,8 +49,7 @@ half4 main(float2 coord) {
     float3 field = liquidFieldGradient(p);
     float depth = -field.x;
     float coverage = nativeGlassShapeCoverage(field);
-    float key = depth < 2.0 ? nativeGlassStrokeKeyFill(field, density, keyThreshold) : 0.0;
-    if (coverage <= 0.0 && key <= .000001) return half4(0.0);
+    if (coverage <= 0.0) return half4(0.0);
 
     float3 original = kyantSample(coord);
     float3 filtered = original;
@@ -92,12 +90,6 @@ half4 main(float2 coord) {
         float inner = kyantTail(-shifted, innerParams.x) * kyantTail(field.x, innerParams.x)
             * innerParams.y * coverage;
         covered = float4(0.0, 0.0, 0.0, inner) + covered * (1.0 - inner);
-    }
-
-    if (key > .000001 && covered.a < 1.0) {
-        float3 corrected = min(kyantFace(original), original);
-        covered.rgb += (1.0 - covered.a) * mix(original, corrected, key);
-        covered.a = mix(covered.a, 1.0, key);
     }
 
     float pool = 0.0;

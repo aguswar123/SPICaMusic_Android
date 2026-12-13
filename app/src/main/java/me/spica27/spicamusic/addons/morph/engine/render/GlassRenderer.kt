@@ -307,8 +307,7 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
       kyant.innerShadowOffsetY * density,
       0f,
     )
-    // Edge key fill and press light of the original glass, which belong to the motion.
-    shader.setFloatUniform("keyThreshold", if (state.dark) .2588f else -.2756f)
+    // Press light of the original glass, which belongs to the motion.
     shader.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     shader.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
     shader.setFloatUniform("pressLift", state.pressLift)
