@@ -45,7 +45,7 @@ float3 nativeGlassRoundedField(float2 point, float2 halfExtent, float2 radii, fl
     return float3(distance, normal * inverseAxis);
 }
 """
-private const val FieldFunctions = SdfFunctions + """
+internal const val FieldFunctions = SdfFunctions + """
 uniform float2 center;
 uniform float2 halfSize;
 uniform float2 cornerRadii;
@@ -99,7 +99,7 @@ float3 liquidFieldGradient(float2 point) {
     return liquidAnalyticFieldGradient(point);
 }
 """
-private const val EdgeFunctions = """
+internal const val EdgeFunctions = """
 float nativeGaussianTail(float value) {
     float x = clamp(value, -2.0, 2.0);
     float q = x * x;

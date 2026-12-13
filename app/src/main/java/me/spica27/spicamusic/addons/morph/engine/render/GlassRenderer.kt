@@ -14,6 +14,7 @@ import android.os.Build
 import androidx.annotation.RequiresApi
 import me.spica27.spicamusic.addons.morph.engine.field.GlassFieldTexture
 import me.spica27.spicamusic.addons.morph.engine.field.GlassGaussianField
+import me.spica27.spicamusic.addons.morph.engine.records.GlassKyantRecord
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -24,6 +25,8 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
   private val material = RuntimeShader(GlassMaterialShader)
   private val shadow = RuntimeShader(GlassShadowShader)
   private val shadowPaint = Paint().apply { shader = shadow }
+  // Kyant glass material. Null if its shader fails to compile: then the original glass is used.
+  private val kyantMaterial: RuntimeShader? by lazy { runCatching { RuntimeShader(KyantMaterialShader) }.getOrNull() }
   private val shadowRect = RectF()
   private val foregroundRect = Rect()
   private val warmPaint = Paint().apply { color = Color.WHITE }
@@ -99,6 +102,7 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     bindField(material, state)
     bindField(portal, state)
     bindField(shadow, state)
+    if (state.config.kyant != null || state.trigger.kyant != null) kyantMaterial?.let { bindField(it, state) }
   }
 
   private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
@@ -121,9 +125,13 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     val t = state.materialProgress.coerceIn(0f, 1f)
     val config = state.config
     val trigger = state.trigger
+    val kyantLook = (config.kyant ?: trigger.kyant)?.takeIf { kyantMaterial != null }
+    val kyantShader = if (kyantLook != null) kyantMaterial else null
     val clearing = min(t * 6f, 1f)
-    val base = trigger.blur + (MorphBlur - trigger.blur) * clearing
-    val blurRadius = max(base + (config.blur - base) * t * t * t, .01f) * density
+    val fromBlur = kyantLook?.blurRadius ?: trigger.blur
+    val toBlur = kyantLook?.blurRadius ?: config.blur
+    val base = fromBlur + (MorphBlur - fromBlur) * clearing
+    val blurRadius = max(base + (toBlur - base) * t * t * t, .01f) * density
 
     val shadowRadius = (4f + 20f * t) * density
     val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
@@ -132,12 +140,18 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     canvas.drawRect(shadowRect, shadowPaint)
 
-    val guard = max(2f * density, max(config.blur, trigger.blur) * density * BlurReach) + 2f
+    val widestBlur = max(max(config.blur, trigger.blur), kyantLook?.blurRadius ?: 0f)
+    val guard = max(2f * density, widestBlur * density * BlurReach) + 2f
     windowLimits.set(limits)
     clampedRect(nodeRect, state.captureBounds, guard, limits)
     if (nodeRect.isEmpty) return
     val width = nodeRect.width()
     val height = nodeRect.height()
+
+    if (kyantShader != null && kyantLook != null) {
+      drawKyantMaterial(canvas, backdrop, state, kyantLook, kyantShader, blurRadius, t)
+      return
+    }
 
     val control = if (state.dark) GlassRecipe.ControlDark else GlassRecipe.ControlLight
     val menu = if (state.dark) GlassRecipe.MenuDark else GlassRecipe.MenuLight
@@ -188,6 +202,74 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     val blur = RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
     glassNode.setRenderEffect(
       RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(material, "content"), blur),
+    )
+    glassNode.setPosition(nodeRect)
+    val recording = glassNode.beginRecording(width, height)
+    recording.translate(-nodeRect.left.toFloat(), -nodeRect.top.toFloat())
+    recording.drawRenderNode(backdrop)
+    glassNode.endRecording()
+    canvas.drawRenderNode(glassNode)
+  }
+
+  /** Kyant material: vibrancy, color controls, blur, then the lens, over the Morph shape. */
+  private fun drawKyantMaterial(
+    canvas: Canvas, backdrop: RenderNode, state: GlassSurfaceState, kyant: GlassKyantRecord,
+    shader: RuntimeShader, blurRadius: Float, t: Float,
+  ) {
+    val width = nodeRect.width()
+    val height = nodeRect.height()
+    val config = state.config
+    val trigger = state.trigger
+    val menu = if (state.dark) GlassRecipe.MenuDark else GlassRecipe.MenuLight
+    shader.setFloatUniform("nodeOrigin", nodeRect.left.toFloat(), nodeRect.top.toFloat())
+    shader.setFloatUniform("sampleExtent", width.toFloat(), height.toFloat())
+    shader.setFloatUniform("density", density)
+
+    // Kyant refraction (dp), plus the lens that the morph motion adds while it moves.
+    val half = min(union.width(), union.height()) / 2f
+    val kyantHeight = min(kyant.refractionHeight * density, half)
+    shader.setFloatUniform("lensHeight", max(state.lensHeight, kyantHeight))
+    shader.setFloatUniform("lensAmount", max(-state.lensAmount, kyant.refractionAmount * density))
+    shader.setFloatUniform("depthEffect", if (kyant.depthEffect) 1f else 0f)
+    shader.setFloatUniform("chromatic", if (kyant.chromatic) 1f else 0f)
+
+    // Surface tint: the menu always has it, the button only when a tint color is chosen.
+    val tintProgress = min(t * 3f, 1f)
+    fun channel(menuValue: Float?, triggerValue: Float?): Float {
+      val to = menuValue ?: menu.tint
+      val from = triggerValue ?: to
+      return from + (to - from) * tintProgress
+    }
+    val menuTint = config.tintColor
+    val triggerTint = trigger.tintColor
+    val triggerAlpha = if (triggerTint != null) kyant.surfaceAlpha else 0f
+    shader.setFloatUniform(
+      "tint",
+      channel(menuTint?.red(), triggerTint?.red()),
+      channel(menuTint?.green(), triggerTint?.green()),
+      channel(menuTint?.blue(), triggerTint?.blue()),
+      triggerAlpha + (kyant.surfaceAlpha - triggerAlpha) * tintProgress,
+    )
+
+    // Edge light, ring and press light of the original glass (replaced by the Kyant highlight later).
+    shader.setFloatUniform("keyThreshold", if (state.dark) .2588f else -.2756f)
+    shader.setFloatUniform("highlightAlpha", 1f)
+    shader.setFloatUniform("rimAlpha", if (state.dark) RimAlphaDark else RimAlphaLight)
+    shader.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
+    shader.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
+    shader.setFloatUniform("pressLift", state.pressLift)
+    shader.setFloatUniform("rimLift", state.rimLift)
+
+    // Same order as the Backdrop library: vibrancy, color controls, blur, lens.
+    var effect: RenderEffect? = null
+    for (filter in kyantColorFilters(kyant)) {
+      effect = if (effect == null) RenderEffect.createColorFilterEffect(filter)
+      else RenderEffect.createColorFilterEffect(filter, effect)
+    }
+    effect = if (effect == null) RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
+    else RenderEffect.createBlurEffect(blurRadius, blurRadius, effect, Shader.TileMode.CLAMP)
+    glassNode.setRenderEffect(
+      RenderEffect.createChainEffect(RenderEffect.createRuntimeShaderEffect(shader, "content"), effect),
     )
     glassNode.setPosition(nodeRect)
     val recording = glassNode.beginRecording(width, height)
