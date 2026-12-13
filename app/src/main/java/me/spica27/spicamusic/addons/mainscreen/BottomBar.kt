@@ -220,6 +220,10 @@ private fun AddonBottomBar() {
             LiquidTabsBar(
                 backdrop = glassBackdrop,
                 width = cellW * 3 + 12.dp,
+                barHeight = h,
+                iconSize = iconSize,
+                barShape = pillShape,
+                indicatorShape = cellShape,
                 libraryItems = libItems,
                 onLibrarySelect = { id -> scope.launch { prefs.setString(LibraryViewKey, id) } },
             )

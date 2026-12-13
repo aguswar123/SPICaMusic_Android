@@ -21,7 +21,11 @@ import kotlinx.coroutines.launch
 
 class InteractiveHighlight(
     val animationScope: CoroutineScope,
-    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset }
+    val position: (size: Size, offset: Offset) -> Offset = { _, offset -> offset },
+    // Glow settings (read while drawing, so changes apply at once). 1 = the original glow.
+    val glowStrength: () -> Float = { 1f },
+    // Radius as a multiple of the shorter side. 1.5 = the original size.
+    val glowSize: () -> Float = { 1.5f },
 ) {
 
     private val pressProgressAnimationSpec =
@@ -61,16 +65,17 @@ half4 main(float2 coord) {
         Modifier.drawWithContent {
             val progress = pressProgressAnimation.value
             if (progress > 0f) {
+                val strength = glowStrength()
                 if (shader != null) {
                     drawRect(
-                        Color.White.copy(0.08f * progress),
+                        Color.White.copy((0.08f * progress * strength).fastCoerceIn(0f, 1f)),
                         blendMode = BlendMode.Plus
                     )
                     shader.apply {
                         val position = position(size, positionAnimation.value)
                         setFloatUniform("size", size.width, size.height)
-                        setColorUniform("color", Color.White.copy(0.15f * progress))
-                        setFloatUniform("radius", size.minDimension * 1.5f)
+                        setColorUniform("color", Color.White.copy((0.15f * progress * strength).fastCoerceIn(0f, 1f)))
+                        setFloatUniform("radius", size.minDimension * glowSize())
                         setFloatUniform(
                             "position",
                             position.x.fastCoerceIn(0f, size.width),
@@ -83,7 +88,7 @@ half4 main(float2 coord) {
                     )
                 } else {
                     drawRect(
-                        Color.White.copy(0.25f * progress),
+                        Color.White.copy((0.25f * progress * strength).fastCoerceIn(0f, 1f)),
                         blendMode = BlendMode.Plus
                     )
                 }

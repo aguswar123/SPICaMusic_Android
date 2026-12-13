@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="lg_title">Liquid glass v2</string>
-    <string name="lg_note">Settings are saved, but they are not applied to the bottom bar or mini player yet.</string>
+    <string name="lg_note">The bottom tabs use the blur, lens, highlight, shadow and surface values. Colors, depth, highlight details and shadow offsets are not applied yet. The mini player is not connected yet.</string>
     <string name="lg_reset">Reset glass look to default</string>
 
     <string name="lg_group_general">General</string>

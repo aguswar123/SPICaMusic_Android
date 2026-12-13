@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lg_tabs_bubble_lens_height">Bubble lens height</string>
+    <string name="lg_tabs_bubble_lens_amount">Bubble lens amount</string>
+    <string name="lg_tabs_bubble_tint">Bubble tint</string>
+    <string name="lg_tabs_shine">Bubble edge shine</string>
+    <string name="lg_tabs_glow_on">Finger glow</string>
+    <string name="lg_tabs_glow_strength">Glow strength</string>
+    <string name="lg_tabs_glow_size">Glow size</string>
+</resources>

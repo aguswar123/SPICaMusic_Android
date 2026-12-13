@@ -153,14 +153,14 @@ internal enum class GlassOpt(
     SliderRefractionHeight("slider_refraction_height", GlassGroup.SliderGroup, R.string.lg_refraction_height, 0f, 32f, 10f, "dp"),
     SliderRefractionAmount("slider_refraction_amount", GlassGroup.SliderGroup, R.string.lg_refraction_amount, 0f, 48f, 14f, "dp"),
 
-    TabsBarHeight("tabs_bar_height", GlassGroup.TabsGroup, R.string.lg_bar_height, 48f, 88f, 64f, "dp"),
-    TabsIndicatorHeight("tabs_indicator_height", GlassGroup.TabsGroup, R.string.lg_indicator_height, 40f, 80f, 56f, "dp"),
-    TabsPadding("tabs_padding", GlassGroup.TabsGroup, R.string.lg_inner_padding, 0f, 12f, 4f, "dp"),
-    TabsContainerAlpha("tabs_container_alpha", GlassGroup.TabsGroup, R.string.lg_container_opacity, 0f, 100f, 40f, "%"),
-    TabsBlur("tabs_blur", GlassGroup.TabsGroup, R.string.lg_blur_radius, 0f, 24f, 8f, "dp"),
-    TabsRefractionHeight("tabs_refraction_height", GlassGroup.TabsGroup, R.string.lg_refraction_height, 0f, 48f, 24f, "dp"),
-    TabsRefractionAmount("tabs_refraction_amount", GlassGroup.TabsGroup, R.string.lg_refraction_amount, 0f, 48f, 24f, "dp"),
     TabsPressScale("tabs_press_scale", GlassGroup.TabsGroup, R.string.lg_press_scale, 100f, 200f, 139f, "%"),
+    TabsBubbleLensHeight("tabs_bubble_lens_height", GlassGroup.TabsGroup, R.string.lg_tabs_bubble_lens_height, 0f, 48f, 10f, "dp"),
+    TabsBubbleLensAmount("tabs_bubble_lens_amount", GlassGroup.TabsGroup, R.string.lg_tabs_bubble_lens_amount, 0f, 48f, 14f, "dp"),
+    TabsBubbleTint("tabs_bubble_tint", GlassGroup.TabsGroup, R.string.lg_tabs_bubble_tint, 0f, 40f, 10f, "%"),
+    TabsShine("tabs_shine", GlassGroup.TabsGroup, R.string.lg_tabs_shine, 0f, 100f, 100f, "%"),
+    TabsGlowOn("tabs_glow_on", GlassGroup.TabsGroup, R.string.lg_tabs_glow_on, 0f, 1f, 1f),
+    TabsGlowStrength("tabs_glow_strength", GlassGroup.TabsGroup, R.string.lg_tabs_glow_strength, 0f, 300f, 100f, "%"),
+    TabsGlowSize("tabs_glow_size", GlassGroup.TabsGroup, R.string.lg_tabs_glow_size, 50f, 300f, 150f, "%"),
     ;
 
     val key = stringPreferencesKey("liquid_glass_$id")

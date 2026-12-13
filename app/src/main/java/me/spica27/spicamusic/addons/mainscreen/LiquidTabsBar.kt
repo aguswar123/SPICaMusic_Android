@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
@@ -15,6 +14,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,13 +23,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.Backdrop
@@ -36,6 +38,7 @@ import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.liquidglass.components.LiquidBottomTab
 import me.spica27.spicamusic.addons.liquidglass.components.LiquidBottomTabs
+import me.spica27.spicamusic.addons.liquidglass.components.LiquidTabsLook
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.compose.koinInject
@@ -55,12 +58,39 @@ private val TabIds = listOf("discover", "library", "search")
 internal fun LiquidTabsBar(
     backdrop: Backdrop,
     width: Dp,
+    barHeight: Dp,
+    iconSize: Dp,
+    barShape: Shape,
+    indicatorShape: Shape,
     libraryItems: List<GlassMenuItemRecord>,
     onLibrarySelect: (String) -> Unit,
 ) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
+    // Own settings of the tabs (accent, bubble, glow) and the shared Glass look (the bar).
     val v = rememberGlassValues(GlassOpt.entries.filter { it.group == GlassGroup.TabsGroup })
+    val g = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
+    fun gv(o: GlassOpt) = g.getValue(o)
+    val glowOn = v.getValue(GlassOpt.TabsGlowOn) >= 0.5f
+    val look =
+        LiquidTabsLook(
+            blur = gv(GlassOpt.BlurRadius).dp,
+            vibrancy = gv(GlassOpt.Vibrancy) >= 0.5f,
+            lensHeight = gv(GlassOpt.RefractionHeight).dp,
+            lensAmount = gv(GlassOpt.RefractionAmount).dp,
+            chromatic = gv(GlassOpt.Chromatic) >= 0.5f,
+            highlightAlpha = if (gv(GlassOpt.HighlightOn) >= 0.5f) gv(GlassOpt.HighlightAlpha) / 100f else 0f,
+            shadowAlpha = if (gv(GlassOpt.ShadowOn) >= 0.5f) gv(GlassOpt.ShadowAlpha) / 10f else 0f,
+            innerShadowRadius = gv(GlassOpt.InnerShadowRadius).dp,
+            innerShadowAlpha = if (gv(GlassOpt.InnerShadowOn) >= 0.5f) gv(GlassOpt.InnerShadowAlpha) / 15f else 0f,
+            surfaceAlpha = gv(GlassOpt.SurfaceAlpha) / 100f,
+            bubbleLensHeight = v.getValue(GlassOpt.TabsBubbleLensHeight).dp,
+            bubbleLensAmount = v.getValue(GlassOpt.TabsBubbleLensAmount).dp,
+            bubbleTint = v.getValue(GlassOpt.TabsBubbleTint) / 100f,
+            shine = v.getValue(GlassOpt.TabsShine) / 100f,
+            glowStrength = if (glowOn) v.getValue(GlassOpt.TabsGlowStrength) / 100f else 0f,
+            glowSize = v.getValue(GlassOpt.TabsGlowSize) / 100f,
+        )
     val accentKey = GlassCard.Tabs.accentKey
     val accentId =
         if (accentKey == null) {
@@ -71,7 +101,9 @@ internal fun LiquidTabsBar(
         }
     val accent = if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
     val saved by prefs.getString(TabKey, TabIds[0]).collectAsStateWithLifecycle(initialValue = TabIds[0])
-    val index = TabIds.indexOf(saved).coerceAtLeast(0)
+    // The selected tab is a State, so the bar always sees a tap at once.
+    var selectedIndex by remember { mutableIntStateOf(0) }
+    LaunchedEffect(saved) { selectedIndex = TabIds.indexOf(saved).coerceAtLeast(0) }
     var menuOpen by remember { mutableStateOf(false) }
     val tint = MaterialTheme.colorScheme.onSurface
     val icons = listOf(R.drawable.ic_bbar_home, R.drawable.ic_bbar_library, R.drawable.ic_bbar_search)
@@ -81,26 +113,28 @@ internal fun LiquidTabsBar(
             stringResource(R.string.bbar_library),
             stringResource(R.string.bbar_search),
         )
+    val pressScale = v.getValue(GlassOpt.TabsPressScale) / 100f
 
     fun select(i: Int) {
+        selectedIndex = i
         scope.launch { prefs.setString(TabKey, TabIds[i]) }
     }
 
     Box(Modifier.width(width)) {
         LiquidBottomTabs(
-            selectedTabIndex = { index },
+            selectedTabIndex = { selectedIndex },
             onTabSelected = { select(it) },
             backdrop = backdrop,
             tabsCount = 3,
             accentColor = accent,
-            barHeight = v.getValue(GlassOpt.TabsBarHeight).dp,
-            indicatorHeight = v.getValue(GlassOpt.TabsIndicatorHeight).dp,
-            innerPadding = v.getValue(GlassOpt.TabsPadding).dp,
-            containerAlpha = v.getValue(GlassOpt.TabsContainerAlpha) / 100f,
-            blurRadius = v.getValue(GlassOpt.TabsBlur).dp,
-            refractionHeight = v.getValue(GlassOpt.TabsRefractionHeight).dp,
-            refractionAmount = v.getValue(GlassOpt.TabsRefractionAmount).dp,
-            pressScale = v.getValue(GlassOpt.TabsPressScale) / 100f,
+            barHeight = barHeight,
+            indicatorHeight = barHeight - 8.dp,
+            innerPadding = 4.dp,
+            pressScale = pressScale,
+            barShape = barShape,
+            indicatorShape = indicatorShape,
+            look = look,
+            onSelectedTabTap = { i -> if (i == 1) menuOpen = true },
             modifier = Modifier.width(width),
         ) {
             icons.forEachIndexed { i, icon ->
@@ -109,13 +143,13 @@ internal fun LiquidTabsBar(
                         select(i)
                         if (i == 1) menuOpen = true
                     },
+                    modifier = Modifier.semantics { contentDescription = labels[i] },
                 ) {
                     Box(
                         Modifier
-                            .size(28.dp)
+                            .size(iconSize)
                             .paint(painterResource(icon), colorFilter = ColorFilter.tint(tint)),
                     )
-                    BasicText(labels[i], style = TextStyle(color = tint, fontSize = 12.sp))
                 }
             }
         }
