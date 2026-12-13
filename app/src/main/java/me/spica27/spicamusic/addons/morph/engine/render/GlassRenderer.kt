@@ -27,6 +27,8 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
   private val shadowPaint = Paint().apply { shader = shadow }
   // Kyant glass material. Null if its shader fails to compile: then the original glass is used.
   private val kyantMaterial: RuntimeShader? by lazy { runCatching { RuntimeShader(KyantMaterialShader) }.getOrNull() }
+  private val kyantShadow: RuntimeShader? by lazy { runCatching { RuntimeShader(KyantShadowShader) }.getOrNull() }
+  private val kyantShadowPaint: Paint? by lazy { kyantShadow?.let { s -> Paint().apply { shader = s } } }
   private val shadowRect = RectF()
   private val foregroundRect = Rect()
   private val warmPaint = Paint().apply { color = Color.WHITE }
@@ -102,7 +104,10 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     bindField(material, state)
     bindField(portal, state)
     bindField(shadow, state)
-    if (state.config.kyant != null || state.trigger.kyant != null) kyantMaterial?.let { bindField(it, state) }
+    if (state.config.kyant != null || state.trigger.kyant != null) {
+      kyantMaterial?.let { bindField(it, state) }
+      kyantShadow?.let { bindField(it, state) }
+    }
   }
 
   private fun bindField(shader: RuntimeShader, state: GlassSurfaceState) {
@@ -133,12 +138,14 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     val base = fromBlur + (MorphBlur - fromBlur) * clearing
     val blurRadius = max(base + (toBlur - base) * t * t * t, .01f) * density
 
-    val shadowRadius = (4f + 20f * t) * density
-    val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
-    shadowRect.set(union.left - shadowGuard, union.top - shadowGuard, union.right + shadowGuard, union.bottom + shadowGuard)
-    shadow.setFloatUniform("shadowParams", shadowRadius, .04f + .56f * t, 8f * density, .3f)
-    shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
-    canvas.drawRect(shadowRect, shadowPaint)
+    if (kyantLook == null || !drawKyantShadow(canvas, state, kyantLook)) {
+      val shadowRadius = (4f + 20f * t) * density
+      val shadowGuard = shadowRadius * 2f + 9f * density + state.smoothing
+      shadowRect.set(union.left - shadowGuard, union.top - shadowGuard, union.right + shadowGuard, union.bottom + shadowGuard)
+      shadow.setFloatUniform("shadowParams", shadowRadius, .04f + .56f * t, 8f * density, .3f)
+      shadow.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
+      canvas.drawRect(shadowRect, shadowPaint)
+    }
 
     val widestBlur = max(max(config.blur, trigger.blur), kyantLook?.blurRadius ?: 0f)
     val guard = max(2f * density, widestBlur * density * BlurReach) + 2f
@@ -211,6 +218,21 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     canvas.drawRenderNode(glassNode)
   }
 
+  /** Kyant shadow. Returns false if its shader is not available, so the original shadow is used. */
+  private fun drawKyantShadow(canvas: Canvas, state: GlassSurfaceState, kyant: GlassKyantRecord): Boolean {
+    val shader = kyantShadow ?: return false
+    val paint = kyantShadowPaint ?: return false
+    if (!kyant.shadowOn || kyant.shadowAlpha <= 0f) return true
+    val sigma = kyantSigma(kyant.shadowRadius, density)
+    val offset = kyant.shadowOffsetY * density
+    val guard = sigma * 3f + 4f * density + state.smoothing
+    shadowRect.set(union.left - guard, union.top - guard, union.right + guard, union.bottom + guard + offset)
+    shader.setFloatUniform("shadowParams", sigma, kyant.shadowAlpha, offset, 0f)
+    shader.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
+    canvas.drawRect(shadowRect, paint)
+    return true
+  }
+
   /** Kyant material: vibrancy, color controls, blur, then the lens, over the Morph shape. */
   private fun drawKyantMaterial(
     canvas: Canvas, backdrop: RenderNode, state: GlassSurfaceState, kyant: GlassKyantRecord,
@@ -250,10 +272,43 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
       kyant.surfaceAlpha,
     )
 
-    // Edge light, ring and press light of the original glass (replaced by the Kyant highlight later).
+    // Kyant highlight: stroke width and blur are in dp (blur = half the width), as in the library.
+    val highlightWidth = if (kyant.highlightOn) {
+      min(ceil(kyant.highlightWidth * density), half)
+    } else {
+      0f
+    }
+    val highlightSigma = 0.57735f * (kyant.highlightWidth / 2f * density) + 0.5f
+    val mode = when (kyant.highlightStyle) {
+      "plain" -> 1f
+      "ambient" -> 2f
+      else -> 0f
+    }
+    val ambient = mode == 2f
+    val styleAlpha = when (mode) {
+      1f -> 0.38f
+      2f -> kyant.highlightIntensity
+      else -> 0.5f
+    }
+    val angle = if (ambient) 45f else kyant.highlightAngle
+    shader.setFloatUniform("highlightParams", highlightWidth, highlightSigma, kyant.highlightAlpha, mode)
+    shader.setFloatUniform(
+      "highlightShape",
+      (angle * (Math.PI / 180.0)).toFloat(),
+      if (ambient) 1f else kyant.highlightFalloff,
+      styleAlpha,
+      0f,
+    )
+    // Kyant inner shadow (off by default).
+    shader.setFloatUniform(
+      "innerParams",
+      kyantSigma(kyant.innerShadowRadius, density),
+      if (kyant.innerShadowOn) kyant.innerShadowAlpha else 0f,
+      kyant.innerShadowOffsetY * density,
+      0f,
+    )
+    // Edge key fill and press light of the original glass, which belong to the motion.
     shader.setFloatUniform("keyThreshold", if (state.dark) .2588f else -.2756f)
-    shader.setFloatUniform("highlightAlpha", 1f)
-    shader.setFloatUniform("rimAlpha", if (state.dark) RimAlphaDark else RimAlphaLight)
     shader.setFloatUniform("surfaceOpacity", state.surfaceOpacity)
     shader.setFloatUniform("press", state.pressX, state.pressY, state.pressRadius, state.poolGain)
     shader.setFloatUniform("pressLift", state.pressLift)

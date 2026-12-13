@@ -10,8 +10,8 @@ import me.spica27.spicamusic.addons.morph.engine.records.GlassKyantRecord
  * The refraction, dispersion, vibrancy and color controls follow the Backdrop library
  * (com.kyant.backdrop, Apache License 2.0). The shape, the morph and the press light still come
  * from the Morph field, so the motion is the same as the original glass.
- * Everything else in this shader (edge key light, ring, press pool, rim) is the original look and
- * is replaced by the Kyant highlight and shadow in a later step.
+ * The highlight, shadow and inner shadow follow the Backdrop library too. Only the press light and
+ * the edge key fill are kept from the original glass, because they belong to the motion.
  */
 internal const val KyantMaterialShader = """
 uniform shader content;
@@ -23,9 +23,10 @@ uniform float lensAmount;
 uniform float depthEffect;
 uniform float chromatic;
 uniform float4 tint;
+uniform float4 highlightParams;
+uniform float4 highlightShape;
+uniform float4 innerParams;
 uniform float keyThreshold;
-uniform float highlightAlpha;
-uniform float rimAlpha;
 uniform float surfaceOpacity;
 uniform float4 press;
 uniform float pressLift;
@@ -34,6 +35,9 @@ uniform float rimLift;
 float kyantCircleMap(float x) {
     return 1.0 - sqrt(max(1.0 - x * x, 0.0));
 }
+float kyantTail(float distance, float sigma) {
+    return nativeGaussianTail(distance / (max(sigma, 0.0001) * 1.4142135));
+}
 float3 kyantSample(float2 coord) {
     half4 color = content.eval(clamp(coord, float2(0.5), sampleExtent - float2(0.5)));
     return float3(color.rgb) / max(float(color.a), 0.000001);
@@ -41,23 +45,12 @@ float3 kyantSample(float2 coord) {
 float3 kyantFace(float3 color) {
     return mix(color, tint.rgb, tint.a);
 }
-float3 kyantVibrant(float3 c) {
-    return float3(
-        dot(float3(1.1201999187, -.1894000024, -.0189999994), c),
-        dot(float3(-.0562999994, .9870999455, -.0190999992), c),
-        dot(float3(-.0562999994, -.1893000007, 1.1574000120), c)) + .1471000016;
-}
 half4 main(float2 coord) {
     float2 p = coord + nodeOrigin;
     float3 field = liquidFieldGradient(p);
     float depth = -field.x;
     float coverage = nativeGlassShapeCoverage(field);
     float key = depth < 2.0 ? nativeGlassStrokeKeyFill(field, density, keyThreshold) : 0.0;
-    float ring = 0.0;
-    if (depth < 22.0 * density) {
-        float shifted = liquidFieldGradient(p - float2(0.0, 8.0 * density)).x;
-        ring = nativeGlassRingCoverage(shifted, coverage, density);
-    }
     if (coverage <= 0.0 && key <= .000001) return half4(0.0);
 
     float3 original = kyantSample(coord);
@@ -92,8 +85,14 @@ half4 main(float2 coord) {
     }
 
     float4 covered = float4(kyantFace(filtered), 1.0) * coverage;
-    covered.rgb *= 1.0 - ring;
-    covered.a = covered.a * (1.0 - ring) + ring;
+
+    // Kyant inner shadow: the shape minus the shifted shape, blurred, clipped to the shape.
+    if (innerParams.y > 0.0 && coverage > 0.0) {
+        float shifted = liquidFieldGradient(p - float2(0.0, innerParams.z)).x;
+        float inner = kyantTail(-shifted, innerParams.x) * kyantTail(field.x, innerParams.x)
+            * innerParams.y * coverage;
+        covered = float4(0.0, 0.0, 0.0, inner) + covered * (1.0 - inner);
+    }
 
     if (key > .000001 && covered.a < 1.0) {
         float3 corrected = min(kyantFace(original), original);
@@ -108,21 +107,42 @@ half4 main(float2 coord) {
         covered.rgb += (pressLift + pool * press.w) * coverage * covered.a;
     }
 
-    float mask = 0.0;
-    float aa = max(abs(field.y) + abs(field.z), .0001);
-    float strip = 0.0;
-    if (depth < 9.0 * density) {
-        strip = nativeHighlightStrip(depth, density, .75, aa);
-        float directional = nativeCasdfHighlightCoverage(field.x, field.yz, density, 0.0, .75) * highlightAlpha;
-        mask = clamp(max(directional, strip * rimAlpha), 0.0, 1.0);
-    }
-    if (mask > 0.0) {
-        float3 actual = covered.rgb + (1.0 - covered.a) * original;
-        float3 light = clamp(kyantVibrant(actual), float3(-.75), float3(1.2));
-        covered = float4(light * mask + covered.rgb * (1.0 - mask), mask + covered.a * (1.0 - mask));
-        covered.rgb += (rimLift * (.45 + .55 * pool)) * strip;
+    // Kyant highlight: a blurred stroke along the edge, clipped to the shape.
+    float width = highlightParams.x;
+    if (width > 0.0 && coverage > 0.0 && depth < width + 3.0 * highlightParams.y + 2.0) {
+        float sigma = highlightParams.y;
+        float band = clamp(kyantTail(-(field.x + width), sigma) - kyantTail(width - field.x, sigma), 0.0, 1.0);
+        float amount = band * coverage * highlightParams.z;
+        float2 normal = field.yz;
+        float normalLength = length(normal);
+        normal = normalLength > 0.0001 ? normal / normalLength : float2(0.0);
+        float facing = dot(normal, float2(cos(highlightShape.x), sin(highlightShape.x)));
+        float intensity = highlightParams.w > 0.5 && highlightParams.w < 1.5
+            ? 1.0 : pow(max(abs(facing), 0.0001), highlightShape.y);
+        float strength = amount * highlightShape.z * intensity;
+        if (highlightParams.w < 1.5) {
+            covered = min(covered + float4(strength), float4(1.0));
+        } else {
+            float4 src = float4(float3(step(0.0, facing) * strength), strength);
+            covered = src + covered * (1.0 - src.a);
+        }
+        covered.rgb += (rimLift * (.45 + .55 * pool)) * band * coverage;
     }
     return half4(covered * surfaceOpacity);
+}
+"""
+
+/** Kyant shadow: the shape shifted by the offset and blurred, drawn only outside the shape. */
+internal const val KyantShadowShader = """
+uniform float4 shadowParams;
+uniform float surfaceOpacity;
+""" + FieldFunctions + EdgeFunctions + """
+half4 main(float2 p) {
+    float distance = liquidFieldGradient(p - float2(0.0, shadowParams.z)).x;
+    float spread = nativeGaussianTail(distance / (max(shadowParams.x, 0.0001) * 1.4142135));
+    if (spread <= 0.0005) return half4(0.0);
+    float outside = 1.0 - nativeGlassShapeCoverage(liquidFieldGradient(p));
+    return half4(0.0, 0.0, 0.0, spread * outside * shadowParams.y * surfaceOpacity);
 }
 """
 
@@ -159,3 +179,7 @@ private fun kyantColorControls(brightness: Float, contrast: Float, saturation: F
     ),
   )
 }
+
+/** Gaussian sigma (px) of the library's blur mask for a radius in dp (Skia's radius to sigma rule). */
+internal fun kyantSigma(radiusDp: Float, density: Float): Float =
+  if (radiusDp > 0f) 0.57735f * radiusDp * density + 0.5f else 0.5f
