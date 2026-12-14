@@ -140,8 +140,10 @@ internal fun LiquidTabsBar(
             icons.forEachIndexed { i, icon ->
                 LiquidBottomTab(
                     onClick = {
+                        // The list opens only when Library is already the selected tab.
+                        val wasSelected = selectedIndex == i
                         select(i)
-                        if (i == 1) menuOpen = true
+                        if (i == 1 && wasSelected) menuOpen = true
                     },
                     modifier = Modifier.semantics { contentDescription = labels[i] },
                 ) {
