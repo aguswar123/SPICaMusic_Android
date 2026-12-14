@@ -1,0 +1,16 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index 87181f1..1a513a1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -140,8 +140,10 @@ internal fun LiquidTabsBar(
+             icons.forEachIndexed { i, icon ->
+                 LiquidBottomTab(
+                     onClick = {
++                        // The list opens only when Library is already the selected tab.
++                        val wasSelected = selectedIndex == i
+                         select(i)
+-                        if (i == 1) menuOpen = true
++                        if (i == 1 && wasSelected) menuOpen = true
+                     },
+                     modifier = Modifier.semantics { contentDescription = labels[i] },
+                 ) {
