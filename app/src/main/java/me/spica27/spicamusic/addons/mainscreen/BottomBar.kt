@@ -166,9 +166,8 @@ private fun AddonBottomBar() {
 
     // Back only goes back inside the app. It never closes the app.
     val safeBack = rememberSafeBack()
-    val glassValues = rememberGlassValues(listOf(GlassOpt.Enabled, GlassOpt.OnBottomBar))
-    val liquidOn = (glassValues[GlassOpt.Enabled] ?: GlassOpt.Enabled.default) >= 0.5f &&
-        (glassValues[GlassOpt.OnBottomBar] ?: GlassOpt.OnBottomBar.default) >= 0.5f
+    val glassValues = rememberGlassValues(listOf(GlassOpt.Enabled))
+    val liquidOn = (glassValues[GlassOpt.Enabled] ?: GlassOpt.Enabled.default) >= 0.5f
     val liquidBackdrop = LocalGlassBackdrop.current
     val backStack = LocalBackStack.current
 
