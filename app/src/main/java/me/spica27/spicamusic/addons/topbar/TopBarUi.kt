@@ -15,7 +15,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import android.os.Build
 import androidx.compose.foundation.layout.Box
+import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
+import me.spica27.spicamusic.addons.mainscreen.GlassOpt
+import me.spica27.spicamusic.addons.mainscreen.LocalGlassBackdrop
+import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.BasicTextField
@@ -156,6 +161,33 @@ private fun TopCircle(
 ) {
     val colors = MaterialTheme.colorScheme
     var anchor by remember { mutableStateOf<PopupAnchor?>(null) }
+    // "Enable liquid glass v2" turns the button into a Liquid button (needs the picture behind it).
+    val glassBackdrop = LocalGlassBackdrop.current
+    val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
+    if (lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        LiquidButton(
+            onClick = { onClick(anchor) },
+            backdrop = glassBackdrop,
+            modifier = Modifier
+                .size(size)
+                .onGloballyPositioned { c ->
+                    val p = c.positionInWindow()
+                    anchor = PopupAnchor(p.x, p.y, c.size.width.toFloat(), c.size.height.toFloat())
+                },
+            shape = { shape },
+            surfaceColor = colors.surfaceContainerHigh,
+        ) {
+            TopSwap(iconKey, style, dur, dir) { k ->
+                Icon(
+                    imageVector = iconFor(k),
+                    contentDescription = label,
+                    tint = colors.onSurface,
+                    modifier = Modifier.size(iconSize),
+                )
+            }
+        }
+        return
+    }
     Box(
         Modifier
             .size(size)

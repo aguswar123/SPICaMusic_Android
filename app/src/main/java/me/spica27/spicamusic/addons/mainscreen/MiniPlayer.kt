@@ -1,7 +1,10 @@
 package me.spica27.spicamusic.addons.mainscreen
 
 import androidx.annotation.StringRes
+import android.os.Build
 import androidx.compose.foundation.background
+import com.kyant.backdrop.drawBackdrop
+import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -124,6 +127,12 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     val title = v.getValue(MiniOpt.Title)
     val icon = dp(MiniOpt.Icon)
 
+    // "Enable liquid glass v2" turns the pill into glass. It needs the picture behind the pill.
+    val glassBackdrop = LocalGlassBackdrop.current
+    val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
+    val glass = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val look = if (glass) rememberGlassLook() else null
+
     Row(
         modifier
             .navigationBarsPadding()
@@ -131,9 +140,23 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             .widthIn(max = 480.dp)
             .fillMaxWidth()
             .height(maxOf(dp(MiniOpt.Height), dp(MiniOpt.Art) + 8.dp))
-            .clip(shape)
-            .background(colors.surfaceContainerHigh)
             .then(
+                if (glassBackdrop != null && look != null) {
+                    Modifier.drawBackdrop(
+                        backdrop = glassBackdrop,
+                        shape = { shape },
+                        effects = { look.applyEffects(this) },
+                        highlight = { look.highlight() },
+                        shadow = { look.shadow() },
+                        innerShadow = { look.innerShadow() },
+                        onDrawSurface = {
+                            if (look.surfaceAlpha > 0f) drawRect(colors.surfaceContainerHigh.copy(alpha = look.surfaceAlpha))
+                        },
+                    )
+                } else {
+                    Modifier.clip(shape).background(colors.surfaceContainerHigh)
+                },
+            ).then(
                 // 0.dp would still draw a hairline, so skip the border completely.
                 if (outline > 0.dp) {
                     Modifier.border(outline, colors.onSurface.copy(alpha = v.getValue(MiniOpt.OutlineAlpha) / 100f), shape)
