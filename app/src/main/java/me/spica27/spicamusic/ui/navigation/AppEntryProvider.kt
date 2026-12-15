@@ -6,6 +6,8 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.DialogSceneStrategy
 import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
+import me.spica27.spicamusic.addons.library.LibraryScreen
+import me.spica27.spicamusic.addons.library.SongsViewScreen
 import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2PageScreen
 import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2Screen
 import me.spica27.spicamusic.addons.mainscreen.MainScreenUiScreen
@@ -82,6 +84,8 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is AddonsRoute -> NavEntry(key) { AddonsScreen() }
                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
                 is MainScreenUiRoute -> NavEntry(key) { MainScreenUiScreen() }
+                is LibraryRoute -> NavEntry(key) { LibraryScreen() }
+                is SongsViewRoute -> NavEntry(key) { SongsViewScreen() }
                 is MorphRoute -> NavEntry(key) { MorphSettingsScreen() }
                 is LiquidGlassV2Route -> NavEntry(key) { LiquidGlassV2Screen() }
                 is LiquidGlassV2PageRoute -> NavEntry(key) { LiquidGlassV2PageScreen(page = key.page) }

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="library_section">Library</string>
+  <string name="library_title">Library</string>
+  <string name="library_entry_desc">Songs, Album, Artist</string>
+  <string name="library_entry_locked">Turn on “Use new main screen” first</string>
+  <string name="library_list_header">Views</string>
+  <string name="library_songs">Songs</string>
+  <string name="library_songs_desc">Song list and its settings</string>
+  <string name="library_album">Album</string>
+  <string name="library_artist">Artist</string>
+  <string name="library_coming_soon">Coming soon</string>
+
+  <string name="songs_view_title">Songs</string>
+  <string name="songs_view_settings">Songs view settings</string>
+  <string name="songs_view_empty">No songs found</string>
+  <string name="songs_view_reset">Reset to defaults</string>
+  <string name="songs_more_cd">More options</string>
+  <string name="songs_menu_play">Play</string>
+  <string name="songs_menu_options">Song options</string>
+  <string name="songs_menu_info">Song details</string>
+
+  <string name="songs_opt_album_size">Album size</string>
+  <string name="songs_opt_outline">Album outline weight</string>
+  <string name="songs_opt_outline_alpha">Outline opacity</string>
+  <string name="songs_opt_corner">Album corner (Shapes)</string>
+  <string name="songs_opt_padding">Album padding (left/right)</string>
+  <string name="songs_opt_title_size">Title size</string>
+  <string name="songs_opt_artist_size">Artist size</string>
+  <string name="songs_opt_text_from_album">Title artist padding from album</string>
+  <string name="songs_opt_text_gap">Title/artist padding</string>
+  <string name="songs_opt_spacing">Spacing between songs</string>
+</resources>

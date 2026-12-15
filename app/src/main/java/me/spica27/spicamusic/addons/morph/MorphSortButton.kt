@@ -98,8 +98,11 @@ fun MorphGlassButton(
     iconPadding: Dp = 14.dp,
     glass: Boolean? = null,
     onClick: (() -> Unit)? = null,
+    /** Raise this number to open the menu from code (for example on long press). */
+    openSignal: Int = 0,
 ) {
     val store = rememberMorphSettingsStore()
+    val lastOpenSignal = remember { intArrayOf(openSignal) }
     val click = rememberUpdatedState(onClick)
     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
     val select = rememberUpdatedState(onSelect)
@@ -152,6 +155,10 @@ fun MorphGlassButton(
             if (v.menuStyle !== menuStyle) v.menuStyle = menuStyle
             val wantGlass = glass ?: s.glass
             if (v.glass != wantGlass) v.glass = wantGlass
+            if (openSignal != lastOpenSignal[0]) {
+                lastOpenSignal[0] = openSignal
+                v.open(null, null, null, null)
+            }
             v.cornerRadius = s.cornerRadius.takeIf { it >= 0f }
             if (v.colorScheme != s.colorScheme) v.colorScheme = s.colorScheme
             v.menuWidth = s.menuWidth.takeIf { it >= 0f }

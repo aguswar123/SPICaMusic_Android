@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.addons.library.LibraryEntryCard
 import me.spica27.spicamusic.addons.morph.MorphEntryRow
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutItemDivider
@@ -108,6 +109,7 @@ fun MainScreenUiScreen() {
                 )
             }
         }
+        item(key = "library") { LibraryEntryCard(enabled = on) }
         item(key = "morph") {
             AboutSectionCard(title = stringResource(R.string.main_ui_group_menu)) {
                 MorphEntryRow()
