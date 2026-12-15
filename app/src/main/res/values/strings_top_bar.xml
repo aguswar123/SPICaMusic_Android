@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tbar_title">Top bar</string>
+    <string name="tbar_desc">A left button, a title and a right button above the pages. They change with the tab and replace the page headers.</string>
+    <string name="tbar_group">Top bar</string>
+    <string name="tbar_switch">Show top bar</string>
+    <string name="tbar_height">Bar height</string>
+    <string name="tbar_icon">Icon size</string>
+    <string name="tbar_side">Side margin</string>
+    <string name="tbar_top_gap">Top gap</string>
+    <string name="tbar_gap">Gap between parts</string>
+    <string name="tbar_round">Corner roundness</string>
+    <string name="tbar_time">Animation duration</string>
+    <string name="tbar_anim">Tab change animation</string>
+    <string name="tbar_anim_fade">Fade</string>
+    <string name="tbar_anim_slide">Slide</string>
+    <string name="tbar_anim_pop">Pop</string>
+    <string name="tbar_reset">Reset top bar</string>
+    <string name="tbar_playlists_format">%d Playlists</string>
+</resources>

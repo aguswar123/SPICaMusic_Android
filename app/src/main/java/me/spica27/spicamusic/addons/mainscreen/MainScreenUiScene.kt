@@ -48,6 +48,10 @@ import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+import me.spica27.spicamusic.addons.topbar.TopBarOverlay
+import me.spica27.spicamusic.addons.topbar.TopBarSettingsCard
+import me.spica27.spicamusic.addons.topbar.rememberTopBarHost
 import me.spica27.spicamusic.ui.home.HomePage
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import me.spica27.spicamusic.ui.home.page.FinderPage
@@ -125,6 +129,7 @@ fun MainScreenUiScreen() {
                 MorphEntryRow()
             }
         }
+        item(key = "top_bar") { TopBarSettingsCard() }
         item(key = "mini_player") { MiniPlayerSettingsCard() }
         item(key = "bottom_bar") { BottomBarSettingsCard() }
         item(key = "liquid_glass") { LiquidGlassSettingsCard() }
@@ -144,6 +149,7 @@ internal fun MainScreenUiCanvas() {
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val currentPage by homeViewModel.currentPage.collectAsStateWithLifecycle()
     val pageStateHolder = rememberSaveableStateHolder()
+    val topBarHost = rememberTopBarHost()
     var stackHeightPx by remember { mutableIntStateOf(0) }
 
     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
@@ -156,30 +162,38 @@ internal fun MainScreenUiCanvas() {
                 .background(MaterialTheme.colorScheme.background),
         ) {
             val bottomInset = with(LocalDensity.current) { stackHeightPx.toDp() }
-            pageStateHolder.SaveableStateProvider(currentPage) {
-                when (currentPage) {
-                    HomePage.Finder -> FinderPage(bottomContentPadding = bottomInset)
-                    HomePage.Music ->
-                        MusicPage(
-                            bottomContentPadding = bottomInset,
-                            active = backStack.lastOrNull() is HomeRoute,
-                        )
-                    HomePage.Library -> LibraryPage(bottomContentPadding = bottomInset)
+            // Pages wait until the top bar switch is known, so the old headers never flash.
+            if (topBarHost.ready) {
+                CompositionLocalProvider(LocalTopBarHost provides topBarHost) {
+                    pageStateHolder.SaveableStateProvider(currentPage) {
+                        when (currentPage) {
+                            HomePage.Finder -> FinderPage(bottomContentPadding = bottomInset)
+                            HomePage.Music ->
+                                MusicPage(
+                                    bottomContentPadding = bottomInset,
+                                    active = backStack.lastOrNull() is HomeRoute,
+                                )
+                            HomePage.Library -> LibraryPage(bottomContentPadding = bottomInset)
+                        }
+                    }
                 }
             }
         }
         // Drawn before the settings button, so the button always stays on top.
-        CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
+        CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop, LocalTopBarHost provides topBarHost) {
             AddonBottomStack(Modifier.align(Alignment.BottomCenter).onSizeChanged { stackHeightPx = it.height })
+            TopBarOverlay(Modifier.align(Alignment.TopCenter))
         }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
             val density = LocalDensity.current
             val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
             val maxY = with(density) { (maxHeight - buttonSize).toPx() }.coerceAtLeast(0f)
+            // With the top bar on, the default spot is just under its right button.
+            val topDefault = if (topBarHost.active && maxY > 0f) with(density) { (topBarHost.contentTop - 12.dp).toPx() } / maxY else 0f
             // Default spot: top right. Saved as fractions so rotation / other screens still fit.
             val base = Offset(
                 (if (savedX < 0f) 1f else savedX).coerceIn(0f, 1f) * maxX,
-                (if (savedY < 0f) 0f else savedY).coerceIn(0f, 1f) * maxY,
+                (if (savedY < 0f) topDefault else savedY).coerceIn(0f, 1f) * maxY,
             )
             val currentBase by rememberUpdatedState(base)
             var drag by remember { mutableStateOf<Offset?>(null) }

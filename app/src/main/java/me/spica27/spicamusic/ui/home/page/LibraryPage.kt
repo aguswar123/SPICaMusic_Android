@@ -86,6 +86,7 @@ import me.spica27.spicamusic.App
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Song
+import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import me.spica27.spicamusic.ui.library.LibraryPageViewModel
 import me.spica27.spicamusic.ui.model.PlaylistWithCover
@@ -170,6 +171,8 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
     val listState = rememberLazyListState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val pageGutter = LayoutTokens.MusicHeaderHorizontalPadding
+    // Add-on hook (Top bar): when it is on, the bar replaces the header, the buttons and the top bar.
+    val topBarHost = LocalTopBarHost.current
 
     Box(
         modifier =
@@ -183,12 +186,12 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
             modifier = Modifier.fillMaxSize(),
             contentPadding =
                 PaddingValues(
-                    top = statusBarTop + 56.dp,
+                    top = statusBarTop + (if (topBarHost.active) topBarHost.contentTop else 56.dp),
                     bottom = bottomContentPadding + Spacing.Large,
                 ),
             overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
         ) {
-            item(key = "masthead", contentType = "masthead") {
+            if (!topBarHost.active) item(key = "masthead", contentType = "masthead") {
                 LibraryMasthead(
                     playlistCount = playlists.size,
                     modifier =
@@ -207,7 +210,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                 )
             }
 
-            item(key = "actions", contentType = "actions") {
+            if (!topBarHost.active) item(key = "actions", contentType = "actions") {
                 Row(
                     modifier =
                         Modifier
@@ -366,7 +369,7 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
             }
         }
 
-        LibraryTopBar(
+        if (!topBarHost.active) LibraryTopBar(
             listState = listState,
             onCreateClick = { backStack.add(PlaylistCreatorRoute) },
             modifier = Modifier.align(Alignment.TopStart),

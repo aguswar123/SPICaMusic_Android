@@ -85,6 +85,7 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.PlayStats
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.ui.home.HomePage
+import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import me.spica27.spicamusic.ui.navigation.ListeningStatsRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
@@ -154,6 +155,8 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
 
     val listState = rememberLazyListState()
     val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    // Add-on hook (Top bar): when it is on, the bar replaces the header, search capsule and top bar.
+    val topBarHost = LocalTopBarHost.current
 
     Box(
         modifier =
@@ -168,12 +171,12 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                     .fillMaxSize(),
             contentPadding =
                 PaddingValues(
-                    top = statusBarTop + 56.dp,
+                    top = statusBarTop + (if (topBarHost.active) topBarHost.contentTop else 56.dp),
                     bottom = bottomContentPadding + Spacing.Large,
                 ),
             verticalArrangement = Arrangement.spacedBy(Spacing.Medium),
         ) {
-            item(key = "masthead", contentType = "masthead") {
+            if (!topBarHost.active) item(key = "masthead", contentType = "masthead") {
                 FinderMasthead(
                     frequentCount = frequentSongs.size,
                     favoriteCount = favoriteSongs.size,
@@ -195,7 +198,7 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                 )
             }
 
-            item(key = "search", contentType = "search") {
+            if (!topBarHost.active) item(key = "search", contentType = "search") {
                 SearchCapsule(
                     onClick = { backStack.add(SearchRoute) },
                     modifier = Modifier.entrance(order = 1, play = playEntrance),
@@ -343,7 +346,7 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
             }
         }
 
-        FinderTopBar(
+        if (!topBarHost.active) FinderTopBar(
             listState = listState,
             onSearchClick = { backStack.add(SearchRoute) },
             modifier = Modifier.align(Alignment.TopStart),

@@ -27,6 +27,8 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.paint
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
+import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+import me.spica27.spicamusic.addons.topbar.MusicViewMenu
 import me.spica27.spicamusic.ui.home.HomePage
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import org.koin.compose.viewmodel.koinActivityViewModel
@@ -109,6 +111,8 @@ internal fun LiquidTabsBar(
     // The selected tab is a State, so the bar always sees a tap at once.
     var selectedIndex by remember { mutableIntStateOf(page.ordinal) }
     LaunchedEffect(page) { selectedIndex = page.ordinal }
+    var menuOpen by remember { mutableStateOf(false) }
+    val topHost = LocalTopBarHost.current
     val tint = MaterialTheme.colorScheme.onSurface
     val pages = HomePage.entries
     val painters = pages.map { rememberVectorPainter(it.icon) }
@@ -134,11 +138,17 @@ internal fun LiquidTabsBar(
             barShape = barShape,
             indicatorShape = indicatorShape,
             look = look,
+            // The Music tab opens the Songs / Albums / Artists list when it is tapped while selected.
+            onSelectedTabTap = { i -> if (pages[i] == HomePage.Music && topHost.active) menuOpen = true },
             modifier = Modifier.width(width),
         ) {
             painters.forEachIndexed { i, painter ->
                 LiquidBottomTab(
-                    onClick = { select(i) },
+                    onClick = {
+                        val wasSelected = selectedIndex == i
+                        select(i)
+                        if (pages[i] == HomePage.Music && wasSelected && topHost.active) menuOpen = true
+                    },
                     modifier = Modifier.semantics { contentDescription = labels[i] },
                 ) {
                     Box(
@@ -148,6 +158,12 @@ internal fun LiquidTabsBar(
                     )
                 }
             }
+        }
+        // The list sits outside the tabs (their content is drawn twice), under the middle tab.
+        Row(Modifier.matchParentSize()) {
+            Spacer(Modifier.weight(1f))
+            Box(Modifier.weight(1f)) { MusicViewMenu(menuOpen) { menuOpen = false } }
+            Spacer(Modifier.weight(1f))
         }
     }
 }

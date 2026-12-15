@@ -129,6 +129,7 @@ import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.morph.MorphSortSlot
 import me.spica27.spicamusic.addons.morph.MorphSortSpec
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
+import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
 import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
@@ -304,6 +305,8 @@ fun MusicPage(
     val backStack = LocalBackStack.current
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val playerViewModel = LocalPlayerViewModel.current
+    // Add-on hook (Top bar): when it is on, the bar replaces the masthead and the toolbar.
+    val topBarHost = LocalTopBarHost.current
     val reducedMotion = LocalReducedMotion.current
     val itemPlacementSpec = if (reducedMotion) null else ItemPlacementSpringSpec
 
@@ -484,6 +487,27 @@ fun MusicPage(
                 MorphSortSpec(ArtistSortMode.entries.map { it.option }, artistSortMode.option.id, homeViewModel::setMusicArtistSortId)
         }
 
+    // Add-on hook (Top bar): the top bar picks the view, starts search and opens the sort menu.
+    LaunchedEffect(topBarHost.active, topBarHost.controls.musicView) {
+        if (topBarHost.active) {
+            val wanted = MusicBrowserTab.entries[topBarHost.controls.musicView.coerceIn(0, 2)]
+            if (wanted != selectedTab) selectTab(wanted)
+        }
+    }
+    LaunchedEffect(topBarHost.controls.searchRequested) {
+        if (topBarHost.controls.searchRequested) {
+            topBarHost.controls.searchRequested = false
+            enterSearch()
+        }
+    }
+    LaunchedEffect(topBarHost.controls.sortRequest) {
+        val anchor = topBarHost.controls.sortRequest
+        if (anchor != null) {
+            topBarHost.controls.sortRequest = null
+            openSortMenu(anchor)
+        }
+    }
+
     // 用户开始浏览时结束本轮入场，避免滚动中新出现或复用的条目继续等待入场。
     LaunchedEffect(gridState, itemEntranceReplayKey) {
         snapshotFlow { gridState.isScrollInProgress }
@@ -559,13 +583,14 @@ fun MusicPage(
                     PaddingValues(
                         start = LayoutTokens.MusicHeaderHorizontalPadding,
                         end = LayoutTokens.MusicHeaderHorizontalPadding,
+                        top = if (topBarHost.active) topBarHost.contentTop else 0.dp,
                         bottom = bottomContentPadding + Spacing.Large,
                     ),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
                 overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
                 userScrollEnabled = isTarget,
             ) {
-                if (!showingSearch) {
+                if (!showingSearch && !topBarHost.active) {
                     item(key = "masthead", span = { GridItemSpan(maxLineSpan) }, contentType = "masthead") {
                         val titleTransition =
                             if (reducedMotion) {
@@ -604,7 +629,7 @@ fun MusicPage(
                     }
                 }
 
-                stickyHeader(key = if (showingSearch) "search_controls" else "browse_controls", contentType = "music_controls") {
+                if (showingSearch || !topBarHost.active) stickyHeader(key = if (showingSearch) "search_controls" else "browse_controls", contentType = "music_controls") {
                     Column(
                         modifier =
                             Modifier

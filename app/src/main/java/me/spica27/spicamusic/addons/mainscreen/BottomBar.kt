@@ -52,6 +52,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+import me.spica27.spicamusic.addons.topbar.MusicViewMenu
 import me.spica27.spicamusic.ui.home.HomePage
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import org.koin.compose.viewmodel.koinActivityViewModel
@@ -248,19 +250,31 @@ private fun AddonBottomBar() {
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // The Music tab opens the Songs / Albums / Artists list when it is tapped while selected.
+            val topHost = LocalTopBarHost.current
+            var musicMenu by remember { mutableStateOf(false) }
             HomePage.entries.forEach { page ->
-                TabCell(
-                    w = cellW,
-                    h = cellH,
-                    shape = cellShape,
-                    selected = currentPage == page,
-                    selectedBg = selectedBg,
-                    icon = rememberVectorPainter(page.icon),
-                    label = stringResource(page.titleRes),
-                    iconSize = iconSize,
-                    dim = dim,
-                    onClick = { homeVm.navigateToPage(page) },
-                )
+                Box {
+                    TabCell(
+                        w = cellW,
+                        h = cellH,
+                        shape = cellShape,
+                        selected = currentPage == page,
+                        selectedBg = selectedBg,
+                        icon = rememberVectorPainter(page.icon),
+                        label = stringResource(page.titleRes),
+                        iconSize = iconSize,
+                        dim = dim,
+                        onClick = {
+                            if (page == HomePage.Music && currentPage == page && topHost.active) {
+                                musicMenu = true
+                            } else {
+                                homeVm.navigateToPage(page)
+                            }
+                        },
+                    )
+                    if (page == HomePage.Music) MusicViewMenu(musicMenu) { musicMenu = false }
+                }
             }
         }
     }
