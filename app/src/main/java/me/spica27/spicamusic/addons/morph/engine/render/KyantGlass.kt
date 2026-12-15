@@ -22,6 +22,8 @@ uniform float lensHeight;
 uniform float lensAmount;
 uniform float depthEffect;
 uniform float chromatic;
+uniform float2 lensCenter;
+uniform float2 lensHalf;
 uniform float4 tint;
 uniform float4 highlightParams;
 uniform float4 highlightShape;
@@ -54,7 +56,9 @@ half4 main(float2 coord) {
     float3 filtered = original;
     if (coverage > 0.0 && lensHeight > 0.0 && lensAmount > 0.0 && depth < lensHeight) {
         float2 grad = field.yz;
-        float2 centered = p - center;
+        // Measured against the whole shape (button and morph together), so the effect cannot jump
+        // while the morph shape is much smaller than the button.
+        float2 centered = p - lensCenter;
         if (depthEffect > 0.0 && length(centered) > 0.0001) {
             float2 bent = grad + depthEffect * normalize(centered);
             if (length(bent) > 0.0001) grad = normalize(bent);
@@ -62,8 +66,8 @@ half4 main(float2 coord) {
         float pull = kyantCircleMap(1.0 - clamp(depth, 0.0, lensHeight) / lensHeight) * lensAmount;
         float2 shift = -pull * grad;
         if (chromatic > 0.0) {
-            float2 halfExtent = max(halfSize, float2(1.0));
-            float intensity = chromatic * ((centered.x * centered.y) / (halfExtent.x * halfExtent.y));
+            float2 halfExtent = max(lensHalf, float2(1.0));
+            float intensity = chromatic * clamp((centered.x * centered.y) / (halfExtent.x * halfExtent.y), -1.0, 1.0);
             float2 spread = shift * intensity;
             float3 red = kyantSample(coord + shift + spread);
             float3 orange = kyantSample(coord + shift + spread * (2.0 / 3.0));

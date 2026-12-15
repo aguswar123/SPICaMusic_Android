@@ -260,6 +260,8 @@ internal class GlassRenderer(private val density: Float, private val minimumFiel
     shader.setFloatUniform("lensAmount", max(-state.lensAmount, kyant.refractionAmount * density))
     shader.setFloatUniform("depthEffect", if (kyant.depthEffect) 1f else 0f)
     shader.setFloatUniform("chromatic", if (kyant.chromatic) 1f else 0f)
+    shader.setFloatUniform("lensCenter", union.centerX(), union.centerY())
+    shader.setFloatUniform("lensHalf", union.width() / 2f, union.height() / 2f)
 
     // Surface tint (Surface tint opacity from Glass look): the same strength on the button and the menu.
     val tintProgress = min(t * 3f, 1f)
