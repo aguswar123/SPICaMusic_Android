@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="library_section">Library</string>
-  <string name="library_title">Library</string>
+  <string name="library_screen_title">Library</string>
   <string name="library_entry_desc">Songs, Album, Artist</string>
   <string name="library_entry_locked">Turn on “Use new main screen” first</string>
   <string name="library_list_header">Views</string>

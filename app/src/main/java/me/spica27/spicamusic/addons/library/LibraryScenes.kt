@@ -94,7 +94,7 @@ internal fun LibraryEntryCard(enabled: Boolean) {
     val backStack = LocalBackStack.current
     AboutSectionCard(title = stringResource(R.string.library_section)) {
         AboutRow(
-            title = stringResource(R.string.library_title),
+            title = stringResource(R.string.library_screen_title),
             subtitle = stringResource(if (enabled) R.string.library_entry_desc else R.string.library_entry_locked),
             icon = Icons.Default.LibraryMusic,
             modifier = if (enabled) Modifier else Modifier.alpha(0.5f),
@@ -107,7 +107,7 @@ internal fun LibraryEntryCard(enabled: Boolean) {
 @Composable
 fun LibraryScreen() {
     val backStack = LocalBackStack.current
-    AboutScaffold(title = stringResource(R.string.library_title)) {
+    AboutScaffold(title = stringResource(R.string.library_screen_title)) {
         item(key = "views") {
             AboutSectionCard(title = stringResource(R.string.library_list_header)) {
                 AboutRow(
