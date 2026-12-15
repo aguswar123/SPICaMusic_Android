@@ -127,11 +127,6 @@ internal enum class GlassOpt(
     SurfaceAlpha("surface_alpha", GlassGroup.Surface, R.string.lg_surface_alpha, 0f, 100f, 30f, "%"),
 
     ButtonInteractive("button_interactive", GlassGroup.ButtonGroup, R.string.lg_button_interactive, 0f, 1f, 1f),
-    ButtonHeight("button_height", GlassGroup.ButtonGroup, R.string.lg_height, 32f, 72f, 48f, "dp"),
-    ButtonPadding("button_padding", GlassGroup.ButtonGroup, R.string.lg_side_padding, 0f, 32f, 16f, "dp"),
-    ButtonBlur("button_blur", GlassGroup.ButtonGroup, R.string.lg_blur_radius, 0f, 16f, 2f, "dp"),
-    ButtonRefractionHeight("button_refraction_height", GlassGroup.ButtonGroup, R.string.lg_refraction_height, 0f, 32f, 12f, "dp"),
-    ButtonRefractionAmount("button_refraction_amount", GlassGroup.ButtonGroup, R.string.lg_refraction_amount, 0f, 64f, 24f, "dp"),
     ButtonPressGrow("button_press_grow", GlassGroup.ButtonGroup, R.string.lg_press_grow, 0f, 12f, 4f, "dp"),
     ButtonTint("button_tint", GlassGroup.ButtonGroup, R.string.lg_tint_strength, 0f, 100f, 75f, "%"),
 

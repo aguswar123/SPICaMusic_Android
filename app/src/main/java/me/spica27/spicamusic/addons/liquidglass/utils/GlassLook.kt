@@ -1,0 +1,100 @@
+package me.spica27.spicamusic.addons.liquidglass.utils
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.BackdropEffectScope
+import com.kyant.backdrop.effects.blur
+import com.kyant.backdrop.effects.colorControls
+import com.kyant.backdrop.effects.lens
+import com.kyant.backdrop.effects.opacity
+import com.kyant.backdrop.effects.vibrancy
+import com.kyant.backdrop.highlight.Highlight
+import com.kyant.backdrop.highlight.HighlightStyle
+import com.kyant.backdrop.shadow.InnerShadow
+import com.kyant.backdrop.shadow.Shadow
+import me.spica27.spicamusic.addons.mainscreen.GlassCard
+import me.spica27.spicamusic.addons.mainscreen.GlassHighlightAmbient
+import me.spica27.spicamusic.addons.mainscreen.GlassHighlightPlain
+import me.spica27.spicamusic.addons.mainscreen.GlassOpt
+import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
+import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+
+private val GlassLookOpts: List<GlassOpt> = GlassOpt.entries.filter { it.group.card == GlassCard.Glass }
+
+/** The shared Glass look (Liquid glass v2 -> Glass look) as Backdrop library objects. */
+internal class GlassLook(
+    private val v: Map<GlassOpt, Float>,
+    private val style: String,
+) {
+    private fun f(o: GlassOpt) = v[o] ?: o.default
+
+    private fun on(o: GlassOpt) = f(o) >= 0.5f
+
+    private fun pct(o: GlassOpt) = f(o) / 100f
+
+    /** Opacity of the surface tint (Surface tint opacity). */
+    val surfaceAlpha: Float get() = pct(GlassOpt.SurfaceAlpha)
+
+    /** Vibrancy, color controls, opacity, blur and lens, in the order of the library. */
+    fun applyEffects(scope: BackdropEffectScope) {
+        with(scope) {
+            if (on(GlassOpt.Vibrancy)) vibrancy()
+            colorControls(pct(GlassOpt.Brightness), pct(GlassOpt.Contrast), pct(GlassOpt.Saturation))
+            val backdropAlpha = pct(GlassOpt.BackdropOpacity)
+            if (backdropAlpha < 1f) opacity(backdropAlpha)
+            blur(f(GlassOpt.BlurRadius).dp.toPx())
+            lens(
+                f(GlassOpt.RefractionHeight).dp.toPx(),
+                f(GlassOpt.RefractionAmount).dp.toPx(),
+                on(GlassOpt.DepthEffect),
+                on(GlassOpt.Chromatic),
+            )
+        }
+    }
+
+    fun highlight(): Highlight? {
+        if (!on(GlassOpt.HighlightOn)) return null
+        val highlightStyle: HighlightStyle = when (style) {
+            GlassHighlightPlain -> HighlightStyle.Plain()
+            GlassHighlightAmbient -> HighlightStyle.Ambient(pct(GlassOpt.HighlightIntensity))
+            else -> HighlightStyle.Default(
+                angle = f(GlassOpt.HighlightAngle),
+                falloff = pct(GlassOpt.HighlightFalloff),
+            )
+        }
+        return Highlight(
+            width = f(GlassOpt.HighlightWidth).dp,
+            blurRadius = f(GlassOpt.HighlightBlur).dp,
+            alpha = pct(GlassOpt.HighlightAlpha),
+            style = highlightStyle,
+        )
+    }
+
+    fun shadow(): Shadow? {
+        if (!on(GlassOpt.ShadowOn)) return null
+        return Shadow(
+            radius = f(GlassOpt.ShadowRadius).dp,
+            offset = DpOffset(f(GlassOpt.ShadowOffsetX).dp, f(GlassOpt.ShadowOffsetY).dp),
+            color = (if (on(GlassOpt.ShadowWhite)) Color.White else Color.Black).copy(alpha = pct(GlassOpt.ShadowAlpha)),
+        )
+    }
+
+    fun innerShadow(): InnerShadow? {
+        if (!on(GlassOpt.InnerShadowOn)) return null
+        return InnerShadow(
+            radius = f(GlassOpt.InnerShadowRadius).dp,
+            offset = DpOffset(f(GlassOpt.InnerShadowOffsetX).dp, f(GlassOpt.InnerShadowOffsetY).dp),
+            color = (if (on(GlassOpt.InnerShadowWhite)) Color.White else Color.Black).copy(alpha = pct(GlassOpt.InnerShadowAlpha)),
+        )
+    }
+}
+
+@Composable
+internal fun rememberGlassLook(): GlassLook {
+    val values = rememberGlassValues(GlassLookOpts)
+    val style = rememberGlassHighlightStyle()
+    return remember(values, style) { GlassLook(values, style) }
+}
