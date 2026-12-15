@@ -1,7 +1,9 @@
 package me.spica27.spicamusic.addons.mainscreen
 
 import android.os.Build
-import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import com.kyant.backdrop.Backdrop
+import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
+import me.spica27.spicamusic.addons.liquidglass.utils.LocalGlassBackdrop
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
@@ -162,7 +164,12 @@ private fun AddonBottomBar() {
     val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
     val dim = colors.onSurfaceVariant
 
-    val dispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    // Back only goes back inside the app. It never closes the app.
+    val safeBack = rememberSafeBack()
+    val glassValues = rememberGlassValues(listOf(GlassOpt.Enabled, GlassOpt.OnBottomBar))
+    val liquidOn = (glassValues[GlassOpt.Enabled] ?: GlassOpt.Enabled.default) >= 0.5f &&
+        (glassValues[GlassOpt.OnBottomBar] ?: GlassOpt.OnBottomBar.default) >= 0.5f
+    val liquidBackdrop = LocalGlassBackdrop.current
     val backStack = LocalBackStack.current
 
     val settingsLabel = stringResource(R.string.bbar_settings)
@@ -193,17 +200,28 @@ private fun AddonBottomBar() {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(v.getValue(BarOpt.LeftGap).dp)) {
-            BarCircle(
-                size = h,
-                morphOn = morphOn,
-                glassOn = glassOn,
-                icon = R.drawable.ic_bbar_back,
-                label = stringResource(R.string.bbar_back),
-                iconSize = iconSize,
-                items = noItems,
-                onSelect = {},
-                onClick = { dispatcher?.onBackPressed() },
-            )
+            if (liquidOn && liquidBackdrop != null) {
+                LiquidBarCircle(
+                    backdrop = liquidBackdrop,
+                    size = h,
+                    icon = R.drawable.ic_bbar_back,
+                    label = stringResource(R.string.bbar_back),
+                    iconSize = iconSize,
+                    onClick = safeBack,
+                )
+            } else {
+                BarCircle(
+                    size = h,
+                    morphOn = morphOn,
+                    glassOn = glassOn,
+                    icon = R.drawable.ic_bbar_back,
+                    label = stringResource(R.string.bbar_back),
+                    iconSize = iconSize,
+                    items = noItems,
+                    onSelect = {},
+                    onClick = safeBack,
+                )
+            }
             BarCircle(
                 size = h,
                 morphOn = morphOn,
@@ -253,6 +271,30 @@ private fun AddonBottomBar() {
             )
             TabCell(cellW, cellH, cellShape, selected == "search", selectedBg, R.drawable.ic_bbar_search, stringResource(R.string.bbar_search), iconSize, dim)
         }
+    }
+}
+
+/** The back button as a Liquid button. The glass comes from Liquid glass v2 -> Glass look. */
+@Composable
+private fun LiquidBarCircle(
+    backdrop: Backdrop,
+    size: Dp,
+    @DrawableRes icon: Int,
+    label: String,
+    iconSize: Dp,
+    onClick: () -> Unit,
+) {
+    LiquidButton(
+        onClick = onClick,
+        backdrop = backdrop,
+        modifier = Modifier.size(size).semantics { contentDescription = label },
+    ) {
+        Icon(
+            painterResource(icon),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(iconSize),
+        )
     }
 }
 
