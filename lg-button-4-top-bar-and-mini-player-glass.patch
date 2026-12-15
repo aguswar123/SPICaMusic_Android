@@ -1,0 +1,105 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index 48f2d9b..2cfd7ac 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -1,7 +1,10 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
+ import androidx.annotation.StringRes
++import android.os.Build
+ import androidx.compose.foundation.background
++import com.kyant.backdrop.drawBackdrop
++import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.material.icons.Icons
+@@ -124,6 +127,12 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+     val title = v.getValue(MiniOpt.Title)
+     val icon = dp(MiniOpt.Icon)
+ 
++    // "Enable liquid glass v2" turns the pill into glass. It needs the picture behind the pill.
++    val glassBackdrop = LocalGlassBackdrop.current
++    val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
++    val glass = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
++    val look = if (glass) rememberGlassLook() else null
++
+     Row(
+         modifier
+             .navigationBarsPadding()
+@@ -131,9 +140,23 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+             .widthIn(max = 480.dp)
+             .fillMaxWidth()
+             .height(maxOf(dp(MiniOpt.Height), dp(MiniOpt.Art) + 8.dp))
+-            .clip(shape)
+-            .background(colors.surfaceContainerHigh)
+             .then(
++                if (glassBackdrop != null && look != null) {
++                    Modifier.drawBackdrop(
++                        backdrop = glassBackdrop,
++                        shape = { shape },
++                        effects = { look.applyEffects(this) },
++                        highlight = { look.highlight() },
++                        shadow = { look.shadow() },
++                        innerShadow = { look.innerShadow() },
++                        onDrawSurface = {
++                            if (look.surfaceAlpha > 0f) drawRect(colors.surfaceContainerHigh.copy(alpha = look.surfaceAlpha))
++                        },
++                    )
++                } else {
++                    Modifier.clip(shape).background(colors.surfaceContainerHigh)
++                },
++            ).then(
+                 // 0.dp would still draw a hairline, so skip the border completely.
+                 if (outline > 0.dp) {
+                     Modifier.border(outline, colors.onSurface.copy(alpha = v.getValue(MiniOpt.OutlineAlpha) / 100f), shape)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+index d804a2c..8d8ff59 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+@@ -15,7 +15,12 @@ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Arrangement
++import android.os.Build
+ import androidx.compose.foundation.layout.Box
++import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
++import me.spica27.spicamusic.addons.mainscreen.GlassOpt
++import me.spica27.spicamusic.addons.mainscreen.LocalGlassBackdrop
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.text.BasicTextField
+@@ -156,6 +161,33 @@ private fun TopCircle(
+ ) {
+     val colors = MaterialTheme.colorScheme
+     var anchor by remember { mutableStateOf<PopupAnchor?>(null) }
++    // "Enable liquid glass v2" turns the button into a Liquid button (needs the picture behind it).
++    val glassBackdrop = LocalGlassBackdrop.current
++    val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
++    if (lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
++        LiquidButton(
++            onClick = { onClick(anchor) },
++            backdrop = glassBackdrop,
++            modifier = Modifier
++                .size(size)
++                .onGloballyPositioned { c ->
++                    val p = c.positionInWindow()
++                    anchor = PopupAnchor(p.x, p.y, c.size.width.toFloat(), c.size.height.toFloat())
++                },
++            shape = { shape },
++            surfaceColor = colors.surfaceContainerHigh,
++        ) {
++            TopSwap(iconKey, style, dur, dir) { k ->
++                Icon(
++                    imageVector = iconFor(k),
++                    contentDescription = label,
++                    tint = colors.onSurface,
++                    modifier = Modifier.size(iconSize),
++                )
++            }
++        }
++        return
++    }
+     Box(
+         Modifier
+             .size(size)
