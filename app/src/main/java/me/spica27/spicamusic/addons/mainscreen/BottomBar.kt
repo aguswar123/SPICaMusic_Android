@@ -101,7 +101,7 @@ private enum class BarOpt(
 }
 
 private val SelectedKey = stringPreferencesKey("bottom_bar_selected")
-private val LibraryViewKey = stringPreferencesKey("bottom_bar_library_view")
+internal val LibraryViewKey = stringPreferencesKey("bottom_bar_library_view")
 
 // Same keys as the mini player settings (read only), so the bar lines up with it.
 private val MiniSideKey = stringPreferencesKey("mini_player_side")

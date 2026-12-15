@@ -6,13 +6,16 @@
   <string name="library_entry_locked">Turn on “Use new main screen” first</string>
   <string name="library_list_header">Views</string>
   <string name="library_songs">Songs</string>
-  <string name="library_songs_desc">Song list and its settings</string>
+  <string name="library_songs_desc">Settings for the Songs view</string>
+  <string name="library_list_hint">The views are opened from the Library button in the bottom bar.</string>
   <string name="library_album">Album</string>
   <string name="library_artist">Artist</string>
   <string name="library_coming_soon">Coming soon</string>
 
   <string name="songs_view_title">Songs</string>
   <string name="songs_view_settings">Songs view settings</string>
+  <string name="songs_settings_group">Songs view</string>
+  <string name="songs_settings_hint">Open the Songs view from the Library button in the bottom bar.</string>
   <string name="songs_view_empty">No songs found</string>
   <string name="songs_view_reset">Reset to defaults</string>
   <string name="songs_more_cd">More options</string>

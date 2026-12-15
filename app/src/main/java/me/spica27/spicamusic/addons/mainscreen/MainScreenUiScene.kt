@@ -25,6 +25,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -45,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.addons.library.LibraryCanvasPane
 import me.spica27.spicamusic.addons.library.LibraryEntryCard
 import me.spica27.spicamusic.addons.morph.MorphEntryRow
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -130,6 +133,9 @@ internal fun MainScreenUiCanvas() {
     val savedX by prefs.getFloat(FabXKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
     val savedY by prefs.getFloat(FabYKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
     val buttonSize = 56.dp
+    // "" until a view is picked in the bottom bar Library menu, then e.g. "songs".
+    val libView by prefs.getString(LibraryViewKey, "").collectAsStateWithLifecycle(initialValue = "")
+    var stackHeightPx by remember { mutableIntStateOf(0) }
 
     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
     val glassBackdrop = rememberLayerBackdrop()
@@ -140,7 +146,7 @@ internal fun MainScreenUiCanvas() {
                 .layerBackdrop(glassBackdrop)
                 .background(MaterialTheme.colorScheme.background),
         )
-        Column(
+        if (libView.isBlank()) Column(
             Modifier.align(Alignment.Center).padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -156,9 +162,12 @@ internal fun MainScreenUiCanvas() {
                 textAlign = TextAlign.Center,
             )
         }
+        if (libView.isNotBlank()) {
+            LibraryCanvasPane(libView, with(LocalDensity.current) { stackHeightPx.toDp() })
+        }
         // Drawn before the settings button, so the button always stays on top.
         CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {
-            AddonBottomStack(Modifier.align(Alignment.BottomCenter))
+            AddonBottomStack(Modifier.align(Alignment.BottomCenter).onSizeChanged { stackHeightPx = it.height })
         }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
             val density = LocalDensity.current
