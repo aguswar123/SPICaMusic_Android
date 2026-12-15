@@ -155,7 +155,6 @@ internal fun HazeBarLayers(
     }
 }
 
-@OptIn(ExperimentalHazeApi::class)
 @Composable
 private fun HazeBand(
     state: HazeState,
@@ -168,45 +167,42 @@ private fun HazeBand(
     // Position only widens or narrows the blur. The band always starts at the screen edge.
     val solid = maxOf(base + v.pos.dp, MinSolid)
     val fade = v.fade.dp
-    val fullStyle = remember(v.blur, v.tint, chrome) { bandStyle(v.blur, v.tint, chrome, null) }
-    val fadeStyle =
-        remember(v.blur, v.tint, chrome, top) {
-            bandStyle(
-                v.blur,
-                v.tint,
-                chrome,
-                HazeProgressive.verticalGradient(
-                    startIntensity = if (top) 1f else 0f,
-                    endIntensity = if (top) 0f else 1f,
-                ),
-            )
+    val density = LocalDensity.current
+    val solidPx = with(density) { solid.toPx() }
+    val fadePx = with(density) { fade.toPx() }
+    // One single Haze layer. Full blur on the solid part, then one smooth fade to nothing.
+    val style =
+        remember(v.blur, v.tint, chrome, top, solidPx, fadePx) {
+            val gradient =
+                when {
+                    fadePx <= 0f -> null
+                    top ->
+                        HazeProgressive.verticalGradient(
+                            startY = solidPx,
+                            endY = solidPx + fadePx,
+                            startIntensity = 1f,
+                            endIntensity = 0f,
+                        )
+                    else ->
+                        HazeProgressive.verticalGradient(
+                            startY = 0f,
+                            endY = fadePx,
+                            startIntensity = 0f,
+                            endIntensity = 1f,
+                        )
+                }
+            bandStyle(v.blur, v.tint, chrome, gradient)
         }
-
-    @Composable
-    fun Part(
-        h: Dp,
-        style: HazeBlurStyle,
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(h)
-                .hazeBlur(
-                    input = HazeInput.Sources(state),
-                    style = style,
-                    performanceMode = HazePerformanceMode.Balanced,
-                ),
-        )
-    }
-    Column(modifier.fillMaxWidth()) {
-        if (top) {
-            Part(solid, fullStyle)
-            if (fade > 0.dp) Part(fade, fadeStyle)
-        } else {
-            if (fade > 0.dp) Part(fade, fadeStyle)
-            Part(solid, fullStyle)
-        }
-    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(solid + fade)
+            .hazeBlur(
+                input = HazeInput.Sources(state),
+                style = style,
+                performanceMode = HazePerformanceMode.Balanced,
+            ),
+    )
 }
 
 private fun bandStyle(
