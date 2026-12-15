@@ -82,6 +82,19 @@ class TopBarControls(
         }
 
     var searchRequested by mutableStateOf(false)
+
+    /** The Music page tells the bar that its search is open. The bar shows a text field then. */
+    var searching by mutableStateOf(false)
+
+    /** Text typed in the bar. The Music page filters its lists with it. */
+    var query by mutableStateOf("")
+
+    var closeSearchRequested by mutableStateOf(false)
+
+    /** Right button of the Music tab: open search, or close it when it is open. */
+    fun toggleSearch() {
+        if (searching) closeSearchRequested = true else searchRequested = true
+    }
     var sortRequest by mutableStateOf<PopupAnchor?>(null)
 }
 

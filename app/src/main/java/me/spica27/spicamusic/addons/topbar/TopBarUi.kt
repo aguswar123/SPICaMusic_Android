@@ -17,13 +17,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,7 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -74,6 +80,12 @@ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
 
+/** What the middle shows. While searching [text] stays empty, so typing never restarts the swap. */
+private data class MidState(
+    val text: String,
+    val search: Boolean,
+)
+
 private class TabDir {
     var last = -1
     var dir = 1
@@ -85,6 +97,7 @@ private fun iconFor(key: String): ImageVector =
         "sort" -> Icons.AutoMirrored.Filled.Sort
         "add" -> Icons.Default.Add
         "scan" -> Icons.Default.Scanner
+        "close" -> Icons.Default.Close
         else -> Icons.Default.Search
     }
 
@@ -198,14 +211,14 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape((10f + (v.getValue(TopOpt.Height) / 2f - 10f) * v.getValue(TopOpt.Round) / 100f).dp)
     val dur = v.getValue(TopOpt.Time).toInt()
     val iconSize = v.getValue(TopOpt.Icon).dp
-    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
 
     val leftKey = when (page) { HomePage.Finder -> "play"; HomePage.Music -> "sort"; HomePage.Library -> "add" }
-    val rightKey = when (page) { HomePage.Finder, HomePage.Music -> "search"; HomePage.Library -> "scan" }
+    val searching = page == HomePage.Music && ctrl.searching
+    val rightKey = if (searching) "close" else when (page) { HomePage.Finder, HomePage.Music -> "search"; HomePage.Library -> "scan" }
     val songsLabel = stringResource(R.string.music_tab_songs)
     val albumsLabel = stringResource(R.string.music_tab_albums)
     val artistsLabel = stringResource(R.string.music_tab_artists)
-    val middle =
+    val middleText =
         when (page) {
             HomePage.Finder -> stringResource(R.string.nav_tab_finder)
             HomePage.Music ->
@@ -216,8 +229,18 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
                 }
             HomePage.Library -> stringResource(R.string.tbar_playlists_format, playlists.size)
         }
+    val middle = if (searching) MidState("", true) else MidState(middleText, false)
+    val hint =
+        stringResource(
+            when (ctrl.musicView) {
+                1 -> R.string.tbar_search_albums
+                2 -> R.string.tbar_search_artists
+                else -> R.string.tbar_search_songs
+            },
+        )
     val labels =
         mapOf(
+            "close" to stringResource(R.string.close),
             "play" to stringResource(R.string.play_all),
             "sort" to stringResource(R.string.music_sort_cd),
             "search" to stringResource(R.string.search),
@@ -226,13 +249,6 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
         )
 
     Box(modifier.fillMaxWidth()) {
-        // Soft fade, so list text never runs into the bar.
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(statusTop + top + h + 16.dp)
-                .background(Brush.verticalGradient(listOf(colors.background, colors.background.copy(alpha = 0f)))),
-        )
         Row(
             Modifier
                 .fillMaxWidth()
@@ -255,29 +271,70 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
                 }
             }
             Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
-                TopSwap(middle, style, dur, td.dir) { t ->
-                    Text(
-                        text = t,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
+                TopSwap(middle, style, dur, td.dir) { m ->
+                    if (m.search) {
+                        TopSearchField(ctrl.query, { ctrl.query = it }, hint)
+                    } else {
+                        Text(
+                            text = m.text,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
             TopCircle(h, shape, iconSize, rightKey, labels.getValue(rightKey), style, dur, td.dir) {
                 when (page) {
                     HomePage.Finder -> backStack.add(SearchRoute)
                     HomePage.Music -> {
-                        ctrl.searchRequested = true
+                        ctrl.toggleSearch()
                     }
                     HomePage.Library -> backStack.add(ScannerRoute)
                 }
             }
         }
     }
+}
+
+/** Plain text field in the middle of the bar: no background, only text. */
+@Composable
+private fun TopSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+) {
+    val colors = MaterialTheme.colorScheme
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val textStyle =
+        MaterialTheme.typography.titleMedium.copy(
+            color = colors.onSurface,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = textStyle,
+        cursorBrush = SolidColor(colors.primary),
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        decorationBox = { inner ->
+            Box(contentAlignment = Alignment.Center) {
+                if (value.isEmpty()) {
+                    Text(text = hint, style = textStyle, color = colors.onSurfaceVariant, maxLines = 1)
+                }
+                inner()
+            }
+        },
+    )
 }
 
 /** Songs / Albums / Artists list that opens from the Music tab of the bottom bar. */

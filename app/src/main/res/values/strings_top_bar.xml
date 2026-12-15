@@ -17,4 +17,7 @@
     <string name="tbar_anim_pop">Pop</string>
     <string name="tbar_reset">Reset top bar</string>
     <string name="tbar_playlists_format">%d Playlists</string>
+    <string name="tbar_search_songs">Search songs</string>
+    <string name="tbar_search_albums">Search albums</string>
+    <string name="tbar_search_artists">Search artists</string>
 </resources>

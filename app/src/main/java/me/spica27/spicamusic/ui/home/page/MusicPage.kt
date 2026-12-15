@@ -47,6 +47,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -500,6 +503,20 @@ fun MusicPage(
             enterSearch()
         }
     }
+    // Search through the top bar: its middle is the text field, so the old search layer stays hidden.
+    LaunchedEffect(isSearchMode) {
+        topBarHost.controls.searching = isSearchMode
+        if (!isSearchMode) topBarHost.controls.query = ""
+    }
+    LaunchedEffect(topBarHost.controls.query) {
+        if (topBarHost.active && isSearchMode) searchQuery = topBarHost.controls.query
+    }
+    LaunchedEffect(topBarHost.controls.closeSearchRequested) {
+        if (topBarHost.controls.closeSearchRequested) {
+            topBarHost.controls.closeSearchRequested = false
+            exitSearch()
+        }
+    }
     LaunchedEffect(topBarHost.controls.sortRequest) {
         val anchor = topBarHost.controls.sortRequest
         if (anchor != null) {
@@ -523,7 +540,8 @@ fun MusicPage(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.background)
-                .statusBarsPadding()
+                // With the top bar on, the list runs up behind the status bar like the other pages.
+                .then(if (topBarHost.active) Modifier else Modifier.statusBarsPadding())
                 .imePadding(),
     ) {
         // 退场时保留结果和输入内容，画面收起后再清空。
@@ -583,7 +601,7 @@ fun MusicPage(
                     PaddingValues(
                         start = LayoutTokens.MusicHeaderHorizontalPadding,
                         end = LayoutTokens.MusicHeaderHorizontalPadding,
-                        top = if (topBarHost.active) topBarHost.contentTop else 0.dp,
+                        top = if (topBarHost.active) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + topBarHost.contentTop else 0.dp,
                         bottom = bottomContentPadding + Spacing.Large,
                     ),
                 horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
@@ -629,7 +647,7 @@ fun MusicPage(
                     }
                 }
 
-                if (showingSearch || !topBarHost.active) stickyHeader(key = if (showingSearch) "search_controls" else "browse_controls", contentType = "music_controls") {
+                if (!topBarHost.active) stickyHeader(key = if (showingSearch) "search_controls" else "browse_controls", contentType = "music_controls") {
                     Column(
                         modifier =
                             Modifier
