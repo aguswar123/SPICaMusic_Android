@@ -229,7 +229,7 @@ private fun HazeBand(
             .hazeBlur(
                 input = HazeInput.Sources(state),
                 style = style,
-                performanceMode = HazePerformanceMode.Balanced,
+                performanceMode = HazePerformanceMode.Quality,
             ),
     )
 }

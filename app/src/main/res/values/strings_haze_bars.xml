@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="hbars_group">Haze blur behind bars</string>
-    <string name="hbars_switch">Haze blur</string>
+    <string name="hbars_group">Haze V2</string>
+    <string name="hbars_switch">Haze V2</string>
     <string name="hbars_desc">Soft progressive blur behind the top bar and the bottom bar</string>
     <string name="hbars_link">Link top and bottom</string>
     <string name="hbars_link_desc">Changing a slider changes both bars</string>
