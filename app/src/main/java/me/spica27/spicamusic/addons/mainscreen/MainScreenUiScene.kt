@@ -47,7 +47,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
-import me.spica27.spicamusic.addons.library.LibraryCanvasPane
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import me.spica27.spicamusic.ui.home.HomePage
+import me.spica27.spicamusic.ui.home.HomeViewModel
+import me.spica27.spicamusic.ui.home.page.FinderPage
+import me.spica27.spicamusic.ui.home.page.LibraryPage
+import me.spica27.spicamusic.ui.home.page.MusicPage
+import me.spica27.spicamusic.ui.navigation.HomeRoute
+import org.koin.compose.viewmodel.koinActivityViewModel
 import me.spica27.spicamusic.addons.library.LibraryEntryCard
 import me.spica27.spicamusic.addons.morph.MorphEntryRow
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -133,8 +140,10 @@ internal fun MainScreenUiCanvas() {
     val savedX by prefs.getFloat(FabXKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
     val savedY by prefs.getFloat(FabYKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
     val buttonSize = 56.dp
-    // "" until a view is picked in the bottom bar Library menu, then e.g. "songs".
-    val libView by prefs.getString(LibraryViewKey, "").collectAsStateWithLifecycle(initialValue = "")
+    // The original pages (Discover / Music / Library). The page is chosen by the bottom bar tabs.
+    val homeViewModel: HomeViewModel = koinActivityViewModel()
+    val currentPage by homeViewModel.currentPage.collectAsStateWithLifecycle()
+    val pageStateHolder = rememberSaveableStateHolder()
     var stackHeightPx by remember { mutableIntStateOf(0) }
 
     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
@@ -145,25 +154,19 @@ internal fun MainScreenUiCanvas() {
                 .fillMaxSize()
                 .layerBackdrop(glassBackdrop)
                 .background(MaterialTheme.colorScheme.background),
-        )
-        if (libView.isBlank()) Column(
-            Modifier.align(Alignment.Center).padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = stringResource(R.string.main_ui_blank_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.main_ui_blank_body),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-        if (libView.isNotBlank()) {
-            LibraryCanvasPane(libView, with(LocalDensity.current) { stackHeightPx.toDp() })
+            val bottomInset = with(LocalDensity.current) { stackHeightPx.toDp() }
+            pageStateHolder.SaveableStateProvider(currentPage) {
+                when (currentPage) {
+                    HomePage.Finder -> FinderPage(bottomContentPadding = bottomInset)
+                    HomePage.Music ->
+                        MusicPage(
+                            bottomContentPadding = bottomInset,
+                            active = backStack.lastOrNull() is HomeRoute,
+                        )
+                    HomePage.Library -> LibraryPage(bottomContentPadding = bottomInset)
+                }
+            }
         }
         // Drawn before the settings button, so the button always stays on top.
         CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop) {

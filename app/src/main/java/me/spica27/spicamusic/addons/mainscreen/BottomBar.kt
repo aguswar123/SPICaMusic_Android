@@ -50,6 +50,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import me.spica27.spicamusic.ui.home.HomePage
+import me.spica27.spicamusic.ui.home.HomeViewModel
+import org.koin.compose.viewmodel.koinActivityViewModel
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -139,9 +144,9 @@ private fun AddonBottomBar() {
     val miniSide by prefs.getFloat(MiniSideKey, 16f).collectAsStateWithLifecycle(initialValue = 16f)
     val miniBottom by prefs.getFloat(MiniBottomKey, 20f).collectAsStateWithLifecycle(initialValue = 20f)
     val miniShow by prefs.getFloat(MiniShowKey, 1f).collectAsStateWithLifecycle(initialValue = 1f)
-    // Highlighted tab is unbound for now: no tab is highlighted.
-    val selected = "none"
-    val libView by prefs.getString(LibraryViewKey, "songs").collectAsStateWithLifecycle(initialValue = "songs")
+    // The tabs are the original Discover / Music / Library pages. The page lives in HomeViewModel.
+    val homeVm: HomeViewModel = koinActivityViewModel()
+    val currentPage by homeVm.currentPage.collectAsStateWithLifecycle()
     // Morph is unbound from the bar buttons for now (original look). The Morph code stays for later.
     val morphOn = false
     val glassOn = false
@@ -172,16 +177,7 @@ private fun AddonBottomBar() {
     val backStack = LocalBackStack.current
 
     val settingsLabel = stringResource(R.string.bbar_settings)
-    val songs = stringResource(R.string.bbar_songs)
-    val artists = stringResource(R.string.bbar_artists)
-    val albums = stringResource(R.string.bbar_albums)
     val dotsItems = remember(settingsLabel) { listOf(GlassMenuItemRecord(id = "settings", title = settingsLabel)) }
-    val libItems =
-        remember(libView, songs, artists, albums) {
-            listOf("songs" to songs, "artists" to artists, "albums" to albums).map { (id, title) ->
-                GlassMenuItemRecord(id = id, title = title, checked = id == libView)
-            }
-        }
     val noItems = remember { emptyList<GlassMenuItemRecord>() }
 
     Row(
@@ -241,8 +237,6 @@ private fun AddonBottomBar() {
                 iconSize = iconSize,
                 barShape = pillShape,
                 indicatorShape = cellShape,
-                libraryItems = libItems,
-                onLibrarySelect = { id -> scope.launch { prefs.setString(LibraryViewKey, id) } },
             )
         } else Row(
             Modifier
@@ -254,21 +248,20 @@ private fun AddonBottomBar() {
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Discover and Search have no page yet: they only react to touch.
-            TabCell(cellW, cellH, cellShape, selected == "discover", selectedBg, R.drawable.ic_bbar_home, stringResource(R.string.bbar_discover), iconSize, dim)
-            LibraryCell(
-                w = cellW,
-                h = cellH,
-                shape = cellShape,
-                selected = selected == "library",
-                selectedBg = selectedBg,
-                morphOn = morphOn,
-                iconSize = iconSize,
-                dim = dim,
-                items = libItems,
-                onSelect = { id -> scope.launch { prefs.setString(LibraryViewKey, id) } },
-            )
-            TabCell(cellW, cellH, cellShape, selected == "search", selectedBg, R.drawable.ic_bbar_search, stringResource(R.string.bbar_search), iconSize, dim)
+            HomePage.entries.forEach { page ->
+                TabCell(
+                    w = cellW,
+                    h = cellH,
+                    shape = cellShape,
+                    selected = currentPage == page,
+                    selectedBg = selectedBg,
+                    icon = rememberVectorPainter(page.icon),
+                    label = stringResource(page.titleRes),
+                    iconSize = iconSize,
+                    dim = dim,
+                    onClick = { homeVm.navigateToPage(page) },
+                )
+            }
         }
     }
 }
@@ -363,10 +356,11 @@ private fun TabCell(
     shape: androidx.compose.ui.graphics.Shape,
     selected: Boolean,
     selectedBg: Color,
-    @DrawableRes icon: Int,
+    icon: Painter,
     label: String,
     iconSize: Dp,
     dim: Color,
+    onClick: () -> Unit,
 ) {
     Box(
         Modifier
@@ -374,10 +368,10 @@ private fun TabCell(
             .clip(shape)
             .then(if (selected) Modifier.background(selectedBg) else Modifier)
             .semantics { contentDescription = label }
-            .clickable(role = Role.Button) { },
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(painterResource(icon), contentDescription = null, tint = if (selected) Color.White else dim, modifier = Modifier.size(iconSize))
+        Icon(icon, contentDescription = null, tint = if (selected) Color.White else dim, modifier = Modifier.size(iconSize))
     }
 }
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="bbar_title">Bottom bar</string>
-    <string name="bbar_desc">Back and menu buttons plus a Discover, Library and Search bar above the mini player.</string>
+    <string name="bbar_desc">Back and menu buttons plus a Discover, Music and Library bar above the mini player.</string>
     <string name="bbar_switch">Show bottom bar</string>
     <string name="bbar_group">Bottom bar</string>
     <string name="bbar_height">Button and bar height</string>

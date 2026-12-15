@@ -25,6 +25,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.paint
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.ContentScale
+import me.spica27.spicamusic.ui.home.HomePage
+import me.spica27.spicamusic.ui.home.HomeViewModel
+import org.koin.compose.viewmodel.koinActivityViewModel
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -62,8 +67,6 @@ internal fun LiquidTabsBar(
     iconSize: Dp,
     barShape: Shape,
     indicatorShape: Shape,
-    libraryItems: List<GlassMenuItemRecord>,
-    onLibrarySelect: (String) -> Unit,
 ) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
@@ -100,24 +103,21 @@ internal fun LiquidTabsBar(
             flow.collectAsStateWithLifecycle(initialValue = GlassAccentIos).value
         }
     val accent = if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
-    val saved by prefs.getString(TabKey, TabIds[0]).collectAsStateWithLifecycle(initialValue = TabIds[0])
+    // The tabs are the original Discover / Music / Library pages. The page lives in HomeViewModel.
+    val homeVm: HomeViewModel = koinActivityViewModel()
+    val page by homeVm.currentPage.collectAsStateWithLifecycle()
     // The selected tab is a State, so the bar always sees a tap at once.
-    var selectedIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(saved) { selectedIndex = TabIds.indexOf(saved).coerceAtLeast(0) }
-    var menuOpen by remember { mutableStateOf(false) }
+    var selectedIndex by remember { mutableIntStateOf(page.ordinal) }
+    LaunchedEffect(page) { selectedIndex = page.ordinal }
     val tint = MaterialTheme.colorScheme.onSurface
-    val icons = listOf(R.drawable.ic_bbar_home, R.drawable.ic_bbar_library, R.drawable.ic_bbar_search)
-    val labels =
-        listOf(
-            stringResource(R.string.bbar_discover),
-            stringResource(R.string.bbar_library),
-            stringResource(R.string.bbar_search),
-        )
+    val pages = HomePage.entries
+    val painters = pages.map { rememberVectorPainter(it.icon) }
+    val labels = pages.map { stringResource(it.titleRes) }
     val pressScale = v.getValue(GlassOpt.TabsPressScale) / 100f
 
     fun select(i: Int) {
         selectedIndex = i
-        scope.launch { prefs.setString(TabKey, TabIds[i]) }
+        homeVm.navigateToPage(pages[i])
     }
 
     Box(Modifier.width(width)) {
@@ -125,7 +125,7 @@ internal fun LiquidTabsBar(
             selectedTabIndex = { selectedIndex },
             onTabSelected = { select(it) },
             backdrop = backdrop,
-            tabsCount = 3,
+            tabsCount = pages.size,
             accentColor = accent,
             barHeight = barHeight,
             indicatorHeight = barHeight - 8.dp,
@@ -134,45 +134,20 @@ internal fun LiquidTabsBar(
             barShape = barShape,
             indicatorShape = indicatorShape,
             look = look,
-            onSelectedTabTap = { i -> if (i == 1) menuOpen = true },
             modifier = Modifier.width(width),
         ) {
-            icons.forEachIndexed { i, icon ->
+            painters.forEachIndexed { i, painter ->
                 LiquidBottomTab(
-                    onClick = {
-                        // The list opens only when Library is already the selected tab.
-                        val wasSelected = selectedIndex == i
-                        select(i)
-                        if (i == 1 && wasSelected) menuOpen = true
-                    },
+                    onClick = { select(i) },
                     modifier = Modifier.semantics { contentDescription = labels[i] },
                 ) {
                     Box(
                         Modifier
                             .size(iconSize)
-                            .paint(painterResource(icon), colorFilter = ColorFilter.tint(tint)),
+                            .paint(painter, colorFilter = ColorFilter.tint(tint), contentScale = ContentScale.Fit),
                     )
                 }
             }
-        }
-        // The list sits outside the tabs (their content is drawn twice). It is anchored under the middle third.
-        Row(Modifier.matchParentSize()) {
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.weight(1f)) {
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    libraryItems.forEach { item ->
-                        DropdownMenuItem(
-                            text = { Text(item.title) },
-                            trailingIcon = if (item.checked == true) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
-                            onClick = {
-                                menuOpen = false
-                                onLibrarySelect(item.id)
-                            },
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.weight(1f))
         }
     }
 }
