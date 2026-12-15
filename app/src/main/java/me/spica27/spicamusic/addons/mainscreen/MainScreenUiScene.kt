@@ -132,6 +132,7 @@ fun MainScreenUiScreen() {
         item(key = "top_bar") { TopBarSettingsCard() }
         item(key = "mini_player") { MiniPlayerSettingsCard() }
         item(key = "bottom_bar") { BottomBarSettingsCard() }
+        item(key = "haze_bars") { HazeBarsSettingsCard() }
         item(key = "liquid_glass") { LiquidGlassSettingsCard() }
     }
 }
@@ -154,11 +155,13 @@ internal fun MainScreenUiCanvas() {
 
     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
     val glassBackdrop = rememberLayerBackdrop()
+    val hazeBars = rememberHazeBars()
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
                 .layerBackdrop(glassBackdrop)
+                .hazeBarsSource(hazeBars)
                 .background(MaterialTheme.colorScheme.background),
         ) {
             val bottomInset = with(LocalDensity.current) { stackHeightPx.toDp() }
@@ -179,6 +182,11 @@ internal fun MainScreenUiCanvas() {
                 }
             }
         }
+        HazeBarLayers(
+            hazeBars,
+            topBase = if (topBarHost.active) topBarHost.contentTop else 0.dp,
+            bottomBase = with(LocalDensity.current) { stackHeightPx.toDp() },
+        )
         // Drawn before the settings button, so the button always stays on top.
         CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop, LocalTopBarHost provides topBarHost) {
             AddonBottomStack(Modifier.align(Alignment.BottomCenter).onSizeChanged { stackHeightPx = it.height })

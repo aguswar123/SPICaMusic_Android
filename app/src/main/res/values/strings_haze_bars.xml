@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hbars_group">Haze blur behind bars</string>
+    <string name="hbars_switch">Haze blur</string>
+    <string name="hbars_desc">Soft progressive blur behind the top bar and the bottom bar</string>
+    <string name="hbars_link">Link top and bottom</string>
+    <string name="hbars_link_desc">Changing a slider changes both bars</string>
+    <string name="hbars_top">Top bar</string>
+    <string name="hbars_bottom">Bottom bar</string>
+    <string name="hbars_blur">Blur strength</string>
+    <string name="hbars_fade">Fade length</string>
+    <string name="hbars_pos">Position (blur width)</string>
+    <string name="hbars_tint">Tint strength</string>
+    <string name="hbars_reset">Reset haze blur</string>
+</resources>
