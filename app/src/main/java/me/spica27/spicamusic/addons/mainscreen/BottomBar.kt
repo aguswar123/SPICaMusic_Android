@@ -3,7 +3,6 @@ package me.spica27.spicamusic.addons.mainscreen
 import android.os.Build
 import com.kyant.backdrop.Backdrop
 import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
-import me.spica27.spicamusic.addons.liquidglass.utils.LocalGlassBackdrop
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
