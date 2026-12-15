@@ -1,0 +1,16 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index 26aecca..c6f3c17 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -165,9 +165,8 @@ private fun AddonBottomBar() {
+ 
+     // Back only goes back inside the app. It never closes the app.
+     val safeBack = rememberSafeBack()
+-    val glassValues = rememberGlassValues(listOf(GlassOpt.Enabled, GlassOpt.OnBottomBar))
+-    val liquidOn = (glassValues[GlassOpt.Enabled] ?: GlassOpt.Enabled.default) >= 0.5f &&
+-        (glassValues[GlassOpt.OnBottomBar] ?: GlassOpt.OnBottomBar.default) >= 0.5f
++    val glassValues = rememberGlassValues(listOf(GlassOpt.Enabled))
++    val liquidOn = (glassValues[GlassOpt.Enabled] ?: GlassOpt.Enabled.default) >= 0.5f
+     val liquidBackdrop = LocalGlassBackdrop.current
+     val backStack = LocalBackStack.current
+ 
