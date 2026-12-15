@@ -3,7 +3,9 @@
 package me.spica27.spicamusic.addons.mainscreen
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.asPaddingValues
@@ -76,10 +78,13 @@ private enum class HazeOpt(
     val default: Float,
     val unit: String,
 ) {
-    Blur("blur", R.string.hbars_blur, 0f, 40f, 20f, "dp"),
-    Fade("fade", R.string.hbars_fade, 0f, 120f, 48f, "dp"),
-    Pos("pos", R.string.hbars_pos, -40f, 60f, 0f, "dp"),
-    Tint("tint", R.string.hbars_tint, 0f, 60f, 28f, "%"),
+    Blur("blur", R.string.hbars_blur, 0f, 60f, 20f, "dp"),
+    Tint("tint", R.string.hbars_tint, 0f, 100f, 55f, "%"),
+    Noise("noise", R.string.hbars_noise, 0f, 40f, 10f, "%"),
+    Height("height", R.string.hbars_height, -40f, 150f, 0f, "dp"),
+    Progressive("progressive", R.string.hbars_progressive, 0f, 1f, 1f, ""),
+    Start("start", R.string.hbars_start, 0f, 100f, 40f, "%"),
+    End("end", R.string.hbars_end, 0f, 100f, 100f, "%"),
     ;
 
     private val keyId = id
@@ -90,14 +95,19 @@ private enum class HazeOpt(
 private val LinkKey = stringPreferencesKey("haze_bars_link")
 private const val SideTop = "top"
 private const val SideBottom = "bottom"
-private val MinSolid = 16.dp
+
+private fun enabledKey(side: String) = stringPreferencesKey("haze_bars_${side}_enabled")
 
 @Immutable
 internal data class HazeValues(
+    val enabled: Boolean,
     val blur: Float,
-    val fade: Float,
-    val pos: Float,
     val tint: Float,
+    val noise: Float,
+    val height: Float,
+    val progressive: Boolean,
+    val start: Float,
+    val end: Float,
 )
 
 /** Everything the Main screen needs: switch state, the shared Haze state and both value sets. */
@@ -112,12 +122,22 @@ internal class HazeBars(
 @Composable
 private fun rememberHazeValues(side: String): HazeValues {
     val prefs = koinInject<PreferencesManager>()
+    val enabled by remember(side) { prefs.getFloat(enabledKey(side), 1f) }.collectAsStateWithLifecycle(initialValue = 1f)
     val v =
         HazeOpt.entries.map { opt ->
             val flow = remember(side, opt) { prefs.getFloat(opt.key(side), opt.default) }
             flow.collectAsStateWithLifecycle(initialValue = opt.default).value
         }
-    return HazeValues(blur = v[0], fade = v[1], pos = v[2], tint = v[3])
+    return HazeValues(
+        enabled = enabled > 0.5f,
+        blur = v[0],
+        tint = v[1],
+        noise = v[2],
+        height = v[3],
+        progressive = v[4] > 0.5f,
+        start = v[5],
+        end = v[6],
+    )
 }
 
 @Composable
@@ -150,11 +170,16 @@ internal fun HazeBarLayers(
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val chrome = MaterialTheme.colorScheme.background
     Box(Modifier.fillMaxSize()) {
-        HazeBand(bars.state, bars.top, chrome, statusTop + topBase, true, Modifier.align(Alignment.TopCenter))
-        HazeBand(bars.state, bars.bottom, chrome, maxOf(bottomBase, navBottom), false, Modifier.align(Alignment.BottomCenter))
+        if (bars.top.enabled) {
+            HazeBand(bars.state, bars.top, chrome, statusTop + topBase, true, Modifier.align(Alignment.TopCenter))
+        }
+        if (bars.bottom.enabled) {
+            HazeBand(bars.state, bars.bottom, chrome, maxOf(bottomBase, navBottom), false, Modifier.align(Alignment.BottomCenter))
+        }
     }
 }
 
+/** One single Haze layer. Height only makes the band taller or shorter, it never moves it. */
 @Composable
 private fun HazeBand(
     state: HazeState,
@@ -164,39 +189,43 @@ private fun HazeBand(
     top: Boolean,
     modifier: Modifier,
 ) {
-    // Position only widens or narrows the blur. The band always starts at the screen edge.
-    val solid = maxOf(base + v.pos.dp, MinSolid)
-    val fade = v.fade.dp
     val density = LocalDensity.current
-    val solidPx = with(density) { solid.toPx() }
-    val fadePx = with(density) { fade.toPx() }
-    // One single Haze layer. Full blur on the solid part, then one smooth fade to nothing.
+    val heightPx = with(density) { base.toPx() } + v.height * density.density
+    if (heightPx <= 0f) return
     val style =
-        remember(v.blur, v.tint, chrome, top, solidPx, fadePx) {
+        remember(v, chrome, top, heightPx) {
             val gradient =
-                when {
-                    fadePx <= 0f -> null
-                    top ->
-                        HazeProgressive.verticalGradient(
-                            startY = solidPx,
-                            endY = solidPx + fadePx,
-                            startIntensity = 1f,
-                            endIntensity = 0f,
-                        )
-                    else ->
-                        HazeProgressive.verticalGradient(
-                            startY = 0f,
-                            endY = fadePx,
-                            startIntensity = 0f,
-                            endIntensity = 1f,
-                        )
+                if (!v.progressive) {
+                    null
+                } else if (top) {
+                    // Start and end are counted from the top edge.
+                    val full = heightPx * v.start / 100f
+                    val none = heightPx * v.end / 100f
+                    HazeProgressive.verticalGradient(
+                        easing = LinearEasing,
+                        startY = full,
+                        startIntensity = 1f,
+                        endY = if (none > full) none else full + 1f,
+                        endIntensity = 0f,
+                    )
+                } else {
+                    // Start and end are counted from the bottom edge, Haze counts from the top.
+                    val full = heightPx * (1f - v.start / 100f)
+                    val none = heightPx * (1f - v.end / 100f)
+                    HazeProgressive.verticalGradient(
+                        easing = LinearEasing,
+                        startY = none,
+                        startIntensity = 0f,
+                        endY = if (full > none) full else none + 1f,
+                        endIntensity = 1f,
+                    )
                 }
-            bandStyle(v.blur, v.tint, chrome, gradient)
+            bandStyle(v.blur, v.tint, v.noise, chrome, gradient)
         }
     Box(
         modifier
             .fillMaxWidth()
-            .height(solid + fade)
+            .height(with(density) { heightPx.toDp() })
             .hazeBlur(
                 input = HazeInput.Sources(state),
                 style = style,
@@ -208,19 +237,20 @@ private fun HazeBand(
 private fun bandStyle(
     blur: Float,
     tint: Float,
+    noise: Float,
     chrome: Color,
     prog: HazeProgressive?,
 ): HazeBlurStyle =
     HazeBlurStyle {
         blurRadius(blur.coerceAtLeast(1f).dp)
-        noiseFactor(0f)
+        noiseFactor(noise / 100f)
         backgroundColor(Color.Transparent)
         colorEffects(listOf(HazeColorEffect.tint(chrome.copy(alpha = tint / 100f))))
         fallbackColorEffect(HazeColorEffect.tint(chrome.copy(alpha = 0.8f)))
         if (prog != null) progressive(prog)
     }
 
-/** Settings card in the Main screen UI menu: switch, link, and sliders for each bar. */
+/** Settings card in the Main screen UI menu: switches, link, and the same sliders for each bar. */
 @Composable
 internal fun HazeBarsSettingsCard() {
     val manager = rememberAddonManager()
@@ -235,10 +265,17 @@ internal fun HazeBarsSettingsCard() {
     fun HazeValues.of(opt: HazeOpt) =
         when (opt) {
             HazeOpt.Blur -> blur
-            HazeOpt.Fade -> fade
-            HazeOpt.Pos -> pos
             HazeOpt.Tint -> tint
+            HazeOpt.Noise -> noise
+            HazeOpt.Height -> height
+            HazeOpt.Progressive -> if (progressive) 1f else 0f
+            HazeOpt.Start -> start
+            HazeOpt.End -> end
         }
+
+    suspend fun copyTopToBottom() {
+        HazeOpt.entries.forEach { prefs.setFloat(it.key(SideBottom), top.of(it)) }
+    }
 
     AboutSectionCard(title = stringResource(R.string.hbars_group)) {
         AboutRow(
@@ -257,7 +294,7 @@ internal fun HazeBarsSettingsCard() {
             onClick = {
                 scope.launch {
                     prefs.setFloat(LinkKey, if (linked) 0f else 1f)
-                    if (!linked) HazeOpt.entries.forEach { prefs.setFloat(it.key(SideBottom), top.of(it)) }
+                    if (!linked) copyTopToBottom()
                 }
             },
             trailingContent = {
@@ -266,7 +303,7 @@ internal fun HazeBarsSettingsCard() {
                     onCheckedChange = { c ->
                         scope.launch {
                             prefs.setFloat(LinkKey, if (c) 1f else 0f)
-                            if (c) HazeOpt.entries.forEach { prefs.setFloat(it.key(SideBottom), top.of(it)) }
+                            if (c) copyTopToBottom()
                         }
                     },
                 )
@@ -274,33 +311,58 @@ internal fun HazeBarsSettingsCard() {
         )
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             listOf(SideTop to top, SideBottom to bottom).forEach { (side, values) ->
-                Text(
-                    stringResource(if (side == SideTop) R.string.hbars_top else R.string.hbars_bottom),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
+                val other = if (side == SideTop) SideBottom else SideTop
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(if (side == SideTop) R.string.hbars_enabled_top else R.string.hbars_enabled_bottom),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(
+                        checked = values.enabled,
+                        onCheckedChange = { c -> scope.launch { prefs.setFloat(enabledKey(side), if (c) 1f else 0f) } },
+                    )
+                }
                 HazeOpt.entries.forEach { opt ->
+                    if ((opt == HazeOpt.Start || opt == HazeOpt.End) && !values.progressive) return@forEach
                     key(side, opt) {
-                        var drag by remember { mutableStateOf<Float?>(null) }
-                        val value = drag ?: values.of(opt)
-                        Text("${stringResource(opt.label)}: ${value.roundToInt()} ${opt.unit}")
-                        Slider(
-                            value = value,
-                            onValueChange = { drag = it.roundToInt().toFloat() },
-                            valueRange = opt.min..opt.max,
-                            onValueChangeFinished = {
-                                val end = drag
-                                if (end != null) {
-                                    scope.launch {
-                                        prefs.setFloat(opt.key(side), end)
-                                        if (linked) {
-                                            prefs.setFloat(opt.key(if (side == SideTop) SideBottom else SideTop), end)
+                        if (opt == HazeOpt.Progressive) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(stringResource(opt.label), modifier = Modifier.weight(1f))
+                                Switch(
+                                    checked = values.progressive,
+                                    onCheckedChange = { c ->
+                                        scope.launch {
+                                            val x = if (c) 1f else 0f
+                                            prefs.setFloat(opt.key(side), x)
+                                            if (linked) prefs.setFloat(opt.key(other), x)
                                         }
-                                        drag = null
+                                    },
+                                )
+                            }
+                        } else {
+                            var drag by remember { mutableStateOf<Float?>(null) }
+                            val value = drag ?: values.of(opt)
+                            Text("${stringResource(opt.label)}: ${value.roundToInt()} ${opt.unit}")
+                            Slider(
+                                value = value,
+                                onValueChange = { drag = it.roundToInt().toFloat() },
+                                valueRange = opt.min..opt.max,
+                                onValueChangeFinished = {
+                                    val end = drag
+                                    if (end != null) {
+                                        scope.launch {
+                                            prefs.setFloat(opt.key(side), end)
+                                            if (linked) prefs.setFloat(opt.key(other), end)
+                                            drag = null
+                                        }
                                     }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -308,6 +370,7 @@ internal fun HazeBarsSettingsCard() {
                 onClick = {
                     scope.launch {
                         listOf(SideTop, SideBottom).forEach { s ->
+                            prefs.setFloat(enabledKey(s), 1f)
                             HazeOpt.entries.forEach { prefs.setFloat(it.key(s), it.default) }
                         }
                     }
