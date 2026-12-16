@@ -1,0 +1,1213 @@
+diff --git a/NOTICE.md b/NOTICE.md
+index e030626..8910329 100644
+--- a/NOTICE.md
++++ b/NOTICE.md
+@@ -21,6 +21,13 @@ As a whole it is distributed under the GNU General Public License v3.0 only
+   `feature-player-native-engine/src/main/cpp/lastwave/` with its original headers.
+   More of its audio engine follows in later changes.
+ 
++## Mochy Music
++
++- Source: Mochy Music (`com.mochyy.mochymusic`)
++- License: GPL-3.0
++- Transport glyphs and their animations, and the player open / close motion and
++  layout, in `app/src/main/java/me/spica27/spicamusic/addons/player/`, modified in 2026.
++
+ ## Glass menu (Morph)
+ 
+ - Source: https://github.com/rit3zh/expo-glass-custom-menu
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+index f636e74..befc564 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+@@ -47,6 +47,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.addons.player.LocalMochyPlayer
++import me.spica27.spicamusic.addons.player.MochyPlayerOverlay
++import me.spica27.spicamusic.addons.player.MochyPlayerState
+ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+ import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+ import me.spica27.spicamusic.addons.topbar.TopBarOverlay
+@@ -156,6 +159,7 @@ internal fun MainScreenUiCanvas() {
+     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
+     val glassBackdrop = rememberLayerBackdrop()
+     val hazeBars = rememberHazeBars()
++    val mochyPlayer = remember(scope) { MochyPlayerState(scope) }
+     Box(Modifier.fillMaxSize()) {
+         Box(
+             Modifier
+@@ -188,7 +192,11 @@ internal fun MainScreenUiCanvas() {
+             bottomBase = with(LocalDensity.current) { stackHeightPx.toDp() },
+         )
+         // Drawn before the settings button, so the button always stays on top.
+-        CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop, LocalTopBarHost provides topBarHost) {
++        CompositionLocalProvider(
++            LocalGlassBackdrop provides glassBackdrop,
++            LocalTopBarHost provides topBarHost,
++            LocalMochyPlayer provides mochyPlayer,
++        ) {
+             AddonBottomStack(Modifier.align(Alignment.BottomCenter).onSizeChanged { stackHeightPx = it.height })
+             TopBarOverlay(Modifier.align(Alignment.TopCenter))
+         }
+@@ -249,5 +257,7 @@ internal fun MainScreenUiCanvas() {
+                 )
+             }
+         }
++        // Last, so the player covers the whole screen.
++        MochyPlayerOverlay(mochyPlayer)
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index 2cfd7ac..a0a2807 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -1,22 +1,25 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
+ import androidx.annotation.StringRes
++import me.spica27.spicamusic.addons.player.LocalMochyPlayer
++import me.spica27.spicamusic.addons.player.MochyPlayButton
++import me.spica27.spicamusic.addons.player.MochySkipButton
++import me.spica27.spicamusic.addons.player.mochyMiniGestures
++import me.spica27.spicamusic.addons.player.reportBounds
+ import android.os.Build
+ import androidx.compose.foundation.background
+ import com.kyant.backdrop.drawBackdrop
+ import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.layout.*
+-import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.filled.FastForward
+-import androidx.compose.material.icons.filled.Pause
+-import androidx.compose.material.icons.filled.PlayArrow
+ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.graphics.Outline
+ import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.graphics.Shape
+@@ -109,7 +112,7 @@ internal data class SquircleShape(val radius: Dp, val smooth: Float) : Shape {
+     }
+ }
+ 
+-/** Only play/pause and next react to touch. Tapping the rest does nothing (own player UI comes later). */
++/** Tap or pull up opens the Mochy style player, a sideways swipe skips. */
+ @Composable
+ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+     val v = miniValues()
+@@ -133,6 +136,20 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+     val glass = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+     val look = if (glass) rememberGlassLook() else null
+ 
++    // The full player grows out of these parts.
++    val mochy = LocalMochyPlayer.current
++    val density = LocalDensity.current
++    SideEffect {
++        mochy?.apply {
++            pillRadius = with(density) { dp(MiniOpt.Radius).toPx() }
++            artRadius = with(density) { dp(MiniOpt.ArtRadius).toPx() }
++            titleSize = v.getValue(MiniOpt.Title)
++            this.icon = v.getValue(MiniOpt.Icon)
++            if (!on(MiniOpt.Next)) next = Rect.Zero
++            if (!on(MiniOpt.Artist)) artist = Rect.Zero
++        }
++    }
++
+     Row(
+         modifier
+             .navigationBarsPadding()
+@@ -140,6 +157,12 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+             .widthIn(max = 480.dp)
+             .fillMaxWidth()
+             .height(maxOf(dp(MiniOpt.Height), dp(MiniOpt.Art) + 8.dp))
++            .mochyMiniGestures(
++                state = mochy,
++                enabled = item != null,
++                onNext = { player.skipToNext() },
++                onPrevious = { player.skipToPrevious() },
++            )
+             .then(
+                 if (glassBackdrop != null && look != null) {
+                     Modifier.drawBackdrop(
+@@ -171,6 +194,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+             modifier =
+                 Modifier
+                     .size(dp(MiniOpt.Art))
++                    .reportBounds { mochy?.art = it }
+                     .clip(SquircleShape(dp(MiniOpt.ArtRadius), v.getValue(MiniOpt.ArtSquircle) / 100f)),
+         )
+         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+@@ -180,6 +204,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+                 style = MaterialTheme.typography.titleMedium.copy(fontSize = title.sp, lineHeight = (title * 1.3f).sp),
+                 maxLines = 1,
+                 overflow = TextOverflow.Ellipsis,
++                modifier = Modifier.fillMaxWidth().reportBounds { mochy?.title = it },
+             )
+             val artist = item?.mediaMetadata?.artist?.toString()
+             if (on(MiniOpt.Artist) && artist != null) {
+@@ -193,26 +218,29 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+                         ),
+                     maxLines = 1,
+                     overflow = TextOverflow.Ellipsis,
++                    modifier = Modifier.fillMaxWidth().reportBounds { mochy?.artist = it },
+                 )
+             }
+         }
+-        IconButton(onClick = { player.togglePlayPause() }, modifier = Modifier.size(maxOf(44.dp, icon * 1.3f))) {
+-            Icon(
+-                imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+-                contentDescription = stringResource(R.string.mini_play),
+-                tint = colors.onSurface,
+-                modifier = Modifier.requiredSize(icon * 1.3f),
+-            )
+-        }
++        // Mochy's transport glyphs and animations.
++        val iconPx = with(density) { icon.toPx() }
++        MochyPlayButton(
++            playing = playing,
++            color = colors.onSurface,
++            description = stringResource(R.string.mini_play),
++            onClick = { player.togglePlayPause() },
++            modifier = Modifier.size(maxOf(44.dp, icon * 1.3f)).reportBounds { mochy?.play = it },
++            unit = { iconPx * 0.9f / 131.26f },
++        )
+         if (on(MiniOpt.Next)) {
+-            IconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(maxOf(44.dp, icon * 1.5f))) {
+-                Icon(
+-                    imageVector = Icons.Default.FastForward,
+-                    contentDescription = stringResource(R.string.mini_skip),
+-                    tint = colors.onSurface,
+-                    modifier = Modifier.requiredSize(icon * 1.5f),
+-                )
+-            }
++            MochySkipButton(
++                backwards = false,
++                color = colors.onSurface,
++                description = stringResource(R.string.mini_skip),
++                onClick = { player.skipToNext() },
++                modifier = Modifier.size(maxOf(44.dp, icon * 1.5f)).reportBounds { mochy?.next = it },
++                unit = { iconPx * 1.5f / 157.32f },
++            )
+         }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyButtons.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyButtons.kt
+new file mode 100644
+index 0000000..a586d5b
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyButtons.kt
+@@ -0,0 +1,83 @@
++package me.spica27.spicamusic.addons.player
++
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.collectIsPressedAsState
++import androidx.compose.foundation.layout.Box
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.semantics.Role
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import kotlinx.coroutines.launch
++
++/** Mochy's press: shrinks under the finger and springs back. */
++@Composable
++private fun Modifier.mochyPress(
++    description: String,
++    onClick: () -> Unit,
++): Modifier {
++    val source = remember { MutableInteractionSource() }
++    val pressed by source.collectIsPressedAsState()
++    val scale =
++        animateFloatAsState(
++            targetValue = if (pressed) 0.86f else 1f,
++            animationSpec = spring(dampingRatio = 0.54f, stiffness = 720f),
++            label = "mochyPress",
++        )
++    return this
++        .graphicsLayer {
++            scaleX = scale.value
++            scaleY = scale.value
++        }.clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
++        .semantics { contentDescription = description }
++}
++
++/** Play / pause. [unit] is the pixel size of one design unit, read while drawing. */
++@Composable
++internal fun MochyPlayButton(
++    playing: Boolean,
++    color: Color,
++    description: String,
++    onClick: () -> Unit,
++    modifier: Modifier = Modifier,
++    unit: () -> Float,
++) {
++    val shapes = rememberTransportShapes()
++    val glyph = rememberPlayGlyph(playing)
++    Box(
++        modifier
++            .mochyPress(description, onClick)
++            .drawBehind { drawPlayGlyph(shapes, glyph, unit(), color) },
++    )
++}
++
++/** Next (or previous with [backwards]): the two triangles run one step on each tap. */
++@Composable
++internal fun MochySkipButton(
++    backwards: Boolean,
++    color: Color,
++    description: String,
++    onClick: () -> Unit,
++    modifier: Modifier = Modifier,
++    unit: () -> Float,
++) {
++    val shapes = rememberTransportShapes()
++    val cycle = remember { SkipCycleState() }
++    val scope = rememberCoroutineScope()
++    Box(
++        modifier
++            .mochyPress(description) {
++                scope.launch { cycle.step() }
++                onClick()
++            }.drawBehind { drawSkipGlyph(shapes, cycle.phase(), unit(), color, backwards) },
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGestures.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGestures.kt
+new file mode 100644
+index 0000000..e786e30
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGestures.kt
+@@ -0,0 +1,100 @@
++package me.spica27.spicamusic.addons.player
++
++import androidx.compose.animation.core.animate
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.gestures.detectDragGestures
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.input.pointer.util.VelocityTracker
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.layout.positionInRoot
++import androidx.compose.ui.unit.toSize
++import kotlinx.coroutines.launch
++import kotlin.math.abs
++
++/** Stores where a part of the mini player is. */
++internal fun Modifier.reportBounds(onBounds: (Rect) -> Unit): Modifier =
++    onGloballyPositioned { onBounds(Rect(it.positionInRoot(), it.size.toSize())) }
++
++/** Tap or pull up opens the player, a sideways swipe skips. */
++@Composable
++internal fun Modifier.mochyMiniGestures(
++    state: MochyPlayerState?,
++    enabled: Boolean,
++    onNext: () -> Unit,
++    onPrevious: () -> Unit,
++): Modifier {
++    if (state == null) return this
++    val scope = rememberCoroutineScope()
++    val next by rememberUpdatedState(onNext)
++    val previous by rememberUpdatedState(onPrevious)
++    var pressed by remember { mutableStateOf(false) }
++    var offsetX by remember { mutableFloatStateOf(0f) }
++    val scale = animateFloatAsState(if (pressed) 0.97f else 1f, spring(stiffness = 420f), label = "pillPress")
++    return this
++        .reportBounds { state.pill = it }
++        .graphicsLayer {
++            translationX = offsetX
++            scaleX = scale.value
++            scaleY = scale.value
++            alpha = if (state.visible) 0f else 1f
++        }.pointerInput(state, enabled) {
++            if (!enabled) return@pointerInput
++            detectTapGestures(
++                onPress = {
++                    pressed = true
++                    tryAwaitRelease()
++                    pressed = false
++                },
++                onTap = { state.open() },
++            )
++        }.pointerInput(state, enabled) {
++            if (!enabled) return@pointerInput
++            val tracker = VelocityTracker()
++            var total = Offset.Zero
++            var vertical: Boolean? = null
++
++            fun end(cancelled: Boolean) {
++                if (vertical == true) {
++                    val velocity = if (cancelled) 0f else tracker.calculateVelocity().y
++                    state.release(velocity, total.y, wasOpen = false, density = density)
++                } else if (vertical == false) {
++                    if (!cancelled && abs(offsetX) > 60f * density) {
++                        if (offsetX > 0f) previous() else next()
++                    }
++                    scope.launch { animate(offsetX, 0f) { value, _ -> offsetX = value } }
++                }
++            }
++            detectDragGestures(
++                onDragStart = {
++                    tracker.resetTracking()
++                    total = Offset.Zero
++                    vertical = null
++                },
++                onDragEnd = { end(cancelled = false) },
++                onDragCancel = { end(cancelled = true) },
++            ) { change, amount ->
++                change.consume()
++                tracker.addPosition(change.uptimeMillis, change.position)
++                total += amount
++                if (vertical == null) {
++                    vertical = abs(total.y) > abs(total.x)
++                    if (vertical == true) state.grab()
++                }
++                if (vertical == true) state.drag(amount.y) else offsetX = total.x * 0.7f
++            }
++        }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGlyphs.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGlyphs.kt
+new file mode 100644
+index 0000000..3650ce5
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGlyphs.kt
+@@ -0,0 +1,206 @@
++package me.spica27.spicamusic.addons.player
++
++// Ported from Mochy Music (ui/player/flagship/TransportIcons.kt), GPL-3.0. See NOTICE.md.
++
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.FastOutLinearInEasing
++import androidx.compose.animation.core.spring
++import androidx.compose.animation.core.tween
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.Stable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.drawscope.withTransform
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.graphics.vector.VectorGroup
++import androidx.compose.ui.graphics.vector.VectorPath
++import androidx.compose.ui.graphics.vector.toPath
++import androidx.compose.ui.res.vectorResource
++import me.spica27.spicamusic.R
++
++// how small play and pause get before they swap and spring back
++private const val SquashLow = 0.5f
++
++// the shapes of one button row from the design, as paths in its own units, built once from the vector drawables
++@Immutable
++internal class TransportShapes(
++    val play: Path,
++    val playSize: Size,
++    val skip: Path,
++    val skipSize: Size,
++    // how far apart a skip button's two triangles sit, and the pair's whole width
++    val skipStep: Float,
++    val pairWidth: Float,
++    // where the play triangle's box sits right of its slot's centre: the design centres it by eye, not by box
++    val playShift: Float,
++)
++
++@Composable
++internal fun rememberTransportShapes(): TransportShapes {
++    val play = ImageVector.vectorResource(R.drawable.mochy_transport_play)
++    val skip = ImageVector.vectorResource(R.drawable.mochy_transport_skip)
++    return remember(play, skip) {
++        TransportShapes(
++            play = play.toFlatPath(),
++            playSize = Size(play.viewportWidth, play.viewportHeight),
++            skip = skip.toFlatPath(),
++            skipSize = Size(skip.viewportWidth, skip.viewportHeight),
++            skipStep = 61f,
++            pairWidth = 157.32f,
++            playShift = 12.88f,
++        )
++    }
++}
++
++// every path of the vector in one, with its groups' moves applied, so it draws without a painter's bitmap cache
++private fun ImageVector.toFlatPath(): Path {
++    val out = Path()
++    fun walk(group: VectorGroup, dx: Float, dy: Float) {
++        for (i in 0 until group.size) {
++            when (val node = group[i]) {
++                is VectorGroup -> walk(node, dx + node.translationX, dy + node.translationY)
++                is VectorPath -> out.addPath(node.pathData.toPath(), Offset(dx, dy))
++            }
++        }
++    }
++    walk(root, 0f, 0f)
++    return out
++}
++
++// play and pause swapping: the glyph squeezes small, swaps while it's tiny, then bounces back past full size
++@Stable
++internal class PlayGlyphState(playing: Boolean) {
++    val squash = Animatable(1f)
++    var showsPause by mutableStateOf(playing)
++        private set
++
++    suspend fun swapTo(playing: Boolean) {
++        if (playing == showsPause && squash.value == 1f) return
++        squash.animateTo(SquashLow, tween(durationMillis = 110, easing = FastOutLinearInEasing))
++        showsPause = playing
++        squash.animateTo(1f, spring(dampingRatio = 0.34f, stiffness = 420f))
++    }
++}
++
++@Composable
++internal fun rememberPlayGlyph(playing: Boolean): PlayGlyphState {
++    val state = remember { PlayGlyphState(playing) }
++    LaunchedEffect(playing) { state.swapTo(playing) }
++    return state
++}
++
++// play or pause centred on the slot's centre, one frame unit being unit px, squashed about that centre
++internal fun DrawScope.drawPlayGlyph(
++    shapes: TransportShapes,
++    glyph: PlayGlyphState,
++    unit: Float,
++    color: Color,
++) {
++    val s = glyph.squash.value
++    val cx = size.width / 2f
++    val cy = size.height / 2f
++    withTransform({ scale(s, s, Offset(cx, cy)) }) {
++        if (glyph.showsPause) {
++            drawPause(cx, cy, shapes.playSize.height * unit, color)
++        } else {
++            val w = shapes.playSize.width * unit
++            val h = shapes.playSize.height * unit
++            withTransform({
++                translate(cx + shapes.playShift * unit - w / 2f, cy - h / 2f)
++                scale(unit, unit, Offset.Zero)
++            }) {
++                drawPath(shapes.play, color)
++            }
++        }
++    }
++}
++
++// the old player's pause at its size beside the play triangle: two thick bars with fully round ends, a narrow gap
++private fun DrawScope.drawPause(cx: Float, cy: Float, playHeight: Float, color: Color) {
++    val barW = playHeight * 0.29f
++    val barH = playHeight * 0.86f
++    val gap = playHeight * 0.145f
++    val radius = CornerRadius(barW / 2f)
++    drawRoundRect(color, Offset(cx - gap / 2f - barW, cy - barH / 2f), Size(barW, barH), radius)
++    drawRoundRect(color, Offset(cx + gap / 2f, cy - barH / 2f), Size(barW, barH), radius)
++}
++
++// a skip button's cycle: each press moves it one step on, a spring carrying it so quick presses run together
++@Stable
++internal class SkipCycleState {
++    val position = Animatable(0f)
++    var target by mutableIntStateOf(0)
++        private set
++
++    suspend fun step() {
++        target += 1
++        position.animateTo(target.toFloat(), spring(dampingRatio = 0.6f, stiffness = 320f))
++    }
++
++    // how far into the newest step it is; a long way behind it just plays the steps it's still catching up on
++    fun phase(): Float {
++        val f = position.value - (target - 1)
++        return if (f >= 0f) f else position.value - kotlin.math.floor(position.value)
++    }
++}
++
++// the two triangles at phase f: the front one runs off and shrinks away, the back one takes its place, a new one grows in behind
++internal fun DrawScope.drawSkipGlyph(
++    shapes: TransportShapes,
++    phase: Float,
++    unit: Float,
++    color: Color,
++    backwards: Boolean,
++) {
++    val w = shapes.skipSize.width * unit
++    val h = shapes.skipSize.height * unit
++    val step = shapes.skipStep * unit
++    val left = size.width / 2f - shapes.pairWidth * unit / 2f
++    val top = size.height / 2f - h / 2f
++    val f = phase.coerceAtLeast(0f)
++    val gone = f.coerceAtMost(1f)
++    withTransform({ if (backwards) scale(-1f, 1f, Offset(size.width / 2f, size.height / 2f)) }) {
++        // the new one, growing out of nothing where the back one was
++        skipTriangle(shapes, left, top, w, h, unit, scale = f, alpha = (f * 2.5f).coerceIn(0f, 1f), color = color)
++        // the back one sliding forward into the front's place, a touch past it on the bounce
++        skipTriangle(shapes, left + step * f, top, w, h, unit, scale = 1f, alpha = 1f, color = color)
++        // the front one running ahead as it shrinks and fades away
++        if (gone < 1f) {
++            skipTriangle(shapes, left + step + step * 0.8f * gone, top, w, h, unit, scale = 1f - gone, alpha = 1f - gone, color = color)
++        }
++    }
++}
++
++private fun DrawScope.skipTriangle(
++    shapes: TransportShapes,
++    x: Float,
++    y: Float,
++    w: Float,
++    h: Float,
++    unit: Float,
++    scale: Float,
++    alpha: Float,
++    color: Color,
++) {
++    if (scale <= 0.001f || alpha <= 0.001f) return
++    withTransform({
++        scale(scale, scale, Offset(x + w / 2f, y + h / 2f))
++        translate(x, y)
++        scale(unit, unit, Offset.Zero)
++    }) {
++        drawPath(shapes.skip, color, alpha = alpha)
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+new file mode 100644
+index 0000000..e506b35
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+@@ -0,0 +1,437 @@
++package me.spica27.spicamusic.addons.player
++
++// Open / close motion and layout modelled on Mochy Music's Flagship player (GPL-3.0). See NOTICE.md.
++
++import android.app.Activity
++import android.content.Context
++import android.media.AudioManager
++import androidx.activity.compose.BackHandler
++import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.gestures.detectVerticalDragGestures
++import androidx.compose.foundation.layout.*
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.automirrored.filled.VolumeDown
++import androidx.compose.material.icons.automirrored.filled.VolumeUp
++import androidx.compose.material.icons.filled.Favorite
++import androidx.compose.material.icons.filled.FavoriteBorder
++import androidx.compose.material.icons.filled.KeyboardArrowDown
++import androidx.compose.material3.*
++import androidx.compose.runtime.*
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.blur
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.geometry.lerp
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.ui.graphics.Outline
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.TransformOrigin
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.lerp
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.input.pointer.util.VelocityTracker
++import androidx.compose.ui.layout.layout
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.layout.positionInRoot
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalView
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.Constraints
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.util.lerp
++import androidx.core.view.WindowCompat
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.delay
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.artwork.artwork
++import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
++import me.spica27.spicamusic.ui.widget.AudioCover
++import kotlin.math.roundToInt
++
++/** Places a child at [rect], measured while laying out so the morph doesn't recompose. */
++private fun Modifier.at(rect: () -> Rect): Modifier =
++    layout { measurable, _ ->
++        val r = rect()
++        val w = r.width.roundToInt().coerceAtLeast(0)
++        val h = r.height.roundToInt().coerceAtLeast(0)
++        val placeable = measurable.measure(Constraints.fixed(w, h))
++        layout(w, h) { placeable.place(r.left.roundToInt(), r.top.roundToInt()) }
++    }
++
++/** A line of text that moves and shrinks from the mini player to the full player. */
++private fun Modifier.textAt(
++    position: () -> Offset,
++    width: () -> Float,
++    scale: () -> Float,
++): Modifier =
++    layout { measurable, _ ->
++        val s = scale()
++        val placeable = measurable.measure(Constraints(maxWidth = (width() / s).roundToInt().coerceAtLeast(0)))
++        val p = position()
++        layout(placeable.width, placeable.height) {
++            placeable.placeWithLayer(p.x.roundToInt(), p.y.roundToInt()) {
++                scaleX = s
++                scaleY = s
++                transformOrigin = TransformOrigin(0f, 0f)
++            }
++        }
++    }
++
++/** The visible part of the sheet, growing from the pill to the whole screen. */
++private class SheetShape(
++    val pill: Rect,
++    val radius: Float,
++    val progress: Float,
++) : Shape {
++    override fun createOutline(
++        size: Size,
++        layoutDirection: LayoutDirection,
++        density: Density,
++    ): Outline =
++        Outline.Rounded(
++            RoundRect(
++                left = lerp(pill.left, 0f, progress),
++                top = 0f,
++                right = lerp(pill.right, size.width, progress),
++                bottom = lerp(pill.height, size.height, progress),
++                cornerRadius = CornerRadius(lerp(radius.coerceAtMost(pill.height / 2f), 0f, progress)),
++            ),
++        )
++}
++
++@Composable
++internal fun MochyPlayerOverlay(state: MochyPlayerState) {
++    if (!state.visible) return
++    val player = LocalPlayerViewModel.current
++    val item by player.currentMediaItem.collectAsStateWithLifecycle()
++    LaunchedEffect(item == null) { if (item == null) state.close() }
++
++    BackHandler(enabled = state.expanded) { state.close() }
++    LightStatusIcons(state)
++
++    var origin by remember { mutableStateOf(Offset.Zero) }
++    BoxWithConstraints(
++        Modifier
++            .fillMaxSize()
++            .onGloballyPositioned { origin = it.positionInRoot() }
++            // Nothing behind the player gets touches.
++            .pointerInput(Unit) { detectTapGestures {} }
++            .pointerInput(state) {
++                val tracker = VelocityTracker()
++                var travelled = 0f
++                var wasOpen = true
++                detectVerticalDragGestures(
++                    onDragStart = {
++                        tracker.resetTracking()
++                        travelled = 0f
++                        wasOpen = state.expanded
++                        state.grab()
++                    },
++                    onDragEnd = { state.release(tracker.calculateVelocity().y, travelled, wasOpen, density) },
++                    onDragCancel = { state.release(0f, travelled, wasOpen, density) },
++                ) { change, amount ->
++                    change.consume()
++                    tracker.addPosition(change.uptimeMillis, change.position)
++                    travelled += amount
++                    state.drag(amount)
++                }
++            },
++    ) {
++        val density = LocalDensity.current
++        val d = density.density
++        val w = constraints.maxWidth.toFloat()
++        val h = constraints.maxHeight.toFloat()
++        val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
++        val statusTop = WindowInsets.statusBars.getTop(density).toFloat()
++
++        val pill = state.pill.translate(-origin)
++
++        // Mini player parts, relative to the pill's top left corner of the screen column.
++        fun local(r: Rect) = r.translate(-origin).translate(0f, -pill.top)
++
++        // Full player positions.
++        val textTop = minOf(h * 0.58f, h - navBottom - 260f * d)
++        val centerY = textTop + 142f * d
++        val fullUnit = (maxWidth / 1172f).coerceIn(0.18.dp, 0.42.dp).value * d
++        val touch = 76f * d
++
++        fun button(centerX: Float) = Rect(centerX - touch / 2f, centerY - touch / 2f, centerX + touch / 2f, centerY + touch / 2f)
++
++        val p = { state.progress.value }
++        val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
++        val colors = MaterialTheme.colorScheme
++
++        Box(
++            Modifier
++                .fillMaxSize()
++                .graphicsLayer {
++                    translationY = lerp(pill.top, 0f, p())
++                    shape = SheetShape(pill, state.pillRadius, p())
++                    clip = true
++                }.background(colors.surfaceContainerHigh),
++        ) {
++            val artwork = item?.mediaMetadata?.artwork()
++            // Blurred cover behind everything.
++            Box(
++                Modifier.fillMaxSize().graphicsLayer {
++                    alpha = (p() * 2.5f).coerceIn(0f, 1f)
++                    val s = 1.1f - 0.1f * p()
++                    scaleX = s
++                    scaleY = s
++                },
++            ) {
++                AudioCover(artwork = artwork, modifier = Modifier.fillMaxSize().blur(60.dp))
++                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
++            }
++
++            // The cover grows out of the mini player and fades into the backdrop.
++            val miniArt = local(state.art)
++            AudioCover(
++                artwork = artwork,
++                modifier =
++                    Modifier
++                        .at { lerp(miniArt, Rect(0f, 0f, w, textTop + 12f * d), p()) }
++                        .graphicsLayer {
++                            compositingStrategy = CompositingStrategy.Offscreen
++                            shape =
++                                androidx.compose.foundation.shape.RoundedCornerShape(
++                                    lerp(state.artRadius, 0f, p()),
++                                )
++                            clip = true
++                        }.drawWithContent {
++                            drawContent()
++                            val from = lerp(1f, 0.68f, p())
++                            if (from < 0.999f) {
++                                drawRect(
++                                    Brush.verticalGradient(
++                                        listOf(Color.Black, Color.Transparent),
++                                        startY = size.height * from,
++                                        endY = size.height,
++                                    ),
++                                    blendMode = BlendMode.DstIn,
++                                )
++                            }
++                        },
++            )
++
++            if (showControls) {
++                Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p() - 0.25f) / 0.6f).coerceIn(0f, 1f) }) {
++                    FullControls(
++                        state = state,
++                        top = with(density) { statusTop.toDp() },
++                        textTop = with(density) { textTop.toDp() },
++                        volumeTop = with(density) { minOf(h - navBottom - 58f * d, centerY + 56f * d).toDp() },
++                    )
++                }
++            }
++
++            // Title and artist travel with the cover.
++            val at = p()
++            val textColor = lerp(colors.onSurface, Color.White, at)
++            val subColor = lerp(colors.onSurfaceVariant, Color.White.copy(alpha = 0.75f), at)
++            val miniTitle = local(state.title)
++            val miniArtist = local(state.artist)
++            val fullWidth = w - 140f * d
++            Text(
++                text = item?.mediaMetadata?.title?.toString().orEmpty(),
++                color = textColor,
++                fontSize = 24.sp,
++                fontWeight = FontWeight.Bold,
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++                modifier =
++                    Modifier.textAt(
++                        position = { androidx.compose.ui.geometry.lerp(miniTitle.topLeft, Offset(24f * d, textTop), p()) },
++                        width = { lerp(miniTitle.width, fullWidth, p()) },
++                        scale = { lerp(state.titleSize / 24f, 1f, p()) },
++                    ),
++            )
++            val hasMiniArtist = state.artist != Rect.Zero
++            Text(
++                text = item?.mediaMetadata?.artist?.toString().orEmpty(),
++                color = subColor,
++                fontSize = 16.sp,
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++                modifier =
++                    Modifier
++                        .graphicsLayer { alpha = if (hasMiniArtist) 1f else p() }
++                        .textAt(
++                            position = {
++                                val start = if (hasMiniArtist) miniArtist.topLeft else miniTitle.bottomLeft
++                                androidx.compose.ui.geometry.lerp(start, Offset(24f * d, textTop + 34f * d), p())
++                            },
++                            width = { lerp(miniTitle.width, fullWidth, p()) },
++                            scale = { lerp((state.titleSize - 2f) / 16f, 1f, p()) },
++                        ),
++            )
++
++            // Buttons travel from the mini player to the middle.
++            val playing by player.isPlaying.collectAsStateWithLifecycle()
++            val miniPlay = local(state.play)
++            val hasMiniNext = state.next != Rect.Zero
++            val miniNext = if (hasMiniNext) local(state.next) else miniPlay
++            val playUnit = state.icon * d * 0.9f / 131.26f
++            val skipUnit = state.icon * d * 1.5f / 157.32f
++            MochyPlayButton(
++                playing = playing,
++                color = textColor,
++                description = stringResource(R.string.mini_play),
++                onClick = { player.togglePlayPause() },
++                modifier = Modifier.at { lerp(miniPlay, button(w * 0.5f), p()) },
++                unit = { lerp(playUnit, fullUnit, p()) },
++            )
++            MochySkipButton(
++                backwards = false,
++                color = textColor,
++                description = stringResource(R.string.mini_skip),
++                onClick = { player.skipToNext() },
++                modifier =
++                    Modifier
++                        .graphicsLayer { alpha = if (hasMiniNext) 1f else p() }
++                        .at { lerp(miniNext, button(w * 0.785f), p()) },
++                unit = { lerp(skipUnit, fullUnit, p()) },
++            )
++            if (showControls) {
++                MochySkipButton(
++                    backwards = true,
++                    color = Color.White,
++                    description = stringResource(R.string.mochy_previous),
++                    onClick = { player.skipToPrevious() },
++                    modifier =
++                        Modifier
++                            .graphicsLayer { alpha = ((p() - 0.6f) * 2.5f).coerceIn(0f, 1f) }
++                            .at { button(w * 0.215f) },
++                    unit = { fullUnit },
++                )
++            }
++        }
++    }
++}
++
++/** Parts that only exist on the full player: arrow, like, seek bar, volume. */
++@Composable
++private fun BoxScope.FullControls(
++    state: MochyPlayerState,
++    top: androidx.compose.ui.unit.Dp,
++    textTop: androidx.compose.ui.unit.Dp,
++    volumeTop: androidx.compose.ui.unit.Dp,
++) {
++    val player = LocalPlayerViewModel.current
++    val liked by player.currentSongIsLike.collectAsStateWithLifecycle()
++    val duration by player.currentDuration.collectAsStateWithLifecycle()
++    val context = LocalContext.current
++    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
++    val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
++
++    var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
++    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
++    var seekDrag by remember { mutableStateOf<Float?>(null) }
++    var volumeDrag by remember { mutableStateOf<Float?>(null) }
++    LaunchedEffect(Unit) {
++        while (true) {
++            position = player.getCurrentPositionMs()
++            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
++            delay(250)
++        }
++    }
++    val sliderColors =
++        SliderDefaults.colors(
++            thumbColor = Color.White,
++            activeTrackColor = Color.White,
++            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
++        )
++
++    IconButton(onClick = { state.close() }, modifier = Modifier.align(Alignment.TopCenter).padding(top = top)) {
++        Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.mochy_close), tint = Color.White)
++    }
++    IconButton(
++        onClick = { player.toggleLikeCurrentSong() },
++        modifier = Modifier.align(Alignment.TopEnd).padding(top = textTop + 6.dp, end = 16.dp),
++    ) {
++        Icon(
++            imageVector = if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
++            contentDescription = stringResource(R.string.mochy_like),
++            tint = Color.White,
++        )
++    }
++    Column(Modifier.fillMaxWidth().padding(top = textTop + 58.dp, start = 24.dp, end = 24.dp)) {
++        val total = duration.coerceAtLeast(1L).toFloat()
++        val shown = (seekDrag ?: position.toFloat()).coerceIn(0f, total)
++        Slider(
++            value = shown,
++            onValueChange = { seekDrag = it },
++            onValueChangeFinished = {
++                seekDrag?.let {
++                    player.seekTo(it.toLong())
++                    position = it.toLong()
++                }
++                seekDrag = null
++            },
++            valueRange = 0f..total,
++            colors = sliderColors,
++            modifier = Modifier.height(28.dp),
++        )
++        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
++            val style = MaterialTheme.typography.labelSmall
++            Text(time(shown.toLong()), color = Color.White.copy(alpha = 0.7f), style = style)
++            Text(time(duration), color = Color.White.copy(alpha = 0.7f), style = style)
++        }
++    }
++    Row(
++        Modifier.fillMaxWidth().padding(top = volumeTop, start = 24.dp, end = 24.dp),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        Icon(Icons.AutoMirrored.Filled.VolumeDown, null, tint = Color.White)
++        Slider(
++            value = volumeDrag ?: volume.toFloat(),
++            onValueChange = {
++                volumeDrag = it
++                audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.roundToInt(), 0)
++            },
++            onValueChangeFinished = {
++                volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
++                volumeDrag = null
++            },
++            valueRange = 0f..maxVolume.toFloat(),
++            colors = sliderColors,
++            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
++        )
++        Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = Color.White)
++    }
++}
++
++private fun time(ms: Long): String {
++    val s = (ms / 1000).coerceAtLeast(0)
++    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
++}
++
++/** White status bar icons while the dark player covers the screen. */
++@Composable
++private fun LightStatusIcons(state: MochyPlayerState) {
++    val view = LocalView.current
++    val covering by remember { derivedStateOf { state.progress.value > 0.6f } }
++    DisposableEffect(view, covering) {
++        val apply = covering
++        val window = (view.context as? Activity)?.window
++        val controller = window?.let { WindowCompat.getInsetsController(it, view) }
++        val before = controller?.isAppearanceLightStatusBars
++        if (apply) controller?.isAppearanceLightStatusBars = false
++        onDispose { if (apply && before != null) controller?.isAppearanceLightStatusBars = before }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
+new file mode 100644
+index 0000000..24fc589
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
+@@ -0,0 +1,103 @@
++package me.spica27.spicamusic.addons.player
++
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.spring
++import androidx.compose.runtime.Stable
++import androidx.compose.runtime.derivedStateOf
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.ui.geometry.Rect
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.CoroutineStart
++import kotlinx.coroutines.launch
++import kotlin.math.abs
++import kotlin.math.max
++
++/** Open amount of the player (0 = mini player, 1 = full) and where the mini player's parts are. */
++@Stable
++internal class MochyPlayerState(
++    private val scope: CoroutineScope,
++) {
++    val progress = Animatable(0f, visibilityThreshold = 0.0005f).apply { updateBounds(0f, 1f) }
++
++    // Reported by the mini player, in root pixels. The morph starts from these.
++    var pill by mutableStateOf(Rect.Zero)
++    var art by mutableStateOf(Rect.Zero)
++    var title by mutableStateOf(Rect.Zero)
++    var artist by mutableStateOf(Rect.Zero)
++    var play by mutableStateOf(Rect.Zero)
++    var next by mutableStateOf(Rect.Zero)
++    var pillRadius by mutableFloatStateOf(0f)
++    var artRadius by mutableFloatStateOf(0f)
++    var titleSize by mutableFloatStateOf(16f)
++    var icon by mutableFloatStateOf(24f)
++
++    /** Where the player was last sent. */
++    var expanded by mutableStateOf(false)
++        private set
++
++    val visible by derivedStateOf { expanded || progress.value > 0.001f }
++
++    private var held = 0f
++
++    fun open() {
++        expanded = true
++        // Mochy's sheet spring.
++        scope.launch { progress.animateTo(1f, spring(dampingRatio = 0.98f, stiffness = 240f)) }
++    }
++
++    fun close() {
++        expanded = false
++        scope.launch { progress.animateTo(0f, spring(dampingRatio = 0.98f, stiffness = 240f)) }
++    }
++
++    /** A finger takes the sheet. */
++    fun grab() {
++        held = progress.value
++        scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.stop() }
++    }
++
++    /** [dy] in px, down is positive. */
++    fun drag(dy: Float) {
++        val span = pill.top.coerceAtLeast(1f)
++        held = (held - dy / span).coerceIn(0f, 1f)
++        val target = held
++        scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.snapTo(target) }
++    }
++
++    /**
++     * Mochy's release rule: a fast finger wins, else it needs 36dp of travel.
++     * [velocity] is px/s and [travelled] px, both down positive.
++     */
++    fun release(
++        velocity: Float,
++        travelled: Float,
++        wasOpen: Boolean,
++        density: Float,
++    ) {
++        val speed = 300f * density
++        val far = 36f * density
++        val open =
++            when {
++                velocity < -speed -> true
++                velocity > speed -> false
++                wasOpen -> travelled <= far
++                else -> -travelled > far
++            }
++        val target = if (open) 1f else 0f
++        val v = -velocity / pill.top.coerceAtLeast(1f)
++        val distance = abs(target - held)
++        val toward = if (open) v else -v
++        val omega =
++            max(15.5f, if (distance > 0.01f && toward > 0f) toward / distance else 0f).coerceAtMost(42f)
++        expanded = open
++        scope.launch {
++            progress.animateTo(target, spring(dampingRatio = 1f, stiffness = omega * omega), initialVelocity = v)
++        }
++    }
++}
++
++internal val LocalMochyPlayer = staticCompositionLocalOf<MochyPlayerState?> { null }
+diff --git a/app/src/main/res/drawable/mochy_transport_play.xml b/app/src/main/res/drawable/mochy_transport_play.xml
+new file mode 100644
+index 0000000..dbb7275
+--- /dev/null
++++ b/app/src/main/res/drawable/mochy_transport_play.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- the play triangle from the transport frame (Frame 7.svg), moved to the origin -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="26.42dp"
++    android:viewportWidth="119.25"
++    android:viewportHeight="131.26">
++    <group
++        android:translateX="-392.75"
++        android:translateY="-14.87">
++        <path
++            android:fillColor="#FFFFFFFF"
++            android:pathData="M501.5 62.3135C515.5 70.3964 515.5 90.6036 501.5 98.6865L424.25 143.287C410.25 151.37 392.75 141.266 392.75 125.1L392.75 35.8997C392.75 19.7339 410.25 9.63025 424.25 17.7132L501.5 62.3135Z" />
++    </group>
++</vector>
+diff --git a/app/src/main/res/drawable/mochy_transport_skip.xml b/app/src/main/res/drawable/mochy_transport_skip.xml
+new file mode 100644
+index 0000000..b3671bc
+--- /dev/null
++++ b/app/src/main/res/drawable/mochy_transport_skip.xml
+@@ -0,0 +1,15 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- one triangle of the skip button from the transport frame (Frame 7.svg), moved to the origin; back is it mirrored -->
++<vector xmlns:android="http://schemas.android.com/apk/res/android"
++    android:width="24dp"
++    android:height="29.07dp"
++    android:viewportWidth="96.32"
++    android:viewportHeight="116.66">
++    <group
++        android:translateX="-756.25"
++        android:translateY="-22.67">
++        <path
++            android:fillColor="#FFFFFFFF"
++            android:pathData="M845.767 68.4406C854.832 74.36 854.832 87.64 845.767 93.5594L779.451 136.864C769.474 143.379 756.25 136.22 756.25 124.304L756.25 37.6958C756.25 25.78 769.474 18.6214 779.451 25.1364L845.767 68.4406Z" />
++    </group>
++</vector>
+diff --git a/app/src/main/res/values/strings_mochy_player.xml b/app/src/main/res/values/strings_mochy_player.xml
+new file mode 100644
+index 0000000..04bfb94
+--- /dev/null
++++ b/app/src/main/res/values/strings_mochy_player.xml
+@@ -0,0 +1,6 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="mochy_close">Close player</string>
++    <string name="mochy_like">Like</string>
++    <string name="mochy_previous">Previous song</string>
++</resources>
