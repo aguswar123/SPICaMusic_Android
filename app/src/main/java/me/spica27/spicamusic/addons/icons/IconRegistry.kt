@@ -281,4 +281,5 @@ internal val IconRegistry: List<IconEntry> by lazy {
         e(Icons.Rounded.RSwapHoriz, IconGroup.Shared),
         e(Icons.Filled.FExtension, IconGroup.AddOns),
         e(Icons.Filled.FRefresh, IconGroup.AddOns),
+    ).distinctBy { it.id }.sortedBy { it.group.ordinal }
 }
