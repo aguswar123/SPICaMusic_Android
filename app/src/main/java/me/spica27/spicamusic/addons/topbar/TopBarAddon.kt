@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.topbar
 
+import me.spica27.spicamusic.addons.morph.MorphSortSpec
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -96,6 +97,9 @@ class TopBarControls(
         if (searching) closeSearchRequested = true else searchRequested = true
     }
     var sortRequest by mutableStateOf<PopupAnchor?>(null)
+
+    /** Set by the Music page when the Morph sort menu replaces the original one. */
+    var morphSort by mutableStateOf<MorphSortSpec?>(null)
 }
 
 /** What the original pages read. [active] false = show the original headers. */

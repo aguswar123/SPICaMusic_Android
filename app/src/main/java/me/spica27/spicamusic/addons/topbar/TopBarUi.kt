@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.topbar
 
+import me.spica27.spicamusic.addons.morph.TopMorphSortButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateDp
@@ -290,7 +291,10 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(v.getValue(TopOpt.Gap).dp),
         ) {
-            TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir) { anchor ->
+            val morphSort = if (page == HomePage.Music) ctrl.morphSort else null
+            if (morphSort != null) {
+                TopMorphSortButton(morphSort, h, shape, iconSize)
+            } else TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir) { anchor ->
                 when (page) {
                     HomePage.Finder ->
                         frequent.firstOrNull()?.let {

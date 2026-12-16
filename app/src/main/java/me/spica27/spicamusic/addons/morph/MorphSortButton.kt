@@ -4,13 +4,18 @@ import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -22,22 +27,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
 import me.spica27.spicamusic.addons.morph.engine.GlassMenuAndroidView
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
-import me.spica27.spicamusic.ui.dialog.SortMenuOption
 
-/** What the Music page sort menu offers, so the Morph button can show the same options. */
+/** The Morph sort menu of the Music page. Built by addons/library/MusicSort.kt. */
 class MorphSortSpec(
-    val options: List<SortMenuOption>,
-    val selectedId: String,
+    val items: List<GlassMenuItemRecord>,
     val onSelect: (String) -> Unit,
 )
 
 /**
- * Hook for MusicPage: when the Morph add-on is active it shows the glass sort button,
+ * Hook for MusicPage: with a Morph menu ([spec]) it shows the glass sort button,
  * otherwise the original button ([fallback]).
  */
 @Composable
@@ -50,38 +52,35 @@ fun MorphSortSlot(
         fallback()
         return
     }
-    // Unbound for now: always the original button. MorphSortButton below is kept for later.
-    fallback()
+    val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    MorphGlassButton(
+        items = spec.items,
+        tint = tint.toArgb(),
+        label = stringResource(R.string.music_sort_cd),
+        onSelect = spec.onSelect,
+    )
 }
 
-private fun iconFor(id: String): String? =
-    when {
-        id.startsWith("title") || id.startsWith("name") -> "sort"
-        id.startsWith("duration") -> "clock"
-        id.startsWith("count") -> "list"
-        else -> null
-    }
-
+/** The top bar's sort button when the Morph menu is used. */
 @Composable
-private fun MorphSortButton(
+internal fun TopMorphSortButton(
     spec: MorphSortSpec,
-    active: Boolean,
+    size: Dp,
+    shape: Shape,
+    iconSize: Dp,
 ) {
-    val select = rememberUpdatedState(spec.onSelect)
-    val titles = spec.options.map { stringResource(it.labelRes) }
-    val items =
-        remember(spec.options, spec.selectedId, titles) {
-            spec.options.mapIndexed { i, o ->
-                GlassMenuItemRecord(id = o.id, title = titles[i], icon = iconFor(o.id), checked = o.id == spec.selectedId)
-            }
-        }
-    val tint = (if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).toArgb()
-    MorphGlassButton(
-        items = items,
-        tint = tint,
-        label = stringResource(R.string.music_sort_cd),
-        onSelect = { select.value(it) },
-    )
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        // Backing for when the Morph glass is off and the trigger draws only its icon.
+        Box(Modifier.matchParentSize().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
+        MorphGlassButton(
+            items = spec.items,
+            tint = MaterialTheme.colorScheme.onSurface.toArgb(),
+            label = stringResource(R.string.music_sort_cd),
+            onSelect = spec.onSelect,
+            buttonSize = size,
+            iconPadding = (size - iconSize) / 2f,
+        )
+    }
 }
 
 /** The glass trigger button with the Morph menu. Used by the Music sort button and the demo button. */

@@ -83,6 +83,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -131,6 +132,7 @@ import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.morph.MorphSortSlot
 import me.spica27.spicamusic.addons.morph.MorphSortSpec
+import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.ui.home.HomeViewModel
@@ -394,11 +396,16 @@ fun MusicPage(
         }
     }
 
-    val sortedSongs = remember(allSongs, songSortMode) { allSongs.sortedWith(songSortMode.comparator) }
-    val sortedAlbums = remember(albums, albumSortMode) { albums.sortedWith(albumSortMode.comparator) }
-    val sortedArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
+    val originalSongs = remember(allSongs, songSortMode) { allSongs.sortedWith(songSortMode.comparator) }
+    val originalAlbums = remember(albums, albumSortMode) { albums.sortedWith(albumSortMode.comparator) }
+    val originalArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
+    // Add-on hook (Main screen UI + Morph): its own sort orders. Null keeps the original ones.
+    val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
+    val sortedSongs = addonSort?.songs ?: originalSongs
+    val sortedAlbums = addonSort?.albums ?: originalAlbums
+    val sortedArtists = addonSort?.artists ?: originalArtists
     val sortIsDefault =
-        when (browseTab) {
+        addonSort?.isDefault ?: when (browseTab) {
             MusicBrowserTab.Songs -> songSortMode == SongSortMode.TitleAsc
             MusicBrowserTab.Albums -> albumSortMode == AlbumSortMode.TitleAsc
             MusicBrowserTab.Artists -> artistSortMode == ArtistSortMode.NameAsc
@@ -479,16 +486,9 @@ fun MusicPage(
         backStack.add(route)
     }
 
-    // Add-on hook (Morph): the same sort options for the glass sort button.
-    val morphSort =
-        when (browseTab) {
-            MusicBrowserTab.Songs ->
-                MorphSortSpec(SongSortMode.entries.map { it.option }, songSortMode.option.id, homeViewModel::setMusicSongSortId)
-            MusicBrowserTab.Albums ->
-                MorphSortSpec(AlbumSortMode.entries.map { it.option }, albumSortMode.option.id, homeViewModel::setMusicAlbumSortId)
-            MusicBrowserTab.Artists ->
-                MorphSortSpec(ArtistSortMode.entries.map { it.option }, artistSortMode.option.id, homeViewModel::setMusicArtistSortId)
-        }
+    // Add-on hook (Morph): the menu of the glass sort button, here and in the top bar.
+    val morphSort = addonSort?.menu
+    SideEffect { topBarHost.controls.morphSort = if (isSearchMode) null else morphSort }
 
     // Add-on hook (Top bar): the top bar picks the view, starts search and opens the sort menu.
     LaunchedEffect(topBarHost.active, topBarHost.controls.musicView) {

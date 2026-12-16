@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="msort_ascending">Ascending</string>
+  <string name="msort_descending">Descending</string>
+  <string name="msort_name">Name</string>
+  <string name="msort_album">Album</string>
+  <string name="msort_artist">Artist</string>
+  <string name="msort_duration">Duration</string>
+  <string name="msort_year">Year</string>
+  <string name="msort_date_modified">Date modified</string>
+  <string name="msort_date_added">Date added</string>
+  <string name="msort_song_count">Song count</string>
+  <string name="msort_album_count">Album count</string>
+</resources>
