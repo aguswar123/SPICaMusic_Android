@@ -13,6 +13,7 @@ import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
+import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier

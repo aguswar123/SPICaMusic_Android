@@ -16,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
+import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -62,6 +62,7 @@ import me.spica27.spicamusic.ui.home.page.LibraryPage
 import me.spica27.spicamusic.ui.home.page.MusicPage
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import org.koin.compose.viewmodel.koinActivityViewModel
+import me.spica27.spicamusic.addons.icons.IconsEntryCard
 import me.spica27.spicamusic.addons.library.LibraryEntryCard
 import me.spica27.spicamusic.addons.morph.MorphEntryRow
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -132,6 +133,7 @@ fun MainScreenUiScreen() {
                 MorphEntryRow()
             }
         }
+        item(key = "icons") { IconsEntryCard() }
         item(key = "top_bar") { TopBarSettingsCard() }
         item(key = "mini_player") { MiniPlayerSettingsCard() }
         item(key = "bottom_bar") { BottomBarSettingsCard() }

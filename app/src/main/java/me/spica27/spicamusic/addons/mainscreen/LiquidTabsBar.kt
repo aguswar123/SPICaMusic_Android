@@ -9,7 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
+import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.paint
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import me.spica27.spicamusic.addons.icons.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.addons.topbar.MusicViewMenu
@@ -154,7 +154,7 @@ internal fun LiquidTabsBar(
                     Box(
                         Modifier
                             .size(iconSize)
-                            .paint(painter, colorFilter = ColorFilter.tint(tint), contentScale = ContentScale.Fit),
+                            .paint(painter, colorFilter = me.spica27.spicamusic.addons.icons.iconColorFilter(painter, tint), contentScale = ContentScale.Fit),
                     )
                 }
             }
