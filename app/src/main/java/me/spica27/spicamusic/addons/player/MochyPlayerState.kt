@@ -1,0 +1,103 @@
+package me.spica27.spicamusic.addons.player
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Rect
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+
+/** Open amount of the player (0 = mini player, 1 = full) and where the mini player's parts are. */
+@Stable
+internal class MochyPlayerState(
+    private val scope: CoroutineScope,
+) {
+    val progress = Animatable(0f, visibilityThreshold = 0.0005f).apply { updateBounds(0f, 1f) }
+
+    // Reported by the mini player, in root pixels. The morph starts from these.
+    var pill by mutableStateOf(Rect.Zero)
+    var art by mutableStateOf(Rect.Zero)
+    var title by mutableStateOf(Rect.Zero)
+    var artist by mutableStateOf(Rect.Zero)
+    var play by mutableStateOf(Rect.Zero)
+    var next by mutableStateOf(Rect.Zero)
+    var pillRadius by mutableFloatStateOf(0f)
+    var artRadius by mutableFloatStateOf(0f)
+    var titleSize by mutableFloatStateOf(16f)
+    var icon by mutableFloatStateOf(24f)
+
+    /** Where the player was last sent. */
+    var expanded by mutableStateOf(false)
+        private set
+
+    val visible by derivedStateOf { expanded || progress.value > 0.001f }
+
+    private var held = 0f
+
+    fun open() {
+        expanded = true
+        // Mochy's sheet spring.
+        scope.launch { progress.animateTo(1f, spring(dampingRatio = 0.98f, stiffness = 240f)) }
+    }
+
+    fun close() {
+        expanded = false
+        scope.launch { progress.animateTo(0f, spring(dampingRatio = 0.98f, stiffness = 240f)) }
+    }
+
+    /** A finger takes the sheet. */
+    fun grab() {
+        held = progress.value
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.stop() }
+    }
+
+    /** [dy] in px, down is positive. */
+    fun drag(dy: Float) {
+        val span = pill.top.coerceAtLeast(1f)
+        held = (held - dy / span).coerceIn(0f, 1f)
+        val target = held
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.snapTo(target) }
+    }
+
+    /**
+     * Mochy's release rule: a fast finger wins, else it needs 36dp of travel.
+     * [velocity] is px/s and [travelled] px, both down positive.
+     */
+    fun release(
+        velocity: Float,
+        travelled: Float,
+        wasOpen: Boolean,
+        density: Float,
+    ) {
+        val speed = 300f * density
+        val far = 36f * density
+        val open =
+            when {
+                velocity < -speed -> true
+                velocity > speed -> false
+                wasOpen -> travelled <= far
+                else -> -travelled > far
+            }
+        val target = if (open) 1f else 0f
+        val v = -velocity / pill.top.coerceAtLeast(1f)
+        val distance = abs(target - held)
+        val toward = if (open) v else -v
+        val omega =
+            max(15.5f, if (distance > 0.01f && toward > 0f) toward / distance else 0f).coerceAtMost(42f)
+        expanded = open
+        scope.launch {
+            progress.animateTo(target, spring(dampingRatio = 1f, stiffness = omega * omega), initialVelocity = v)
+        }
+    }
+}
+
+internal val LocalMochyPlayer = staticCompositionLocalOf<MochyPlayerState?> { null }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mochy_close">Close player</string>
+    <string name="mochy_like">Like</string>
+    <string name="mochy_previous">Previous song</string>
+</resources>

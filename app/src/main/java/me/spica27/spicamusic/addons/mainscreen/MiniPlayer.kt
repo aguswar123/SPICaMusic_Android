@@ -1,22 +1,25 @@
 package me.spica27.spicamusic.addons.mainscreen
 
 import androidx.annotation.StringRes
+import me.spica27.spicamusic.addons.player.LocalMochyPlayer
+import me.spica27.spicamusic.addons.player.MochyPlayButton
+import me.spica27.spicamusic.addons.player.MochySkipButton
+import me.spica27.spicamusic.addons.player.mochyMiniGestures
+import me.spica27.spicamusic.addons.player.reportBounds
 import android.os.Build
 import androidx.compose.foundation.background
 import com.kyant.backdrop.drawBackdrop
 import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -109,7 +112,7 @@ internal data class SquircleShape(val radius: Dp, val smooth: Float) : Shape {
     }
 }
 
-/** Only play/pause and next react to touch. Tapping the rest does nothing (own player UI comes later). */
+/** Tap or pull up opens the Mochy style player, a sideways swipe skips. */
 @Composable
 internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     val v = miniValues()
@@ -133,6 +136,20 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     val glass = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val look = if (glass) rememberGlassLook() else null
 
+    // The full player grows out of these parts.
+    val mochy = LocalMochyPlayer.current
+    val density = LocalDensity.current
+    SideEffect {
+        mochy?.apply {
+            pillRadius = with(density) { dp(MiniOpt.Radius).toPx() }
+            artRadius = with(density) { dp(MiniOpt.ArtRadius).toPx() }
+            titleSize = v.getValue(MiniOpt.Title)
+            this.icon = v.getValue(MiniOpt.Icon)
+            if (!on(MiniOpt.Next)) next = Rect.Zero
+            if (!on(MiniOpt.Artist)) artist = Rect.Zero
+        }
+    }
+
     Row(
         modifier
             .navigationBarsPadding()
@@ -140,6 +157,12 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             .widthIn(max = 480.dp)
             .fillMaxWidth()
             .height(maxOf(dp(MiniOpt.Height), dp(MiniOpt.Art) + 8.dp))
+            .mochyMiniGestures(
+                state = mochy,
+                enabled = item != null,
+                onNext = { player.skipToNext() },
+                onPrevious = { player.skipToPrevious() },
+            )
             .then(
                 if (glassBackdrop != null && look != null) {
                     Modifier.drawBackdrop(
@@ -171,6 +194,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             modifier =
                 Modifier
                     .size(dp(MiniOpt.Art))
+                    .reportBounds { mochy?.art = it }
                     .clip(SquircleShape(dp(MiniOpt.ArtRadius), v.getValue(MiniOpt.ArtSquircle) / 100f)),
         )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
@@ -180,6 +204,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                 style = MaterialTheme.typography.titleMedium.copy(fontSize = title.sp, lineHeight = (title * 1.3f).sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth().reportBounds { mochy?.title = it },
             )
             val artist = item?.mediaMetadata?.artist?.toString()
             if (on(MiniOpt.Artist) && artist != null) {
@@ -193,26 +218,29 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                         ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth().reportBounds { mochy?.artist = it },
                 )
             }
         }
-        IconButton(onClick = { player.togglePlayPause() }, modifier = Modifier.size(maxOf(44.dp, icon * 1.3f))) {
-            Icon(
-                imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
-                contentDescription = stringResource(R.string.mini_play),
-                tint = colors.onSurface,
-                modifier = Modifier.requiredSize(icon * 1.3f),
-            )
-        }
+        // Mochy's transport glyphs and animations.
+        val iconPx = with(density) { icon.toPx() }
+        MochyPlayButton(
+            playing = playing,
+            color = colors.onSurface,
+            description = stringResource(R.string.mini_play),
+            onClick = { player.togglePlayPause() },
+            modifier = Modifier.size(maxOf(44.dp, icon * 1.3f)).reportBounds { mochy?.play = it },
+            unit = { iconPx * 0.9f / 131.26f },
+        )
         if (on(MiniOpt.Next)) {
-            IconButton(onClick = { player.skipToNext() }, modifier = Modifier.size(maxOf(44.dp, icon * 1.5f))) {
-                Icon(
-                    imageVector = Icons.Default.FastForward,
-                    contentDescription = stringResource(R.string.mini_skip),
-                    tint = colors.onSurface,
-                    modifier = Modifier.requiredSize(icon * 1.5f),
-                )
-            }
+            MochySkipButton(
+                backwards = false,
+                color = colors.onSurface,
+                description = stringResource(R.string.mini_skip),
+                onClick = { player.skipToNext() },
+                modifier = Modifier.size(maxOf(44.dp, icon * 1.5f)).reportBounds { mochy?.next = it },
+                unit = { iconPx * 1.5f / 157.32f },
+            )
         }
     }
 }

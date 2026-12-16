@@ -21,6 +21,13 @@ As a whole it is distributed under the GNU General Public License v3.0 only
   `feature-player-native-engine/src/main/cpp/lastwave/` with its original headers.
   More of its audio engine follows in later changes.
 
+## Mochy Music
+
+- Source: Mochy Music (`com.mochyy.mochymusic`)
+- License: GPL-3.0
+- Transport glyphs and their animations, and the player open / close motion and
+  layout, in `app/src/main/java/me/spica27/spicamusic/addons/player/`, modified in 2026.
+
 ## Glass menu (Morph)
 
 - Source: https://github.com/rit3zh/expo-glass-custom-menu

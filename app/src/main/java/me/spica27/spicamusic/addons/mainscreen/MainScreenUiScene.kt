@@ -47,6 +47,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.addons.player.LocalMochyPlayer
+import me.spica27.spicamusic.addons.player.MochyPlayerOverlay
+import me.spica27.spicamusic.addons.player.MochyPlayerState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.addons.topbar.TopBarOverlay
@@ -156,6 +159,7 @@ internal fun MainScreenUiCanvas() {
     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
     val glassBackdrop = rememberLayerBackdrop()
     val hazeBars = rememberHazeBars()
+    val mochyPlayer = remember(scope) { MochyPlayerState(scope) }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -188,7 +192,11 @@ internal fun MainScreenUiCanvas() {
             bottomBase = with(LocalDensity.current) { stackHeightPx.toDp() },
         )
         // Drawn before the settings button, so the button always stays on top.
-        CompositionLocalProvider(LocalGlassBackdrop provides glassBackdrop, LocalTopBarHost provides topBarHost) {
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides glassBackdrop,
+            LocalTopBarHost provides topBarHost,
+            LocalMochyPlayer provides mochyPlayer,
+        ) {
             AddonBottomStack(Modifier.align(Alignment.BottomCenter).onSizeChanged { stackHeightPx = it.height })
             TopBarOverlay(Modifier.align(Alignment.TopCenter))
         }
@@ -249,5 +257,7 @@ internal fun MainScreenUiCanvas() {
                 )
             }
         }
+        // Last, so the player covers the whole screen.
+        MochyPlayerOverlay(mochyPlayer)
     }
 }
