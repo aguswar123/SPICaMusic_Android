@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="pl_group_player">Player</string>
+    <string name="pl_done">Done</string>
+    <string name="pl_reset">Reset</string>
+    <string name="pl_edit">Edit layout</string>
+    <string name="pl_no_lyrics">Lyrics are not available</string>
+    <string name="pl_group_album">Album</string>
+    <string name="pl_group_title">Title, like, menu</string>
+    <string name="pl_group_progress">Lyrics, progress, time</string>
+    <string name="pl_group_controls">Playback buttons</string>
+    <string name="pl_group_volume">Volume</string>
+    <string name="pl_group_padding">Master padding</string>
+    <string name="pl_position">Position</string>
+    <string name="pl_size">Size</string>
+    <string name="pl_outline">Outline weight</string>
+    <string name="pl_outline_alpha">Outline opacity %</string>
+    <string name="pl_corner">Corner radius</string>
+    <string name="pl_title_size">Title size</string>
+    <string name="pl_artist_size">Artist size</string>
+    <string name="pl_title_gap">Title to artist padding</string>
+    <string name="pl_button_position">Button position</string>
+    <string name="pl_button_size">Button size</string>
+    <string name="pl_icon_size">Icon size</string>
+    <string name="pl_button_radius">Button radius</string>
+    <string name="pl_bar_padding">Lyrics and time padding</string>
+    <string name="pl_bar_weight">Bar weight</string>
+    <string name="pl_text_size">Lyrics, time and song info size</string>
+    <string name="pl_skip_size">Previous / Next size</string>
+    <string name="pl_play_size">Play / Pause size</string>
+    <string name="pl_side">Left / right padding</string>
+</resources>

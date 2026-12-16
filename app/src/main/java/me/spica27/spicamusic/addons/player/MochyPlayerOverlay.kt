@@ -7,21 +7,21 @@ import android.content.Context
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
-import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -29,17 +29,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -47,22 +47,29 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.MediaItem
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.widget.AudioCover
-import kotlin.math.roundToInt
+import me.spica27.spicamusic.ui.widget.FluidMusicBackground
+import me.spica27.spicamusic.ui.widget.audio_seekbar.GlowParticleSeekBar
+import me.spica27.spicamusic.utils.rememberDominantColorFromUri
 
 /** Places a child at [rect], measured while laying out so the morph doesn't recompose. */
 private fun Modifier.at(rect: () -> Rect): Modifier =
@@ -121,8 +128,11 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     LaunchedEffect(item == null) { if (item == null) state.close() }
+    val layout = rememberPlayerLayout()
+    var editing by remember { mutableStateOf(false) }
 
     BackHandler(enabled = state.expanded) { state.close() }
+    BackHandler(enabled = editing) { editing = false }
     LightStatusIcons(state)
 
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -132,7 +142,9 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
             .onGloballyPositioned { origin = it.positionInRoot() }
             // Nothing behind the player gets touches.
             .pointerInput(Unit) { detectTapGestures {} }
-            .pointerInput(state) {
+            .pointerInput(state, editing) {
+                // No pull-to-close while the settings are open.
+                if (editing) return@pointerInput
                 val tracker = VelocityTracker()
                 var travelled = 0f
                 var wasOpen = true
@@ -157,188 +169,255 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
         val d = density.density
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
-        val navBottom = WindowInsets.navigationBars.getBottom(density).toFloat()
-        val statusTop = WindowInsets.statusBars.getTop(density).toFloat()
+
+        // One unit of the approved 392 x 871 layout, in pixels.
+        val u = minOf(w / 392f, h / 871f)
+        val ox = (w - 392f * u) / 2f
+
+        fun x(units: Float) = ox + units * u
+
+        fun dpOf(px: Float) = with(density) { px.toDp() }
+
+        fun spOf(px: Float) = with(density) { px.toSp() }
+
+        val side = layout[PlayerOpt.Side]
+        val artSide = minOf(layout[PlayerOpt.ArtSize], 392f - 2f * side) * u
+        val artTop = layout[PlayerOpt.ArtY] * u
+        val fullArt = Rect((w - artSide) / 2f, artTop, (w + artSide) / 2f, artTop + artSide)
+        val artRadius = layout[PlayerOpt.ArtRadius] * u
+
+        val titlePx = layout[PlayerOpt.TitleSize] * u
+        val artistPx = layout[PlayerOpt.ArtistSize] * u
+        val titleTop = layout[PlayerOpt.TitleY] * u
+        val artistTop = titleTop + titlePx * 1.3f + layout[PlayerOpt.TitleGap] * u
+        val textWidth = (392f - 2f * side - 2f * layout[PlayerOpt.ButtonSize] - 24f) * u
+
+        val controlY = layout[PlayerOpt.ControlY] * u
+        val playSize = layout[PlayerOpt.PlaySize] * u
+        val skipSize = layout[PlayerOpt.SkipSize] * u
+
+        fun button(
+            centerX: Float,
+            size: Float,
+        ): Rect {
+            val half = maxOf(size, 76f * u) / 2f
+            return Rect(centerX - half, controlY - half, centerX + half, controlY + half)
+        }
 
         val pill = state.pill.translate(-origin)
 
-        // Mini player parts, relative to the pill's top left corner of the screen column.
+        // Mini player parts, relative to the pill's top.
         fun local(r: Rect) = r.translate(-origin).translate(0f, -pill.top)
-
-        // Full player positions.
-        val textTop = minOf(h * 0.58f, h - navBottom - 260f * d)
-        val centerY = textTop + 142f * d
-        val fullUnit = (maxWidth / 1172f).coerceIn(0.18.dp, 0.42.dp).value * d
-        val touch = 76f * d
-
-        fun button(centerX: Float) = Rect(centerX - touch / 2f, centerY - touch / 2f, centerX + touch / 2f, centerY + touch / 2f)
 
         val p = { state.progress.value }
         val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
         val colors = MaterialTheme.colorScheme
+        val artworkUri = item?.mediaMetadata?.artworkUri
+        val coverColor = rememberDominantColorFromUri(uri = artworkUri, fallbackColor = colors.primary)
+        val accent = lerp(coverColor, Color.White, 0.6f)
 
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    translationY = lerp(pill.top, 0f, p())
-                    shape = SheetShape(pill, state.pillRadius, p())
-                    clip = true
-                }.background(colors.surfaceContainerHigh),
-        ) {
-            val artwork = item?.mediaMetadata?.artwork()
-            // Blurred cover behind everything.
-            Box(
-                Modifier.fillMaxSize().graphicsLayer {
-                    alpha = (p() * 2.5f).coerceIn(0f, 1f)
-                    val s = 1.1f - 0.1f * p()
-                    scaleX = s
-                    scaleY = s
+                    // While editing, the whole player shrinks into the space above the settings.
+                    if (editing) {
+                        scaleX = 0.54f
+                        scaleY = 0.54f
+                        transformOrigin = TransformOrigin(0.5f, 0f)
+                    }
                 },
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        translationY = lerp(pill.top, 0f, p())
+                        shape = SheetShape(pill, state.pillRadius, p())
+                        clip = true
+                    }.background(colors.surfaceContainerHigh),
             ) {
-                AudioCover(artwork = artwork, modifier = Modifier.fillMaxSize().blur(60.dp))
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
-            }
+                // The app's "Player Background" setting, always with the dark palette.
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = (p() * 2.5f).coerceIn(0f, 1f) }) {
+                    MaterialTheme(colorScheme = darkColorScheme(primary = colors.primary)) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+                        FluidMusicBackground(
+                            modifier = Modifier.fillMaxSize(),
+                            coverColor = coverColor,
+                            isDarkMode = true,
+                            coverUri = { artworkUri },
+                        )
+                    }
+                }
 
-            // The cover grows out of the mini player and fades into the backdrop.
-            val miniArt = local(state.art)
-            AudioCover(
-                artwork = artwork,
-                modifier =
-                    Modifier
-                        .at { lerp(miniArt, Rect(0f, 0f, w, textTop + 12f * d), p()) }
-                        .graphicsLayer {
-                            compositingStrategy = CompositingStrategy.Offscreen
-                            shape =
-                                androidx.compose.foundation.shape.RoundedCornerShape(
-                                    lerp(state.artRadius, 0f, p()),
-                                )
-                            clip = true
-                        }.drawWithContent {
-                            drawContent()
-                            val from = lerp(1f, 0.68f, p())
-                            if (from < 0.999f) {
-                                drawRect(
-                                    Brush.verticalGradient(
-                                        listOf(Color.Black, Color.Transparent),
-                                        startY = size.height * from,
-                                        endY = size.height,
-                                    ),
-                                    blendMode = BlendMode.DstIn,
-                                )
-                            }
-                        },
-            )
+                // The cover grows out of the mini player.
+                val miniArt = local(state.art)
+                AudioCover(
+                    artwork = item?.mediaMetadata?.artwork(),
+                    modifier =
+                        Modifier
+                            .at { lerp(miniArt, fullArt, p()) }
+                            .graphicsLayer {
+                                shape = RoundedCornerShape(lerp(state.artRadius, artRadius, p()))
+                                clip = true
+                            }.drawWithContent {
+                                drawContent()
+                                // Outline on top of the picture, so the picture keeps its size.
+                                val line = layout[PlayerOpt.ArtLine] * u * p()
+                                if (line > 0f) {
+                                    val radius = (lerp(state.artRadius, artRadius, p()) - line / 2f).coerceAtLeast(0f)
+                                    drawRoundRect(
+                                        color = Color.White.copy(alpha = layout[PlayerOpt.ArtLineAlpha] / 100f),
+                                        topLeft = Offset(line / 2f, line / 2f),
+                                        size = Size(size.width - line, size.height - line),
+                                        cornerRadius = CornerRadius(radius),
+                                        style = Stroke(line),
+                                    )
+                                }
+                            },
+                )
 
-            if (showControls) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p() - 0.25f) / 0.6f).coerceIn(0f, 1f) }) {
-                    FullControls(
-                        state = state,
-                        top = with(density) { statusTop.toDp() },
-                        textTop = with(density) { textTop.toDp() },
-                        volumeTop = with(density) { minOf(h - navBottom - 58f * d, centerY + 56f * d).toDp() },
+                if (showControls) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p() - 0.25f) / 0.6f).coerceIn(0f, 1f) }) {
+                        FullControls(layout = layout, u = u, ox = ox, accent = accent, onEdit = { editing = true })
+                    }
+                }
+
+                // Title and artist travel with the cover.
+                val at = p()
+                val textColor = lerp(colors.onSurface, Color.White, at)
+                val subColor = lerp(colors.onSurfaceVariant, Color.White, at)
+                val miniTitle = local(state.title)
+                val miniArtist = local(state.artist)
+                val miniTitlePx = state.titleSize * d * density.fontScale
+                val miniArtistPx = (state.titleSize - 2f) * d * density.fontScale
+
+                fun lineStyle(px: Float) =
+                    TextStyle(
+                        fontSize = spOf(px),
+                        lineHeight = spOf(px * 1.3f),
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                    )
+
+                Text(
+                    text = item?.mediaMetadata?.title?.toString().orEmpty(),
+                    color = textColor,
+                    style = lineStyle(titlePx),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier.textAt(
+                            position = { androidx.compose.ui.geometry.lerp(miniTitle.topLeft, Offset(x(side), titleTop), p()) },
+                            width = { lerp(miniTitle.width, textWidth, p()) },
+                            scale = { lerp(miniTitlePx / titlePx, 1f, p()) },
+                        ),
+                )
+                val hasMiniArtist = state.artist != Rect.Zero
+                Text(
+                    text = item?.mediaMetadata?.artist?.toString().orEmpty(),
+                    color = subColor,
+                    style = lineStyle(artistPx),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier =
+                        Modifier
+                            .graphicsLayer { alpha = if (hasMiniArtist) 1f else p() }
+                            .textAt(
+                                position = {
+                                    val start = if (hasMiniArtist) miniArtist.topLeft else miniTitle.bottomLeft
+                                    androidx.compose.ui.geometry.lerp(start, Offset(x(side), artistTop), p())
+                                },
+                                width = { lerp(miniTitle.width, textWidth, p()) },
+                                scale = { lerp(miniArtistPx / artistPx, 1f, p()) },
+                            ),
+                )
+
+                // Buttons travel from the mini player to their place.
+                val playing by player.isPlaying.collectAsStateWithLifecycle()
+                val miniPlay = local(state.play)
+                val hasMiniNext = state.next != Rect.Zero
+                val miniNext = if (hasMiniNext) local(state.next) else miniPlay
+                val miniPlayUnit = state.icon * d * 0.9f / 131.26f
+                val miniSkipUnit = state.icon * d * 1.5f / 157.32f
+                MochyPlayButton(
+                    playing = playing,
+                    color = textColor,
+                    description = stringResource(R.string.mini_play),
+                    onClick = { player.togglePlayPause() },
+                    modifier = Modifier.at { lerp(miniPlay, button(x(196f), playSize), p()) },
+                    unit = { lerp(miniPlayUnit, playSize / 131.26f, p()) },
+                )
+                MochySkipButton(
+                    backwards = false,
+                    color = textColor,
+                    description = stringResource(R.string.mini_skip),
+                    onClick = { player.skipToNext() },
+                    modifier =
+                        Modifier
+                            .graphicsLayer { alpha = if (hasMiniNext) 1f else p() }
+                            .at { lerp(miniNext, button(x(338f - side), skipSize), p()) },
+                    unit = { lerp(miniSkipUnit, skipSize / 157.32f, p()) },
+                )
+                if (showControls) {
+                    MochySkipButton(
+                        backwards = true,
+                        color = Color.White,
+                        description = stringResource(R.string.mochy_previous),
+                        onClick = { player.skipToPrevious() },
+                        modifier =
+                            Modifier
+                                .graphicsLayer { alpha = ((p() - 0.6f) * 2.5f).coerceIn(0f, 1f) }
+                                .at { button(x(54f + side), skipSize) },
+                        unit = { skipSize / 157.32f },
                     )
                 }
             }
+        }
 
-            // Title and artist travel with the cover.
-            val at = p()
-            val textColor = lerp(colors.onSurface, Color.White, at)
-            val subColor = lerp(colors.onSurfaceVariant, Color.White.copy(alpha = 0.75f), at)
-            val miniTitle = local(state.title)
-            val miniArtist = local(state.artist)
-            val fullWidth = w - 140f * d
-            Text(
-                text = item?.mediaMetadata?.title?.toString().orEmpty(),
-                color = textColor,
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier =
-                    Modifier.textAt(
-                        position = { androidx.compose.ui.geometry.lerp(miniTitle.topLeft, Offset(24f * d, textTop), p()) },
-                        width = { lerp(miniTitle.width, fullWidth, p()) },
-                        scale = { lerp(state.titleSize / 24f, 1f, p()) },
-                    ),
+        if (editing) {
+            PlayerLayoutPanel(
+                layout = layout,
+                onDone = { editing = false },
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(dpOf(h * 0.46f)),
             )
-            val hasMiniArtist = state.artist != Rect.Zero
-            Text(
-                text = item?.mediaMetadata?.artist?.toString().orEmpty(),
-                color = subColor,
-                fontSize = 16.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier =
-                    Modifier
-                        .graphicsLayer { alpha = if (hasMiniArtist) 1f else p() }
-                        .textAt(
-                            position = {
-                                val start = if (hasMiniArtist) miniArtist.topLeft else miniTitle.bottomLeft
-                                androidx.compose.ui.geometry.lerp(start, Offset(24f * d, textTop + 34f * d), p())
-                            },
-                            width = { lerp(miniTitle.width, fullWidth, p()) },
-                            scale = { lerp((state.titleSize - 2f) / 16f, 1f, p()) },
-                        ),
-            )
-
-            // Buttons travel from the mini player to the middle.
-            val playing by player.isPlaying.collectAsStateWithLifecycle()
-            val miniPlay = local(state.play)
-            val hasMiniNext = state.next != Rect.Zero
-            val miniNext = if (hasMiniNext) local(state.next) else miniPlay
-            val playUnit = state.icon * d * 0.9f / 131.26f
-            val skipUnit = state.icon * d * 1.5f / 157.32f
-            MochyPlayButton(
-                playing = playing,
-                color = textColor,
-                description = stringResource(R.string.mini_play),
-                onClick = { player.togglePlayPause() },
-                modifier = Modifier.at { lerp(miniPlay, button(w * 0.5f), p()) },
-                unit = { lerp(playUnit, fullUnit, p()) },
-            )
-            MochySkipButton(
-                backwards = false,
-                color = textColor,
-                description = stringResource(R.string.mini_skip),
-                onClick = { player.skipToNext() },
-                modifier =
-                    Modifier
-                        .graphicsLayer { alpha = if (hasMiniNext) 1f else p() }
-                        .at { lerp(miniNext, button(w * 0.785f), p()) },
-                unit = { lerp(skipUnit, fullUnit, p()) },
-            )
-            if (showControls) {
-                MochySkipButton(
-                    backwards = true,
-                    color = Color.White,
-                    description = stringResource(R.string.mochy_previous),
-                    onClick = { player.skipToPrevious() },
-                    modifier =
-                        Modifier
-                            .graphicsLayer { alpha = ((p() - 0.6f) * 2.5f).coerceIn(0f, 1f) }
-                            .at { button(w * 0.215f) },
-                    unit = { fullUnit },
-                )
-            }
         }
     }
 }
 
-/** Parts that only exist on the full player: arrow, like, seek bar, volume. */
+/** Places a line of text so that its baseline is at [baseline] pixels. */
+private fun Modifier.baselineAt(
+    left: Float,
+    width: Float,
+    baseline: Float,
+): Modifier =
+    layout { measurable, _ ->
+        val w = width.roundToInt().coerceAtLeast(0)
+        val placeable = measurable.measure(Constraints(minWidth = w, maxWidth = w))
+        val first = placeable[FirstBaseline]
+        layout(placeable.width, placeable.height) {
+            placeable.place(left.roundToInt(), (baseline - first).roundToInt())
+        }
+    }
+
+/** Parts that only exist on the full player: like, menu, lyric, bars, time. */
 @Composable
-private fun BoxScope.FullControls(
-    state: MochyPlayerState,
-    top: androidx.compose.ui.unit.Dp,
-    textTop: androidx.compose.ui.unit.Dp,
-    volumeTop: androidx.compose.ui.unit.Dp,
+private fun FullControls(
+    layout: PlayerLayout,
+    u: Float,
+    ox: Float,
+    accent: Color,
+    onEdit: () -> Unit,
 ) {
     val player = LocalPlayerViewModel.current
+    val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val liked by player.currentSongIsLike.collectAsStateWithLifecycle()
     val duration by player.currentDuration.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val density = LocalDensity.current
     val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    val lyric = rememberActiveLyric()
 
     var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
     var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
@@ -348,78 +427,154 @@ private fun BoxScope.FullControls(
         while (true) {
             position = player.getCurrentPositionMs()
             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            delay(250)
+            delay(200)
         }
     }
-    val sliderColors =
-        SliderDefaults.colors(
-            thumbColor = Color.White,
-            activeTrackColor = Color.White,
-            inactiveTrackColor = Color.White.copy(alpha = 0.25f),
-        )
 
-    IconButton(onClick = { state.close() }, modifier = Modifier.align(Alignment.TopCenter).padding(top = top)) {
-        Icon(Icons.Default.KeyboardArrowDown, stringResource(R.string.mochy_close), tint = Color.White)
-    }
-    IconButton(
-        onClick = { player.toggleLikeCurrentSong() },
-        modifier = Modifier.align(Alignment.TopEnd).padding(top = textTop + 6.dp, end = 16.dp),
+    fun x(units: Float) = ox + units * u
+
+    fun dpOf(px: Float) = with(density) { px.toDp() }
+
+    val side = layout[PlayerOpt.Side]
+    val contentWidth = (392f - 2f * side) * u
+
+    // Like and menu.
+    val size = layout[PlayerOpt.ButtonSize] * u
+    val radius = minOf(layout[PlayerOpt.ButtonRadius] * u, size / 2f)
+    val top = layout[PlayerOpt.ButtonY] * u - size / 2f
+    val right = x(392f - side)
+    val iconSize = dpOf(layout[PlayerOpt.IconSize] * u)
+
+    @Composable
+    fun RoundButton(
+        left: Float,
+        icon: ImageVector,
+        description: String,
+        tint: Color,
+        onClick: () -> Unit,
     ) {
-        Icon(
-            imageVector = if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-            contentDescription = stringResource(R.string.mochy_like),
-            tint = Color.White,
-        )
-    }
-    Column(Modifier.fillMaxWidth().padding(top = textTop + 58.dp, start = 24.dp, end = 24.dp)) {
-        val total = duration.coerceAtLeast(1L).toFloat()
-        val shown = (seekDrag ?: position.toFloat()).coerceIn(0f, total)
-        Slider(
-            value = shown,
-            onValueChange = { seekDrag = it },
-            onValueChangeFinished = {
-                seekDrag?.let {
-                    player.seekTo(it.toLong())
-                    position = it.toLong()
-                }
-                seekDrag = null
-            },
-            valueRange = 0f..total,
-            colors = sliderColors,
-            modifier = Modifier.height(28.dp),
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val style = MaterialTheme.typography.labelSmall
-            Text(time(shown.toLong()), color = Color.White.copy(alpha = 0.7f), style = style)
-            Text(time(duration), color = Color.White.copy(alpha = 0.7f), style = style)
+        Box(
+            Modifier
+                .at { Rect(left, top, left + size, top + size) }
+                .clip(RoundedCornerShape(dpOf(radius)))
+                .background(Color.White.copy(alpha = 0.12f))
+                .clickable(onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, description, tint = tint, modifier = Modifier.requiredSize(iconSize))
         }
     }
-    Row(
-        Modifier.fillMaxWidth().padding(top = volumeTop, start = 24.dp, end = 24.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.AutoMirrored.Filled.VolumeDown, null, tint = Color.White)
-        Slider(
-            value = volumeDrag ?: volume.toFloat(),
-            onValueChange = {
-                volumeDrag = it
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, it.roundToInt(), 0)
-            },
-            onValueChangeFinished = {
-                volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-                volumeDrag = null
-            },
-            valueRange = 0f..maxVolume.toFloat(),
-            colors = sliderColors,
-            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
-        )
-        Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = Color.White)
-    }
+    RoundButton(right - size, Icons.Default.MoreHoriz, stringResource(R.string.pl_edit), Color.White, onEdit)
+    RoundButton(
+        left = right - 2f * size - 8f * u,
+        icon = Icons.Default.Star,
+        description = stringResource(R.string.mochy_like),
+        tint = if (liked) Color(0xFFFFEE4A) else Color.White,
+        onClick = { player.toggleLikeCurrentSong() },
+    )
+
+    // Lyric, seek bar, times and song info.
+    val barY = layout[PlayerOpt.BarY] * u
+    val half = layout[PlayerOpt.BarWeight] * u / 2f
+    val pad = layout[PlayerOpt.BarPad] * u
+    val textPx = layout[PlayerOpt.TextSize] * u
+    val textStyle = TextStyle(fontSize = with(density) { textPx.toSp() }, fontWeight = FontWeight.SemiBold)
+    val total = duration.coerceAtLeast(1L).toFloat()
+    val shown = (seekDrag ?: position.toFloat()).coerceIn(0f, total)
+
+    Text(
+        text = lyric,
+        style = textStyle,
+        color = Color.White.copy(alpha = 0.85f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.baselineAt(x(side), contentWidth, barY - half - pad),
+    )
+    GlowParticleSeekBar(
+        progress = shown / total,
+        onProgressChange = { seekDrag = it * total },
+        onProgressChangeFinished = {
+            seekDrag?.let {
+                player.seekTo(it.toLong())
+                position = it.toLong()
+            }
+            seekDrag = null
+        },
+        glowColor = accent,
+        trackColor = Color.White.copy(alpha = 0.2f),
+        barWeight = dpOf(half * 2f),
+        modifier = Modifier.at { Rect(x(side), barY - 32f * u, x(side) + contentWidth, barY + 32f * u) },
+    )
+    // Digits are about 0.72 of the text size tall.
+    val timeBaseline = barY + half + pad + textPx * 0.72f
+    Text(time(shown.toLong()), style = textStyle, color = Color.White, modifier = Modifier.baselineAt(x(side), contentWidth, timeBaseline))
+    Text(
+        text = songInfo(item),
+        style = textStyle,
+        color = Color.White.copy(alpha = 0.75f),
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        modifier = Modifier.baselineAt(x(side), contentWidth, timeBaseline),
+    )
+    Text(
+        text = time(duration),
+        style = textStyle,
+        color = Color.White,
+        textAlign = TextAlign.End,
+        modifier = Modifier.baselineAt(x(side), contentWidth, timeBaseline),
+    )
+
+    // Volume, the same bar without glow and particles.
+    val volumeY = layout[PlayerOpt.VolumeY] * u
+    val volumeSize = 22f * u
+    Icon(
+        Icons.AutoMirrored.Filled.VolumeDown,
+        null,
+        tint = Color.White,
+        modifier = Modifier.at { Rect(x(side), volumeY - volumeSize / 2f, x(side) + volumeSize, volumeY + volumeSize / 2f) },
+    )
+    Icon(
+        Icons.AutoMirrored.Filled.VolumeUp,
+        null,
+        tint = Color.White,
+        modifier = Modifier.at { Rect(right - volumeSize, volumeY - volumeSize / 2f, right, volumeY + volumeSize / 2f) },
+    )
+    GlowParticleSeekBar(
+        progress = (volumeDrag ?: volume.toFloat()) / maxVolume,
+        onProgressChange = {
+            volumeDrag = it * maxVolume
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
+        },
+        onProgressChangeFinished = {
+            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            volumeDrag = null
+        },
+        animationsEnabled = false,
+        effects = false,
+        glowColor = Color.White,
+        trackColor = Color.White.copy(alpha = 0.2f),
+        barWeight = dpOf(layout[PlayerOpt.VolumeWeight] * u),
+        modifier = Modifier.at { Rect(x(side + 35f), volumeY - 32f * u, x(392f - side - 35f), volumeY + 32f * u) },
+    )
+}
+
+/** Like "MP3 · 320kbps". */
+private fun songInfo(item: MediaItem?): String {
+    val extras = item?.mediaMetadata?.extras
+    val mime = extras?.getString("mimeType").orEmpty().substringAfter('/').lowercase()
+    val format =
+        when (mime) {
+            "mpeg" -> "MP3"
+            "mp4", "mp4a-latm" -> "M4A"
+            else -> mime.removePrefix("x-").uppercase()
+        }
+    val rate = (extras?.getInt("bitRate") ?: 0) / 1000
+    return listOfNotNull(format.ifEmpty { null }, if (rate > 0) "${rate}kbps" else null).joinToString(" · ")
 }
 
 private fun time(ms: Long): String {
     val s = (ms / 1000).coerceAtLeast(0)
-    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+    return "${s / 60}:${(s % 60).toString().padStart(2, '0')}".padStart(5, '0')
 }
 
 /** White status bar icons while the dark player covers the screen. */

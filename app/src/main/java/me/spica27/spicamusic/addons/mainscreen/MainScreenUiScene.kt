@@ -50,6 +50,7 @@ import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.player.LocalMochyPlayer
 import me.spica27.spicamusic.addons.player.MochyPlayerOverlay
 import me.spica27.spicamusic.addons.player.MochyPlayerState
+import me.spica27.spicamusic.addons.player.PlayerLayoutSettingsCard
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.addons.topbar.TopBarOverlay
@@ -135,6 +136,7 @@ fun MainScreenUiScreen() {
         }
         item(key = "icons") { IconsEntryCard() }
         item(key = "top_bar") { TopBarSettingsCard() }
+        item(key = "player_layout") { PlayerLayoutSettingsCard() }
         item(key = "mini_player") { MiniPlayerSettingsCard() }
         item(key = "bottom_bar") { BottomBarSettingsCard() }
         item(key = "haze_bars") { HazeBarsSettingsCard() }

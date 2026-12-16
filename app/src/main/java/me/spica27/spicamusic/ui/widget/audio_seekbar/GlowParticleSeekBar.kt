@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -98,6 +99,8 @@ fun GlowParticleSeekBar(
     animationsEnabled: Boolean = true,
     glowColor: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+    barWeight: Dp = 3.dp,
+    effects: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val dragged by interactionSource.collectIsDraggedAsState()
@@ -161,7 +164,7 @@ fun GlowParticleSeekBar(
                 val emphasis = interaction.value
                 val opacity = if (enabled) 1f else 0.38f
                 val color = glowColor.copy(alpha = glowColor.alpha * opacity)
-                val stroke = (3f + emphasis * 1.2f).dp.toPx()
+                val stroke = barWeight.toPx() + (emphasis * 1.2f).dp.toPx()
                 val timeNanos = elapsedTime.value
                 val animationPhase = (timeNanos % GLOW_PERIOD_NANOS).toFloat() / GLOW_PERIOD_NANOS
                 particles.update(
@@ -188,6 +191,9 @@ fun GlowParticleSeekBar(
                     )
                 }
 
+                if (!effects) {
+                    return@Canvas
+                }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     shader != null &&
                     drawContext.canvas.nativeCanvas.isHardwareAccelerated
