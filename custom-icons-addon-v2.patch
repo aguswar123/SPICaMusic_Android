@@ -1,0 +1,1488 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
+new file mode 100644
+index 0000000..db2c2fd
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
+@@ -0,0 +1,284 @@
++package me.spica27.spicamusic.addons.icons
++
++import androidx.annotation.DrawableRes
++import androidx.annotation.StringRes
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.automirrored.filled.ArrowBack as AFArrowBack
++import androidx.compose.material.icons.automirrored.filled.ArrowBackIos as AFArrowBackIos
++import androidx.compose.material.icons.automirrored.filled.ArrowForward as AFArrowForward
++import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft as AFKeyboardArrowLeft
++import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight as AFKeyboardArrowRight
++import androidx.compose.material.icons.automirrored.filled.OpenInNew as AFOpenInNew
++import androidx.compose.material.icons.automirrored.filled.PlaylistAdd as AFPlaylistAdd
++import androidx.compose.material.icons.automirrored.filled.PlaylistPlay as AFPlaylistPlay
++import androidx.compose.material.icons.automirrored.filled.ShowChart as AFShowChart
++import androidx.compose.material.icons.automirrored.filled.Sort as AFSort
++import androidx.compose.material.icons.automirrored.filled.VolumeDown as AFVolumeDown
++import androidx.compose.material.icons.automirrored.filled.VolumeUp as AFVolumeUp
++import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight as ARKeyboardArrowRight
++import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd as ARPlaylistAdd
++import androidx.compose.material.icons.automirrored.rounded.QueueMusic as ARQueueMusic
++import androidx.compose.material.icons.filled.Add as FAdd
++import androidx.compose.material.icons.filled.Album as FAlbum
++import androidx.compose.material.icons.filled.ArrowBackIosNew as FArrowBackIosNew
++import androidx.compose.material.icons.filled.ArrowUpward as FArrowUpward
++import androidx.compose.material.icons.filled.AutoAwesome as FAutoAwesome
++import androidx.compose.material.icons.filled.Bedtime as FBedtime
++import androidx.compose.material.icons.filled.BlurOn as FBlurOn
++import androidx.compose.material.icons.filled.Check as FCheck
++import androidx.compose.material.icons.filled.CheckBox as FCheckBox
++import androidx.compose.material.icons.filled.CheckBoxOutlineBlank as FCheckBoxOutlineBlank
++import androidx.compose.material.icons.filled.Checklist as FChecklist
++import androidx.compose.material.icons.filled.ChevronRight as FChevronRight
++import androidx.compose.material.icons.filled.Clear as FClear
++import androidx.compose.material.icons.filled.Close as FClose
++import androidx.compose.material.icons.filled.Code as FCode
++import androidx.compose.material.icons.filled.ContentCopy as FContentCopy
++import androidx.compose.material.icons.filled.DarkMode as FDarkMode
++import androidx.compose.material.icons.filled.Dashboard as FDashboard
++import androidx.compose.material.icons.filled.DataUsage as FDataUsage
++import androidx.compose.material.icons.filled.Delete as FDelete
++import androidx.compose.material.icons.filled.Description as FDescription
++import androidx.compose.material.icons.filled.DragIndicator as FDragIndicator
++import androidx.compose.material.icons.filled.Edit as FEdit
++import androidx.compose.material.icons.filled.ErrorOutline as FErrorOutline
++import androidx.compose.material.icons.filled.ExpandMore as FExpandMore
++import androidx.compose.material.icons.filled.Explore as FExplore
++import androidx.compose.material.icons.filled.Extension as FExtension
++import androidx.compose.material.icons.filled.Favorite as FFavorite
++import androidx.compose.material.icons.filled.FavoriteBorder as FFavoriteBorder
++import androidx.compose.material.icons.filled.FileDownload as FFileDownload
++import androidx.compose.material.icons.filled.FileUpload as FFileUpload
++import androidx.compose.material.icons.filled.Folder as FFolder
++import androidx.compose.material.icons.filled.FolderOff as FFolderOff
++import androidx.compose.material.icons.filled.FormatListNumbered as FFormatListNumbered
++import androidx.compose.material.icons.filled.GraphicEq as FGraphicEq
++import androidx.compose.material.icons.filled.HeartBroken as FHeartBroken
++import androidx.compose.material.icons.filled.Info as FInfo
++import androidx.compose.material.icons.filled.KeyboardArrowDown as FKeyboardArrowDown
++import androidx.compose.material.icons.filled.Landscape as FLandscape
++import androidx.compose.material.icons.filled.Layers as FLayers
++import androidx.compose.material.icons.filled.LensBlur as FLensBlur
++import androidx.compose.material.icons.filled.LibraryMusic as FLibraryMusic
++import androidx.compose.material.icons.filled.LocationCity as FLocationCity
++import androidx.compose.material.icons.filled.Lock as FLock
++import androidx.compose.material.icons.filled.Menu as FMenu
++import androidx.compose.material.icons.filled.MoreVert as FMoreVert
++import androidx.compose.material.icons.filled.MusicNote as FMusicNote
++import androidx.compose.material.icons.filled.MusicOff as FMusicOff
++import androidx.compose.material.icons.filled.Palette as FPalette
++import androidx.compose.material.icons.filled.Person as FPerson
++import androidx.compose.material.icons.filled.PlaylistPlay as FPlaylistPlay
++import androidx.compose.material.icons.filled.PowerSettingsNew as FPowerSettingsNew
++import androidx.compose.material.icons.filled.PriorityHigh as FPriorityHigh
++import androidx.compose.material.icons.filled.PrivacyTip as FPrivacyTip
++import androidx.compose.material.icons.filled.Refresh as FRefresh
++import androidx.compose.material.icons.filled.RestartAlt as FRestartAlt
++import androidx.compose.material.icons.filled.Restore as FRestore
++import androidx.compose.material.icons.filled.Scanner as FScanner
++import androidx.compose.material.icons.filled.Schedule as FSchedule
++import androidx.compose.material.icons.filled.Search as FSearch
++import androidx.compose.material.icons.filled.SearchOff as FSearchOff
++import androidx.compose.material.icons.filled.Settings as FSettings
++import androidx.compose.material.icons.filled.Shuffle as FShuffle
++import androidx.compose.material.icons.filled.SmartButton as FSmartButton
++import androidx.compose.material.icons.filled.SortByAlpha as FSortByAlpha
++import androidx.compose.material.icons.filled.SportsMartialArts as FSportsMartialArts
++import androidx.compose.material.icons.filled.Tab as FTab
++import androidx.compose.material.icons.filled.ToggleOn as FToggleOn
++import androidx.compose.material.icons.filled.Tune as FTune
++import androidx.compose.material.icons.filled.ViewAgenda as FViewAgenda
++import androidx.compose.material.icons.filled.Visibility as FVisibility
++import androidx.compose.material.icons.filled.Waves as FWaves
++import androidx.compose.material.icons.filled.WbSunny as FWbSunny
++import androidx.compose.material.icons.outlined.Explore as OExplore
++import androidx.compose.material.icons.outlined.LibraryMusic as OLibraryMusic
++import androidx.compose.material.icons.outlined.MusicNote as OMusicNote
++import androidx.compose.material.icons.rounded.Add as RAdd
++import androidx.compose.material.icons.rounded.Bedtime as RBedtime
++import androidx.compose.material.icons.rounded.Check as RCheck
++import androidx.compose.material.icons.rounded.Checklist as RChecklist
++import androidx.compose.material.icons.rounded.Close as RClose
++import androidx.compose.material.icons.rounded.DeleteSweep as RDeleteSweep
++import androidx.compose.material.icons.rounded.Favorite as RFavorite
++import androidx.compose.material.icons.rounded.FavoriteBorder as RFavoriteBorder
++import androidx.compose.material.icons.rounded.HighQuality as RHighQuality
++import androidx.compose.material.icons.rounded.KeyboardArrowDown as RKeyboardArrowDown
++import androidx.compose.material.icons.rounded.Language as RLanguage
++import androidx.compose.material.icons.rounded.LibraryMusic as RLibraryMusic
++import androidx.compose.material.icons.rounded.MusicNote as RMusicNote
++import androidx.compose.material.icons.rounded.MusicOff as RMusicOff
++import androidx.compose.material.icons.rounded.MyLocation as RMyLocation
++import androidx.compose.material.icons.rounded.PlaylistRemove as RPlaylistRemove
++import androidx.compose.material.icons.rounded.Remove as RRemove
++import androidx.compose.material.icons.rounded.Repeat as RRepeat
++import androidx.compose.material.icons.rounded.RepeatOne as RRepeatOne
++import androidx.compose.material.icons.rounded.Shuffle as RShuffle
++import androidx.compose.material.icons.rounded.SurroundSound as RSurroundSound
++import androidx.compose.material.icons.rounded.SwapHoriz as RSwapHoriz
++import androidx.compose.material.icons.rounded.Tune as RTune
++import androidx.compose.ui.graphics.vector.ImageVector
++import me.spica27.spicamusic.R
++
++/** Groups of the icon list. Titles live in strings_icons.xml. */
++internal enum class IconGroup(
++    @StringRes val title: Int,
++) {
++    MainScreenUi(R.string.icons_group_main),
++    TopBar(R.string.icons_group_top),
++    Player(R.string.icons_group_player),
++    Home(R.string.icons_group_home),
++    Library(R.string.icons_group_library),
++    Settings(R.string.icons_group_settings),
++    Shared(R.string.icons_group_shared),
++    AddOns(R.string.icons_group_addons),
++}
++
++/**
++ * One icon that can be replaced. [id] is the stored file name (ImageVector.name, or "res.<drawable>").
++ * Play, pause, next and previous are not listed on purpose: they can never be changed.
++ */
++internal class IconEntry(
++    val id: String,
++    val label: String,
++    val group: IconGroup,
++    val vector: ImageVector? = null,
++    @DrawableRes val res: Int = 0,
++)
++
++private val Excluded = setOf("PlayArrow", "Pause", "SkipNext", "SkipPrevious", "FastForward", "FastRewind")
++
++/** True for icons that must always stay original. */
++internal fun isIconLocked(id: String): Boolean = id.substringAfterLast('.') in Excluded
++
++private fun humanize(base: String) = base.replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), " ")
++
++private fun e(
++    v: ImageVector,
++    g: IconGroup,
++): IconEntry {
++    val parts = v.name.split('.')
++    val style = if (parts.contains("Rounded")) " (rounded)" else if (parts.contains("Outlined")) " (outlined)" else ""
++    return IconEntry(v.name, humanize(parts.last()) + style, g, vector = v)
++}
++
++internal val IconRegistry: List<IconEntry> by lazy {
++    listOf(
++        IconEntry("res.ic_bbar_back", "Back (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_back),
++        IconEntry("res.ic_bbar_dots", "Menu, 3 dots (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_dots),
++        IconEntry("res.ic_bbar_library", "Library (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_library),
++        e(Icons.Filled.FCheck, IconGroup.MainScreenUi),
++        e(Icons.Filled.FDashboard, IconGroup.MainScreenUi),
++        e(Icons.Filled.FLensBlur, IconGroup.MainScreenUi),
++        e(Icons.Filled.FMenu, IconGroup.MainScreenUi),
++        e(Icons.Filled.FSettings, IconGroup.MainScreenUi),
++        e(Icons.Filled.FSmartButton, IconGroup.MainScreenUi),
++        e(Icons.Filled.FTab, IconGroup.MainScreenUi),
++        e(Icons.Filled.FToggleOn, IconGroup.MainScreenUi),
++        e(Icons.Filled.FTune, IconGroup.MainScreenUi),
++        e(Icons.Filled.FAdd, IconGroup.TopBar),
++        e(Icons.Filled.FClose, IconGroup.TopBar),
++        e(Icons.Filled.FScanner, IconGroup.TopBar),
++        e(Icons.Filled.FSearch, IconGroup.TopBar),
++        e(Icons.AutoMirrored.Filled.AFSort, IconGroup.TopBar),
++        e(Icons.Rounded.RAdd, IconGroup.Player),
++        e(Icons.AutoMirrored.Filled.AFArrowBack, IconGroup.Player),
++        e(Icons.Filled.FArrowBackIosNew, IconGroup.Player),
++        e(Icons.Filled.FArrowUpward, IconGroup.Player),
++        e(Icons.Rounded.RBedtime, IconGroup.Player),
++        e(Icons.Rounded.RChecklist, IconGroup.Player),
++        e(Icons.Rounded.RClose, IconGroup.Player),
++        e(Icons.Rounded.RDeleteSweep, IconGroup.Player),
++        e(Icons.Filled.FFavorite, IconGroup.Player),
++        e(Icons.Rounded.RFavorite, IconGroup.Player),
++        e(Icons.Filled.FFavoriteBorder, IconGroup.Player),
++        e(Icons.Rounded.RFavoriteBorder, IconGroup.Player),
++        e(Icons.Filled.FGraphicEq, IconGroup.Player),
++        e(Icons.Filled.FKeyboardArrowDown, IconGroup.Player),
++        e(Icons.Rounded.RKeyboardArrowDown, IconGroup.Player),
++        e(Icons.AutoMirrored.Filled.AFKeyboardArrowRight, IconGroup.Player),
++        e(Icons.Rounded.RMyLocation, IconGroup.Player),
++        e(Icons.AutoMirrored.Rounded.ARPlaylistAdd, IconGroup.Player),
++        e(Icons.AutoMirrored.Filled.AFPlaylistPlay, IconGroup.Player),
++        e(Icons.Rounded.RPlaylistRemove, IconGroup.Player),
++        e(Icons.AutoMirrored.Rounded.ARQueueMusic, IconGroup.Player),
++        e(Icons.Rounded.RRemove, IconGroup.Player),
++        e(Icons.Rounded.RRepeat, IconGroup.Player),
++        e(Icons.Rounded.RRepeatOne, IconGroup.Player),
++        e(Icons.Filled.FRestartAlt, IconGroup.Player),
++        e(Icons.Filled.FSchedule, IconGroup.Player),
++        e(Icons.Rounded.RShuffle, IconGroup.Player),
++        e(Icons.Rounded.RTune, IconGroup.Player),
++        e(Icons.AutoMirrored.Filled.AFVolumeDown, IconGroup.Player),
++        e(Icons.AutoMirrored.Filled.AFVolumeUp, IconGroup.Player),
++        e(Icons.AutoMirrored.Filled.AFArrowForward, IconGroup.Home),
++        e(Icons.Filled.FClear, IconGroup.Home),
++        e(Icons.Filled.FExplore, IconGroup.Home),
++        e(Icons.Outlined.OExplore, IconGroup.Home),
++        e(Icons.Filled.FFormatListNumbered, IconGroup.Home),
++        e(Icons.AutoMirrored.Rounded.ARKeyboardArrowRight, IconGroup.Home),
++        e(Icons.Filled.FLibraryMusic, IconGroup.Home),
++        e(Icons.Outlined.OLibraryMusic, IconGroup.Home),
++        e(Icons.Filled.FMoreVert, IconGroup.Home),
++        e(Icons.Filled.FMusicNote, IconGroup.Home),
++        e(Icons.Outlined.OMusicNote, IconGroup.Home),
++        e(Icons.Rounded.RMusicNote, IconGroup.Home),
++        e(Icons.Filled.FPerson, IconGroup.Home),
++        e(Icons.Filled.FSearchOff, IconGroup.Home),
++        e(Icons.Filled.FSortByAlpha, IconGroup.Home),
++        e(Icons.Rounded.RCheck, IconGroup.Library),
++        e(Icons.Filled.FCheckBox, IconGroup.Library),
++        e(Icons.Filled.FCheckBoxOutlineBlank, IconGroup.Library),
++        e(Icons.Filled.FChecklist, IconGroup.Library),
++        e(Icons.Filled.FChevronRight, IconGroup.Library),
++        e(Icons.Filled.FDelete, IconGroup.Library),
++        e(Icons.Filled.FDragIndicator, IconGroup.Library),
++        e(Icons.Filled.FEdit, IconGroup.Library),
++        e(Icons.Filled.FErrorOutline, IconGroup.Library),
++        e(Icons.Filled.FFolder, IconGroup.Library),
++        e(Icons.Filled.FFolderOff, IconGroup.Library),
++        e(Icons.Filled.FHeartBroken, IconGroup.Library),
++        e(Icons.AutoMirrored.Filled.AFKeyboardArrowLeft, IconGroup.Library),
++        e(Icons.Filled.FLock, IconGroup.Library),
++        e(Icons.AutoMirrored.Filled.AFPlaylistAdd, IconGroup.Library),
++        e(Icons.Filled.FPriorityHigh, IconGroup.Library),
++        e(Icons.Filled.FShuffle, IconGroup.Library),
++        e(Icons.AutoMirrored.Filled.AFArrowBackIos, IconGroup.Settings),
++        e(Icons.Filled.FAutoAwesome, IconGroup.Settings),
++        e(Icons.Filled.FBedtime, IconGroup.Settings),
++        e(Icons.Filled.FBlurOn, IconGroup.Settings),
++        e(Icons.Filled.FCode, IconGroup.Settings),
++        e(Icons.Filled.FDarkMode, IconGroup.Settings),
++        e(Icons.Filled.FDescription, IconGroup.Settings),
++        e(Icons.Filled.FExpandMore, IconGroup.Settings),
++        e(Icons.Filled.FFileDownload, IconGroup.Settings),
++        e(Icons.Filled.FFileUpload, IconGroup.Settings),
++        e(Icons.Filled.FInfo, IconGroup.Settings),
++        e(Icons.Filled.FLandscape, IconGroup.Settings),
++        e(Icons.Filled.FLayers, IconGroup.Settings),
++        e(Icons.Filled.FLocationCity, IconGroup.Settings),
++        e(Icons.Filled.FMusicOff, IconGroup.Settings),
++        e(Icons.AutoMirrored.Filled.AFOpenInNew, IconGroup.Settings),
++        e(Icons.Filled.FPalette, IconGroup.Settings),
++        e(Icons.Filled.FPowerSettingsNew, IconGroup.Settings),
++        e(Icons.Filled.FPrivacyTip, IconGroup.Settings),
++        e(Icons.AutoMirrored.Filled.AFShowChart, IconGroup.Settings),
++        e(Icons.Filled.FViewAgenda, IconGroup.Settings),
++        e(Icons.Filled.FVisibility, IconGroup.Settings),
++        e(Icons.Filled.FWaves, IconGroup.Settings),
++        e(Icons.Filled.FWbSunny, IconGroup.Settings),
++        e(Icons.Filled.FAlbum, IconGroup.Shared),
++        e(Icons.Filled.FContentCopy, IconGroup.Shared),
++        e(Icons.Filled.FDataUsage, IconGroup.Shared),
++        e(Icons.Rounded.RHighQuality, IconGroup.Shared),
++        e(Icons.Rounded.RLanguage, IconGroup.Shared),
++        e(Icons.Rounded.RLibraryMusic, IconGroup.Shared),
++        e(Icons.Rounded.RMusicOff, IconGroup.Shared),
++        e(Icons.Filled.FPlaylistPlay, IconGroup.Shared),
++        e(Icons.Filled.FRestore, IconGroup.Shared),
++        e(Icons.Filled.FSportsMartialArts, IconGroup.Shared),
++        e(Icons.Rounded.RSurroundSound, IconGroup.Shared),
++        e(Icons.Rounded.RSwapHoriz, IconGroup.Shared),
++        e(Icons.Filled.FExtension, IconGroup.AddOns),
++        e(Icons.Filled.FRefresh, IconGroup.AddOns),
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconReplacement.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconReplacement.kt
+new file mode 100644
+index 0000000..44af314
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconReplacement.kt
+@@ -0,0 +1,88 @@
++package me.spica27.spicamusic.addons.icons
++
++import androidx.annotation.DrawableRes
++import androidx.compose.material3.LocalContentColor
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.painter.Painter
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.material3.Icon as M3Icon
++
++/*
++ * Drop-in replacements. In the original files only the import line changes, for example
++ * "import androidx.compose.material3.Icon" -> "import me.spica27.spicamusic.addons.icons.Icon".
++ * They draw the picked PNG when custom icons are active, and the original icon otherwise.
++ */
++
++@Composable
++internal fun customIconPainter(id: String): CustomIconPainter? {
++    IconsState.start(LocalContext.current)
++    if (!IconsState.active || isIconLocked(id)) return null
++    val bmp: ImageBitmap = IconsState.bitmaps[id] ?: return null
++    return remember(bmp) { CustomIconPainter(bmp) }
++}
++
++@Composable
++fun Icon(
++    imageVector: ImageVector,
++    contentDescription: String?,
++    modifier: Modifier = Modifier,
++    tint: Color = LocalContentColor.current,
++) {
++    val custom = customIconPainter(imageVector.name)
++    if (custom != null) {
++        M3Icon(custom, contentDescription, modifier, if (IconsState.tint) tint else Color.Unspecified)
++    } else {
++        M3Icon(imageVector, contentDescription, modifier, tint)
++    }
++}
++
++@Composable
++fun Icon(
++    painter: Painter,
++    contentDescription: String?,
++    modifier: Modifier = Modifier,
++    tint: Color = LocalContentColor.current,
++) {
++    val t = if (painter is CustomIconPainter && !IconsState.tint) Color.Unspecified else tint
++    M3Icon(painter, contentDescription, modifier, t)
++}
++
++@Composable
++fun Icon(
++    bitmap: ImageBitmap,
++    contentDescription: String?,
++    modifier: Modifier = Modifier,
++    tint: Color = LocalContentColor.current,
++) {
++    M3Icon(bitmap, contentDescription, modifier, tint)
++}
++
++/** Same as androidx rememberVectorPainter, but returns the custom PNG when one is picked. */
++@Composable
++fun rememberVectorPainter(image: ImageVector): Painter {
++    val original = androidx.compose.ui.graphics.vector.rememberVectorPainter(image)
++    return customIconPainter(image.name) ?: original
++}
++
++/** Same as androidx painterResource, but returns the custom PNG when one is picked. */
++@Composable
++fun painterResource(
++    @DrawableRes id: Int,
++): Painter {
++    val original = androidx.compose.ui.res.painterResource(id)
++    val context = LocalContext.current
++    val name = remember(id) { runCatching { "res." + context.resources.getResourceEntryName(id) }.getOrNull() }
++    return (name?.let { customIconPainter(it) }) ?: original
++}
++
++/** For code that paints a painter itself (the liquid tabs): no tint for a custom PNG when tint is off. */
++internal fun iconColorFilter(
++    painter: Painter,
++    tint: Color,
++): ColorFilter? = if (painter is CustomIconPainter && !IconsState.tint) null else ColorFilter.tint(tint)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsScene.kt
+new file mode 100644
+index 0000000..4310740
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsScene.kt
+@@ -0,0 +1,258 @@
++package me.spica27.spicamusic.addons.icons
++
++import android.widget.Toast
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.annotation.StringRes
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Edit
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.LocalContentColor
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.IconsRoute
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++import org.koin.compose.koinInject
++import androidx.compose.material3.Icon as M3Icon
++
++/** Custom icons: pick your own PNG for the icons of the app. Listed in the Main screen UI menu. */
++object IconsAddon : Addon {
++    override val id = "custom_icons"
++    override val titleRes = R.string.icons_title
++    override val descriptionRes = R.string.icons_desc
++    override val defaultEnabled = false
++}
++
++/** Row in the Main screen UI menu: switch, and a tap opens the list. */
++@Composable
++fun IconsEntryCard() {
++    val manager = rememberAddonManager()
++    val scope = rememberCoroutineScope()
++    val backStack = LocalBackStack.current
++    val on by manager.addonSwitch(IconsAddon).collectAsStateWithLifecycle(initialValue = false)
++    AboutSectionCard(title = stringResource(R.string.icons_group)) {
++        AboutRow(
++            title = stringResource(R.string.icons_title),
++            subtitle = stringResource(R.string.icons_desc),
++            icon = Icons.Default.Edit,
++            onClick = { backStack.add(IconsRoute) },
++            trailingContent = {
++                Switch(checked = on, onCheckedChange = { scope.launch { manager.setEnabled(IconsAddon, it) } })
++            },
++        )
++    }
++}
++
++@Composable
++fun IconsScreen() {
++    val context = LocalContext.current
++    IconsState.start(context)
++    val manager = rememberAddonManager()
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    val on by manager.addonSwitch(IconsAddon).collectAsStateWithLifecycle(initialValue = false)
++    val tint by prefs.getBoolean(IconsTintKey, true).collectAsStateWithLifecycle(initialValue = true)
++    var query by remember { mutableStateOf("") }
++    var onlyCustom by remember { mutableStateOf(false) }
++    var pending by remember { mutableStateOf<String?>(null) }
++
++    fun toast(
++        @StringRes res: Int,
++    ) = Toast.makeText(context, res, Toast.LENGTH_SHORT).show()
++
++    val picker =
++        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
++            val id = pending
++            pending = null
++            if (uri != null && id != null) {
++                val out = IconFiles.save(context, id, uri)
++                when (out.result) {
++                    SaveResult.OK -> {
++                        out.bitmap?.let { IconsState.bitmaps[id] = it }
++                        toast(R.string.icons_changed)
++                    }
++                    SaveResult.NOT_SQUARE -> toast(R.string.icons_not_square)
++                    SaveResult.FAILED -> toast(R.string.icons_failed)
++                }
++            }
++        }
++
++    val q = query.trim().lowercase()
++    val shown =
++        IconRegistry.filter {
++            (q.isEmpty() || it.label.lowercase().contains(q)) && (!onlyCustom || IconsState.bitmaps.containsKey(it.id))
++        }
++    val customCount = IconRegistry.count { IconsState.bitmaps.containsKey(it.id) }
++
++    AboutScaffold(title = stringResource(R.string.icons_title)) {
++        item(key = "switches") {
++            AboutSectionCard(title = stringResource(R.string.icons_group)) {
++                AboutRow(
++                    title = stringResource(R.string.icons_title),
++                    subtitle = stringResource(R.string.icons_switch_desc),
++                    icon = Icons.Default.Edit,
++                    onClick = { scope.launch { manager.setEnabled(IconsAddon, !on) } },
++                    trailingContent = {
++                        Switch(checked = on, onCheckedChange = { scope.launch { manager.setEnabled(IconsAddon, it) } })
++                    },
++                )
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.icons_tint),
++                    subtitle = stringResource(R.string.icons_tint_desc),
++                    icon = Icons.Default.Edit,
++                    onClick = { scope.launch { prefs.setBoolean(IconsTintKey, !tint) } },
++                    trailingContent = {
++                        Switch(checked = tint, onCheckedChange = { scope.launch { prefs.setBoolean(IconsTintKey, it) } })
++                    },
++                )
++            }
++        }
++        item(key = "tools") {
++            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                OutlinedTextField(
++                    value = query,
++                    onValueChange = { query = it },
++                    singleLine = true,
++                    label = { Text(stringResource(R.string.icons_search)) },
++                    modifier = Modifier.fillMaxWidth(),
++                )
++                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
++                    FilterChip(
++                        selected = onlyCustom,
++                        onClick = { onlyCustom = !onlyCustom },
++                        label = { Text(stringResource(R.string.icons_customized)) },
++                    )
++                    Text(
++                        stringResource(R.string.icons_count, customCount, IconRegistry.size),
++                        style = MaterialTheme.typography.labelMedium,
++                        color = MaterialTheme.colorScheme.onSurfaceVariant,
++                    )
++                }
++                Text(
++                    stringResource(R.string.icons_hint),
++                    style = MaterialTheme.typography.bodySmall,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
++            }
++        }
++        if (shown.isEmpty()) {
++            item(key = "empty") {
++                Text(
++                    stringResource(R.string.icons_empty),
++                    modifier = Modifier.padding(16.dp),
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
++            }
++        }
++        IconGroup.entries.forEach { group ->
++            val list = shown.filter { it.group == group }
++            if (list.isNotEmpty()) {
++                item(key = group.name) {
++                    AboutSectionCard(title = stringResource(group.title)) {
++                        list.forEach { entry ->
++                            IconRow(
++                                entry = entry,
++                                tint = tint,
++                                onChange = {
++                                    pending = entry.id
++                                    picker.launch("image/png")
++                                },
++                                onReset = {
++                                    IconFiles.delete(context, entry.id)
++                                    IconsState.bitmaps.remove(entry.id)
++                                },
++                            )
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun IconRow(
++    entry: IconEntry,
++    tint: Boolean,
++    onChange: () -> Unit,
++    onReset: () -> Unit,
++) {
++    val bmp = IconsState.bitmaps[entry.id]
++    Row(
++        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
++        verticalAlignment = Alignment.CenterVertically,
++        horizontalArrangement = Arrangement.spacedBy(12.dp),
++    ) {
++        Box(
++            Modifier
++                .size(44.dp)
++                .clip(RoundedCornerShape(12.dp))
++                .background(MaterialTheme.colorScheme.surfaceVariant),
++            contentAlignment = Alignment.Center,
++        ) {
++            val vector = entry.vector
++            if (bmp != null) {
++                M3Icon(
++                    painter = remember(bmp) { CustomIconPainter(bmp) },
++                    contentDescription = null,
++                    modifier = Modifier.size(28.dp),
++                    tint = if (tint) LocalContentColor.current else Color.Unspecified,
++                )
++            } else if (vector != null) {
++                M3Icon(imageVector = vector, contentDescription = null, modifier = Modifier.size(28.dp))
++            } else {
++                M3Icon(
++                    painter = androidx.compose.ui.res.painterResource(entry.res),
++                    contentDescription = null,
++                    modifier = Modifier.size(28.dp),
++                )
++            }
++        }
++        Column(Modifier.weight(1f)) {
++            Text(entry.label, style = MaterialTheme.typography.bodyMedium)
++            Text(
++                stringResource(if (bmp != null) R.string.icons_custom_png else R.string.icons_original),
++                style = MaterialTheme.typography.labelSmall,
++                color = if (bmp != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
++            )
++        }
++        TextButton(onClick = onChange) { Text(stringResource(R.string.icons_change)) }
++        if (bmp != null) TextButton(onClick = onReset) { Text(stringResource(R.string.icons_reset)) }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsState.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsState.kt
+new file mode 100644
+index 0000000..2277411
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsState.kt
+@@ -0,0 +1,134 @@
++package me.spica27.spicamusic.addons.icons
++
++import android.content.Context
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.net.Uri
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateMapOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.FilterQuality
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.painter.Painter
++import androidx.compose.ui.unit.IntSize
++import androidx.datastore.preferences.core.booleanPreferencesKey
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.core.preferences.AddonPreferences
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import org.koin.core.context.GlobalContext
++import java.io.File
++import java.io.FileOutputStream
++import kotlin.math.min
++import kotlin.math.roundToInt
++
++internal val IconsTintKey = booleanPreferencesKey("custom_icons_tint")
++
++/** Draws a custom PNG into whatever size the icon gets. Has no own size, so Icon keeps its 24 dp default. */
++internal class CustomIconPainter(
++    private val bitmap: ImageBitmap,
++) : Painter() {
++    override val intrinsicSize: Size = Size.Unspecified
++
++    override fun DrawScope.onDraw() {
++        drawImage(
++            bitmap,
++            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
++            filterQuality = FilterQuality.High,
++        )
++    }
++}
++
++/** Process wide state of the custom icons. Read by every replaced Icon. */
++internal object IconsState {
++    /** Master switch AND the add-on's own switch. */
++    var active by mutableStateOf(false)
++    var tint by mutableStateOf(true)
++    val bitmaps = mutableStateMapOf<String, ImageBitmap>()
++
++    private var started = false
++
++    fun start(context: Context) {
++        if (started) return
++        started = true
++        val app = context.applicationContext
++        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
++        scope.launch(Dispatchers.IO) {
++            val loaded = IconFiles.loadAll(app)
++            withContext(Dispatchers.Main) { loaded.forEach { (k, v) -> bitmaps[k] = v } }
++        }
++        scope.launch {
++            val prefs = GlobalContext.get().get<PreferencesManager>()
++            val addonPrefs = AddonPreferences(prefs)
++            launch {
++                combine(addonPrefs.masterEnabled, addonPrefs.isAddonEnabled(IconsAddon.id, false)) { m, o -> m && o }
++                    .collect { active = it }
++            }
++            launch { prefs.getBoolean(IconsTintKey, true).collect { tint = it } }
++        }
++    }
++}
++
++internal enum class SaveResult { OK, NOT_SQUARE, FAILED }
++
++internal class SaveOutcome(
++    val result: SaveResult,
++    val bitmap: ImageBitmap? = null,
++)
++
++/** The picked PNGs, one file per icon in the app's private folder. They stay when the add-on is off. */
++internal object IconFiles {
++    private const val MAX_SIZE = 256
++
++    private fun dir(context: Context) = File(context.filesDir, "addon_icons")
++
++    private fun file(
++        context: Context,
++        id: String,
++    ) = File(dir(context), "$id.png")
++
++    fun loadAll(context: Context): Map<String, ImageBitmap> {
++        val out = HashMap<String, ImageBitmap>()
++        dir(context).listFiles()?.forEach { f ->
++            if (f.extension != "png") return@forEach
++            val bmp = runCatching { BitmapFactory.decodeFile(f.path) }.getOrNull() ?: return@forEach
++            out[f.name.removeSuffix(".png")] = bmp.asImageBitmap()
++        }
++        return out
++    }
++
++    fun delete(
++        context: Context,
++        id: String,
++    ) {
++        file(context, id).delete()
++    }
++
++    fun save(
++        context: Context,
++        id: String,
++        uri: Uri,
++    ): SaveOutcome =
++        try {
++            val bitmap =
++                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
++                    ?: return SaveOutcome(SaveResult.FAILED)
++            if (bitmap.width != bitmap.height) return SaveOutcome(SaveResult.NOT_SQUARE)
++            val size = min(bitmap.width, MAX_SIZE)
++            val scaled = if (size != bitmap.width) Bitmap.createScaledBitmap(bitmap, size, size, true) else bitmap
++            val target = file(context, id)
++            target.parentFile?.mkdirs()
++            FileOutputStream(target).use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
++            SaveOutcome(SaveResult.OK, scaled.asImageBitmap())
++        } catch (e: Exception) {
++            SaveOutcome(SaveResult.FAILED)
++        }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/LibraryScenes.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/LibraryScenes.kt
+index 6461ea0..2d4ff8d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/LibraryScenes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/LibraryScenes.kt
+@@ -24,7 +24,7 @@ import androidx.compose.material.icons.filled.MusicNote
+ import androidx.compose.material.icons.filled.Person
+ import androidx.compose.material3.DropdownMenu
+ import androidx.compose.material3.DropdownMenuItem
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Slider
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index cb4e157..0a29a4d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -27,7 +27,7 @@ import androidx.compose.material.icons.filled.Menu
+ import androidx.compose.material3.DropdownMenu
+ import androidx.compose.material3.DropdownMenuItem
+ import androidx.compose.material3.FilterChip
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Slider
+ import androidx.compose.material3.Switch
+@@ -46,11 +46,11 @@ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.graphics.toArgb
+-import androidx.compose.ui.res.painterResource
++import me.spica27.spicamusic.addons.icons.painterResource
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.graphics.painter.Painter
+-import androidx.compose.ui.graphics.vector.rememberVectorPainter
++import me.spica27.spicamusic.addons.icons.rememberVectorPainter
+ import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+ import me.spica27.spicamusic.addons.topbar.MusicViewMenu
+ import me.spica27.spicamusic.ui.home.HomePage
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index 4403394..3db8ae5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -9,7 +9,7 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Check
+ import androidx.compose.material3.DropdownMenu
+ import androidx.compose.material3.DropdownMenuItem
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+@@ -25,7 +25,7 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.ColorFilter
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.draw.paint
+-import androidx.compose.ui.graphics.vector.rememberVectorPainter
++import me.spica27.spicamusic.addons.icons.rememberVectorPainter
+ import androidx.compose.ui.layout.ContentScale
+ import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+ import me.spica27.spicamusic.addons.topbar.MusicViewMenu
+@@ -154,7 +154,7 @@ internal fun LiquidTabsBar(
+                     Box(
+                         Modifier
+                             .size(iconSize)
+-                            .paint(painter, colorFilter = ColorFilter.tint(tint), contentScale = ContentScale.Fit),
++                            .paint(painter, colorFilter = me.spica27.spicamusic.addons.icons.iconColorFilter(painter, tint), contentScale = ContentScale.Fit),
+                     )
+                 }
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+index 5299b09..7b64e92 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+@@ -16,7 +16,7 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Dashboard
+ import androidx.compose.material.icons.filled.Menu
+ import androidx.compose.material.icons.filled.Settings
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Switch
+ import androidx.compose.material3.Text
+@@ -62,6 +62,7 @@ import me.spica27.spicamusic.ui.home.page.LibraryPage
+ import me.spica27.spicamusic.ui.home.page.MusicPage
+ import me.spica27.spicamusic.ui.navigation.HomeRoute
+ import org.koin.compose.viewmodel.koinActivityViewModel
++import me.spica27.spicamusic.addons.icons.IconsEntryCard
+ import me.spica27.spicamusic.addons.library.LibraryEntryCard
+ import me.spica27.spicamusic.addons.morph.MorphEntryRow
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+@@ -132,6 +133,7 @@ fun MainScreenUiScreen() {
+                 MorphEntryRow()
+             }
+         }
++        item(key = "icons") { IconsEntryCard() }
+         item(key = "top_bar") { TopBarSettingsCard() }
+         item(key = "mini_player") { MiniPlayerSettingsCard() }
+         item(key = "bottom_bar") { BottomBarSettingsCard() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index a0a2807..3dd06d5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -13,6 +13,7 @@ import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.layout.*
+ import androidx.compose.material3.*
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.runtime.*
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+index e506b35..37abf37 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Favorite
+ import androidx.compose.material.icons.filled.FavoriteBorder
+ import androidx.compose.material.icons.filled.KeyboardArrowDown
+ import androidx.compose.material3.*
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.runtime.*
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+index 64061b5..45bbf20 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+@@ -47,7 +47,7 @@ import androidx.compose.material.icons.filled.Scanner
+ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material3.DropdownMenu
+ import androidx.compose.material3.DropdownMenuItem
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonSettingsCard.kt b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonSettingsCard.kt
+index e2b15df..6df066b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonSettingsCard.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonSettingsCard.kt
+@@ -5,7 +5,7 @@ import androidx.compose.foundation.layout.Column
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.ChevronRight
+ import androidx.compose.material.icons.filled.Extension
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Switch
+ import androidx.compose.material3.SwitchDefaults
+diff --git a/app/src/main/java/me/spica27/spicamusic/crash/CrashActivity.kt b/app/src/main/java/me/spica27/spicamusic/crash/CrashActivity.kt
+index 805e4f1..12077ab 100644
+--- a/app/src/main/java/me/spica27/spicamusic/crash/CrashActivity.kt
++++ b/app/src/main/java/me/spica27/spicamusic/crash/CrashActivity.kt
+@@ -18,7 +18,7 @@ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Close
+ import androidx.compose.material3.ExperimentalMaterial3Api
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.ListItem
+ import androidx.compose.material3.Scaffold
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/about/AboutComponents.kt b/app/src/main/java/me/spica27/spicamusic/ui/about/AboutComponents.kt
+index 5f65dde..4253dae 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/about/AboutComponents.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/about/AboutComponents.kt
+@@ -18,7 +18,7 @@ import androidx.compose.foundation.lazy.LazyListScope
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+ import androidx.compose.material3.ExperimentalMaterial3Api
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Scaffold
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/about/AboutScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/about/AboutScene.kt
+index 16f04d3..138f9b1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/about/AboutScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/about/AboutScene.kt
+@@ -17,7 +17,7 @@ import androidx.compose.material.icons.filled.ChevronRight
+ import androidx.compose.material.icons.filled.Code
+ import androidx.compose.material.icons.filled.Description
+ import androidx.compose.material.icons.filled.PrivacyTip
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/about/OpenSourceLicensesScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/about/OpenSourceLicensesScene.kt
+index 8ada3c1..6166705 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/about/OpenSourceLicensesScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/about/OpenSourceLicensesScene.kt
+@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.lazy.items
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.OpenInNew
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/albumdetail/AlbumDetailScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/albumdetail/AlbumDetailScreen.kt
+index 088330c..80bdc0a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/albumdetail/AlbumDetailScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/albumdetail/AlbumDetailScreen.kt
+@@ -39,7 +39,7 @@ import androidx.compose.material.icons.filled.MoreVert
+ import androidx.compose.material.icons.filled.Pause
+ import androidx.compose.material.icons.filled.PlayArrow
+ import androidx.compose.material.icons.filled.Shuffle
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
+index 2232327..26a4996 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
+@@ -46,7 +46,7 @@ import androidx.compose.material.icons.filled.MoreVert
+ import androidx.compose.material.icons.filled.Pause
+ import androidx.compose.material.icons.filled.PlayArrow
+ import androidx.compose.material.icons.filled.Shuffle
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/audioeffects/AudioEffectsScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/audioeffects/AudioEffectsScene.kt
+index f51bb84..75e6261 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/audioeffects/AudioEffectsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/audioeffects/AudioEffectsScene.kt
+@@ -21,7 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
+ import androidx.compose.material.icons.filled.GraphicEq
+ import androidx.compose.material.icons.filled.RestartAlt
+ import androidx.compose.material3.FilterChip
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Slider
+ import androidx.compose.material3.Switch
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/basic_widget/SongRowComponents.kt b/app/src/main/java/me/spica27/spicamusic/ui/basic_widget/SongRowComponents.kt
+index c3872f1..cc963d1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/basic_widget/SongRowComponents.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/basic_widget/SongRowComponents.kt
+@@ -9,7 +9,7 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.DragIndicator
+ import androidx.compose.material.icons.filled.MoreVert
+ import androidx.compose.material.icons.filled.Restore
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.LocalContentColor
+ import androidx.compose.material3.MaterialTheme
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/component/DialogComponents.kt b/app/src/main/java/me/spica27/spicamusic/ui/component/DialogComponents.kt
+index 960d246..1d37bf6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/component/DialogComponents.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/component/DialogComponents.kt
+@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.widthIn
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/dialog/SongInfoScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/dialog/SongInfoScene.kt
+index bebf9be..ebae363 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/dialog/SongInfoScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/dialog/SongInfoScene.kt
+@@ -28,7 +28,7 @@ import androidx.compose.material.icons.filled.Person
+ import androidx.compose.material.icons.filled.Schedule
+ import androidx.compose.material3.Button
+ import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.IconButtonDefaults
+ import androidx.compose.material3.MaterialTheme
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/dialog/SongMenuScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/dialog/SongMenuScene.kt
+index 15f9430..ab71b0d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/dialog/SongMenuScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/dialog/SongMenuScene.kt
+@@ -32,7 +32,7 @@ import androidx.compose.material.icons.filled.PlayArrow
+ import androidx.compose.material.icons.filled.PlaylistPlay
+ import androidx.compose.material.icons.filled.SportsMartialArts
+ import androidx.compose.material3.Button
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.OutlinedTextField
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/dialog/SortMenuScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/dialog/SortMenuScene.kt
+index 6c9b16b..b34a148 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/dialog/SortMenuScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/dialog/SortMenuScene.kt
+@@ -9,7 +9,7 @@ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Check
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/dialog/StandardDialogScenes.kt b/app/src/main/java/me/spica27/spicamusic/ui/dialog/StandardDialogScenes.kt
+index 72ded7e..2457902 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/dialog/StandardDialogScenes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/dialog/StandardDialogScenes.kt
+@@ -11,7 +11,7 @@ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.text.KeyboardActions
+ import androidx.compose.foundation.text.KeyboardOptions
+ import androidx.compose.material3.ButtonDefaults
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.OutlinedTextField
+ import androidx.compose.material3.Surface
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/favorite/FavoriteScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/favorite/FavoriteScene.kt
+index c763ee9..a5d20be 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/favorite/FavoriteScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/favorite/FavoriteScene.kt
+@@ -67,7 +67,7 @@ import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material3.Checkbox
+ import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.IconButtonDefaults
+ import androidx.compose.material3.MaterialTheme
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/FinderPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/FinderPage.kt
+index c5a2b08..dead0dd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/FinderPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/FinderPage.kt
+@@ -49,7 +49,7 @@ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.filled.Settings
+ import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/LibraryPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/LibraryPage.kt
+index 09d8a62..1d8b027 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/LibraryPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/LibraryPage.kt
+@@ -53,7 +53,7 @@ import androidx.compose.material.icons.filled.PlayArrow
+ import androidx.compose.material.icons.filled.Scanner
+ import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 6b8f3cf..828cbeb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -76,7 +76,7 @@ import androidx.compose.material.icons.filled.Schedule
+ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.filled.SortByAlpha
+ import androidx.compose.material.icons.rounded.MusicNote
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/player_bar/HomeNavigationBar.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/player_bar/HomeNavigationBar.kt
+index 3916d40..4a97e45 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/player_bar/HomeNavigationBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/player_bar/HomeNavigationBar.kt
+@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.selection.selectable
+ import androidx.compose.foundation.selection.selectableGroup
+ import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/player_bar/MiniPlayerBar.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/player_bar/MiniPlayerBar.kt
+index 5473036..dac2e19 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/player_bar/MiniPlayerBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/player_bar/MiniPlayerBar.kt
+@@ -21,7 +21,7 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+ import androidx.compose.material.icons.rounded.Pause
+ import androidx.compose.material.icons.rounded.PlayArrow
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/ignoredsongs/IgnoredSongsScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/ignoredsongs/IgnoredSongsScene.kt
+index e4be4a3..933fcfe 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/ignoredsongs/IgnoredSongsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/ignoredsongs/IgnoredSongsScene.kt
+@@ -55,7 +55,7 @@ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material3.Checkbox
+ import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/listeningstats/ListeningStatsScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/listeningstats/ListeningStatsScene.kt
+index 8d5c52f..94aaf72 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/listeningstats/ListeningStatsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/listeningstats/ListeningStatsScene.kt
+@@ -25,7 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+ import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index a461e78..d4f2911 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -10,6 +10,7 @@ import me.spica27.spicamusic.addons.library.LibraryScreen
+ import me.spica27.spicamusic.addons.library.SongsSettingsScreen
+ import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2PageScreen
+ import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2Screen
++import me.spica27.spicamusic.addons.icons.IconsScreen
+ import me.spica27.spicamusic.addons.mainscreen.MainScreenUiScreen
+ import me.spica27.spicamusic.addons.morph.MorphSettingsScreen
+ import me.spica27.spicamusic.addons.ui.AddonsScreen
+@@ -84,6 +85,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is AddonsRoute -> NavEntry(key) { AddonsScreen() }
+                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
+                 is MainScreenUiRoute -> NavEntry(key) { MainScreenUiScreen() }
++                is IconsRoute -> NavEntry(key) { IconsScreen() }
+                 is LibraryRoute -> NavEntry(key) { LibraryScreen() }
+                 is SongsViewRoute -> NavEntry(key) { SongsSettingsScreen() }
+                 is MorphRoute -> NavEntry(key) { MorphSettingsScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index f291d0f..9961679 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -81,6 +81,9 @@ data object AudioFeaturesRoute : ScreenRoute
+ @Serializable
+ data object MainScreenUiRoute : ScreenRoute
+ 
++@Serializable
++data object IconsRoute : ScreenRoute
++
+ @Serializable
+ data object LibraryRoute : ScreenRoute
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/player/ExpandedPlayerScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/player/ExpandedPlayerScreen.kt
+index dae0820..a7c1b02 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/player/ExpandedPlayerScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/player/ExpandedPlayerScreen.kt
+@@ -56,7 +56,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
+ import androidx.compose.material.icons.rounded.Shuffle
+ import androidx.compose.material.icons.rounded.SkipNext
+ import androidx.compose.material.icons.rounded.SkipPrevious
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.IconButtonDefaults
+ import androidx.compose.material3.LocalContentColor
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/player/FullscreenLyricsSurface.kt b/app/src/main/java/me/spica27/spicamusic/ui/player/FullscreenLyricsSurface.kt
+index 64eab7b..1d795bf 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/player/FullscreenLyricsSurface.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/player/FullscreenLyricsSurface.kt
+@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.ArrowBackIosNew
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.IconButtonDefaults
+ import androidx.compose.material3.MaterialTheme
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/player/SleepTimerScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/player/SleepTimerScene.kt
+index 806849e..d01ed41 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/player/SleepTimerScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/player/SleepTimerScene.kt
+@@ -51,7 +51,7 @@ import androidx.compose.material.icons.rounded.Bedtime
+ import androidx.compose.material.icons.rounded.Close
+ import androidx.compose.material.icons.rounded.Remove
+ import androidx.compose.material.icons.rounded.Tune
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/player/pages/PlaylistPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/player/pages/PlaylistPage.kt
+index bbbf2e1..6a1a930 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/player/pages/PlaylistPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/player/pages/PlaylistPage.kt
+@@ -74,7 +74,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
+ import androidx.compose.material.icons.rounded.Shuffle
+ import androidx.compose.material3.ButtonDefaults
+ import androidx.compose.material3.Checkbox
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/playlist/AllPlaylistsScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/playlist/AllPlaylistsScreen.kt
+index f865e46..30fdc38 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/playlist/AllPlaylistsScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/playlist/AllPlaylistsScreen.kt
+@@ -20,7 +20,7 @@ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.ArrowBack
+ import androidx.compose.material.icons.filled.Add
+ import androidx.compose.material3.ExperimentalMaterial3Api
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Scaffold
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/playlist/PlaylistCreatorScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/playlist/PlaylistCreatorScene.kt
+index edcca98..30ef701 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/playlist/PlaylistCreatorScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/playlist/PlaylistCreatorScene.kt
+@@ -43,7 +43,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
+ import androidx.compose.material.icons.filled.Check
+ import androidx.compose.material.icons.filled.Close
+ import androidx.compose.material.icons.filled.ErrorOutline
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/playlistdetail/PlaylistDetailScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/playlistdetail/PlaylistDetailScreen.kt
+index 0239d7d..054acd6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/playlistdetail/PlaylistDetailScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/playlistdetail/PlaylistDetailScreen.kt
+@@ -75,7 +75,7 @@ import androidx.compose.material3.ButtonDefaults
+ import androidx.compose.material3.Checkbox
+ import androidx.compose.material3.CircularProgressIndicator
+ import androidx.compose.material3.FilledTonalButton
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/scan/ScanFoldersScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/scan/ScanFoldersScene.kt
+index 28c3580..8f81d87 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/scan/ScanFoldersScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/scan/ScanFoldersScene.kt
+@@ -22,7 +22,7 @@ import androidx.compose.material.icons.filled.Close
+ import androidx.compose.material.icons.filled.Folder
+ import androidx.compose.material.icons.filled.FolderOff
+ import androidx.compose.material3.Button
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.OutlinedButton
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/scan/ScanRulesScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/scan/ScanRulesScene.kt
+index a7f41d4..1cfee0a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/scan/ScanRulesScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/scan/ScanRulesScene.kt
+@@ -16,7 +16,7 @@ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.foundation.verticalScroll
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Close
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/scan/ScannerScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/scan/ScannerScene.kt
+index 0292485..0957849 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/scan/ScannerScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/scan/ScannerScene.kt
+@@ -53,7 +53,7 @@ import androidx.compose.material.icons.filled.PriorityHigh
+ import androidx.compose.material.icons.filled.Tune
+ import androidx.compose.material.icons.rounded.Check
+ import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Surface
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/search/SearchScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/search/SearchScene.kt
+index 16d3f2c..c71fd4a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/search/SearchScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/search/SearchScene.kt
+@@ -43,7 +43,7 @@ import androidx.compose.material.icons.filled.MoreVert
+ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.filled.SearchOff
+ import androidx.compose.material3.CircularProgressIndicator
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
+index 26a903b..cd492b1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
+@@ -56,7 +56,7 @@ import androidx.compose.material.icons.filled.Visibility
+ import androidx.compose.material.icons.filled.Waves
+ import androidx.compose.material.icons.filled.WbSunny
+ import androidx.compose.material3.HorizontalDivider
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Switch
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/widget/FloatingLyricsToolbar.kt b/app/src/main/java/me/spica27/spicamusic/ui/widget/FloatingLyricsToolbar.kt
+index 32c8a3c..00df2fb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/widget/FloatingLyricsToolbar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/widget/FloatingLyricsToolbar.kt
+@@ -18,7 +18,7 @@ import androidx.compose.material.icons.rounded.Close
+ import androidx.compose.material.icons.rounded.Remove
+ import androidx.compose.material.icons.rounded.SwapHoriz
+ import androidx.compose.material.icons.rounded.Tune
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricUI.kt b/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricUI.kt
+index 144179a..6283eae 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricUI.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricUI.kt
+@@ -37,7 +37,7 @@ import androidx.compose.foundation.text.BasicText
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.PlayArrow
+ import androidx.compose.material3.ColorScheme
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.IconButtonDefaults
+ import androidx.compose.material3.MaterialTheme
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricsSourceScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricsSourceScene.kt
+index 40ebf32..094b067 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricsSourceScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricsSourceScene.kt
+@@ -23,7 +23,7 @@ import androidx.compose.material.icons.rounded.LibraryMusic
+ import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material.icons.rounded.MusicOff
+ import androidx.compose.material3.CircularProgressIndicator
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/widget/QualityBadge.kt b/app/src/main/java/me/spica27/spicamusic/ui/widget/QualityBadge.kt
+index 0229375..37ea2a1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/widget/QualityBadge.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/widget/QualityBadge.kt
+@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.size
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.rounded.HighQuality
+ import androidx.compose.material.icons.rounded.SurroundSound
+-import androidx.compose.material3.Icon
++import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+diff --git a/app/src/main/res/values/strings_icons.xml b/app/src/main/res/values/strings_icons.xml
+new file mode 100644
+index 0000000..22d676c
+--- /dev/null
++++ b/app/src/main/res/values/strings_icons.xml
+@@ -0,0 +1,29 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="icons_group">Icons</string>
++    <string name="icons_title">Custom icons</string>
++    <string name="icons_desc">Replace the icons of the app with your own PNG images</string>
++    <string name="icons_switch_desc">Off uses the original icons. Your PNGs stay saved.</string>
++    <string name="icons_tint">Tint custom icons with theme color</string>
++    <string name="icons_tint_desc">Off keeps the colors of your PNG</string>
++    <string name="icons_search">Search icons</string>
++    <string name="icons_customized">Customized</string>
++    <string name="icons_count">%1$d of %2$d icons customized</string>
++    <string name="icons_hint">Pick a square (1:1) PNG. It is shrunk to 256 px at most. Play, pause, next and previous icons cannot be changed.</string>
++    <string name="icons_change">Change</string>
++    <string name="icons_reset">Reset</string>
++    <string name="icons_original">Original</string>
++    <string name="icons_custom_png">Custom PNG</string>
++    <string name="icons_changed">Icon changed</string>
++    <string name="icons_not_square">The image must be square (1:1)</string>
++    <string name="icons_failed">Could not use this image</string>
++    <string name="icons_empty">No icons found</string>
++    <string name="icons_group_main">Main screen UI</string>
++    <string name="icons_group_top">Top bar</string>
++    <string name="icons_group_player">Player</string>
++    <string name="icons_group_home">Home and search</string>
++    <string name="icons_group_library">Library</string>
++    <string name="icons_group_settings">Settings</string>
++    <string name="icons_group_shared">Shared</string>
++    <string name="icons_group_addons">Add-ons</string>
++</resources>
