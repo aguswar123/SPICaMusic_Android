@@ -8,12 +8,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -47,14 +45,8 @@ class PlayerViewModel(
     /**
      * 是否正在播放
      */
-    @OptIn(FlowPreview::class)
     val isPlaying: StateFlow<Boolean> =
-        player.isPlaying
-            .debounce(250)
-            .distinctUntilChanged()
-            .conflate()
-            .flowOn(Dispatchers.Default)
-            .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+        player.showsPlaying
 
     /**
      * 当前播放模式

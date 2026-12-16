@@ -108,6 +108,17 @@ class SpicaPlayer(
     private val _isPlaying = MutableStateFlow(false)
     override val isPlaying: StateFlow<Boolean> = _isPlaying
 
+    private val _showsPlaying = MutableStateFlow(false)
+    override val showsPlaying: StateFlow<Boolean> = _showsPlaying
+
+    private fun updateShowsPlaying(player: Player) {
+        _showsPlaying.value =
+            player.playWhenReady &&
+            player.playbackState != Player.STATE_IDLE &&
+            player.playbackState != Player.STATE_ENDED &&
+            player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+    }
+
     private val sleepTimerLock = Any()
     private var sleepTimerGeneration = 0L
     private var sleepTimerJob: Job? = null
@@ -173,6 +184,7 @@ class SpicaPlayer(
                 val browser = getOrCreateBrowserFuture().await()
                 browserInstance = browser
                 browser.addListener(this@SpicaPlayer)
+                updateShowsPlaying(browser)
 
                 val items = withContext(Dispatchers.IO) {
                     playerKVUtils.getHistoryItems().map { it.toMediaItem() }
@@ -250,9 +262,9 @@ class SpicaPlayer(
                     }
 
                     PlayerAction.PlayOrPause -> {
-                        // 使用 _isPlaying.value（来自 onIsPlayingChanged 回调的权威状态），
+                        // 使用 _showsPlaying.value（与按钮图标一致，缓冲时点击也能暂停），
                         // 避免 browser.isPlaying 在服务重连后返回过期值导致误调 pause()
-                        if (_isPlaying.value) {
+                        if (_showsPlaying.value) {
                             browser.pause()
                         } else {
                             if (browser.playbackState == Player.STATE_IDLE) {
@@ -495,6 +507,7 @@ class SpicaPlayer(
         _browserFuture = null
         _initializing.set(false)
         _isPlaying.value = false
+        _showsPlaying.value = false
         playbackPositionSmoother.markDisconnected()
     }
 
@@ -661,6 +674,7 @@ class SpicaPlayer(
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
+        updateShowsPlaying(player)
         // 媒体源就绪时，即使歌曲的元数据没有变化，实际时长也可能更新。
         if (events.containsAny(
                 Player.EVENT_TIMELINE_CHANGED,
