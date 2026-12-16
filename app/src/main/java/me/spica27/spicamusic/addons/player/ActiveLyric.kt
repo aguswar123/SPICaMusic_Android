@@ -15,7 +15,7 @@ import org.koin.compose.viewmodel.koinActivityViewModel
 @Composable
 internal fun rememberActiveLyric(): String {
     val viewModel: LyricsViewModel = koinActivityViewModel()
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val uiState = viewModel.uiState.collectAsStateWithLifecycle()
     var time by remember { mutableLongStateOf(0L) }
     LaunchedEffect(viewModel) {
         while (true) {
@@ -23,31 +23,39 @@ internal fun rememberActiveLyric(): String {
             delay(100)
         }
     }
-    val lyrics = uiState.displayed?.items
-    if (lyrics.isNullOrEmpty()) {
-        return if (uiState.isLoading) "…" else stringResource(R.string.pl_no_lyrics)
-    }
-    val index =
-        if (uiState.displayed?.isSynced == true) {
-            val found = lyrics.findPlayingIndex(time + uiState.lyricsOffsetMs)
-            if (found == Int.MAX_VALUE) 0 else found
-        } else {
-            0
-        }
-    return when (val item = lyrics.getOrNull(index)) {
-        is LyricItem.NormalLyric -> item.content
-        is LyricItem.WordsLyric ->
-            if (item.words.none { it.obscene }) {
-                item.getSentenceContent()
-            } else {
-                item.words.joinToString("") { word ->
-                    if (word.obscene) {
-                        word.content.map { if (it.isWhitespace()) it else '*' }.joinToString("")
-                    } else {
-                        word.content
-                    }
-                }
+    val noLyrics = stringResource(R.string.pl_no_lyrics)
+    // The clock ticks 10 times a second; only recompose when the line itself changes.
+    val line = remember(uiState, noLyrics) {
+        derivedStateOf {
+            val state = uiState.value
+            val lyrics = state.displayed?.items
+            if (lyrics.isNullOrEmpty()) {
+                return@derivedStateOf if (state.isLoading) "…" else noLyrics
             }
-        null -> ""
+            val index =
+                if (state.displayed?.isSynced == true) {
+                    val found = lyrics.findPlayingIndex(time + state.lyricsOffsetMs)
+                    if (found == Int.MAX_VALUE) 0 else found
+                } else {
+                    0
+                }
+            when (val item = lyrics.getOrNull(index)) {
+                is LyricItem.NormalLyric -> item.content
+                is LyricItem.WordsLyric ->
+                    if (item.words.none { it.obscene }) {
+                        item.getSentenceContent()
+                    } else {
+                        item.words.joinToString("") { word ->
+                            if (word.obscene) {
+                                word.content.map { if (it.isWhitespace()) it else '*' }.joinToString("")
+                            } else {
+                                word.content
+                            }
+                        }
+                    }
+                null -> ""
+            }
+        }
     }
+    return line.value
 }
