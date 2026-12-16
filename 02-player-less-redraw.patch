@@ -1,0 +1,215 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/ActiveLyric.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/ActiveLyric.kt
+index 5d1bbde..5ea22f6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/ActiveLyric.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/ActiveLyric.kt
+@@ -15,7 +15,7 @@ import org.koin.compose.viewmodel.koinActivityViewModel
+ @Composable
+ internal fun rememberActiveLyric(): String {
+     val viewModel: LyricsViewModel = koinActivityViewModel()
+-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
++    val uiState = viewModel.uiState.collectAsStateWithLifecycle()
+     var time by remember { mutableLongStateOf(0L) }
+     LaunchedEffect(viewModel) {
+         while (true) {
+@@ -23,31 +23,39 @@ internal fun rememberActiveLyric(): String {
+             delay(100)
+         }
+     }
+-    val lyrics = uiState.displayed?.items
+-    if (lyrics.isNullOrEmpty()) {
+-        return if (uiState.isLoading) "…" else stringResource(R.string.pl_no_lyrics)
+-    }
+-    val index =
+-        if (uiState.displayed?.isSynced == true) {
+-            val found = lyrics.findPlayingIndex(time + uiState.lyricsOffsetMs)
+-            if (found == Int.MAX_VALUE) 0 else found
+-        } else {
+-            0
+-        }
+-    return when (val item = lyrics.getOrNull(index)) {
+-        is LyricItem.NormalLyric -> item.content
+-        is LyricItem.WordsLyric ->
+-            if (item.words.none { it.obscene }) {
+-                item.getSentenceContent()
+-            } else {
+-                item.words.joinToString("") { word ->
+-                    if (word.obscene) {
+-                        word.content.map { if (it.isWhitespace()) it else '*' }.joinToString("")
++    val noLyrics = stringResource(R.string.pl_no_lyrics)
++    // The clock ticks 10 times a second; only recompose when the line itself changes.
++    val line = remember(uiState, noLyrics) {
++        derivedStateOf {
++            val state = uiState.value
++            val lyrics = state.displayed?.items
++            if (lyrics.isNullOrEmpty()) {
++                return@derivedStateOf if (state.isLoading) "…" else noLyrics
++            }
++            val index =
++                if (state.displayed?.isSynced == true) {
++                    val found = lyrics.findPlayingIndex(time + state.lyricsOffsetMs)
++                    if (found == Int.MAX_VALUE) 0 else found
++                } else {
++                    0
++                }
++            when (val item = lyrics.getOrNull(index)) {
++                is LyricItem.NormalLyric -> item.content
++                is LyricItem.WordsLyric ->
++                    if (item.words.none { it.obscene }) {
++                        item.getSentenceContent()
+                     } else {
+-                        word.content
++                        item.words.joinToString("") { word ->
++                            if (word.obscene) {
++                                word.content.map { if (it.isWhitespace()) it else '*' }.joinToString("")
++                            } else {
++                                word.content
++                            }
++                        }
+                     }
+-                }
++                null -> ""
+             }
+-        null -> ""
++        }
+     }
++    return line.value
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+index 05c1dd0..454809a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+@@ -414,31 +414,12 @@ private fun FullControls(
+     val player = LocalPlayerViewModel.current
+     val item by player.currentMediaItem.collectAsStateWithLifecycle()
+     val liked by player.currentSongIsLike.collectAsStateWithLifecycle()
+-    val duration by player.currentDuration.collectAsStateWithLifecycle()
+-    val context = LocalContext.current
+     val density = LocalDensity.current
+-    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+-    val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+-    val lyric = rememberActiveLyric()
+-
+-    var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
+-    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+-    var seekDrag by remember { mutableStateOf<Float?>(null) }
+-    var volumeDrag by remember { mutableStateOf<Float?>(null) }
+-    LaunchedEffect(Unit) {
+-        while (true) {
+-            position = player.getCurrentPositionMs()
+-            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+-            delay(200)
+-        }
+-    }
+-
+     fun x(units: Float) = ox + units * u
+ 
+     fun dpOf(px: Float) = with(density) { px.toDp() }
+ 
+     val side = layout[PlayerOpt.Side]
+-    val contentWidth = (392f - 2f * side) * u
+ 
+     // Like and menu.
+     val size = layout[PlayerOpt.ButtonSize] * u
+@@ -475,6 +456,39 @@ private fun FullControls(
+         onClick = { player.toggleLikeCurrentSong() },
+     )
+ 
++    // Separate functions, so their timers don't rebuild the rest of the player.
++    SeekSection(layout = layout, u = u, ox = ox, accent = accent)
++    VolumeSection(layout = layout, u = u, ox = ox)
++}
++
++/** Lyric line, seek bar, times and song info. */
++@Composable
++private fun SeekSection(
++    layout: PlayerLayout,
++    u: Float,
++    ox: Float,
++    accent: Color,
++) {
++    val player = LocalPlayerViewModel.current
++    val item by player.currentMediaItem.collectAsStateWithLifecycle()
++    val duration by player.currentDuration.collectAsStateWithLifecycle()
++    val density = LocalDensity.current
++    var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
++    var seekDrag by remember { mutableStateOf<Float?>(null) }
++    LaunchedEffect(Unit) {
++        while (true) {
++            position = player.getCurrentPositionMs()
++            delay(200)
++        }
++    }
++
++    fun x(units: Float) = ox + units * u
++
++    fun dpOf(px: Float) = with(density) { px.toDp() }
++
++    val side = layout[PlayerOpt.Side]
++    val contentWidth = (392f - 2f * side) * u
++
+     // Lyric, seek bar, times and song info.
+     val barY = layout[PlayerOpt.BarY] * u
+     val half = layout[PlayerOpt.BarWeight] * u / 2f
+@@ -484,12 +498,8 @@ private fun FullControls(
+     val total = duration.coerceAtLeast(1L).toFloat()
+     val shown = (seekDrag ?: position.toFloat()).coerceIn(0f, total)
+ 
+-    Text(
+-        text = lyric,
++    LyricLine(
+         style = textStyle.copy(fontSize = with(density) { (layout[PlayerOpt.LyricSize] * u).toSp() }),
+-        color = Color.White.copy(alpha = 0.85f),
+-        maxLines = 1,
+-        overflow = TextOverflow.Ellipsis,
+         modifier = Modifier.baselineAt(x(side), contentWidth, barY - half - pad),
+     )
+     GlowParticleSeekBar(
+@@ -525,6 +535,48 @@ private fun FullControls(
+         textAlign = TextAlign.End,
+         modifier = Modifier.baselineAt(x(side), contentWidth, timeBaseline),
+     )
++}
++
++@Composable
++private fun LyricLine(
++    style: TextStyle,
++    modifier: Modifier,
++) {
++    Text(
++        text = rememberActiveLyric(),
++        style = style,
++        color = Color.White.copy(alpha = 0.85f),
++        maxLines = 1,
++        overflow = TextOverflow.Ellipsis,
++        modifier = modifier,
++    )
++}
++
++@Composable
++private fun VolumeSection(
++    layout: PlayerLayout,
++    u: Float,
++    ox: Float,
++) {
++    val context = LocalContext.current
++    val density = LocalDensity.current
++    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
++    val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
++    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
++    var volumeDrag by remember { mutableStateOf<Float?>(null) }
++    LaunchedEffect(Unit) {
++        while (true) {
++            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
++            delay(200)
++        }
++    }
++
++    fun x(units: Float) = ox + units * u
++
++    fun dpOf(px: Float) = with(density) { px.toDp() }
++
++    val side = layout[PlayerOpt.Side]
++    val right = x(392f - side)
+ 
+     // Volume, the same bar without glow and particles.
+     val volumeY = layout[PlayerOpt.VolumeY] * u
