@@ -4,18 +4,18 @@ import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -39,47 +39,34 @@ class MorphSortSpec(
 )
 
 /**
- * Hook for MusicPage: with a Morph menu ([spec]) it shows the glass sort button,
- * otherwise the original button ([fallback]).
+ * Hook for the sort buttons (toolbar and top bar). The original button ([button]) is always what
+ * you see, so it looks the same and stays under the player. With a Morph menu ([spec]) it gets
+ * an `openMorph` action; an invisible Morph view behind it is where the menu grows from.
  */
 @Composable
 fun MorphSortSlot(
     spec: MorphSortSpec?,
-    active: Boolean,
-    fallback: @Composable () -> Unit,
+    button: @Composable (openMorph: (() -> Unit)?) -> Unit,
 ) {
-    if (spec == null) {
-        fallback()
-        return
-    }
-    val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    MorphGlassButton(
-        items = spec.items,
-        tint = tint.toArgb(),
-        label = stringResource(R.string.music_sort_cd),
-        onSelect = spec.onSelect,
-    )
-}
-
-/** The top bar's sort button when the Morph menu is used. */
-@Composable
-internal fun TopMorphSortButton(
-    spec: MorphSortSpec,
-    size: Dp,
-    shape: Shape,
-    iconSize: Dp,
-) {
-    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-        // Backing for when the Morph glass is off and the trigger draws only its icon.
-        Box(Modifier.matchParentSize().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
-        MorphGlassButton(
-            items = spec.items,
-            tint = MaterialTheme.colorScheme.onSurface.toArgb(),
-            label = stringResource(R.string.music_sort_cd),
-            onSelect = spec.onSelect,
-            buttonSize = size,
-            iconPadding = (size - iconSize) / 2f,
-        )
+    var view by remember { mutableStateOf<GlassMenuAndroidView?>(null) }
+    var open by remember { mutableStateOf(false) }
+    Box(contentAlignment = Alignment.Center) {
+        if (spec != null) {
+            MorphGlassButton(
+                items = spec.items,
+                tint = MaterialTheme.colorScheme.onSurface.toArgb(),
+                label = "",
+                onSelect = spec.onSelect,
+                modifier = Modifier.matchParentSize(),
+                restVisible = false,
+                onView = { view = it },
+                onOpenChanged = { open = it },
+            )
+        }
+        // Hidden while the menu is open, so it does not show behind the glass.
+        Box(Modifier.alpha(if (spec != null && open) 0f else 1f)) {
+            button(if (spec != null) ({ view?.open(null, null, null, null) }) else null)
+        }
     }
 }
 
@@ -97,6 +84,9 @@ fun MorphGlassButton(
     iconPadding: Dp = 14.dp,
     glass: Boolean? = null,
     onClick: (() -> Unit)? = null,
+    restVisible: Boolean = true,
+    onView: ((GlassMenuAndroidView) -> Unit)? = null,
+    onOpenChanged: ((Boolean) -> Unit)? = null,
 ) {
     val store = rememberMorphSettingsStore()
     val click = rememberUpdatedState(onClick)
@@ -121,6 +111,11 @@ fun MorphGlassButton(
                 },
         factory = { ctx ->
             GlassMenuAndroidView(ctx).apply {
+                this.restVisible = restVisible
+                onView?.invoke(this)
+                // Shown again only when the closing animation is over.
+                onMenuOpenChange = { isOpen -> if (isOpen) onOpenChanged?.invoke(true) }
+                onMenuClosed = { onOpenChanged?.invoke(false) }
                 val icon =
                     ImageView(ctx).apply {
                         setImageResource(iconRes)

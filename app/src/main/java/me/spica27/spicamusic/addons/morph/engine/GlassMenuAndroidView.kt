@@ -27,6 +27,12 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   var onItemSelect: ((id: String, index: Int, title: String) -> Unit)? = null
   var onMenuOpenChange: ((open: Boolean) -> Unit)? = null
 
+  /** Called when the menu has fully closed, after its closing animation. */
+  var onMenuClosed: (() -> Unit)? = null
+
+  /** False = draws nothing while closed; it is only the place the menu opens from. */
+  var restVisible = true
+
   private var overlay: GlassMenuOverlay? = null
   private var glassRenderer: Any? = null
   private var contentNode: Any? = null
@@ -161,7 +167,7 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   internal fun iconView(slot: Int): View? = null
 
   override fun dispatchDraw(canvas: Canvas) {
-    if (overlayDrawsChildren) return
+    if (overlayDrawsChildren || (!restVisible && !menuActive)) return
     super.dispatchDraw(canvas)
   }
 
@@ -250,6 +256,7 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   internal fun onSessionFinished() {
     menuActive = false
     invalidate()
+    onMenuClosed?.invoke()
   }
 
   private companion object {
