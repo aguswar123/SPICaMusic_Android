@@ -4,12 +4,19 @@ import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
@@ -21,6 +28,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
@@ -60,23 +68,57 @@ fun MorphSortSlot(
     )
 }
 
-/** The top bar's sort button when the Morph menu is used. */
+/**
+ * The top bar's sort button. [button] (the original Liquid button) animates the tab change;
+ * once that has finished, the pure Morph button takes its place. [button] stays composed but
+ * is not drawn then, so it can animate again when you leave the Music tab.
+ */
 @Composable
-internal fun TopMorphSortButton(
-    spec: MorphSortSpec,
+internal fun TopMorphSortSlot(
+    spec: MorphSortSpec?,
     size: Dp,
     iconSize: Dp,
+    animationMillis: Int,
+    button: @Composable () -> Unit,
 ) {
-    MorphGlassButton(
-        items = spec.items,
-        tint = MaterialTheme.colorScheme.onSurface.toArgb(),
-        label = stringResource(R.string.music_sort_cd),
-        onSelect = spec.onSelect,
-        buttonSize = size,
-        iconPadding = (size - iconSize) / 2f,
-        hidden = isMorphSortCovered(),
-    )
+    var settled by remember { mutableStateOf(false) }
+    var swapped by remember { mutableStateOf(false) }
+    val wanted = spec != null
+    LaunchedEffect(wanted) {
+        settled = false
+        if (wanted) {
+            delay(maxOf(animationMillis, MinSwapDelay).toLong())
+            settled = true
+        }
+    }
+    // While the player or another screen covers the page, the original button is shown.
+    val covered = isMorphSortCovered()
+    val showMorph = wanted && settled && !covered
+    LaunchedEffect(showMorph) {
+        swapped = false
+        if (showMorph) {
+            // The Morph glass needs a moment to draw before the button below goes away.
+            repeat(2) { withFrameNanos { } }
+            swapped = true
+        }
+    }
+    Box(contentAlignment = Alignment.Center) {
+        Box(Modifier.alpha(if (showMorph && swapped) 0f else 1f)) { button() }
+        if (spec != null && settled) {
+            MorphGlassButton(
+                items = spec.items,
+                tint = MaterialTheme.colorScheme.onSurface.toArgb(),
+                label = stringResource(R.string.music_sort_cd),
+                onSelect = spec.onSelect,
+                buttonSize = size,
+                iconPadding = (size - iconSize) / 2f,
+                hidden = !showMorph,
+            )
+        }
+    }
 }
+
+private const val MinSwapDelay = 300
 
 /**
  * Morph glass is drawn above the whole window, so the sort button has to hide itself while

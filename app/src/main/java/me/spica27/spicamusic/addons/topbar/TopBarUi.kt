@@ -1,6 +1,6 @@
 package me.spica27.spicamusic.addons.topbar
 
-import me.spica27.spicamusic.addons.morph.TopMorphSortButton
+import me.spica27.spicamusic.addons.morph.TopMorphSortSlot
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateDp
@@ -291,20 +291,20 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(v.getValue(TopOpt.Gap).dp),
         ) {
-            val morphSort = if (page == HomePage.Music) ctrl.morphSort else null
-            if (morphSort != null) {
-                TopMorphSortButton(morphSort, h, iconSize)
-            } else TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir) { anchor ->
+            TopMorphSortSlot(if (page == HomePage.Music) ctrl.morphSort else null, h, iconSize, dur) {
+            TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir) { anchor ->
                 when (page) {
                     HomePage.Finder ->
                         frequent.firstOrNull()?.let {
                             player.updatePlaylistWithSongs(songs = frequent, startSong = it, autoStart = true)
                         }
                     HomePage.Music -> {
-                        if (anchor != null) ctrl.sortRequest = anchor
+                        // With the Morph menu, a tap before the swap is ignored (no old dialog).
+                        if (anchor != null && ctrl.morphSort == null) ctrl.sortRequest = anchor
                     }
                     HomePage.Library -> backStack.add(PlaylistCreatorRoute)
                 }
+            }
             }
             Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
                 TopSwap(middle, style, dur, td.dir) { m ->
