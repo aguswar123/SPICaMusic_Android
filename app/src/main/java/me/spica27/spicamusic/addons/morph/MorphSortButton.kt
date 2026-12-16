@@ -4,18 +4,13 @@ import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -30,6 +25,9 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
 import me.spica27.spicamusic.addons.morph.engine.GlassMenuAndroidView
+import me.spica27.spicamusic.addons.player.LocalMochyPlayer
+import me.spica27.spicamusic.ui.navigation.HomeRoute
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
 
 /** The Morph sort menu of the Music page. Built by addons/library/MusicSort.kt. */
@@ -39,36 +37,54 @@ class MorphSortSpec(
 )
 
 /**
- * Hook for the sort buttons (toolbar and top bar). The original button ([button]) is always what
- * you see, so it looks the same and stays under the player. With a Morph menu ([spec]) it gets
- * an `openMorph` action; an invisible Morph view behind it is where the menu grows from.
+ * Hook for MusicPage: with a Morph menu ([spec]) it shows the glass sort button,
+ * otherwise the original button ([fallback]).
  */
 @Composable
 fun MorphSortSlot(
     spec: MorphSortSpec?,
-    button: @Composable (openMorph: (() -> Unit)?) -> Unit,
+    active: Boolean,
+    fallback: @Composable () -> Unit,
 ) {
-    var view by remember { mutableStateOf<GlassMenuAndroidView?>(null) }
-    var open by remember { mutableStateOf(false) }
-    Box(contentAlignment = Alignment.Center) {
-        if (spec != null) {
-            MorphGlassButton(
-                items = spec.items,
-                tint = MaterialTheme.colorScheme.onSurface.toArgb(),
-                label = "",
-                onSelect = spec.onSelect,
-                modifier = Modifier.matchParentSize(),
-                restVisible = false,
-                onView = { view = it },
-                onOpenChanged = { open = it },
-            )
-        }
-        // Hidden while the menu is open, so it does not show behind the glass.
-        Box(Modifier.alpha(if (spec != null && open) 0f else 1f)) {
-            button(if (spec != null) ({ view?.open(null, null, null, null) }) else null)
-        }
+    if (spec == null) {
+        fallback()
+        return
     }
+    val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    MorphGlassButton(
+        items = spec.items,
+        tint = tint.toArgb(),
+        label = stringResource(R.string.music_sort_cd),
+        onSelect = spec.onSelect,
+        hidden = isMorphSortCovered(),
+    )
 }
+
+/** The top bar's sort button when the Morph menu is used. */
+@Composable
+internal fun TopMorphSortButton(
+    spec: MorphSortSpec,
+    size: Dp,
+    iconSize: Dp,
+) {
+    MorphGlassButton(
+        items = spec.items,
+        tint = MaterialTheme.colorScheme.onSurface.toArgb(),
+        label = stringResource(R.string.music_sort_cd),
+        onSelect = spec.onSelect,
+        buttonSize = size,
+        iconPadding = (size - iconSize) / 2f,
+        hidden = isMorphSortCovered(),
+    )
+}
+
+/**
+ * Morph glass is drawn above the whole window, so the sort button has to hide itself while
+ * the player or another screen covers the Music page.
+ */
+@Composable
+private fun isMorphSortCovered(): Boolean =
+    LocalMochyPlayer.current?.visible == true || LocalBackStack.current.lastOrNull() !is HomeRoute
 
 /** The glass trigger button with the Morph menu. Used by the Music sort button and the demo button. */
 @Composable
@@ -84,9 +100,7 @@ fun MorphGlassButton(
     iconPadding: Dp = 14.dp,
     glass: Boolean? = null,
     onClick: (() -> Unit)? = null,
-    restVisible: Boolean = true,
-    onView: ((GlassMenuAndroidView) -> Unit)? = null,
-    onOpenChanged: ((Boolean) -> Unit)? = null,
+    hidden: Boolean = false,
 ) {
     val store = rememberMorphSettingsStore()
     val click = rememberUpdatedState(onClick)
@@ -111,11 +125,6 @@ fun MorphGlassButton(
                 },
         factory = { ctx ->
             GlassMenuAndroidView(ctx).apply {
-                this.restVisible = restVisible
-                onView?.invoke(this)
-                // Shown again only when the closing animation is over.
-                onMenuOpenChange = { isOpen -> if (isOpen) onOpenChanged?.invoke(true) }
-                onMenuClosed = { onOpenChanged?.invoke(false) }
                 val icon =
                     ImageView(ctx).apply {
                         setImageResource(iconRes)
@@ -140,6 +149,7 @@ fun MorphGlassButton(
             }
         },
         update = { v ->
+            v.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
             if (v.items !== items) v.items = items
             if (v.config !== menuConfig) v.config = menuConfig
             if (v.triggerConfig !== triggerConfig) v.triggerConfig = triggerConfig

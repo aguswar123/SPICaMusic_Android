@@ -1023,8 +1023,8 @@ private fun MusicBrowseToolbar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            MorphSortSlot(spec = morphSort) { openMorph ->
-                MusicSortButton(active = sortActive, onClick = { anchor -> if (openMorph != null) openMorph() else onSort(anchor) })
+            MorphSortSlot(spec = morphSort, active = sortActive) {
+                MusicSortButton(active = sortActive, onClick = onSort)
             }
         }
     }

@@ -142,7 +142,7 @@ internal class GlassMenuOverlay private constructor(
     node.endRecording()
 
     for (anchor in anchors) {
-      if (anchor !== active?.anchor && anchor.drawsGlass && anchor.restVisible) drawRestingAnchor(canvas, node, anchor)
+      if (anchor !== active?.anchor && anchor.drawsGlass) drawRestingAnchor(canvas, node, anchor)
     }
     active?.draw(canvas, node, limits)
   }

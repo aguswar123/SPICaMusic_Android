@@ -171,7 +171,7 @@ internal fun MainScreenUiCanvas() {
             val bottomInset = with(LocalDensity.current) { stackHeightPx.toDp() }
             // Pages wait until the top bar switch is known, so the old headers never flash.
             if (topBarHost.ready) {
-                CompositionLocalProvider(LocalTopBarHost provides topBarHost) {
+                CompositionLocalProvider(LocalTopBarHost provides topBarHost, LocalMochyPlayer provides mochyPlayer) {
                     pageStateHolder.SaveableStateProvider(currentPage) {
                         when (currentPage) {
                             HomePage.Finder -> FinderPage(bottomContentPadding = bottomInset)
