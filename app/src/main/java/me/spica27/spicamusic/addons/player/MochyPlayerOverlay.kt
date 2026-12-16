@@ -21,6 +21,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -67,7 +68,6 @@ import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.widget.AudioCover
-import me.spica27.spicamusic.ui.widget.FluidMusicBackground
 import me.spica27.spicamusic.ui.widget.audio_seekbar.GlowParticleSeekBar
 import me.spica27.spicamusic.utils.rememberDominantColorFromUri
 
@@ -237,17 +237,17 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                         clip = true
                     }.background(colors.surfaceContainerHigh),
             ) {
-                // The app's "Player Background" setting, always with the dark palette.
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = (p() * 2.5f).coerceIn(0f, 1f) }) {
-                    MaterialTheme(colorScheme = darkColorScheme(primary = colors.primary)) {
-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
-                        FluidMusicBackground(
-                            modifier = Modifier.fillMaxSize(),
-                            coverColor = coverColor,
-                            isDarkMode = true,
-                            coverUri = { artworkUri },
-                        )
-                    }
+                // Blurred cover behind everything.
+                Box(
+                    Modifier.fillMaxSize().graphicsLayer {
+                        alpha = (p() * 2.5f).coerceIn(0f, 1f)
+                        val scale = 1.1f - 0.1f * p()
+                        scaleX = scale
+                        scaleY = scale
+                    },
+                ) {
+                    AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
+                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
                 }
 
                 // The cover grows out of the mini player.
@@ -292,18 +292,20 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                 val miniTitlePx = state.titleSize * d * density.fontScale
                 val miniArtistPx = (state.titleSize - 2f) * d * density.fontScale
 
-                fun lineStyle(px: Float) =
-                    TextStyle(
+                fun lineStyle(
+                    px: Float,
+                    weight: FontWeight,
+                ) = TextStyle(
                         fontSize = spOf(px),
                         lineHeight = spOf(px * 1.3f),
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = weight,
                         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
                     )
 
                 Text(
                     text = item?.mediaMetadata?.title?.toString().orEmpty(),
                     color = textColor,
-                    style = lineStyle(titlePx),
+                    style = lineStyle(titlePx, FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
@@ -317,7 +319,7 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                 Text(
                     text = item?.mediaMetadata?.artist?.toString().orEmpty(),
                     color = subColor,
-                    style = lineStyle(artistPx),
+                    style = lineStyle(artistPx, FontWeight.Normal),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier =
@@ -478,13 +480,13 @@ private fun FullControls(
     val half = layout[PlayerOpt.BarWeight] * u / 2f
     val pad = layout[PlayerOpt.BarPad] * u
     val textPx = layout[PlayerOpt.TextSize] * u
-    val textStyle = TextStyle(fontSize = with(density) { textPx.toSp() }, fontWeight = FontWeight.SemiBold)
+    val textStyle = TextStyle(fontSize = with(density) { textPx.toSp() }, fontWeight = FontWeight.Normal)
     val total = duration.coerceAtLeast(1L).toFloat()
     val shown = (seekDrag ?: position.toFloat()).coerceIn(0f, total)
 
     Text(
         text = lyric,
-        style = textStyle,
+        style = textStyle.copy(fontSize = with(density) { (layout[PlayerOpt.LyricSize] * u).toSp() }),
         color = Color.White.copy(alpha = 0.85f),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,

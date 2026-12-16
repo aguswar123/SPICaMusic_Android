@@ -48,6 +48,7 @@ internal enum class PlayerOpt(
     BarY("bar_y", R.string.pl_position, 420f, 660f, 524f, R.string.pl_group_progress),
     BarPad("bar_pad", R.string.pl_bar_padding, 0f, 24f, 6f),
     BarWeight("bar_weight", R.string.pl_bar_weight, 2f, 16f, 7f),
+    LyricSize("lyric_size", R.string.pl_lyric_size, 9f, 30f, 13f),
     TextSize("text_size", R.string.pl_text_size, 9f, 22f, 13f),
     ControlY("control_y", R.string.pl_position, 540f, 760f, 645f, R.string.pl_group_controls),
     SkipSize("skip_size", R.string.pl_skip_size, 24f, 72f, 40f),

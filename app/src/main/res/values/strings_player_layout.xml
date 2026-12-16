@@ -25,7 +25,8 @@
     <string name="pl_button_radius">Button radius</string>
     <string name="pl_bar_padding">Lyrics and time padding</string>
     <string name="pl_bar_weight">Bar weight</string>
-    <string name="pl_text_size">Lyrics, time and song info size</string>
+    <string name="pl_text_size">Time and song info size</string>
+    <string name="pl_lyric_size">Lyrics size</string>
     <string name="pl_skip_size">Previous / Next size</string>
     <string name="pl_play_size">Play / Pause size</string>
     <string name="pl_side">Left / right padding</string>
