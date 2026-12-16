@@ -1,0 +1,476 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/MusicSort.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/MusicSort.kt
+new file mode 100644
+index 0000000..7a4f5ca
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/MusicSort.kt
+@@ -0,0 +1,233 @@
++package me.spica27.spicamusic.addons.library
++
++import android.content.Context
++import android.os.Build
++import android.provider.MediaStore
++import androidx.annotation.StringRes
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.datastore.preferences.core.stringPreferencesKey
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.addons.mainscreen.MainScreenUiAddon
++import me.spica27.spicamusic.addons.morph.MorphAddon
++import me.spica27.spicamusic.addons.morph.MorphSortSpec
++import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
++import me.spica27.spicamusic.common.entity.Album
++import me.spica27.spicamusic.common.entity.Artist
++import me.spica27.spicamusic.common.entity.Song
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.feature.library.domain.ArtistUseCases
++import org.koin.compose.koinInject
++
++private enum class SortField(val id: String, @StringRes val label: Int) {
++    Name("name", R.string.msort_name),
++    Album("album", R.string.msort_album),
++    Artist("artist", R.string.msort_artist),
++    Duration("duration", R.string.msort_duration),
++    Year("year", R.string.msort_year),
++    SongCount("song_count", R.string.msort_song_count),
++    AlbumCount("album_count", R.string.msort_album_count),
++    DateModified("date_modified", R.string.msort_date_modified),
++    DateAdded("date_added", R.string.msort_date_added),
++}
++
++/** Fields per tab, in the tab order of the Music page: Songs, Albums, Artists. */
++private val TabFields =
++    listOf(
++        listOf(SortField.Name, SortField.Album, SortField.Artist, SortField.Duration, SortField.Year, SortField.DateModified, SortField.DateAdded),
++        listOf(SortField.Name, SortField.Artist, SortField.Year, SortField.SongCount, SortField.DateAdded),
++        listOf(SortField.Name, SortField.SongCount, SortField.AlbumCount, SortField.DateAdded),
++    )
++
++/** Stored separately from the original sort settings, so those stay untouched. */
++private val SortKeys = listOf("songs", "albums", "artists").map { stringPreferencesKey("morph_sort_$it") }
++
++private const val Asc = "asc"
++private const val Desc = "desc"
++
++/** Times in seconds, from Android's media library. */
++private class FileDates(val added: Long, val modified: Long)
++
++private class ArtistInfo(val albums: Int, val added: Long)
++
++private data class SortChoice(val field: SortField, val descending: Boolean)
++
++internal class AddonMusicSort(
++    val songs: List<Song>,
++    val albums: List<Album>,
++    val artists: List<Artist>,
++    val isDefault: Boolean,
++    val menu: MorphSortSpec,
++)
++
++/**
++ * Hook for MusicPage. Returns null (= keep the original sorting and menu) unless both
++ * Main screen UI and Morph are on.
++ */
++@Composable
++internal fun rememberAddonMusicSort(
++    tab: Int,
++    songs: List<Song>,
++    albums: List<Album>,
++    artists: List<Artist>,
++): AddonMusicSort? {
++    val manager = rememberAddonManager()
++    val mainFlow = remember(manager) { manager.isActive(MainScreenUiAddon) }
++    val morphFlow = remember(manager) { manager.isActive(MorphAddon) }
++    val mainOn by mainFlow.collectAsStateWithLifecycle(initialValue = false)
++    val morphOn by morphFlow.collectAsStateWithLifecycle(initialValue = false)
++    if (!mainOn || !morphOn) return null
++
++    val prefs = koinInject<PreferencesManager>()
++    val artistUseCases = koinInject<ArtistUseCases>()
++    val context = LocalContext.current
++    val scope = rememberCoroutineScope()
++
++    val choices =
++        SortKeys.mapIndexed { i, key ->
++            val flow = remember(key) { prefs.getString(key) }
++            val stored by flow.collectAsStateWithLifecycle(initialValue = "")
++            val parts = stored.split(':')
++            val field = TabFields[i].firstOrNull { it.id == parts.first() } ?: SortField.Name
++            SortChoice(field, parts.getOrNull(1) == Desc)
++        }
++    val songChoice = choices[0]
++    val albumChoice = choices[1]
++    val artistChoice = choices[2]
++
++    // The media library is only read when a date order is in use.
++    val needDates =
++        songChoice.field == SortField.DateAdded || songChoice.field == SortField.DateModified ||
++            albumChoice.field == SortField.DateAdded || artistChoice.field == SortField.DateAdded
++    val dates by produceState(emptyMap<Long, FileDates>(), needDates, songs) {
++        if (needDates) value = withContext(Dispatchers.IO) { readFileDates(context) }
++    }
++    val needArtistInfo = artistChoice.field == SortField.AlbumCount || artistChoice.field == SortField.DateAdded
++    val artistInfo by produceState(emptyMap<Long, ArtistInfo>(), needArtistInfo, artists, dates) {
++        if (needArtistInfo) {
++            value =
++                withContext(Dispatchers.IO) {
++                    artists.associate { artist ->
++                        val list = artistUseCases.getArtistSongsFlow(artist.artistId).first()
++                        artist.artistId to
++                            ArtistInfo(
++                                albums = list.mapNotNull { it.albumId }.distinct().size,
++                                added = list.maxOfOrNull { dates[it.mediaStoreId]?.added ?: 0L } ?: 0L,
++                            )
++                    }
++                }
++        }
++    }
++
++    val sortedSongs =
++        remember(songs, songChoice, dates) {
++            val name = Comparator<Song> { a, b -> a.displayName.compareTo(b.displayName, ignoreCase = true) }
++            val main: Comparator<Song> =
++                when (songChoice.field) {
++                    SortField.Album -> Comparator { a, b -> a.album.compareTo(b.album, ignoreCase = true) }
++                    SortField.Artist -> Comparator { a, b -> a.artist.compareTo(b.artist, ignoreCase = true) }
++                    SortField.Duration -> compareBy { it.duration }
++                    SortField.Year -> compareBy { it.year }
++                    SortField.DateModified -> compareBy { dates[it.mediaStoreId]?.modified ?: 0L }
++                    SortField.DateAdded -> compareBy { dates[it.mediaStoreId]?.added ?: 0L }
++                    else -> name
++                }
++            songs.sortedWith(main.then(name).directed(songChoice.descending))
++        }
++    val albumAdded =
++        remember(songs, dates) {
++            songs.groupBy { it.albumId }.mapValues { (_, list) -> list.maxOf { dates[it.mediaStoreId]?.added ?: 0L } }
++        }
++    val sortedAlbums =
++        remember(albums, albumChoice, albumAdded) {
++            val name = Comparator<Album> { a, b -> a.title.compareTo(b.title, ignoreCase = true) }
++            val main: Comparator<Album> =
++                when (albumChoice.field) {
++                    SortField.Artist -> Comparator { a, b -> a.artist.compareTo(b.artist, ignoreCase = true) }
++                    SortField.Year -> compareBy { it.year }
++                    SortField.SongCount -> compareBy { it.numberOfSongs }
++                    SortField.DateAdded -> compareBy { albumAdded[it.id] ?: 0L }
++                    else -> name
++                }
++            albums.sortedWith(main.then(name).directed(albumChoice.descending))
++        }
++    val sortedArtists =
++        remember(artists, artistChoice, artistInfo) {
++            val name = Comparator<Artist> { a, b -> a.name.compareTo(b.name, ignoreCase = true) }
++            val main: Comparator<Artist> =
++                when (artistChoice.field) {
++                    SortField.SongCount -> compareBy { it.songCount }
++                    SortField.AlbumCount -> compareBy { artistInfo[it.artistId]?.albums ?: 0 }
++                    SortField.DateAdded -> compareBy { artistInfo[it.artistId]?.added ?: 0L }
++                    else -> name
++                }
++            artists.sortedWith(main.then(name).directed(artistChoice.descending))
++        }
++
++    val index = tab.coerceIn(0, 2)
++    val current = choices[index]
++    val ascendingTitle = stringResource(R.string.msort_ascending)
++    val descendingTitle = stringResource(R.string.msort_descending)
++    val titles = TabFields[index].map { stringResource(it.label) }
++    val menu =
++        remember(index, current, titles, ascendingTitle, descendingTitle) {
++            val items =
++                buildList {
++                    add(GlassMenuItemRecord(id = Asc, title = ascendingTitle, checked = !current.descending))
++                    add(GlassMenuItemRecord(id = Desc, title = descendingTitle, checked = current.descending))
++                    add(GlassMenuItemRecord(separator = true))
++                    TabFields[index].forEachIndexed { i, field ->
++                        add(GlassMenuItemRecord(id = field.id, title = titles[i], checked = field == current.field))
++                    }
++                }
++            MorphSortSpec(items) { id ->
++                val field = if (id == Asc || id == Desc) current.field else TabFields[index].first { it.id == id }
++                val descending = if (id == Asc) false else if (id == Desc) true else current.descending
++                scope.launch { prefs.setString(SortKeys[index], "${field.id}:${if (descending) Desc else Asc}") }
++            }
++        }
++
++    return AddonMusicSort(
++        songs = sortedSongs,
++        albums = sortedAlbums,
++        artists = sortedArtists,
++        isDefault = current.field == SortField.Name && !current.descending,
++        menu = menu,
++    )
++}
++
++private fun <T> Comparator<T>.directed(descending: Boolean): Comparator<T> = if (descending) reversed() else this
++
++private fun readFileDates(context: Context): Map<Long, FileDates> =
++    runCatching {
++        val uri =
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++                MediaStore.Audio.Media.getContentUri(MediaStore.VOLUME_EXTERNAL)
++            } else {
++                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
++            }
++        val columns =
++            arrayOf(
++                MediaStore.Audio.Media._ID,
++                MediaStore.Audio.Media.DATE_ADDED,
++                MediaStore.Audio.Media.DATE_MODIFIED,
++            )
++        buildMap {
++            context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
++                while (cursor.moveToNext()) {
++                    put(cursor.getLong(0), FileDates(added = cursor.getLong(1), modified = cursor.getLong(2)))
++                }
++            }
++        }
++    }.getOrDefault(emptyMap())
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+index 4d5f40f..cfdabe6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+@@ -4,13 +4,18 @@ import android.content.res.ColorStateList
+ import android.view.View
+ import android.widget.ImageView
+ import androidx.annotation.DrawableRes
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.toArgb
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.semantics.Role
+@@ -22,22 +27,19 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.viewinterop.AndroidView
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.addons.core.rememberAddonManager
+ import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
+ import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+ import me.spica27.spicamusic.addons.morph.engine.GlassMenuAndroidView
+ import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+-import me.spica27.spicamusic.ui.dialog.SortMenuOption
+ 
+-/** What the Music page sort menu offers, so the Morph button can show the same options. */
++/** The Morph sort menu of the Music page. Built by addons/library/MusicSort.kt. */
+ class MorphSortSpec(
+-    val options: List<SortMenuOption>,
+-    val selectedId: String,
++    val items: List<GlassMenuItemRecord>,
+     val onSelect: (String) -> Unit,
+ )
+ 
+ /**
+- * Hook for MusicPage: when the Morph add-on is active it shows the glass sort button,
++ * Hook for MusicPage: with a Morph menu ([spec]) it shows the glass sort button,
+  * otherwise the original button ([fallback]).
+  */
+ @Composable
+@@ -50,38 +52,35 @@ fun MorphSortSlot(
+         fallback()
+         return
+     }
+-    // Unbound for now: always the original button. MorphSortButton below is kept for later.
+-    fallback()
++    val tint = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
++    MorphGlassButton(
++        items = spec.items,
++        tint = tint.toArgb(),
++        label = stringResource(R.string.music_sort_cd),
++        onSelect = spec.onSelect,
++    )
+ }
+ 
+-private fun iconFor(id: String): String? =
+-    when {
+-        id.startsWith("title") || id.startsWith("name") -> "sort"
+-        id.startsWith("duration") -> "clock"
+-        id.startsWith("count") -> "list"
+-        else -> null
+-    }
+-
++/** The top bar's sort button when the Morph menu is used. */
+ @Composable
+-private fun MorphSortButton(
++internal fun TopMorphSortButton(
+     spec: MorphSortSpec,
+-    active: Boolean,
++    size: Dp,
++    shape: Shape,
++    iconSize: Dp,
+ ) {
+-    val select = rememberUpdatedState(spec.onSelect)
+-    val titles = spec.options.map { stringResource(it.labelRes) }
+-    val items =
+-        remember(spec.options, spec.selectedId, titles) {
+-            spec.options.mapIndexed { i, o ->
+-                GlassMenuItemRecord(id = o.id, title = titles[i], icon = iconFor(o.id), checked = o.id == spec.selectedId)
+-            }
+-        }
+-    val tint = (if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant).toArgb()
+-    MorphGlassButton(
+-        items = items,
+-        tint = tint,
+-        label = stringResource(R.string.music_sort_cd),
+-        onSelect = { select.value(it) },
+-    )
++    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
++        // Backing for when the Morph glass is off and the trigger draws only its icon.
++        Box(Modifier.matchParentSize().clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
++        MorphGlassButton(
++            items = spec.items,
++            tint = MaterialTheme.colorScheme.onSurface.toArgb(),
++            label = stringResource(R.string.music_sort_cd),
++            onSelect = spec.onSelect,
++            buttonSize = size,
++            iconPadding = (size - iconSize) / 2f,
++        )
++    }
+ }
+ 
+ /** The glass trigger button with the Morph menu. Used by the Music sort button and the demo button. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarAddon.kt
+index 379619e..df26c49 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarAddon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarAddon.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.topbar
+ 
++import me.spica27.spicamusic.addons.morph.MorphSortSpec
+ import androidx.annotation.StringRes
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.Immutable
+@@ -96,6 +97,9 @@ class TopBarControls(
+         if (searching) closeSearchRequested = true else searchRequested = true
+     }
+     var sortRequest by mutableStateOf<PopupAnchor?>(null)
++
++    /** Set by the Music page when the Morph sort menu replaces the original one. */
++    var morphSort by mutableStateOf<MorphSortSpec?>(null)
+ }
+ 
+ /** What the original pages read. [active] false = show the original headers. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+index 8d8ff59..538e8e3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.topbar
+ 
++import me.spica27.spicamusic.addons.morph.TopMorphSortButton
+ import androidx.compose.animation.AnimatedContent
+ import androidx.compose.animation.EnterExitState
+ import androidx.compose.animation.core.animateDp
+@@ -290,7 +291,10 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+             verticalAlignment = Alignment.CenterVertically,
+             horizontalArrangement = Arrangement.spacedBy(v.getValue(TopOpt.Gap).dp),
+         ) {
+-            TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir) { anchor ->
++            val morphSort = if (page == HomePage.Music) ctrl.morphSort else null
++            if (morphSort != null) {
++                TopMorphSortButton(morphSort, h, shape, iconSize)
++            } else TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir) { anchor ->
+                 when (page) {
+                     HomePage.Finder ->
+                         frequent.firstOrNull()?.let {
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 81862aa..6b8f3cf 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -83,6 +83,7 @@ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.Immutable
+ import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.SideEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableIntStateOf
+@@ -131,6 +132,7 @@ import me.spica27.spicamusic.common.entity.Artist
+ import me.spica27.spicamusic.common.entity.Song
+ import me.spica27.spicamusic.addons.morph.MorphSortSlot
+ import me.spica27.spicamusic.addons.morph.MorphSortSpec
++import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
+ import me.spica27.spicamusic.ui.dialog.SortMenuOption
+ import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+ import me.spica27.spicamusic.ui.home.HomeViewModel
+@@ -394,11 +396,16 @@ fun MusicPage(
+         }
+     }
+ 
+-    val sortedSongs = remember(allSongs, songSortMode) { allSongs.sortedWith(songSortMode.comparator) }
+-    val sortedAlbums = remember(albums, albumSortMode) { albums.sortedWith(albumSortMode.comparator) }
+-    val sortedArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
++    val originalSongs = remember(allSongs, songSortMode) { allSongs.sortedWith(songSortMode.comparator) }
++    val originalAlbums = remember(albums, albumSortMode) { albums.sortedWith(albumSortMode.comparator) }
++    val originalArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
++    // Add-on hook (Main screen UI + Morph): its own sort orders. Null keeps the original ones.
++    val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
++    val sortedSongs = addonSort?.songs ?: originalSongs
++    val sortedAlbums = addonSort?.albums ?: originalAlbums
++    val sortedArtists = addonSort?.artists ?: originalArtists
+     val sortIsDefault =
+-        when (browseTab) {
++        addonSort?.isDefault ?: when (browseTab) {
+             MusicBrowserTab.Songs -> songSortMode == SongSortMode.TitleAsc
+             MusicBrowserTab.Albums -> albumSortMode == AlbumSortMode.TitleAsc
+             MusicBrowserTab.Artists -> artistSortMode == ArtistSortMode.NameAsc
+@@ -479,16 +486,9 @@ fun MusicPage(
+         backStack.add(route)
+     }
+ 
+-    // Add-on hook (Morph): the same sort options for the glass sort button.
+-    val morphSort =
+-        when (browseTab) {
+-            MusicBrowserTab.Songs ->
+-                MorphSortSpec(SongSortMode.entries.map { it.option }, songSortMode.option.id, homeViewModel::setMusicSongSortId)
+-            MusicBrowserTab.Albums ->
+-                MorphSortSpec(AlbumSortMode.entries.map { it.option }, albumSortMode.option.id, homeViewModel::setMusicAlbumSortId)
+-            MusicBrowserTab.Artists ->
+-                MorphSortSpec(ArtistSortMode.entries.map { it.option }, artistSortMode.option.id, homeViewModel::setMusicArtistSortId)
+-        }
++    // Add-on hook (Morph): the menu of the glass sort button, here and in the top bar.
++    val morphSort = addonSort?.menu
++    SideEffect { topBarHost.controls.morphSort = if (isSearchMode) null else morphSort }
+ 
+     // Add-on hook (Top bar): the top bar picks the view, starts search and opens the sort menu.
+     LaunchedEffect(topBarHost.active, topBarHost.controls.musicView) {
+diff --git a/app/src/main/res/values/strings_music_sort.xml b/app/src/main/res/values/strings_music_sort.xml
+new file mode 100644
+index 0000000..4870734
+--- /dev/null
++++ b/app/src/main/res/values/strings_music_sort.xml
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="msort_ascending">Ascending</string>
++  <string name="msort_descending">Descending</string>
++  <string name="msort_name">Name</string>
++  <string name="msort_album">Album</string>
++  <string name="msort_artist">Artist</string>
++  <string name="msort_duration">Duration</string>
++  <string name="msort_year">Year</string>
++  <string name="msort_date_modified">Date modified</string>
++  <string name="msort_date_added">Date added</string>
++  <string name="msort_song_count">Song count</string>
++  <string name="msort_album_count">Album count</string>
++</resources>
