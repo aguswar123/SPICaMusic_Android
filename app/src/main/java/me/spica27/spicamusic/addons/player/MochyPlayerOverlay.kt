@@ -69,7 +69,6 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.audio_seekbar.GlowParticleSeekBar
-import me.spica27.spicamusic.utils.rememberDominantColorFromUri
 
 /** Places a child at [rect], measured while laying out so the morph doesn't recompose. */
 private fun Modifier.at(rect: () -> Rect): Modifier =
@@ -212,8 +211,13 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
         val p = { state.progress.value }
         val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
         val colors = MaterialTheme.colorScheme
-        val artworkUri = item?.mediaMetadata?.artworkUri
-        val coverColor = rememberDominantColorFromUri(uri = artworkUri, fallbackColor = colors.primary)
+        // The cover follows the tap; the background and colours wait for the animation to end.
+        val shownArt = rememberCalm(item?.mediaMetadata?.artwork())
+        val settled = rememberSettled(item)
+        val coverColor = rememberCoverColor(settled?.mediaMetadata?.artworkUri, colors.primary)
+        val neighbors by player.neighborItems.collectAsStateWithLifecycle()
+        val ahead = rememberSettled(neighbors)
+        ahead.forEach { key(it.mediaId) { PreloadCoverColor(it.mediaMetadata.artworkUri, colors.primary) } }
         val accent = lerp(coverColor, Color.White, 0.6f)
 
         Box(
@@ -246,26 +250,46 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                         scaleY = scale
                     },
                 ) {
-                    AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
+                    AudioCover(artwork = settled?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
                 }
 
-                // The cover grows out of the mini player.
+                // Invisible: loads the previous and next covers at the size they will be shown.
+                ahead.forEach { next ->
+                    key(next.mediaId) {
+                        AudioCover(
+                            artwork = next.mediaMetadata.artwork(),
+                            modifier = Modifier.at { fullArt }.graphicsLayer { alpha = 0f },
+                        )
+                    }
+                }
+
+                // The cover grows out of the mini player. It is always laid out at full size,
+                // so the picture is loaded sharp, and only scaled down for the mini player.
                 val miniArt = local(state.art)
+
+                fun artScale() = (lerp(miniArt, fullArt, p()).width / fullArt.width.coerceAtLeast(1f)).coerceAtLeast(0.01f)
                 AudioCover(
-                    artwork = item?.mediaMetadata?.artwork(),
+                    artwork = shownArt,
                     modifier =
                         Modifier
-                            .at { lerp(miniArt, fullArt, p()) }
+                            .at { fullArt }
                             .graphicsLayer {
-                                shape = RoundedCornerShape(lerp(state.artRadius, artRadius, p()))
+                                val now = lerp(miniArt, fullArt, p())
+                                transformOrigin = TransformOrigin(0f, 0f)
+                                scaleX = artScale()
+                                scaleY = artScale()
+                                translationX = now.left - fullArt.left
+                                translationY = now.top - fullArt.top
+                                shape = RoundedCornerShape(lerp(state.artRadius, artRadius, p()) / artScale())
                                 clip = true
                             }.drawWithContent {
                                 drawContent()
                                 // Outline on top of the picture, so the picture keeps its size.
-                                val line = layout[PlayerOpt.ArtLine] * u * p()
+                                val line = layout[PlayerOpt.ArtLine] * u * p() / artScale()
                                 if (line > 0f) {
-                                    val radius = (lerp(state.artRadius, artRadius, p()) - line / 2f).coerceAtLeast(0f)
+                                    val radius =
+                                        (lerp(state.artRadius, artRadius, p()) / artScale() - line / 2f).coerceAtLeast(0f)
                                     drawRoundRect(
                                         color = Color.White.copy(alpha = layout[PlayerOpt.ArtLineAlpha] / 100f),
                                         topLeft = Offset(line / 2f, line / 2f),
