@@ -1,0 +1,342 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyButtons.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyButtons.kt
+index a586d5b..f638da3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyButtons.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyButtons.kt
+@@ -1,44 +1,123 @@
+ package me.spica27.spicamusic.addons.player
+ 
++// Press, tap and button code from Mochy Music (FlagshipTransport.kt, ButtonStyles.kt), GPL-3.0. See NOTICE.md.
++
+ import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.animation.core.spring
+ import androidx.compose.foundation.clickable
++import androidx.compose.foundation.gestures.detectTapGestures
+ import androidx.compose.foundation.interaction.MutableInteractionSource
++import androidx.compose.foundation.interaction.PressInteraction
+ import androidx.compose.foundation.interaction.collectIsPressedAsState
+ import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.drawBehind
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.hapticfeedback.HapticFeedbackType
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.platform.LocalHapticFeedback
+ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.disabled
++import androidx.compose.ui.semantics.onClick
++import androidx.compose.ui.semantics.onLongClick
++import androidx.compose.ui.semantics.role
+ import androidx.compose.ui.semantics.semantics
++import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+ 
+-/** Mochy's press: shrinks under the finger and springs back. */
+ @Composable
+-private fun Modifier.mochyPress(
+-    description: String,
+-    onClick: () -> Unit,
+-): Modifier {
+-    val source = remember { MutableInteractionSource() }
++private fun pressScale(source: MutableInteractionSource): () -> Float {
+     val pressed by source.collectIsPressedAsState()
+-    val scale =
+-        animateFloatAsState(
+-            targetValue = if (pressed) 0.86f else 1f,
+-            animationSpec = spring(dampingRatio = 0.54f, stiffness = 720f),
+-            label = "mochyPress",
+-        )
++    val scale = animateFloatAsState(
++        targetValue = if (pressed) 0.86f else 1f,
++        animationSpec = spring(dampingRatio = 0.54f, stiffness = 720f),
++        label = "flagshipPress",
++    )
++    return { scale.value }
++}
++
++@Composable
++private fun Modifier.tapOrHold(
++    enabled: Boolean,
++    onTap: () -> Unit,
++    onHoldStart: (() -> Unit)? = null,
++    onHoldEnd: (() -> Unit)? = null,
++    interactionSource: MutableInteractionSource? = null,
++): Modifier {
++    val tap by rememberUpdatedState(onTap)
++    val holdStart by rememberUpdatedState(onHoldStart)
++    val holdEnd by rememberUpdatedState(onHoldEnd)
++    val haptic = LocalHapticFeedback.current
++    val holdable = onHoldStart != null
+     return this
+-        .graphicsLayer {
+-            scaleX = scale.value
+-            scaleY = scale.value
+-        }.clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+-        .semantics { contentDescription = description }
++        .semantics {
++            role = Role.Button
++            if (enabled) {
++                onClick { tap(); true }
++                if (holdable) onLongClick { true }
++            } else {
++                disabled()
++            }
++        }
++        .pointerInput(enabled, holdable, interactionSource) {
++            if (!enabled) return@pointerInput
++            var holding = false
++            detectTapGestures(
++                onPress = { offset ->
++                    val press = PressInteraction.Press(offset)
++                    interactionSource?.emit(press)
++                    val released = tryAwaitRelease()
++                    interactionSource?.emit(
++                        if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press)
++                    )
++                    if (holding) {
++                        holding = false
++                        haptic.performHapticFeedback(HapticFeedbackType.GestureEnd)
++                        holdEnd?.invoke()
++                    }
++                },
++                onLongPress = if (holdable) {
++                    {
++                        holding = true
++                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
++                        holdStart?.invoke()
++                    }
++                } else {
++                    null
++                },
++                onTap = { tap() },
++            )
++        }
++}
++
++/**
++ * The app reports play state 250 ms late. Mochy's reacts to the press itself,
++ * so flip at once and follow the player afterwards.
++ */
++@Composable
++private fun rememberPressedState(playing: Boolean): Pair<Boolean, () -> Unit> {
++    var shown by remember { mutableStateOf(playing) }
++    LaunchedEffect(playing) { shown = playing }
++    // If the player never followed, go back to what it says.
++    val actual by rememberUpdatedState(playing)
++    LaunchedEffect(shown) {
++        delay(1200)
++        shown = actual
++    }
++    return shown to { shown = !shown }
+ }
+ 
+ /** Play / pause. [unit] is the pixel size of one design unit, read while drawing. */
+@@ -52,12 +131,28 @@ internal fun MochyPlayButton(
+     unit: () -> Float,
+ ) {
+     val shapes = rememberTransportShapes()
+-    val glyph = rememberPlayGlyph(playing)
++    val (shown, flip) = rememberPressedState(playing)
++    val source = remember { MutableInteractionSource() }
++    val press = pressScale(source)
++    val glyph = rememberPlayGlyph(shown)
+     Box(
+-        modifier
+-            .mochyPress(description, onClick)
+-            .drawBehind { drawPlayGlyph(shapes, glyph, unit(), color) },
+-    )
++        contentAlignment = Alignment.Center,
++        modifier =
++            modifier
++                .graphicsLayer {
++                    val s = press()
++                    scaleX = s
++                    scaleY = s
++                }.clickable(interactionSource = source, indication = null) {
++                    flip()
++                    onClick()
++                }.semantics {
++                    contentDescription = description
++                    role = Role.Button
++                },
++    ) {
++        Spacer(Modifier.fillMaxSize().drawBehind { drawPlayGlyph(shapes, glyph, unit(), color) })
++    }
+ }
+ 
+ /** Next (or previous with [backwards]): the two triangles run one step on each tap. */
+@@ -71,13 +166,30 @@ internal fun MochySkipButton(
+     unit: () -> Float,
+ ) {
+     val shapes = rememberTransportShapes()
+-    val cycle = remember { SkipCycleState() }
+     val scope = rememberCoroutineScope()
++    val cycle = remember { SkipCycleState() }
++    val source = remember { MutableInteractionSource() }
++    val press = pressScale(source)
+     Box(
+-        modifier
+-            .mochyPress(description) {
+-                scope.launch { cycle.step() }
+-                onClick()
+-            }.drawBehind { drawSkipGlyph(shapes, cycle.phase(), unit(), color, backwards) },
+-    )
++        contentAlignment = Alignment.Center,
++        modifier =
++            modifier
++                .graphicsLayer {
++                    val s = press()
++                    scaleX = s
++                    scaleY = s
++                }.tapOrHold(
++                    enabled = true,
++                    onTap = {
++                        scope.launch { cycle.step() }
++                        onClick()
++                    },
++                    interactionSource = source,
++                ).semantics {
++                    contentDescription = description
++                    role = Role.Button
++                },
++    ) {
++        Spacer(Modifier.fillMaxSize().drawBehind { drawSkipGlyph(shapes, cycle.phase(), unit(), color, backwards) })
++    }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+index 00540d4..05c1dd0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+@@ -21,6 +21,7 @@ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.blur
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.CornerRadius
+@@ -67,7 +68,6 @@ import me.spica27.spicamusic.addons.icons.Icon
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+ import me.spica27.spicamusic.ui.widget.AudioCover
+-import me.spica27.spicamusic.ui.widget.FluidMusicBackground
+ import me.spica27.spicamusic.ui.widget.audio_seekbar.GlowParticleSeekBar
+ import me.spica27.spicamusic.utils.rememberDominantColorFromUri
+ 
+@@ -237,17 +237,17 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
+                         clip = true
+                     }.background(colors.surfaceContainerHigh),
+             ) {
+-                // The app's "Player Background" setting, always with the dark palette.
+-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = (p() * 2.5f).coerceIn(0f, 1f) }) {
+-                    MaterialTheme(colorScheme = darkColorScheme(primary = colors.primary)) {
+-                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface))
+-                        FluidMusicBackground(
+-                            modifier = Modifier.fillMaxSize(),
+-                            coverColor = coverColor,
+-                            isDarkMode = true,
+-                            coverUri = { artworkUri },
+-                        )
+-                    }
++                // Blurred cover behind everything.
++                Box(
++                    Modifier.fillMaxSize().graphicsLayer {
++                        alpha = (p() * 2.5f).coerceIn(0f, 1f)
++                        val scale = 1.1f - 0.1f * p()
++                        scaleX = scale
++                        scaleY = scale
++                    },
++                ) {
++                    AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
++                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                 }
+ 
+                 // The cover grows out of the mini player.
+@@ -292,18 +292,20 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
+                 val miniTitlePx = state.titleSize * d * density.fontScale
+                 val miniArtistPx = (state.titleSize - 2f) * d * density.fontScale
+ 
+-                fun lineStyle(px: Float) =
+-                    TextStyle(
++                fun lineStyle(
++                    px: Float,
++                    weight: FontWeight,
++                ) = TextStyle(
+                         fontSize = spOf(px),
+                         lineHeight = spOf(px * 1.3f),
+-                        fontWeight = FontWeight.SemiBold,
++                        fontWeight = weight,
+                         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                     )
+ 
+                 Text(
+                     text = item?.mediaMetadata?.title?.toString().orEmpty(),
+                     color = textColor,
+-                    style = lineStyle(titlePx),
++                    style = lineStyle(titlePx, FontWeight.SemiBold),
+                     maxLines = 1,
+                     overflow = TextOverflow.Ellipsis,
+                     modifier =
+@@ -317,7 +319,7 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
+                 Text(
+                     text = item?.mediaMetadata?.artist?.toString().orEmpty(),
+                     color = subColor,
+-                    style = lineStyle(artistPx),
++                    style = lineStyle(artistPx, FontWeight.Normal),
+                     maxLines = 1,
+                     overflow = TextOverflow.Ellipsis,
+                     modifier =
+@@ -478,13 +480,13 @@ private fun FullControls(
+     val half = layout[PlayerOpt.BarWeight] * u / 2f
+     val pad = layout[PlayerOpt.BarPad] * u
+     val textPx = layout[PlayerOpt.TextSize] * u
+-    val textStyle = TextStyle(fontSize = with(density) { textPx.toSp() }, fontWeight = FontWeight.SemiBold)
++    val textStyle = TextStyle(fontSize = with(density) { textPx.toSp() }, fontWeight = FontWeight.Normal)
+     val total = duration.coerceAtLeast(1L).toFloat()
+     val shown = (seekDrag ?: position.toFloat()).coerceIn(0f, total)
+ 
+     Text(
+         text = lyric,
+-        style = textStyle,
++        style = textStyle.copy(fontSize = with(density) { (layout[PlayerOpt.LyricSize] * u).toSp() }),
+         color = Color.White.copy(alpha = 0.85f),
+         maxLines = 1,
+         overflow = TextOverflow.Ellipsis,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerLayout.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerLayout.kt
+index a1d426d..5497a99 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerLayout.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerLayout.kt
+@@ -48,6 +48,7 @@ internal enum class PlayerOpt(
+     BarY("bar_y", R.string.pl_position, 420f, 660f, 524f, R.string.pl_group_progress),
+     BarPad("bar_pad", R.string.pl_bar_padding, 0f, 24f, 6f),
+     BarWeight("bar_weight", R.string.pl_bar_weight, 2f, 16f, 7f),
++    LyricSize("lyric_size", R.string.pl_lyric_size, 9f, 30f, 13f),
+     TextSize("text_size", R.string.pl_text_size, 9f, 22f, 13f),
+     ControlY("control_y", R.string.pl_position, 540f, 760f, 645f, R.string.pl_group_controls),
+     SkipSize("skip_size", R.string.pl_skip_size, 24f, 72f, 40f),
+diff --git a/app/src/main/res/values/strings_player_layout.xml b/app/src/main/res/values/strings_player_layout.xml
+index bcc7c72..01c3e59 100644
+--- a/app/src/main/res/values/strings_player_layout.xml
++++ b/app/src/main/res/values/strings_player_layout.xml
+@@ -25,7 +25,8 @@
+     <string name="pl_button_radius">Button radius</string>
+     <string name="pl_bar_padding">Lyrics and time padding</string>
+     <string name="pl_bar_weight">Bar weight</string>
+-    <string name="pl_text_size">Lyrics, time and song info size</string>
++    <string name="pl_text_size">Time and song info size</string>
++    <string name="pl_lyric_size">Lyrics size</string>
+     <string name="pl_skip_size">Previous / Next size</string>
+     <string name="pl_play_size">Play / Pause size</string>
+     <string name="pl_side">Left / right padding</string>
