@@ -46,6 +46,9 @@ internal class GlassMenuOverlay private constructor(
   private var backCallback: Any? = null
   private var animationScale = 1f
   private var startupFrames = 0
+  // The last capture of the screen is reused until something behind the glass changes.
+  private var backdropStale = true
+  private var backdropSignature = 0
 
   init {
     setWillNotDraw(false)
@@ -89,7 +92,9 @@ internal class GlassMenuOverlay private constructor(
   }
 
   override fun onPreDraw(): Boolean {
-    if (backdropChanged() or anchorsMoved()) invalidate()
+    val changed = backdropChanged()
+    if (changed) backdropStale = true
+    if (changed or anchorsMoved()) invalidate()
     return true
   }
 
@@ -99,6 +104,16 @@ internal class GlassMenuOverlay private constructor(
       if (child !== this && child.isDirty) return true
     }
     return false
+  }
+
+  /** Changes when a view is added, removed, shown or hidden, which marks no other view dirty. */
+  private fun childSignature(): Int {
+    var result = 1
+    for (index in 0 until root.childCount) {
+      val child = root.getChildAt(index)
+      if (child !== this) result = 31 * (31 * result + System.identityHashCode(child)) + child.visibility
+    }
+    return result
   }
 
   private fun anchorsMoved(): Boolean {
@@ -129,6 +144,28 @@ internal class GlassMenuOverlay private constructor(
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun drawGlass(canvas: Canvas, active: GlassMenuSession?) {
     val node = backdrop ?: return
+    // No menu and no glass button on screen: there is nothing to draw, so skip the capture.
+    if (active == null && anchors.none { it.drawsGlass && it.isShown }) {
+      backdropStale = true
+      return
+    }
+    val signature = childSignature()
+    if (backdropStale || signature != backdropSignature || !node.hasDisplayList() ||
+      node.width != width || node.height != height
+    ) {
+      recordBackdrop(node)
+      backdropStale = false
+      backdropSignature = signature
+    }
+
+    for (anchor in anchors) {
+      if (anchor !== active?.anchor && anchor.drawsGlass) drawRestingAnchor(canvas, node, anchor)
+    }
+    active?.draw(canvas, node, limits)
+  }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun recordBackdrop(node: RenderNode) {
     node.setPosition(limits)
     val recording = node.beginRecording(width, height)
     recording.drawColor(if (anchors.firstOrNull()?.isDark() != false) Color.BLACK else Color.WHITE)
@@ -140,11 +177,6 @@ internal class GlassMenuOverlay private constructor(
       ) child.draw(recording)
     }
     node.endRecording()
-
-    for (anchor in anchors) {
-      if (anchor !== active?.anchor && anchor.drawsGlass) drawRestingAnchor(canvas, node, anchor)
-    }
-    active?.draw(canvas, node, limits)
   }
 
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -203,6 +235,7 @@ internal class GlassMenuOverlay private constructor(
       session = GlassMenuSession(this, anchor, density, supportsGlass, through, width, height, insets())
     }
     startupFrames = StartupFrames
+    backdropStale = true
     isFocusable = true
     isFocusableInTouchMode = true
     requestFocus()

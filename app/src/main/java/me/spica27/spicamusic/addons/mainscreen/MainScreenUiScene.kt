@@ -162,13 +162,15 @@ internal fun MainScreenUiCanvas() {
 
     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
     val glassBackdrop = rememberLayerBackdrop()
+    // Only record the pages for the glass while Liquid glass v2 is on.
+    val glassOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
     val hazeBars = rememberHazeBars()
     val mochyPlayer = remember(scope) { MochyPlayerState(scope) }
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .layerBackdrop(glassBackdrop)
+                .then(if (glassOn) Modifier.layerBackdrop(glassBackdrop) else Modifier)
                 .hazeBarsSource(hazeBars)
                 .background(MaterialTheme.colorScheme.background),
         ) {
