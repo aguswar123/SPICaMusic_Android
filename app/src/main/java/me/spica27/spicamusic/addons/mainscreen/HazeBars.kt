@@ -2,6 +2,7 @@
 
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.navbar.StableNavigationBars
 import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.LinearEasing
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material.icons.Icons
@@ -189,7 +189,7 @@ internal fun HazeBarLayers(
 ) {
     if (!bars.active) return
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
+    val navBottom = StableNavigationBars.asPaddingValues().calculateBottomPadding()
     val chrome = MaterialTheme.colorScheme.background
     val mode =
         when (bars.quality) {
