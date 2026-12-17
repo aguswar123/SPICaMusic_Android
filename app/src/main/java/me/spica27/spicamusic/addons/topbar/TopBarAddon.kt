@@ -61,12 +61,17 @@ internal const val AnimSlide = "slide"
 internal const val AnimPop = "pop"
 internal val TopAnimKey = stringPreferencesKey("top_bar_anim")
 
+// Last known sizes, so the space under the bar does not jump when a page comes back.
+private val lastTopValues = HashMap<TopOpt, Float>()
+
 @Composable
 internal fun rememberTopValues(): Map<TopOpt, Float> {
     val prefs = koinInject<PreferencesManager>()
     return TopOpt.entries.associateWith { opt ->
         val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
-        flow.collectAsStateWithLifecycle(initialValue = opt.default).value
+        val value = flow.collectAsStateWithLifecycle(initialValue = lastTopValues[opt] ?: opt.default).value
+        lastTopValues[opt] = value
+        value
     }
 }
 

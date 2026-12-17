@@ -10,11 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
@@ -76,6 +79,7 @@ internal fun rememberTabsAnimation() =
 
 private class Pages<T>(var to: T) {
     var from: T? = null
+    var switched = false
 }
 
 private val Ease = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
@@ -88,7 +92,12 @@ private val Ease = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
 internal fun <T : Any> BlurTabs(page: T, content: @Composable (T) -> Unit) {
     val anim = rememberTabsAnimation()
     val pages = remember { Pages(page) }
+    // True when this screen was shown before: the person is coming back from an artist, album etc.
+    var shownBefore by rememberSaveable { mutableStateOf(false) }
+    val returning = remember { shownBefore }
+    SideEffect { shownBefore = true }
     if (pages.to != page) {
+        pages.switched = true
         pages.from = if (anim.on) pages.to else null
         pages.to = page
     }
@@ -106,7 +115,7 @@ internal fun <T : Any> BlurTabs(page: T, content: @Composable (T) -> Unit) {
     // Read so the old page is removed when the motion ends.
     finished.let {}
     val from = pages.from
-    CompositionLocalProvider(LocalEntranceOff provides anim.on) {
+    CompositionLocalProvider(LocalEntranceOff provides (anim.on || (returning && !pages.switched))) {
         Box(Modifier.fillMaxSize()) {
             listOfNotNull(from, pages.to).forEach { shown ->
                 // Keyed by name, which stays the same after the app is restarted by the system.

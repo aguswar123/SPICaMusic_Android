@@ -53,6 +53,7 @@ import me.spica27.spicamusic.addons.player.LocalMochyPlayer
 import me.spica27.spicamusic.addons.player.MochyPlayerOverlay
 import me.spica27.spicamusic.addons.player.MochyPlayerState
 import me.spica27.spicamusic.addons.player.PlayerLayoutSettingsCard
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.addons.topbar.TopBarOverlay
@@ -161,7 +162,8 @@ internal fun MainScreenUiCanvas() {
     val currentPage by homeViewModel.currentPage.collectAsStateWithLifecycle()
     val pageStateHolder = rememberSaveableStateHolder()
     val topBarHost = rememberTopBarHost()
-    var stackHeightPx by remember { mutableIntStateOf(0) }
+    // Saved, so a returning page has its bottom space on the first frame and keeps its position.
+    var stackHeightPx by rememberSaveable { mutableIntStateOf(0) }
 
     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
     val glassBackdrop = rememberLayerBackdrop()
