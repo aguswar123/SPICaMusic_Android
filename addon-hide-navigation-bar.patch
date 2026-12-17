@@ -1,0 +1,131 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/MainActivity.kt b/app/src/main/java/me/spica27/spicamusic/MainActivity.kt
+index c582265..7afe1bd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/MainActivity.kt
++++ b/app/src/main/java/me/spica27/spicamusic/MainActivity.kt
+@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
+ import androidx.activity.enableEdgeToEdge
+ import androidx.activity.viewModels
+ import me.jessyan.autosize.internal.CustomAdapt
++import me.spica27.spicamusic.addons.navbar.HideNavBarEffect
+ import me.spica27.spicamusic.ui.AppScaffold
+ import me.spica27.spicamusic.ui.audioeffects.AudioEffectsViewModel
+ 
+@@ -37,6 +38,8 @@ class MainActivity :
+         )
+ 
+         setContent {
++            // Add-on hook: hide the navigation bar when the add-on is on.
++            HideNavBarEffect()
+             AppScaffold()
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt b/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt
+index e21d7f5..63f2e8c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt
+@@ -1,6 +1,7 @@
+ package me.spica27.spicamusic.addons.core
+ 
+ import androidx.annotation.StringRes
++import me.spica27.spicamusic.addons.navbar.HideNavBarAddon
+ 
+ /** One optional feature that can be switched on or off by the user. */
+ interface Addon {
+@@ -17,7 +18,7 @@ interface Addon {
+         get() = false
+ }
+ 
+-/** Every add-on is registered here. Empty for now; add new add-ons to [all]. */
++/** Every simple (switch only) add-on is registered here. Add new ones to [all]. */
+ object AddonRegistry {
+-    val all: List<Addon> = emptyList()
++    val all: List<Addon> = listOf(HideNavBarAddon)
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/navbar/HideNavBarAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/navbar/HideNavBarAddon.kt
+new file mode 100644
+index 0000000..7d34c56
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/navbar/HideNavBarAddon.kt
+@@ -0,0 +1,71 @@
++package me.spica27.spicamusic.addons.navbar
++
++import android.app.Activity
++import android.content.Context
++import android.content.ContextWrapper
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.ui.platform.LocalView
++import androidx.core.view.WindowCompat
++import androidx.core.view.WindowInsetsControllerCompat
++import androidx.core.view.WindowInsetsCompat
++import androidx.lifecycle.Lifecycle
++import androidx.lifecycle.LifecycleEventObserver
++import androidx.lifecycle.compose.LocalLifecycleOwner
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++
++/** Hides the Android navigation bar (the status bar stays). Switch is in Settings -> Add-ons. */
++object HideNavBarAddon : Addon {
++    override val id = "hide_nav_bar"
++    override val titleRes = R.string.hide_nav_title
++    override val descriptionRes = R.string.hide_nav_desc
++}
++
++private tailrec fun Context.findActivity(): Activity? =
++    when (this) {
++        is Activity -> this
++        is ContextWrapper -> baseContext.findActivity()
++        else -> null
++    }
++
++/**
++ * Hook for MainActivity. Hides only the navigation bar while the add-on is active and shows it
++ * again when it is switched off. A swipe from the bottom edge shows it for a moment.
++ */
++@Composable
++fun HideNavBarEffect() {
++    val manager = rememberAddonManager()
++    val flow = remember(manager) { manager.isActive(HideNavBarAddon) }
++    val active by flow.collectAsStateWithLifecycle(initialValue = false)
++    val view = LocalView.current
++    val owner = LocalLifecycleOwner.current
++
++    DisposableEffect(active, view, owner) {
++        val window = view.context.findActivity()?.window
++        if (!active || window == null) {
++            onDispose { }
++        } else {
++            val controller = WindowCompat.getInsetsController(window, view)
++            fun hide() {
++                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
++                controller.hide(WindowInsetsCompat.Type.navigationBars())
++            }
++            hide()
++            // Some devices bring the bar back after a dialog or after the app was in the background.
++            val observer =
++                LifecycleEventObserver { _, event ->
++                    if (event == Lifecycle.Event.ON_RESUME) hide()
++                }
++            owner.lifecycle.addObserver(observer)
++            onDispose {
++                owner.lifecycle.removeObserver(observer)
++                controller.show(WindowInsetsCompat.Type.navigationBars())
++            }
++        }
++    }
++}
+diff --git a/app/src/main/res/values/strings_hide_nav.xml b/app/src/main/res/values/strings_hide_nav.xml
+new file mode 100644
+index 0000000..1573ee1
+--- /dev/null
++++ b/app/src/main/res/values/strings_hide_nav.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="hide_nav_title">Hide navigation bar</string>
++  <string name="hide_nav_desc">Hides the Android navigation bar. The status bar stays. Swipe up from the bottom edge to show it for a moment.</string>
++</resources>
