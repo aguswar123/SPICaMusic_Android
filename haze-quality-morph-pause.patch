@@ -1,0 +1,323 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+index 02542c3..84f5261 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+@@ -4,6 +4,10 @@ package me.spica27.spicamusic.addons.mainscreen
+ 
+ import androidx.annotation.StringRes
+ import androidx.compose.animation.core.LinearEasing
++import androidx.compose.material3.FilterChip
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.foundation.horizontalScroll
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.WindowInsets
+@@ -93,6 +97,14 @@ private enum class HazeOpt(
+ }
+ 
+ private val LinkKey = stringPreferencesKey("haze_bars_link")
++private val QualityKey = stringPreferencesKey("haze_bars_quality")
++private val QualityScaleKey = stringPreferencesKey("haze_bars_quality_scale")
++private const val QualityHigh = 0
++private const val QualityBalanced = 1
++private const val QualityPerformance = 2
++private const val QualityCustom = 3
++private const val DefaultScale = 45f
++
+ private const val SideTop = "top"
+ private const val SideBottom = "bottom"
+ 
+@@ -117,6 +129,8 @@ internal class HazeBars(
+     val state: HazeState,
+     val top: HazeValues,
+     val bottom: HazeValues,
++    val quality: Int,
++    val scale: Float,
+ )
+ 
+ @Composable
+@@ -148,7 +162,12 @@ internal fun rememberHazeBars(): HazeBars {
+     val state = rememberHazeState()
+     val top = rememberHazeValues(SideTop)
+     val bottom = rememberHazeValues(SideBottom)
+-    return remember(active, state, top, bottom) { HazeBars(active, state, top, bottom) }
++    val prefs = koinInject<PreferencesManager>()
++    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectAsStateWithLifecycle(initialValue = 0f)
++    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectAsStateWithLifecycle(initialValue = DefaultScale)
++    return remember(active, state, top, bottom, quality, scale) {
++        HazeBars(active, state, top, bottom, quality.roundToInt(), scale)
++    }
+ }
+ 
+ /** Marks the pages as the picture that the bars blur. No-op while the add-on is off. */
+@@ -169,12 +188,19 @@ internal fun HazeBarLayers(
+     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+     val chrome = MaterialTheme.colorScheme.background
++    val mode =
++        when (bars.quality) {
++            QualityBalanced -> HazePerformanceMode.Balanced
++            QualityPerformance -> HazePerformanceMode.Performance
++            QualityCustom -> HazePerformanceMode.Fixed(bars.scale / 100f)
++            else -> HazePerformanceMode.Quality
++        }
+     Box(Modifier.fillMaxSize()) {
+         if (bars.top.enabled) {
+-            HazeBand(bars.state, bars.top, chrome, statusTop + topBase, true, Modifier.align(Alignment.TopCenter))
++            HazeBand(bars.state, bars.top, chrome, statusTop + topBase, true, mode, Modifier.align(Alignment.TopCenter))
+         }
+         if (bars.bottom.enabled) {
+-            HazeBand(bars.state, bars.bottom, chrome, maxOf(bottomBase, navBottom), false, Modifier.align(Alignment.BottomCenter))
++            HazeBand(bars.state, bars.bottom, chrome, maxOf(bottomBase, navBottom), false, mode, Modifier.align(Alignment.BottomCenter))
+         }
+     }
+ }
+@@ -187,6 +213,7 @@ private fun HazeBand(
+     chrome: Color,
+     base: Dp,
+     top: Boolean,
++    mode: HazePerformanceMode,
+     modifier: Modifier,
+ ) {
+     val density = LocalDensity.current
+@@ -229,7 +256,7 @@ private fun HazeBand(
+             .hazeBlur(
+                 input = HazeInput.Sources(state),
+                 style = style,
+-                performanceMode = HazePerformanceMode.Quality,
++                performanceMode = mode,
+             ),
+     )
+ }
+@@ -261,6 +288,8 @@ internal fun HazeBarsSettingsCard() {
+     val linked = link > 0.5f
+     val top = rememberHazeValues(SideTop)
+     val bottom = rememberHazeValues(SideBottom)
++    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectAsStateWithLifecycle(initialValue = 0f)
++    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectAsStateWithLifecycle(initialValue = DefaultScale)
+ 
+     fun HazeValues.of(opt: HazeOpt) =
+         when (opt) {
+@@ -310,6 +339,40 @@ internal fun HazeBarsSettingsCard() {
+             },
+         )
+         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
++            Text(stringResource(R.string.hbars_quality), style = MaterialTheme.typography.titleSmall)
++            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                listOf(
++                    QualityHigh to R.string.hbars_quality_high,
++                    QualityBalanced to R.string.hbars_quality_balanced,
++                    QualityPerformance to R.string.hbars_quality_performance,
++                    QualityCustom to R.string.hbars_quality_custom,
++                ).forEach { (id, label) ->
++                    FilterChip(
++                        selected = quality.roundToInt() == id,
++                        onClick = { scope.launch { prefs.setFloat(QualityKey, id.toFloat()) } },
++                        label = { Text(stringResource(label)) },
++                    )
++                }
++            }
++            if (quality.roundToInt() == QualityCustom) {
++                var drag by remember { mutableStateOf<Float?>(null) }
++                val value = drag ?: scale
++                Text("${stringResource(R.string.hbars_quality_scale)}: ${value.roundToInt()} %")
++                Slider(
++                    value = value,
++                    onValueChange = { drag = it.roundToInt().toFloat() },
++                    valueRange = 10f..100f,
++                    onValueChangeFinished = {
++                        val end = drag
++                        if (end != null) {
++                            scope.launch {
++                                prefs.setFloat(QualityScaleKey, end)
++                                drag = null
++                            }
++                        }
++                    },
++                )
++            }
+             listOf(SideTop to top, SideBottom to bottom).forEach { (side, values) ->
+                 val other = if (side == SideTop) SideBottom else SideTop
+                 Row(
+@@ -369,6 +432,8 @@ internal fun HazeBarsSettingsCard() {
+             TextButton(
+                 onClick = {
+                     scope.launch {
++                        prefs.setFloat(QualityKey, 0f)
++                        prefs.setFloat(QualityScaleKey, DefaultScale)
+                         listOf(SideTop, SideBottom).forEach { s ->
+                             prefs.setFloat(enabledKey(s), 1f)
+                             HazeOpt.entries.forEach { prefs.setFloat(it.key(s), it.default) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphPauseCapture.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphPauseCapture.kt
+new file mode 100644
+index 0000000..1fff2e6
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphPauseCapture.kt
+@@ -0,0 +1,19 @@
++package me.spica27.spicamusic.addons.morph
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.datastore.preferences.core.stringPreferencesKey
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import org.koin.compose.koinInject
++
++internal val PauseCaptureKey = stringPreferencesKey("morph_pause_capture")
++
++/** Whether the glass keeps its old capture while a Morph menu opens or closes. Off by default. */
++@Composable
++internal fun rememberPauseCapture(): Boolean {
++    val prefs = koinInject<PreferencesManager>()
++    val value by remember { prefs.getFloat(PauseCaptureKey, 0f) }.collectAsStateWithLifecycle(initialValue = 0f)
++    return value > 0.5f
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
+index 557e62e..0d5430f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettingsScene.kt
+@@ -35,6 +35,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import org.koin.compose.koinInject
+ import me.spica27.spicamusic.ui.about.AboutItemDivider
+ import me.spica27.spicamusic.ui.about.AboutRow
+ import me.spica27.spicamusic.ui.about.AboutScaffold
+@@ -64,6 +66,9 @@ fun MorphSettingsScreen() {
+     val on by manager.addonSwitch(MorphAddon).collectAsStateWithLifecycle(initialValue = false)
+     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
+ 
++    val prefs = koinInject<PreferencesManager>()
++    val pause = rememberPauseCapture()
++
+     fun update(block: MorphSettings.() -> MorphSettings) {
+         scope.launch { store.save(s.block()) }
+     }
+@@ -109,6 +114,19 @@ fun MorphSettingsScreen() {
+                     },
+                 )
+                 AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.morph_pause_capture),
++                    subtitle = stringResource(R.string.morph_pause_capture_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { scope.launch { prefs.setFloat(PauseCaptureKey, if (pause) 0f else 1f) } },
++                    trailingContent = {
++                        Switch(
++                            checked = pause,
++                            onCheckedChange = { scope.launch { prefs.setFloat(PauseCaptureKey, if (it) 1f else 0f) } },
++                        )
++                    },
++                )
++                AboutItemDivider()
+                 AboutRow(
+                     title = stringResource(R.string.morph_reset),
+                     subtitle = stringResource(R.string.morph_reset_desc),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+index c8e00e2..187d775 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+@@ -154,6 +154,7 @@ fun MorphGlassButton(
+     val click = rememberUpdatedState(onClick)
+     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
+     val select = rememberUpdatedState(onSelect)
++    val pause = rememberPauseCapture()
+     // Kyant glass look (Liquid glass v2 values). Only read when the Kyant style is on.
+     val kyantOn = s.glassStyle == MorphGlassKyant
+     val kyantValues = if (kyantOn) rememberGlassValues(MorphKyantOpts) else null
+@@ -208,6 +209,7 @@ fun MorphGlassButton(
+             if (v.colorScheme != s.colorScheme) v.colorScheme = s.colorScheme
+             v.menuWidth = s.menuWidth.takeIf { it >= 0f }
+             v.alignment = s.alignment
++            v.pauseWhileAnimating = pause
+             (v.getChildAt(0) as? ImageView)?.let { icon ->
+                 icon.swapIcon(iconRes, iconSwap)
+                 val pad = (iconPadding.value * icon.resources.displayMetrics.density).toInt()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
+index f8a22a4..e05193a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
+@@ -76,6 +76,7 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
+       overlay?.invalidate()
+     }
+   internal var menuWidth: Float? = null
++  internal var pauseWhileAnimating = false
+   internal var alignment = "auto"
+ 
+   private val supportsGlass get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
+index d938bb7..c7b2971 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
+@@ -49,6 +49,8 @@ internal class GlassMenuOverlay private constructor(
+   // The last capture of the screen is reused until something behind the glass changes.
+   private var backdropStale = true
+   private var backdropSignature = 0
++  // One capture that must happen even while captures are paused (menu start and close).
++  private var captureForced = true
+ 
+   init {
+     setWillNotDraw(false)
+@@ -150,11 +152,14 @@ internal class GlassMenuOverlay private constructor(
+       return
+     }
+     val signature = childSignature()
+-    if (backdropStale || signature != backdropSignature || !node.hasDisplayList() ||
++    // Optional: keep the old capture while the menu is opening or closing.
++    val paused = active != null && active.anchor.pauseWhileAnimating && active.needsFrame
++    if (captureForced || (backdropStale && !paused) || signature != backdropSignature || !node.hasDisplayList() ||
+       node.width != width || node.height != height
+     ) {
+       recordBackdrop(node)
+       backdropStale = false
++      captureForced = false
+       backdropSignature = signature
+     }
+ 
+@@ -235,7 +240,7 @@ internal class GlassMenuOverlay private constructor(
+       session = GlassMenuSession(this, anchor, density, supportsGlass, through, width, height, insets())
+     }
+     startupFrames = StartupFrames
+-    backdropStale = true
++    captureForced = true
+     isFocusable = true
+     isFocusableInTouchMode = true
+     requestFocus()
+@@ -261,6 +266,7 @@ internal class GlassMenuOverlay private constructor(
+     val active = session ?: return
+     if (!active.expanded) return
+     active.close()
++    captureForced = true
+     releaseInput()
+     active.anchor.notifyOpenChange(false)
+     requestFrame()
+diff --git a/app/src/main/res/values/strings_haze_quality.xml b/app/src/main/res/values/strings_haze_quality.xml
+new file mode 100644
+index 0000000..2d8fb81
+--- /dev/null
++++ b/app/src/main/res/values/strings_haze_quality.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="hbars_quality">Haze quality</string>
++    <string name="hbars_quality_high">Quality</string>
++    <string name="hbars_quality_balanced">Balanced</string>
++    <string name="hbars_quality_performance">Performance</string>
++    <string name="hbars_quality_custom">Custom</string>
++    <string name="hbars_quality_scale">Blur resolution</string>
++</resources>
+diff --git a/app/src/main/res/values/strings_morph_pause.xml b/app/src/main/res/values/strings_morph_pause.xml
+new file mode 100644
+index 0000000..a2fbbb4
+--- /dev/null
++++ b/app/src/main/res/values/strings_morph_pause.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="morph_pause_capture">Pause glass while animating</string>
++    <string name="morph_pause_capture_desc">The glass keeps one picture while the menu opens or closes, then updates live again.</string>
++</resources>
