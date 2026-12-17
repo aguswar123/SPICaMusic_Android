@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -113,6 +115,7 @@ internal fun LiquidTabsBar(
     var selectedIndex by remember { mutableIntStateOf(page.ordinal) }
     LaunchedEffect(page) { selectedIndex = page.ordinal }
     var menuOpen by remember { mutableStateOf(false) }
+    val backStack = LocalBackStack.current
     val topHost = LocalTopBarHost.current
     val tint = MaterialTheme.colorScheme.onSurface
     val pages = HomePage.entries
@@ -128,7 +131,11 @@ internal fun LiquidTabsBar(
     Box(Modifier.width(width)) {
         LiquidBottomTabs(
             selectedTabIndex = { selectedIndex },
-            onTabSelected = { select(it) },
+            onTabSelected = {
+                // A page change that is already in effect must not close the open page.
+                if (it != homeVm.currentPage.value.ordinal) backStack.returnHome()
+                select(it)
+            },
             backdrop = backdrop,
             tabsCount = pages.size,
             accentColor = accent,
@@ -140,13 +147,20 @@ internal fun LiquidTabsBar(
             indicatorShape = indicatorShape,
             look = look,
             // The Music tab opens the Songs / Albums / Artists list when it is tapped while selected.
-            onSelectedTabTap = { i -> if (pages[i] == HomePage.Music && topHost.active) menuOpen = true },
+            onSelectedTabTap = { i ->
+                if (backStack.lastScreenOrNull() !is HomeRoute) {
+                    backStack.returnHome()
+                } else if (pages[i] == HomePage.Music && topHost.active) {
+                    menuOpen = true
+                }
+            },
             modifier = Modifier.width(width),
         ) {
             painters.forEachIndexed { i, painter ->
                 LiquidBottomTab(
                     onClick = {
-                        val wasSelected = selectedIndex == i
+                        val wasSelected = selectedIndex == i && backStack.lastScreenOrNull() is HomeRoute
+                        backStack.returnHome()
                         select(i)
                         if (pages[i] == HomePage.Music && wasSelected && topHost.active) menuOpen = true
                     },

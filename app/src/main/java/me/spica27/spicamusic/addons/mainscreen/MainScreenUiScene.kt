@@ -40,7 +40,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -51,10 +50,7 @@ import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.player.LocalMochyPlayer
-import me.spica27.spicamusic.addons.player.MochyPlayerOverlay
-import me.spica27.spicamusic.addons.player.MochyPlayerState
 import me.spica27.spicamusic.addons.player.PlayerLayoutSettingsCard
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.unit.Dp
@@ -163,16 +159,16 @@ internal fun MainScreenUiCanvas() {
     // The original pages (Discover / Music / Library). The page is chosen by the bottom bar tabs.
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val pageStateHolder = rememberSaveableStateHolder()
-    val topBarHost = rememberTopBarHost()
-    // Saved, so a returning page has its bottom space on the first frame and keeps its position.
-    var stackHeightPx by rememberSaveable { mutableIntStateOf(0) }
+    // The bottom bar, mini player and player live above all pages (see AppChrome.kt).
+    val chrome = checkNotNull(LocalAppChrome.current)
+    val topBarHost = rememberTopBarHost(chrome.musicView)
 
     // The picture behind the glass tabs (only used when Liquid glass v2 is on).
     val glassBackdrop = rememberLayerBackdrop()
     // Only record the pages for the glass while Liquid glass v2 is on.
     val glassOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
     val hazeBars = rememberHazeBars()
-    val mochyPlayer = remember(scope) { MochyPlayerState(scope) }
+    val mochyPlayer = chrome.mochy
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -181,7 +177,7 @@ internal fun MainScreenUiCanvas() {
                 .hazeBarsSource(hazeBars)
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            val bottomInset = with(LocalDensity.current) { stackHeightPx.toDp() }
+            val bottomInset = with(LocalDensity.current) { chrome.stackHeight.intValue.toDp() }
             // Pages wait until the top bar switch is known, so the old headers never flash.
             if (topBarHost.ready) {
                 CompositionLocalProvider(LocalTopBarHost provides topBarHost, LocalMochyPlayer provides mochyPlayer) {
@@ -192,7 +188,8 @@ internal fun MainScreenUiCanvas() {
         HazeBarLayers(
             hazeBars,
             topBase = if (topBarHost.active) topBarHost.contentTop else 0.dp,
-            bottomBase = with(LocalDensity.current) { stackHeightPx.toDp() },
+            bottomBase = 0.dp,
+            drawBottom = false,
         )
         // Drawn before the settings button, so the button always stays on top.
         CompositionLocalProvider(
@@ -200,7 +197,6 @@ internal fun MainScreenUiCanvas() {
             LocalTopBarHost provides topBarHost,
             LocalMochyPlayer provides mochyPlayer,
         ) {
-            AddonBottomStack(Modifier.align(Alignment.BottomCenter).onSizeChanged { stackHeightPx = it.height })
             TopBarOverlay(Modifier.align(Alignment.TopCenter))
         }
         BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
@@ -260,8 +256,6 @@ internal fun MainScreenUiCanvas() {
                 )
             }
         }
-        // Last, so the player covers the whole screen.
-        MochyPlayerOverlay(mochyPlayer)
     }
 }
 

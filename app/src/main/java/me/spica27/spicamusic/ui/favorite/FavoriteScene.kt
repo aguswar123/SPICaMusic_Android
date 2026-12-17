@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.favorite
 
+import me.spica27.spicamusic.addons.mainscreen.AddonHideBars
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -166,6 +167,7 @@ private fun FavoriteScreenContent() {
     val searchKeyword by viewModel.searchKeyword.collectAsStateWithLifecycle()
     val songCount by viewModel.songCount.collectAsStateWithLifecycle()
     val isMultiSelectMode by viewModel.isMultiSelectMode.collectAsStateWithLifecycle()
+    AddonHideBars(isMultiSelectMode) // add-on hook
     val selectedSongIds by viewModel.selectedSongIds.collectAsStateWithLifecycle()
     val selectedCount by viewModel.selectedCount.collectAsStateWithLifecycle()
     val snackbarMessage by viewModel.snackbarMessage.collectAsStateWithLifecycle()

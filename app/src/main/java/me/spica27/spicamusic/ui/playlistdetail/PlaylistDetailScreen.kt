@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.playlistdetail
 
+import me.spica27.spicamusic.addons.mainscreen.AddonHideBars
 import android.annotation.SuppressLint
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -223,6 +224,7 @@ fun PlaylistDetailScreen(playlist: Playlist) {
     val sortModeSongs by viewModel.sortModeSongs.collectAsStateWithLifecycle()
     val sortModeLimitExceeded by viewModel.sortModeLimitExceeded.collectAsStateWithLifecycle()
     val isMultiSelectMode by viewModel.isMultiSelectMode.collectAsStateWithLifecycle()
+    AddonHideBars(isMultiSelectMode) // add-on hook
     val selectedSongs by viewModel.selectedSongs.collectAsStateWithLifecycle()
     val playlistDeleted by viewModel.playlistDeleted.collectAsStateWithLifecycle()
 

@@ -184,6 +184,8 @@ internal fun HazeBarLayers(
     bars: HazeBars,
     topBase: Dp,
     bottomBase: Dp,
+    drawTop: Boolean = true,
+    drawBottom: Boolean = true,
 ) {
     if (!bars.active) return
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -197,10 +199,10 @@ internal fun HazeBarLayers(
             else -> HazePerformanceMode.Quality
         }
     Box(Modifier.fillMaxSize()) {
-        if (bars.top.enabled) {
+        if (drawTop && bars.top.enabled) {
             HazeBand(bars.state, bars.top, chrome, statusTop + topBase, true, mode, Modifier.align(Alignment.TopCenter))
         }
-        if (bars.bottom.enabled) {
+        if (drawBottom && bars.bottom.enabled) {
             HazeBand(bars.state, bars.bottom, chrome, maxOf(bottomBase, navBottom), false, mode, Modifier.align(Alignment.BottomCenter))
         }
     }

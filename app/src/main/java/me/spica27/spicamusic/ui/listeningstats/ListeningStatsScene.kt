@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.listeningstats
 
+import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -174,6 +175,7 @@ internal fun ListeningStatsScreen() {
                 }
             }
         }
+        item(key = "addon_bar_space") { AddonBarSpace() } // add-on hook
     }
 }
 

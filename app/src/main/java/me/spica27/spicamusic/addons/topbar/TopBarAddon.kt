@@ -122,12 +122,11 @@ val LocalTopBarHost =
     staticCompositionLocalOf { TopBarHost(true, false, 0.dp, TopBarControls(mutableIntStateOf(0))) }
 
 @Composable
-fun rememberTopBarHost(): TopBarHost {
+fun rememberTopBarHost(viewState: MutableIntState = rememberSaveable { mutableIntStateOf(0) }): TopBarHost {
     val manager = rememberAddonManager()
     val flow = remember(manager) { manager.isActive(TopBarAddon).map<Boolean, Boolean?> { it } }
     val active by flow.collectWarm("warm_top_bar", null)
     val v = rememberTopValues()
-    val viewState = rememberSaveable { mutableIntStateOf(0) }
     val controls = remember(viewState) { TopBarControls(viewState) }
     val top = (v.getValue(TopOpt.TopGap) + v.getValue(TopOpt.Height) + 8f).dp
     return remember(active, top, controls) { TopBarHost(active != null, active == true, top, controls) }

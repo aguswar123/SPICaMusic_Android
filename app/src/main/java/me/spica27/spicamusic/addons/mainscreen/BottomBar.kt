@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.addons.core.collectWarm
 import android.os.Build
 import com.kyant.backdrop.Backdrop
@@ -266,9 +267,11 @@ private fun AddonBottomBar() {
                         iconSize = iconSize,
                         dim = dim,
                         onClick = {
-                            if (page == HomePage.Music && currentPage == page && topHost.active) {
+                            val onHome = backStack.lastScreenOrNull() is HomeRoute
+                            if (onHome && page == HomePage.Music && currentPage == page && topHost.active) {
                                 musicMenu = true
                             } else {
+                                backStack.returnHome()
                                 homeVm.navigateToPage(page)
                             }
                         },
