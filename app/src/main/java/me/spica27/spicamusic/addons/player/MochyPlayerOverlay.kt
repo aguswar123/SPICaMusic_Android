@@ -69,6 +69,7 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.audio_seekbar.GlowParticleSeekBar
+import me.spica27.spicamusic.utils.rememberDominantColorFromUri
 
 /** Places a child at [rect], measured while laying out so the morph doesn't recompose. */
 private fun Modifier.at(rect: () -> Rect): Modifier =
@@ -211,13 +212,8 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
         val p = { state.progress.value }
         val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
         val colors = MaterialTheme.colorScheme
-        // The cover follows the tap; the background and colours wait for the animation to end.
-        val shownArt = rememberCalm(item?.mediaMetadata?.artwork())
-        val settled = rememberSettled(item)
-        val coverColor = rememberCoverColor(settled?.mediaMetadata?.artworkUri, colors.primary)
-        val neighbors by player.neighborItems.collectAsStateWithLifecycle()
-        val ahead = rememberSettled(neighbors)
-        ahead.forEach { key(it.mediaId) { PreloadCoverColor(it.mediaMetadata.artworkUri, colors.primary) } }
+        val artworkUri = item?.mediaMetadata?.artworkUri
+        val coverColor = rememberDominantColorFromUri(uri = artworkUri, fallbackColor = colors.primary)
         val accent = lerp(coverColor, Color.White, 0.6f)
 
         Box(
@@ -250,18 +246,8 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                         scaleY = scale
                     },
                 ) {
-                    AudioCover(artwork = settled?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
+                    AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
-                }
-
-                // Invisible: loads the previous and next covers at the size they will be shown.
-                ahead.forEach { next ->
-                    key(next.mediaId) {
-                        AudioCover(
-                            artwork = next.mediaMetadata.artwork(),
-                            modifier = Modifier.at { fullArt }.graphicsLayer { alpha = 0f },
-                        )
-                    }
                 }
 
                 // The cover grows out of the mini player. It is always laid out at full size,
@@ -270,7 +256,7 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
 
                 fun artScale() = (lerp(miniArt, fullArt, p()).width / fullArt.width.coerceAtLeast(1f)).coerceAtLeast(0.01f)
                 AudioCover(
-                    artwork = shownArt,
+                    artwork = item?.mediaMetadata?.artwork(),
                     modifier =
                         Modifier
                             .at { fullArt }

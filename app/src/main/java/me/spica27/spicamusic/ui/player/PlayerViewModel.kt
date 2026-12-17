@@ -66,8 +66,6 @@ class PlayerViewModel(
      */
     val currentMediaItem: StateFlow<MediaItem?> = player.currentMediaItem
 
-    val neighborItems: StateFlow<List<MediaItem>> = player.neighborItems
-
     @OptIn(ExperimentalCoroutinesApi::class)
     val currentSongIsLike: StateFlow<Boolean> =
         player.currentMediaItem

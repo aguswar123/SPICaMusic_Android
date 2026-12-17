@@ -111,17 +111,6 @@ class SpicaPlayer(
     private val _showsPlaying = MutableStateFlow(false)
     override val showsPlaying: StateFlow<Boolean> = _showsPlaying
 
-    private val _neighborItems = MutableStateFlow<List<MediaItem>>(emptyList())
-    override val neighborItems: StateFlow<List<MediaItem>> = _neighborItems
-
-    private fun updateNeighborItems(player: Player) {
-        _neighborItems.value =
-            listOf(player.previousMediaItemIndex, player.nextMediaItemIndex)
-                .filter { it >= 0 && it < player.mediaItemCount }
-                .distinct()
-                .map { player.getMediaItemAt(it) }
-    }
-
     private fun updateShowsPlaying(player: Player) {
         _showsPlaying.value =
             player.playWhenReady &&
@@ -196,7 +185,6 @@ class SpicaPlayer(
                 browserInstance = browser
                 browser.addListener(this@SpicaPlayer)
                 updateShowsPlaying(browser)
-                updateNeighborItems(browser)
 
                 val items = withContext(Dispatchers.IO) {
                     playerKVUtils.getHistoryItems().map { it.toMediaItem() }
@@ -687,7 +675,6 @@ class SpicaPlayer(
 
     override fun onEvents(player: Player, events: Player.Events) {
         updateShowsPlaying(player)
-        updateNeighborItems(player)
         // 媒体源就绪时，即使歌曲的元数据没有变化，实际时长也可能更新。
         if (events.containsAny(
                 Player.EVENT_TIMELINE_CHANGED,

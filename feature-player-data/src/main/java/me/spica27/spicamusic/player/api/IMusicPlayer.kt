@@ -30,9 +30,6 @@ interface IMusicPlayer {
     /** For play/pause buttons: stays true while buffering during a song change. */
     val showsPlaying: StateFlow<Boolean>
 
-    /** The songs that Previous and Next would go to (follows shuffle), for preloading. */
-    val neighborItems: StateFlow<List<MediaItem>>
-
     /**
      * 睡眠定时器状态；无定时器时为 null。
      */
