@@ -1,0 +1,238 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index 72528b5..c0ea542 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+-import androidx.compose.foundation.layout.navigationBarsPadding
++import androidx.compose.foundation.layout.windowInsetsPadding
++import me.spica27.spicamusic.addons.navbar.StableNavigationBars
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.widthIn
+@@ -191,7 +192,7 @@ private fun AddonBottomBar() {
+                 if (miniShow > 0.5f) {
+                     Modifier
+                 } else {
+-                    Modifier.navigationBarsPadding().padding(bottom = miniBottom.dp)
++                    Modifier.windowInsetsPadding(StableNavigationBars).padding(bottom = miniBottom.dp)
+                 },
+             ).padding(start = miniSide.dp, end = miniSide.dp, bottom = v.getValue(BarOpt.Gap).dp),
+         verticalAlignment = Alignment.CenterVertically,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+index 95e6226..93f9f49 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+@@ -17,7 +17,7 @@ import androidx.compose.foundation.layout.asPaddingValues
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+-import androidx.compose.foundation.layout.navigationBars
++import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.statusBars
+ import androidx.compose.material.icons.Icons
+@@ -189,7 +189,7 @@ internal fun HazeBarLayers(
+ ) {
+     if (!bars.active) return
+     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+-    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
++    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
+     val chrome = MaterialTheme.colorScheme.background
+     val mode =
+         when (bars.quality) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+index 745717d..7197e50 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.layout.safeDrawingPadding
++import androidx.compose.foundation.layout.windowInsetsPadding
++import me.spica27.spicamusic.addons.navbar.StableSafeDrawing
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.shape.CircleShape
+ import androidx.compose.material.icons.Icons
+@@ -199,7 +200,7 @@ internal fun MainScreenUiCanvas() {
+         ) {
+             TopBarOverlay(Modifier.align(Alignment.TopCenter))
+         }
+-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
++        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(StableSafeDrawing).padding(12.dp)) {
+             val density = LocalDensity.current
+             val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
+             val maxY = with(density) { (maxHeight - buttonSize).toPx() }.coerceAtLeast(0f)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index 38406fe..90c1cfc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -13,6 +13,7 @@ import com.kyant.backdrop.drawBackdrop
+ import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.layout.*
++import me.spica27.spicamusic.addons.navbar.StableNavigationBars
+ import androidx.compose.material3.*
+ import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.runtime.*
+@@ -154,7 +155,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+ 
+     Row(
+         modifier
+-            .navigationBarsPadding()
++            .windowInsetsPadding(StableNavigationBars)
+             .padding(start = dp(MiniOpt.Side), end = dp(MiniOpt.Side), bottom = dp(MiniOpt.Bottom))
+             .widthIn(max = 480.dp)
+             .fillMaxWidth()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt b/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt
+new file mode 100644
+index 0000000..6dfa5e6
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt
+@@ -0,0 +1,21 @@
++package me.spica27.spicamusic.addons.navbar
++
++import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.displayCutout
++import androidx.compose.foundation.layout.ime
++import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
++import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
++import androidx.compose.foundation.layout.union
++import androidx.compose.runtime.Composable
++
++/**
++ * The navigation bar space, even while the bar is hidden (Hide navigation bar add-on).
++ * With the bar visible it is the same as the normal navigation bar inset, so nothing changes.
++ * The bottom bar, mini player and haze use it, so they stay where they are when the bar hides.
++ */
++val StableNavigationBars: WindowInsets
++    @Composable get() = WindowInsets.navigationBarsIgnoringVisibility
++
++/** Same as safeDrawing, but the system bars count even while hidden. */
++val StableSafeDrawing: WindowInsets
++    @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.ime).union(WindowInsets.displayCutout)
+diff --git a/fix-bottom-bar-position-nav-hidden.patch b/fix-bottom-bar-position-nav-hidden.patch
+deleted file mode 100644
+index 7976fbc..0000000
+--- a/fix-bottom-bar-position-nav-hidden.patch
++++ /dev/null
+@@ -1,116 +0,0 @@
+-diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+-index 0a29a4d..275c8c5 100644
+---- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+-+++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+-@@ -15,7 +15,8 @@ import androidx.compose.foundation.layout.Column
+- import androidx.compose.foundation.layout.Row
+- import androidx.compose.foundation.layout.fillMaxWidth
+- import androidx.compose.foundation.layout.height
+--import androidx.compose.foundation.layout.navigationBarsPadding
+-+import androidx.compose.foundation.layout.windowInsetsPadding
+-+import me.spica27.spicamusic.addons.navbar.StableNavigationBars
+- import androidx.compose.foundation.layout.padding
+- import androidx.compose.foundation.layout.size
+- import androidx.compose.foundation.layout.widthIn
+-@@ -189,7 +190,7 @@ private fun AddonBottomBar() {
+-                 if (miniShow > 0.5f) {
+-                     Modifier
+-                 } else {
+--                    Modifier.navigationBarsPadding().padding(bottom = miniBottom.dp)
+-+                    Modifier.windowInsetsPadding(StableNavigationBars).padding(bottom = miniBottom.dp)
+-                 },
+-             ).padding(start = miniSide.dp, end = miniSide.dp, bottom = v.getValue(BarOpt.Gap).dp),
+-         verticalAlignment = Alignment.CenterVertically,
+-diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+-index 84f5261..fb45029 100644
+---- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+-+++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+-@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.asPaddingValues
+- import androidx.compose.foundation.layout.fillMaxSize
+- import androidx.compose.foundation.layout.fillMaxWidth
+- import androidx.compose.foundation.layout.height
+--import androidx.compose.foundation.layout.navigationBars
+-+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+- import androidx.compose.foundation.layout.padding
+- import androidx.compose.foundation.layout.statusBars
+- import androidx.compose.material.icons.Icons
+-@@ -186,7 +186,7 @@ internal fun HazeBarLayers(
+- ) {
+-     if (!bars.active) return
+-     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+--    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+-+    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
+-     val chrome = MaterialTheme.colorScheme.background
+-     val mode =
+-         when (bars.quality) {
+-diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+-index 907b8a1..2d548b2 100644
+---- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+-+++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+-@@ -9,7 +9,8 @@ import androidx.compose.foundation.layout.Column
+- import androidx.compose.foundation.layout.fillMaxSize
+- import androidx.compose.foundation.layout.offset
+- import androidx.compose.foundation.layout.padding
+--import androidx.compose.foundation.layout.safeDrawingPadding
+-+import androidx.compose.foundation.layout.windowInsetsPadding
+-+import me.spica27.spicamusic.addons.navbar.StableSafeDrawing
+- import androidx.compose.foundation.layout.size
+- import androidx.compose.foundation.shape.CircleShape
+- import androidx.compose.material.icons.Icons
+-@@ -206,7 +207,7 @@ internal fun MainScreenUiCanvas() {
+-             AddonBottomStack(Modifier.align(Alignment.BottomCenter).onSizeChanged { stackHeightPx = it.height })
+-             TopBarOverlay(Modifier.align(Alignment.TopCenter))
+-         }
+--        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
+-+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(StableSafeDrawing).padding(12.dp)) {
+-             val density = LocalDensity.current
+-             val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
+-             val maxY = with(density) { (maxHeight - buttonSize).toPx() }.coerceAtLeast(0f)
+-diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+-index 3dd06d5..6d27e9b 100644
+---- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+-+++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+-@@ -12,6 +12,7 @@ import com.kyant.backdrop.drawBackdrop
+- import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+- import androidx.compose.foundation.border
+- import androidx.compose.foundation.layout.*
+-+import me.spica27.spicamusic.addons.navbar.StableNavigationBars
+- import androidx.compose.material3.*
+- import me.spica27.spicamusic.addons.icons.Icon
+- import androidx.compose.runtime.*
+-@@ -153,7 +154,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+- 
+-     Row(
+-         modifier
+--            .navigationBarsPadding()
+-+            .windowInsetsPadding(StableNavigationBars)
+-             .padding(start = dp(MiniOpt.Side), end = dp(MiniOpt.Side), bottom = dp(MiniOpt.Bottom))
+-             .widthIn(max = 480.dp)
+-             .fillMaxWidth()
+-diff --git a/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt b/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt
+-new file mode 100644
+-index 0000000..6dfa5e6
+---- /dev/null
+-+++ b/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt
+-@@ -0,0 +1,21 @@
+-+package me.spica27.spicamusic.addons.navbar
+-+
+-+import androidx.compose.foundation.layout.WindowInsets
+-+import androidx.compose.foundation.layout.displayCutout
+-+import androidx.compose.foundation.layout.ime
+-+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+-+import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
+-+import androidx.compose.foundation.layout.union
+-+import androidx.compose.runtime.Composable
+-+
+-+/**
+-+ * The navigation bar space, even while the bar is hidden (Hide navigation bar add-on).
+-+ * With the bar visible it is the same as the normal navigation bar inset, so nothing changes.
+-+ * The bottom bar, mini player and haze use it, so they stay where they are when the bar hides.
+-+ */
+-+val StableNavigationBars: WindowInsets
+-+    @Composable get() = WindowInsets.navigationBarsIgnoringVisibility
+-+
+-+/** Same as safeDrawing, but the system bars count even while hidden. */
+-+val StableSafeDrawing: WindowInsets
+-+    @Composable get() = WindowInsets.systemBarsIgnoringVisibility.union(WindowInsets.ime).union(WindowInsets.displayCutout)
