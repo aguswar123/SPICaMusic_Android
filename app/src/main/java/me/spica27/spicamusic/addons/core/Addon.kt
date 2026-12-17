@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.addons.core
 
 import androidx.annotation.StringRes
+import me.spica27.spicamusic.addons.navbar.HideNavBarAddon
 
 /** One optional feature that can be switched on or off by the user. */
 interface Addon {
@@ -17,7 +18,7 @@ interface Addon {
         get() = false
 }
 
-/** Every add-on is registered here. Empty for now; add new add-ons to [all]. */
+/** Every simple (switch only) add-on is registered here. Add new ones to [all]. */
 object AddonRegistry {
-    val all: List<Addon> = emptyList()
+    val all: List<Addon> = listOf(HideNavBarAddon)
 }

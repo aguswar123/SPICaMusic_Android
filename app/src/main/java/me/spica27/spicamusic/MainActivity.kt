@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import me.jessyan.autosize.internal.CustomAdapt
+import me.spica27.spicamusic.addons.navbar.HideNavBarEffect
 import me.spica27.spicamusic.ui.AppScaffold
 import me.spica27.spicamusic.ui.audioeffects.AudioEffectsViewModel
 
@@ -37,6 +38,8 @@ class MainActivity :
         )
 
         setContent {
+            // Add-on hook: hide the navigation bar when the add-on is on.
+            HideNavBarEffect()
             AppScaffold()
         }
     }
