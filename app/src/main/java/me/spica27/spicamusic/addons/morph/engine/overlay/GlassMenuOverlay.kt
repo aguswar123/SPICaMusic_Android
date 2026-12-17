@@ -51,6 +51,8 @@ internal class GlassMenuOverlay private constructor(
   private var backdropSignature = 0
   // One capture that must happen even while captures are paused (menu start and close).
   private var captureForced = true
+  // Screen views that are cached as one GPU image while a menu animates, with their old layer type.
+  private val cachedViews = HashMap<View, Int>()
 
   init {
     setWillNotDraw(false)
@@ -116,6 +118,31 @@ internal class GlassMenuOverlay private constructor(
       if (child !== this) result = 31 * (31 * result + System.identityHashCode(child)) + child.visibility
     }
     return result
+  }
+
+  /**
+   * With "Pause glass while animating" on, Haze, Liquid glass and the rest of the screen are
+   * rendered into one cached image, so their effects do not run again on every menu frame.
+   */
+  private fun updateScreenCache() {
+    val active = session
+    val cache = active != null && active.anchor.pauseWhileAnimating && active.needsFrame
+    if (cache == cachedViews.isNotEmpty()) return
+    if (cache) {
+      for (index in 0 until root.childCount) {
+        val child = root.getChildAt(index)
+        if (child === this || child.visibility != VISIBLE || child.id == android.R.id.statusBarBackground ||
+          child.id == android.R.id.navigationBarBackground
+        ) continue
+        cachedViews[child] = child.layerType
+        child.setLayerType(LAYER_TYPE_HARDWARE, null)
+      }
+    } else {
+      cachedViews.forEach { (view, type) -> view.setLayerType(type, null) }
+      cachedViews.clear()
+    }
+    // The copy behind the menu glass is cached the same way.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) backdrop?.setUseCompositingLayer(cache, null)
   }
 
   private fun anchorsMoved(): Boolean {
@@ -248,6 +275,7 @@ internal class GlassMenuOverlay private constructor(
     importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_YES
     accessibility.invalidateRoot()
     anchor.notifyOpenChange(true)
+    updateScreenCache()
     requestFrame()
     invalidate()
   }
@@ -269,6 +297,7 @@ internal class GlassMenuOverlay private constructor(
     captureForced = true
     releaseInput()
     active.anchor.notifyOpenChange(false)
+    updateScreenCache()
     requestFrame()
   }
 
@@ -287,6 +316,7 @@ internal class GlassMenuOverlay private constructor(
     releaseInput()
     if (notify && active.expanded) active.anchor.notifyOpenChange(false)
     active.anchor.onSessionFinished()
+    updateScreenCache()
     invalidate()
   }
 
@@ -317,6 +347,7 @@ internal class GlassMenuOverlay private constructor(
       val speed = active.anchor.config.speed
       if (active.tick(seconds * speed)) finishSession(notify = false) else running = running || active.needsFrame
     }
+    updateScreenCache()
     invalidate()
     if (running) {
       framePending = true
