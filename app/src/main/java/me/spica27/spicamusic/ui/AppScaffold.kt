@@ -118,46 +118,28 @@ fun AppScaffold() {
             // 页面层单独提供模糊源，避免对话框采样到自身。
             SharedTransitionLayout {
                 // Add-on hook: with the default page animations off, screens change instantly.
-                if (animationsOff) {
-                    NavDisplay(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .liquidGlassSource(dialogHazeState),
-                        backStack = navigator.entries,
-                        onBack = { navigator.removeLastOrNull() },
-                        entryDecorators = entryDecorators,
-                        sceneStrategies = sceneStrategies,
-                        entryProvider = entryProvider,
-                        transitionSpec = {
-                            instantTransform()
-                        },
-                        popTransitionSpec = {
-                            instantTransform()
-                        },
-                        predictivePopTransitionSpec = { instantTransform() },
-                        sharedTransitionScope = this,
-                    )
-                } else {
-                    NavDisplay(
-                        modifier =
-                            Modifier
-                                .fillMaxSize()
-                                .liquidGlassSource(dialogHazeState),
-                        backStack = navigator.entries,
-                        onBack = { navigator.removeLastOrNull() },
-                        entryDecorators = entryDecorators,
-                        sceneStrategies = sceneStrategies,
-                        entryProvider = entryProvider,
-                        transitionSpec = {
-                            Nav3Transitions.iosStyle()
-                        },
-                        popTransitionSpec = {
-                            Nav3Transitions.iosStylePop()
-                        },
-                        sharedTransitionScope = this,
-                    )
-                }
+                // There must be only one NavDisplay: a second one would register the same pages twice.
+                NavDisplay(
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .liquidGlassSource(dialogHazeState),
+                    backStack = navigator.entries,
+                    onBack = { navigator.removeLastOrNull() },
+                    entryDecorators = entryDecorators,
+                    sceneStrategies = sceneStrategies,
+                    entryProvider = entryProvider,
+                    transitionSpec = {
+                        if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
+                    },
+                    popTransitionSpec = {
+                        if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                    },
+                    predictivePopTransitionSpec = {
+                        if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                    },
+                    sharedTransitionScope = this,
+                )
             }
             MorphDemoButton() // add-on hook: floating Morph test button
         }
