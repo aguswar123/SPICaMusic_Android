@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
+import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import kotlinx.coroutines.launch
 
 /** 相邻元素的入场间隔。 */
@@ -60,7 +61,8 @@ private class EntranceModifierNode(
 
     /** 动画帧只刷新图层，不触发重组。 */
     private val layerBlock: GraphicsLayerScope.() -> Unit = {
-        val currentProgress = progress.value
+        // Add-on hook: no rising items while the tab blur is on.
+        val currentProgress = if (currentValueOf(LocalEntranceOff)) 1f else progress.value
         alpha = currentProgress
         translationY =
             if (isReducedMotion()) {

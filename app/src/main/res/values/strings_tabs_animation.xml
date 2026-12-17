@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="anim_title">Animation</string>
+    <string name="anim_desc">Motion on the main screen</string>
+    <string name="anim_tabs">Tabs Animation</string>
+    <string name="anim_tabs_desc">Blur from one tab to the next: Discover, Music and Library</string>
+    <string name="anim_style">Style</string>
+    <string name="anim_style_together">Together</string>
+    <string name="anim_style_one_by_one">One by one</string>
+    <string name="anim_blur">Blur</string>
+    <string name="anim_time">Time</string>
+    <string name="anim_zoom">Zoom (0 = still)</string>
+    <string name="anim_reset">Reset to default</string>
+</resources>

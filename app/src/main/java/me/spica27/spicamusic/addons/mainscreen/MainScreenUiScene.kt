@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.animation.AnimationEntryCard
+import me.spica27.spicamusic.addons.animation.BlurTabs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -129,6 +131,7 @@ fun MainScreenUiScreen() {
             }
         }
         item(key = "library") { LibraryEntryCard(enabled = on) }
+        item(key = "animation") { AnimationEntryCard() }
         item(key = "morph") {
             AboutSectionCard(title = stringResource(R.string.main_ui_group_menu)) {
                 MorphEntryRow()
@@ -178,15 +181,17 @@ internal fun MainScreenUiCanvas() {
             // Pages wait until the top bar switch is known, so the old headers never flash.
             if (topBarHost.ready) {
                 CompositionLocalProvider(LocalTopBarHost provides topBarHost, LocalMochyPlayer provides mochyPlayer) {
-                    pageStateHolder.SaveableStateProvider(currentPage) {
-                        when (currentPage) {
-                            HomePage.Finder -> FinderPage(bottomContentPadding = bottomInset)
-                            HomePage.Music ->
-                                MusicPage(
-                                    bottomContentPadding = bottomInset,
-                                    active = backStack.lastOrNull() is HomeRoute,
-                                )
-                            HomePage.Library -> LibraryPage(bottomContentPadding = bottomInset)
+                    BlurTabs(currentPage) { page ->
+                        pageStateHolder.SaveableStateProvider(page) {
+                            when (page) {
+                                HomePage.Finder -> FinderPage(bottomContentPadding = bottomInset)
+                                HomePage.Music ->
+                                    MusicPage(
+                                        bottomContentPadding = bottomInset,
+                                        active = page == currentPage && backStack.lastOrNull() is HomeRoute,
+                                    )
+                                HomePage.Library -> LibraryPage(bottomContentPadding = bottomInset)
+                            }
                         }
                     }
                 }
