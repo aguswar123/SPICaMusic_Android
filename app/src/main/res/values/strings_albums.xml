@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="albums_view_settings">Album view</string>
+  <string name="albums_view_desc">Grid, text, corners and outline of the album covers</string>
+  <string name="albums_settings_group">Album grid</string>
+  <string name="albums_settings_hint">Applies to the Albums tab of the new main screen. Changes show right away.</string>
+  <string name="albums_opt_columns">Grid count (albums per row)</string>
+  <string name="albums_columns_n">%d per row</string>
+  <string name="albums_grid_menu_title">Grid count</string>
+  <string name="albums_opt_text_pos">Text position</string>
+  <string name="albums_pos_top">Top</string>
+  <string name="albums_pos_bottom">Bottom</string>
+  <string name="albums_opt_padding">Page padding (left and right)</string>
+  <string name="albums_opt_gap_x">Space between albums (left and right)</string>
+  <string name="albums_opt_gap_y">Space between albums (top and bottom)</string>
+  <string name="albums_opt_corner">Album corner (Shapes)</string>
+  <string name="albums_opt_outline">Album outline weight</string>
+  <string name="albums_opt_outline_alpha">Outline opacity</string>
+  <string name="albums_opt_text_pad_h">Text padding left and right</string>
+  <string name="albums_opt_text_pad_v">Text padding top or bottom</string>
+  <string name="albums_opt_title_size">Album name size</string>
+  <string name="albums_opt_artist_size">Artist size</string>
+  <string name="albums_opt_text_gap">Space between name and artist</string>
+  <string name="albums_view_reset">Reset to defaults</string>
+</resources>

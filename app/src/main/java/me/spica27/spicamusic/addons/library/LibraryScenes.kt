@@ -28,6 +28,7 @@ import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
+import me.spica27.spicamusic.ui.navigation.AlbumsViewRoute
 import me.spica27.spicamusic.ui.navigation.LibraryRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.SongsViewRoute
@@ -68,8 +69,9 @@ fun LibraryScreen() {
                 AboutItemDivider()
                 AboutRow(
                     title = stringResource(R.string.library_album),
-                    subtitle = stringResource(R.string.library_coming_soon),
+                    subtitle = stringResource(R.string.albums_view_desc),
                     icon = Icons.Default.Album,
+                    onClick = { backStack.add(AlbumsViewRoute) },
                 )
                 AboutItemDivider()
                 AboutRow(

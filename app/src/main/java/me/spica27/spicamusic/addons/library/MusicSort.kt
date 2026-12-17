@@ -55,6 +55,8 @@ private val SortKeys = listOf("songs", "albums", "artists").map { stringPreferen
 
 private const val Asc = "asc"
 private const val Desc = "desc"
+private const val GridTwo = "grid_2"
+private const val GridThree = "grid_3"
 
 /** Times in seconds, from Android's media library. */
 private class FileDates(val added: Long, val modified: Long)
@@ -190,13 +192,20 @@ internal fun rememberAddonMusicSort(
             artists.sortedWith(main.then(name).directed(artistChoice.descending))
         }
 
+    // Album grid count (2 or 3 per row), shown at the end of the Albums menu.
+    val gridFlow = remember(prefs) { prefs.getFloat(AlbumOpt.Columns.key, AlbumOpt.Columns.default) }
+    val gridCount by gridFlow.collectAsStateWithLifecycle(initialValue = AlbumOpt.Columns.default)
+    val gridThree = gridCount >= 3f
+    val gridHeading = stringResource(R.string.albums_grid_menu_title)
+    val gridTwoTitle = stringResource(R.string.albums_columns_n, 2)
+    val gridThreeTitle = stringResource(R.string.albums_columns_n, 3)
     val index = tab.coerceIn(0, 2)
     val current = choices[index]
     val ascendingTitle = stringResource(R.string.msort_ascending)
     val descendingTitle = stringResource(R.string.msort_descending)
     val titles = TabFields[index].map { stringResource(it.label) }
     val menu =
-        remember(index, current, titles, ascendingTitle, descendingTitle) {
+        remember(index, current, titles, ascendingTitle, descendingTitle, gridThree, gridHeading) {
             val items =
                 buildList {
                     add(GlassMenuItemRecord(id = Asc, title = ascendingTitle, checked = !current.descending))
@@ -205,11 +214,21 @@ internal fun rememberAddonMusicSort(
                     TabFields[index].forEachIndexed { i, field ->
                         add(GlassMenuItemRecord(id = field.id, title = titles[i], checked = field == current.field))
                     }
+                    if (index == 1) {
+                        add(GlassMenuItemRecord(separator = true))
+                        add(GlassMenuItemRecord(title = gridHeading, heading = true))
+                        add(GlassMenuItemRecord(id = GridTwo, title = gridTwoTitle, checked = !gridThree))
+                        add(GlassMenuItemRecord(id = GridThree, title = gridThreeTitle, checked = gridThree))
+                    }
                 }
             MorphSortSpec(items) { id ->
+              if (id == GridTwo || id == GridThree) {
+                scope.launch { prefs.setFloat(AlbumOpt.Columns.key, if (id == GridThree) 3f else 2f) }
+              } else {
                 val field = if (id == Asc || id == Desc) current.field else TabFields[index].first { it.id == id }
                 val descending = if (id == Asc) false else if (id == Desc) true else current.descending
                 scope.launch { prefs.setString(SortKeys[index], "${field.id}:${if (descending) Desc else Asc}") }
+              }
             }
         }
 

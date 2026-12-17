@@ -132,11 +132,13 @@ import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.morph.MorphSortSlot
 import me.spica27.spicamusic.addons.morph.MorphSortSpec
+import me.spica27.spicamusic.addons.library.AlbumsStyledRow
 import me.spica27.spicamusic.addons.library.SongsCover
 import me.spica27.spicamusic.addons.library.SongsGap
 import me.spica27.spicamusic.addons.library.SongsMoreButton
 import me.spica27.spicamusic.addons.library.SongsStyle
 import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
+import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
 import me.spica27.spicamusic.addons.library.rememberSongsStyle
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
@@ -407,6 +409,7 @@ fun MusicPage(
     // Add-on hook (Main screen UI + Morph): its own sort orders. Null keeps the original ones.
     val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
     val songsStyle = rememberSongsStyle()
+    val albumsStyle = rememberAlbumsStyle()
     val sortedSongs = addonSort?.songs ?: originalSongs
     val sortedAlbums = addonSort?.albums ?: originalAlbums
     val sortedArtists = addonSort?.artists ?: originalArtists
@@ -830,6 +833,36 @@ fun MusicPage(
                                                 fadeOutSpec = ItemFadeOutSpec,
                                             ).entrance(
                                                 order = itemEntranceOrderBase,
+                                                play = playItemEntrance,
+                                                replayKey = itemEntranceReplayKey,
+                                            ),
+                                )
+                            }
+                        } else if (albumsStyle != null) {
+                            // Add-on style (Library > Album): whole rows, so padding and gaps are exact.
+                            val albumRows = filteredAlbums.chunked(albumsStyle.columns)
+                            itemsIndexed(
+                                items = albumRows,
+                                key = { _, group -> "albumrow:${albumsStyle.columns}:${group.first().id}" },
+                                span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                contentType = { _, _ -> "albumrow" },
+                            ) { row, group ->
+                                AlbumsStyledRow(
+                                    albums = group,
+                                    style = albumsStyle,
+                                    onClick = { album ->
+                                        if (showingSearch) dismissKeyboard()
+                                        backStack.add(AlbumDetailRoute(album))
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
+                                            .animateItem(
+                                                fadeInSpec = itemFadeInSpec,
+                                                placementSpec = itemPlacementSpec,
+                                                fadeOutSpec = ItemFadeOutSpec,
+                                            ).entrance(
+                                                order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
                                                 replayKey = itemEntranceReplayKey,
                                             ),

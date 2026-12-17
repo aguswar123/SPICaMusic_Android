@@ -91,6 +91,9 @@ data object LibraryRoute : ScreenRoute
 data object SongsViewRoute : ScreenRoute
 
 @Serializable
+data object AlbumsViewRoute : ScreenRoute
+
+@Serializable
 data object MorphRoute : ScreenRoute
 
 @Serializable
