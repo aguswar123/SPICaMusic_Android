@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.morph
 
+import android.os.Build
+import android.graphics.Shader
+import android.graphics.RenderEffect
 import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
@@ -105,6 +108,8 @@ private fun ImageView.swapIcon(
     if (tag == res) return
     tag = res
     animate().cancel()
+    animate().setUpdateListener(null)
+    setSwapBlur(0f)
     if (swap == null) {
         setImageResource(res)
         return
@@ -112,7 +117,10 @@ private fun ImageView.swapIcon(
     val half = swap.millis / 2L
     val shift = if (swap.style == AnimFade || swap.style == AnimPop) 0f else width * 0.45f * swap.direction
     val scale = if (swap.style == AnimPop) 0.4f else 1f
+    // Pop also blurs the icon, like the other top bar buttons.
+    val blur = if (swap.style == AnimPop) 10f * resources.displayMetrics.density else 0f
     animate()
+        .setUpdateListener { setSwapBlur(blur * it.animatedFraction) }
         .alpha(0f)
         .translationX(-shift)
         .scaleX(scale)
@@ -121,8 +129,21 @@ private fun ImageView.swapIcon(
         .withEndAction {
             setImageResource(res)
             translationX = shift
-            animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f).setDuration(half).start()
+            animate()
+                .setUpdateListener { setSwapBlur(blur * (1f - it.animatedFraction)) }
+                .alpha(1f)
+                .translationX(0f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(half)
+                .start()
         }.start()
+}
+
+/** Blur needs Android 12; older versions keep the animation without it. */
+private fun ImageView.setSwapBlur(radius: Float) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    setRenderEffect(if (radius > 0.5f) RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL) else null)
 }
 
 /**
