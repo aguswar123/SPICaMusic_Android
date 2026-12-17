@@ -132,7 +132,9 @@ import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.morph.MorphSortSlot
 import me.spica27.spicamusic.addons.morph.MorphSortSpec
+import me.spica27.spicamusic.addons.library.SongsCover
 import me.spica27.spicamusic.addons.library.SongsGap
+import me.spica27.spicamusic.addons.library.SongsMoreButton
 import me.spica27.spicamusic.addons.library.SongsStyle
 import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
 import me.spica27.spicamusic.addons.library.rememberSongsStyle
@@ -1273,14 +1275,17 @@ private fun MusicSongRow(
         // Add-on style: gaps are placed by hand (they can be negative).
         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
     ) {
-        AudioCover(
-            artwork = song.artwork(),
-            modifier =
-                style?.coverModifier(colors.onSurface)
-                    ?: Modifier
+        if (style != null) {
+            SongsCover(style = style, song = song, isPlaying = isPlaying)
+        } else {
+            AudioCover(
+                artwork = song.artwork(),
+                modifier =
+                    Modifier
                         .size(RowCoverSize)
                         .clip(Shapes.MediumCornerBasedShape),
-        )
+            )
+        }
         if (style != null) SongsGap(style.albumGap)
         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
             Text(
@@ -1293,8 +1298,11 @@ private fun MusicSongRow(
             )
             Text(
                 text =
-                    listOf(song.artist.ifBlank { stringResource(R.string.unknown_artist) }, song.album)
-                        .filter(String::isNotBlank)
+                    listOf(
+                        song.artist.ifBlank { stringResource(R.string.unknown_artist) },
+                        // Add-on style: "Artist · time" instead of "Artist · album".
+                        if (style != null) song.getFormattedDuration() else song.album,
+                    ).filter(String::isNotBlank)
                         .joinToString(" · "),
                 style = style?.artistStyle(MaterialTheme.typography.bodySmall) ?: MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
@@ -1303,8 +1311,9 @@ private fun MusicSongRow(
                 modifier = style?.artistModifier() ?: Modifier,
             )
         }
-        if (style != null) SongsGap(Spacing.Medium)
-        AnimatedContent(
+        // Add-on style: three dots (same window as holding the song) instead of duration / bars.
+        if (style != null) SongsMoreButton(onClick = onLongClick)
+        if (style == null) AnimatedContent(
             targetState = isPlaying,
             transitionSpec = {
                 (

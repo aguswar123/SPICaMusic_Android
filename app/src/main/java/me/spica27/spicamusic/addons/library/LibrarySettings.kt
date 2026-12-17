@@ -24,7 +24,7 @@ internal enum class SongsOpt(
 ) {
     AlbumSize("album_size", R.string.songs_opt_album_size, 36f, 80f, 48f, 1f, "dp"),
     Outline("outline", R.string.songs_opt_outline, 0f, 4f, 0f, 0.5f, "dp"),
-    OutlineAlpha("outline_alpha", R.string.songs_opt_outline_alpha, 0f, 100f, 25f, 5f, "%"),
+    OutlineAlpha("outline_alpha", R.string.songs_opt_outline_alpha, 0f, 100f, 100f, 5f, "%"),
     Corner("corner", R.string.songs_opt_corner, 0f, 50f, 12f, 1f, "dp"),
     Padding("padding", R.string.songs_opt_padding, 0f, 24f, 16f, 1f, "dp"),
     TitleSize("title_size", R.string.songs_opt_title_size, 12f, 24f, 16f, 1f, "sp"),

@@ -1,11 +1,27 @@
 package me.spica27.spicamusic.addons.library
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
+import com.kyant.shapes.RoundedCornerStyle
+import com.kyant.shapes.RoundedRectangle
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.icons.Icon
+import me.spica27.spicamusic.artwork.artwork
+import me.spica27.spicamusic.common.entity.Song
+import me.spica27.spicamusic.ui.widget.AudioCover
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
@@ -44,14 +60,15 @@ internal class SongsStyle(
     val albumGap: Dp get() = max(0f, textFromAlbum).dp
     private val textShift: Dp get() = min(0f, textFromAlbum).dp
 
-    fun coverModifier(outlineColor: Color): Modifier {
-        val shape = RoundedCornerShape(corner)
+    /** Continuous corners, and the outline is always white (dark and light mode). */
+    fun coverModifier(): Modifier {
+        val shape = RoundedRectangle(corner, RoundedCornerStyle.Continuous)
         return Modifier
             .size(albumSize)
             .clip(shape)
             .then(
                 // 0.dp would still draw a hairline, so skip the border completely.
-                if (outline > 0.dp) Modifier.border(outline, outlineColor.copy(alpha = outlineAlpha), shape) else Modifier,
+                if (outline > 0.dp) Modifier.border(outline, Color.White.copy(alpha = outlineAlpha), shape) else Modifier,
             )
     }
 
@@ -85,6 +102,43 @@ private fun TextStyle.scaledTo(sizeSp: Float): TextStyle =
 @Composable
 internal fun SongsGap(width: Dp) {
     Spacer(Modifier.width(width))
+}
+
+/** Album cover of the styled row. The playing song gets a play icon inside the cover. */
+@Composable
+internal fun SongsCover(
+    style: SongsStyle,
+    song: Song,
+    isPlaying: Boolean,
+) {
+    Box(style.coverModifier()) {
+        AudioCover(artwork = song.artwork(), modifier = Modifier.fillMaxSize())
+        if (isPlaying) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size((style.albumSize / 2).coerceAtMost(28.dp)),
+                )
+            }
+        }
+    }
+}
+
+/** The three dots on the right of the styled row. Opens the same window as holding the song. */
+@Composable
+internal fun SongsMoreButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            imageVector = Icons.Default.MoreVert,
+            contentDescription = stringResource(R.string.songs_more_cd),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 /** null = keep the original Songs row (Main screen UI is off or still loading). */
