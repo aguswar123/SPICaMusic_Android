@@ -63,7 +63,7 @@ fun MorphSortSlot(
 }
 
 /** How the icon of a Morph button changes: the top bar's animation style, time and direction. */
-internal class IconSwap(
+class IconSwap(
     val style: String,
     val millis: Int,
     val direction: Int,
