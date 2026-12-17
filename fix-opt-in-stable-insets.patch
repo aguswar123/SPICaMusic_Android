@@ -1,0 +1,42 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+index 93f9f49..7d848b5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+@@ -2,6 +2,7 @@
+ 
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.addons.navbar.StableNavigationBars
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import androidx.annotation.StringRes
+ import androidx.compose.animation.core.LinearEasing
+@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.asPaddingValues
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.statusBars
+ import androidx.compose.material.icons.Icons
+@@ -189,7 +189,7 @@ internal fun HazeBarLayers(
+ ) {
+     if (!bars.active) return
+     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+-    val navBottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
++    val navBottom = StableNavigationBars.asPaddingValues().calculateBottomPadding()
+     val chrome = MaterialTheme.colorScheme.background
+     val mode =
+         when (bars.quality) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt b/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt
+index 6dfa5e6..cc0b07d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/navbar/StableInsets.kt
+@@ -1,5 +1,8 @@
++@file:OptIn(ExperimentalLayoutApi::class)
++
+ package me.spica27.spicamusic.addons.navbar
+ 
++import androidx.compose.foundation.layout.ExperimentalLayoutApi
+ import androidx.compose.foundation.layout.WindowInsets
+ import androidx.compose.foundation.layout.displayCutout
+ import androidx.compose.foundation.layout.ime
