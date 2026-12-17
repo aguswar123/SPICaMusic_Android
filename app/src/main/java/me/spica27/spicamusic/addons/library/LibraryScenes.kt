@@ -103,10 +103,9 @@ fun LibraryScreen() {
             ) {
                 AboutRow(
                     title = stringResource(R.string.library_songs),
-                    // Disabled for now: the original songs list is shown on the main screen.
-                    subtitle = stringResource(R.string.songs_settings_disabled),
+                    subtitle = stringResource(R.string.library_songs_desc),
                     icon = Icons.Default.MusicNote,
-                    modifier = Modifier.alpha(0.5f),
+                    onClick = { backStack.add(SongsViewRoute) },
                 )
                 AboutItemDivider()
                 AboutRow(
