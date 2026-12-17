@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.ui.navigation.PlaylistDetailRoute
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.addons.core.collectWarm
 import android.os.Build
@@ -181,7 +182,18 @@ private fun AddonBottomBar() {
     val backStack = LocalBackStack.current
 
     val settingsLabel = stringResource(R.string.bbar_settings)
-    val dotsItems = remember(settingsLabel) { listOf(GlassMenuItemRecord(id = "settings", title = settingsLabel)) }
+    // On the playlist page the dots menu also has the playlist options.
+    val chrome = LocalAppChrome.current
+    val playlistMenu = chrome?.playlistMenu
+    val showPlaylistMenu = playlistMenu != null && backStack.lastScreenOrNull() is PlaylistDetailRoute
+    val playlistLabel = stringResource(R.string.addon_bbar_playlist_options)
+    val dotsItems =
+        remember(settingsLabel, playlistLabel, showPlaylistMenu) {
+            listOfNotNull(
+                if (showPlaylistMenu) GlassMenuItemRecord(id = "playlist", title = playlistLabel) else null,
+                GlassMenuItemRecord(id = "settings", title = settingsLabel),
+            )
+        }
     val noItems = remember { emptyList<GlassMenuItemRecord>() }
 
     Row(
@@ -229,7 +241,12 @@ private fun AddonBottomBar() {
                 label = stringResource(R.string.bbar_menu),
                 iconSize = iconSize,
                 items = dotsItems,
-                onSelect = { if (it == "settings") backStack.add(SettingsRoute) },
+                onSelect = {
+                    when (it) {
+                        "settings" -> backStack.add(SettingsRoute)
+                        "playlist" -> chrome?.playlistMenu?.invoke()
+                    }
+                },
                 onClick = null,
             )
         }

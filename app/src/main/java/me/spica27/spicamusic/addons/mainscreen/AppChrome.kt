@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import androidx.compose.runtime.rememberUpdatedState
 import me.spica27.spicamusic.addons.topbar.SubPageTopBar
 import me.spica27.spicamusic.ui.widget.displayName
 import me.spica27.spicamusic.R
@@ -62,6 +63,9 @@ internal class AppChrome(
 ) {
     /** Playlist name, shown in the top bar of the playlist page (it can be renamed). */
     var playlistTitle by mutableStateOf<String?>(null)
+
+    /** Opens the options of the playlist page. Set only while that page is browsing. */
+    var playlistMenu by mutableStateOf<(() -> Unit)?>(null)
 }
 
 internal val LocalAppChrome = staticCompositionLocalOf<AppChrome?> { null }
@@ -118,6 +122,18 @@ fun AddonPlaylistTitle(name: String) {
     DisposableEffect(name) {
         chrome.playlistTitle = name
         onDispose { if (chrome.playlistTitle == name) chrome.playlistTitle = null }
+    }
+}
+
+/** The playlist page gives the bottom bar its options menu (select, sort, rename, delete). */
+@Composable
+fun AddonPlaylistMenu(open: () -> Unit) {
+    val chrome = LocalAppChrome.current ?: return
+    val latest by rememberUpdatedState(open)
+    DisposableEffect(chrome) {
+        val action: () -> Unit = { latest() }
+        chrome.playlistMenu = action
+        onDispose { if (chrome.playlistMenu === action) chrome.playlistMenu = null }
     }
 }
 

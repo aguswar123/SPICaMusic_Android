@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.playlistdetail
 
+import me.spica27.spicamusic.addons.mainscreen.AddonPlaylistMenu
 import me.spica27.spicamusic.addons.mainscreen.AddonPlaylistTitle
 import me.spica27.spicamusic.addons.mainscreen.AddonHideTopBar
 import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
@@ -246,6 +247,26 @@ fun PlaylistDetailScreen(playlist: Playlist) {
     // 歌单确实为空（区别于"首屏还没加载完"）：空态提示与搜索入口都以它为准
     val isPlaylistEmpty =
         browseSongs.itemCount == 0 && browseSongs.loadState.refresh is LoadState.NotLoading
+
+    // The options menu of the playlist (shared by the original top bar and the add-on bottom bar).
+    val openPlaylistMenu: (PopupAnchor?) -> Unit = { anchor ->
+        backStack.add(
+            PlaylistOptionsRoute(
+                playlistName = displayName,
+                isMultiSelectMode = isMultiSelectMode,
+                isPlaylistEmpty = isPlaylistEmpty,
+                playlistId = playlist.playlistId ?: 0L,
+                onSelectAll = viewModel::selectAll,
+                onDeselectAll = viewModel::deselectAll,
+                onEnterSortMode = viewModel::enterSortMode,
+                onToggleMultiSelectMode = viewModel::toggleMultiSelectMode,
+                onRename = viewModel::renamePlaylist,
+                onDelete = viewModel::deletePlaylist,
+                anchor = anchor,
+            ),
+        )
+    }
+    if (!isSearchMode && !isSortMode) AddonPlaylistMenu { openPlaylistMenu(null) } // add-on hook
 
     // 歌单被删除时返回上一页
     LaunchedEffect(playlistDeleted) {
@@ -613,23 +634,7 @@ fun PlaylistDetailScreen(playlist: Playlist) {
                                 showSearchAction = !isMultiSelectMode && !isPlaylistEmpty,
                                 onBack = { backStack.removeLastOrNull() },
                                 onSearch = viewModel::enterSearchMode,
-                                onMore = { anchor ->
-                                    backStack.add(
-                                        PlaylistOptionsRoute(
-                                            playlistName = displayName,
-                                            isMultiSelectMode = isMultiSelectMode,
-                                            isPlaylistEmpty = isPlaylistEmpty,
-                                            playlistId = playlist.playlistId ?: 0L,
-                                            onSelectAll = viewModel::selectAll,
-                                            onDeselectAll = viewModel::deselectAll,
-                                            onEnterSortMode = viewModel::enterSortMode,
-                                            onToggleMultiSelectMode = viewModel::toggleMultiSelectMode,
-                                            onRename = viewModel::renamePlaylist,
-                                            onDelete = viewModel::deletePlaylist,
-                                            anchor = anchor,
-                                        ),
-                                    )
-                                },
+                                onMore = openPlaylistMenu,
                             )
 
                         TopBarState.Search ->
