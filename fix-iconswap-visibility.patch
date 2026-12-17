@@ -1,0 +1,13 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+index c8e00e2..08eef84 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+@@ -63,7 +63,7 @@ fun MorphSortSlot(
+ }
+ 
+ /** How the icon of a Morph button changes: the top bar's animation style, time and direction. */
+-internal class IconSwap(
++class IconSwap(
+     val style: String,
+     val millis: Int,
+     val direction: Int,
