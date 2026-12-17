@@ -4,19 +4,12 @@ import android.content.res.ColorStateList
 import android.view.View
 import android.widget.ImageView
 import androidx.annotation.DrawableRes
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.alpha
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
@@ -28,12 +21,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
 import me.spica27.spicamusic.addons.morph.engine.GlassMenuAndroidView
 import me.spica27.spicamusic.addons.player.LocalMochyPlayer
+import me.spica27.spicamusic.addons.topbar.AnimFade
+import me.spica27.spicamusic.addons.topbar.AnimPop
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
@@ -68,57 +62,68 @@ fun MorphSortSlot(
     )
 }
 
+/** How the icon of a Morph button changes: the top bar's animation style, time and direction. */
+internal class IconSwap(
+    val style: String,
+    val millis: Int,
+    val direction: Int,
+)
+
 /**
- * The top bar's sort button. [button] (the original Liquid button) animates the tab change;
- * once that has finished, the pure Morph button takes its place. [button] stays composed but
- * is not drawn then, so it can animate again when you leave the Music tab.
+ * The top bar's left button as one Morph button for every tab. It is never replaced; only its
+ * icon animates. With a [spec] (Music tab) a tap opens the sort menu, otherwise [onClick] runs.
  */
 @Composable
-internal fun TopMorphSortSlot(
+internal fun TopMorphLeftButton(
     spec: MorphSortSpec?,
+    @DrawableRes iconRes: Int,
+    label: String,
     size: Dp,
     iconSize: Dp,
-    animationMillis: Int,
-    button: @Composable () -> Unit,
+    swap: IconSwap,
+    onClick: () -> Unit,
 ) {
-    var settled by remember { mutableStateOf(false) }
-    var swapped by remember { mutableStateOf(false) }
-    val wanted = spec != null
-    LaunchedEffect(wanted) {
-        settled = false
-        if (wanted) {
-            delay(maxOf(animationMillis, MinSwapDelay).toLong())
-            settled = true
-        }
-    }
-    // While the player or another screen covers the page, the original button is shown.
-    val covered = isMorphSortCovered()
-    val showMorph = wanted && settled && !covered
-    LaunchedEffect(showMorph) {
-        swapped = false
-        if (showMorph) {
-            // The Morph glass needs a moment to draw before the button below goes away.
-            repeat(2) { withFrameNanos { } }
-            swapped = true
-        }
-    }
-    Box(contentAlignment = Alignment.Center) {
-        Box(Modifier.alpha(if (showMorph && swapped) 0f else 1f)) { button() }
-        if (spec != null && settled) {
-            MorphGlassButton(
-                items = spec.items,
-                tint = MaterialTheme.colorScheme.onSurface.toArgb(),
-                label = stringResource(R.string.music_sort_cd),
-                onSelect = spec.onSelect,
-                buttonSize = size,
-                iconPadding = (size - iconSize) / 2f,
-                hidden = !showMorph,
-            )
-        }
-    }
+    MorphGlassButton(
+        items = spec?.items ?: emptyList(),
+        tint = MaterialTheme.colorScheme.onSurface.toArgb(),
+        label = label,
+        onSelect = spec?.onSelect ?: {},
+        buttonSize = size,
+        iconRes = iconRes,
+        iconPadding = (size - iconSize) / 2f,
+        onClick = if (spec == null) onClick else null,
+        hidden = isMorphSortCovered(),
+        iconSwap = swap,
+    )
 }
 
-private const val MinSwapDelay = 300
+/** Changes the icon: the old one leaves, then the new one arrives. */
+private fun ImageView.swapIcon(
+    @DrawableRes res: Int,
+    swap: IconSwap?,
+) {
+    if (tag == res) return
+    tag = res
+    animate().cancel()
+    if (swap == null) {
+        setImageResource(res)
+        return
+    }
+    val half = swap.millis / 2L
+    val shift = if (swap.style == AnimFade || swap.style == AnimPop) 0f else width * 0.45f * swap.direction
+    val scale = if (swap.style == AnimPop) 0.4f else 1f
+    animate()
+        .alpha(0f)
+        .translationX(-shift)
+        .scaleX(scale)
+        .scaleY(scale)
+        .setDuration(half)
+        .withEndAction {
+            setImageResource(res)
+            translationX = shift
+            animate().alpha(1f).translationX(0f).scaleX(1f).scaleY(1f).setDuration(half).start()
+        }.start()
+}
 
 /**
  * Morph glass is drawn above the whole window, so the sort button has to hide itself while
@@ -143,6 +148,7 @@ fun MorphGlassButton(
     glass: Boolean? = null,
     onClick: (() -> Unit)? = null,
     hidden: Boolean = false,
+    iconSwap: IconSwap? = null,
 ) {
     val store = rememberMorphSettingsStore()
     val click = rememberUpdatedState(onClick)
@@ -203,10 +209,7 @@ fun MorphGlassButton(
             v.menuWidth = s.menuWidth.takeIf { it >= 0f }
             v.alignment = s.alignment
             (v.getChildAt(0) as? ImageView)?.let { icon ->
-                if (icon.tag != iconRes) {
-                    icon.setImageResource(iconRes)
-                    icon.tag = iconRes
-                }
+                icon.swapIcon(iconRes, iconSwap)
                 val pad = (iconPadding.value * icon.resources.displayMetrics.density).toInt()
                 if (icon.paddingLeft != pad) icon.setPadding(pad, pad, pad, pad)
                 icon.imageTintList = ColorStateList.valueOf(tint)
