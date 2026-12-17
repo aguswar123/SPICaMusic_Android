@@ -250,32 +250,22 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
                 }
 
-                // The cover grows out of the mini player. It is always laid out at full size,
-                // so the picture is loaded sharp, and only scaled down for the mini player.
+                // The cover grows out of the mini player.
                 val miniArt = local(state.art)
-
-                fun artScale() = (lerp(miniArt, fullArt, p()).width / fullArt.width.coerceAtLeast(1f)).coerceAtLeast(0.01f)
                 AudioCover(
                     artwork = item?.mediaMetadata?.artwork(),
                     modifier =
                         Modifier
-                            .at { fullArt }
+                            .at { lerp(miniArt, fullArt, p()) }
                             .graphicsLayer {
-                                val now = lerp(miniArt, fullArt, p())
-                                transformOrigin = TransformOrigin(0f, 0f)
-                                scaleX = artScale()
-                                scaleY = artScale()
-                                translationX = now.left - fullArt.left
-                                translationY = now.top - fullArt.top
-                                shape = RoundedCornerShape(lerp(state.artRadius, artRadius, p()) / artScale())
+                                shape = RoundedCornerShape(lerp(state.artRadius, artRadius, p()))
                                 clip = true
                             }.drawWithContent {
                                 drawContent()
                                 // Outline on top of the picture, so the picture keeps its size.
-                                val line = layout[PlayerOpt.ArtLine] * u * p() / artScale()
+                                val line = layout[PlayerOpt.ArtLine] * u * p()
                                 if (line > 0f) {
-                                    val radius =
-                                        (lerp(state.artRadius, artRadius, p()) / artScale() - line / 2f).coerceAtLeast(0f)
+                                    val radius = (lerp(state.artRadius, artRadius, p()) - line / 2f).coerceAtLeast(0f)
                                     drawRoundRect(
                                         color = Color.White.copy(alpha = layout[PlayerOpt.ArtLineAlpha] / 100f),
                                         topLeft = Offset(line / 2f, line / 2f),
@@ -424,12 +414,31 @@ private fun FullControls(
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val liked by player.currentSongIsLike.collectAsStateWithLifecycle()
+    val duration by player.currentDuration.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val density = LocalDensity.current
+    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    val lyric = rememberActiveLyric()
+
+    var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
+    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+    var seekDrag by remember { mutableStateOf<Float?>(null) }
+    var volumeDrag by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            position = player.getCurrentPositionMs()
+            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            delay(200)
+        }
+    }
+
     fun x(units: Float) = ox + units * u
 
     fun dpOf(px: Float) = with(density) { px.toDp() }
 
     val side = layout[PlayerOpt.Side]
+    val contentWidth = (392f - 2f * side) * u
 
     // Like and menu.
     val size = layout[PlayerOpt.ButtonSize] * u
@@ -466,39 +475,6 @@ private fun FullControls(
         onClick = { player.toggleLikeCurrentSong() },
     )
 
-    // Separate functions, so their timers don't rebuild the rest of the player.
-    SeekSection(layout = layout, u = u, ox = ox, accent = accent)
-    VolumeSection(layout = layout, u = u, ox = ox)
-}
-
-/** Lyric line, seek bar, times and song info. */
-@Composable
-private fun SeekSection(
-    layout: PlayerLayout,
-    u: Float,
-    ox: Float,
-    accent: Color,
-) {
-    val player = LocalPlayerViewModel.current
-    val item by player.currentMediaItem.collectAsStateWithLifecycle()
-    val duration by player.currentDuration.collectAsStateWithLifecycle()
-    val density = LocalDensity.current
-    var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
-    var seekDrag by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            position = player.getCurrentPositionMs()
-            delay(200)
-        }
-    }
-
-    fun x(units: Float) = ox + units * u
-
-    fun dpOf(px: Float) = with(density) { px.toDp() }
-
-    val side = layout[PlayerOpt.Side]
-    val contentWidth = (392f - 2f * side) * u
-
     // Lyric, seek bar, times and song info.
     val barY = layout[PlayerOpt.BarY] * u
     val half = layout[PlayerOpt.BarWeight] * u / 2f
@@ -508,8 +484,12 @@ private fun SeekSection(
     val total = duration.coerceAtLeast(1L).toFloat()
     val shown = (seekDrag ?: position.toFloat()).coerceIn(0f, total)
 
-    LyricLine(
+    Text(
+        text = lyric,
         style = textStyle.copy(fontSize = with(density) { (layout[PlayerOpt.LyricSize] * u).toSp() }),
+        color = Color.White.copy(alpha = 0.85f),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.baselineAt(x(side), contentWidth, barY - half - pad),
     )
     GlowParticleSeekBar(
@@ -545,48 +525,6 @@ private fun SeekSection(
         textAlign = TextAlign.End,
         modifier = Modifier.baselineAt(x(side), contentWidth, timeBaseline),
     )
-}
-
-@Composable
-private fun LyricLine(
-    style: TextStyle,
-    modifier: Modifier,
-) {
-    Text(
-        text = rememberActiveLyric(),
-        style = style,
-        color = Color.White.copy(alpha = 0.85f),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = modifier,
-    )
-}
-
-@Composable
-private fun VolumeSection(
-    layout: PlayerLayout,
-    u: Float,
-    ox: Float,
-) {
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
-    var volumeDrag by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            delay(200)
-        }
-    }
-
-    fun x(units: Float) = ox + units * u
-
-    fun dpOf(px: Float) = with(density) { px.toDp() }
-
-    val side = layout[PlayerOpt.Side]
-    val right = x(392f - side)
 
     // Volume, the same bar without glow and particles.
     val volumeY = layout[PlayerOpt.VolumeY] * u

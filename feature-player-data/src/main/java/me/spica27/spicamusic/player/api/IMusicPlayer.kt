@@ -27,9 +27,6 @@ interface IMusicPlayer {
      */
     val isPlaying: StateFlow<Boolean>
 
-    /** For play/pause buttons: stays true while buffering during a song change. */
-    val showsPlaying: StateFlow<Boolean>
-
     /**
      * 睡眠定时器状态；无定时器时为 null。
      */
