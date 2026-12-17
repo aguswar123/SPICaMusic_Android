@@ -1,0 +1,260 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
+index 65d2333..8c66014 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
+@@ -10,7 +10,9 @@ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import org.koin.compose.koinInject
+ 
+-/** Every number the Songs view can be tuned with. Stored as floats, key `songs_view_<id>`. */
++/**
++ * Every number the Songs list of the Music tab can be tuned with. Defaults are the original look.
++ * Stored as floats, key `songs_view_<id>`. */
+ internal enum class SongsOpt(
+     id: String,
+     @StringRes val label: Int,
+@@ -20,16 +22,16 @@ internal enum class SongsOpt(
+     val step: Float,
+     val unit: String,
+ ) {
+-    AlbumSize("album_size", R.string.songs_opt_album_size, 36f, 80f, 52f, 1f, "dp"),
+-    Outline("outline", R.string.songs_opt_outline, 0f, 4f, 1f, 0.5f, "dp"),
++    AlbumSize("album_size", R.string.songs_opt_album_size, 36f, 80f, 48f, 1f, "dp"),
++    Outline("outline", R.string.songs_opt_outline, 0f, 4f, 0f, 0.5f, "dp"),
+     OutlineAlpha("outline_alpha", R.string.songs_opt_outline_alpha, 0f, 100f, 25f, 5f, "%"),
+-    Corner("corner", R.string.songs_opt_corner, 0f, 50f, 14f, 1f, "dp"),
++    Corner("corner", R.string.songs_opt_corner, 0f, 50f, 12f, 1f, "dp"),
+     Padding("padding", R.string.songs_opt_padding, 0f, 24f, 16f, 1f, "dp"),
+     TitleSize("title_size", R.string.songs_opt_title_size, 12f, 24f, 16f, 1f, "sp"),
+-    ArtistSize("artist_size", R.string.songs_opt_artist_size, 10f, 20f, 14f, 1f, "sp"),
++    ArtistSize("artist_size", R.string.songs_opt_artist_size, 10f, 20f, 12f, 1f, "sp"),
+     TextFromAlbum("text_from_album", R.string.songs_opt_text_from_album, -8f, 32f, 12f, 1f, "dp"),
+-    TextGap("text_gap", R.string.songs_opt_text_gap, -12f, 16f, 2f, 1f, "dp"),
+-    Spacing("spacing", R.string.songs_opt_spacing, 0f, 24f, 6f, 1f, "dp"),
++    TextGap("text_gap", R.string.songs_opt_text_gap, -12f, 16f, 0f, 1f, "dp"),
++    Spacing("spacing", R.string.songs_opt_spacing, 0f, 32f, 16f, 1f, "dp"),
+     ;
+ 
+     val key = stringPreferencesKey("songs_view_$id")
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+new file mode 100644
+index 0000000..21c2dfe
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+@@ -0,0 +1,113 @@
++package me.spica27.spicamusic.addons.library
++
++import androidx.compose.foundation.border
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.offset
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.layout.layout
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.isSpecified
++import androidx.compose.ui.unit.sp
++import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
++import kotlin.math.max
++import kotlin.math.min
++
++/**
++ * The Songs view sliders, applied to the Songs list of the Music tab ([MusicSongRow]).
++ * The original look is used whenever this is null.
++ */
++@Immutable
++internal class SongsStyle(
++    val albumSize: Dp,
++    val corner: Dp,
++    val outline: Dp,
++    val outlineAlpha: Float,
++    val padding: Dp,
++    val titleSize: Float,
++    val artistSize: Float,
++    val textFromAlbum: Float,
++    val textGap: Dp,
++    /** Space between two songs, split on top and bottom of each row. */
++    val spacing: Dp,
++) {
++    val verticalPadding: Dp get() = spacing / 2
++    val albumGap: Dp get() = max(0f, textFromAlbum).dp
++    private val textShift: Dp get() = min(0f, textFromAlbum).dp
++
++    fun coverModifier(outlineColor: Color): Modifier {
++        val shape = RoundedCornerShape(corner)
++        return Modifier
++            .size(albumSize)
++            .clip(shape)
++            .then(
++                // 0.dp would still draw a hairline, so skip the border completely.
++                if (outline > 0.dp) Modifier.border(outline, outlineColor.copy(alpha = outlineAlpha), shape) else Modifier,
++            )
++    }
++
++    /** Padding can't be negative, so a negative value shifts the text with offset instead. */
++    fun columnModifier(): Modifier = Modifier.offset(x = textShift)
++
++    fun titleStyle(base: TextStyle): TextStyle = base.scaledTo(titleSize)
++
++    fun artistStyle(base: TextStyle): TextStyle = base.scaledTo(artistSize)
++
++    fun artistModifier(): Modifier {
++        val gap = textGap
++        return Modifier.layout { measurable, constraints ->
++            val placeable = measurable.measure(constraints)
++            val g = gap.roundToPx()
++            layout(placeable.width, (placeable.height + g).coerceAtLeast(0)) {
++                placeable.placeRelative(0, g)
++            }
++        }
++    }
++}
++
++/** Keeps the original line height ratio of the theme style, so the default size changes nothing. */
++private fun TextStyle.scaledTo(sizeSp: Float): TextStyle =
++    if (fontSize.isSpecified && lineHeight.isSpecified && fontSize.value > 0f) {
++        copy(fontSize = sizeSp.sp, lineHeight = (lineHeight.value * sizeSp / fontSize.value).sp)
++    } else {
++        copy(fontSize = sizeSp.sp)
++    }
++
++@Composable
++internal fun SongsGap(width: Dp) {
++    Spacer(Modifier.width(width))
++}
++
++/** null = keep the original Songs row (Main screen UI is off or still loading). */
++@Composable
++internal fun rememberSongsStyle(): SongsStyle? {
++    val active = rememberMainScreenUiActive() == true
++    val v = rememberSongsValues()
++    return remember(active, v) {
++        if (!active) {
++            null
++        } else {
++            SongsStyle(
++                albumSize = v.getValue(SongsOpt.AlbumSize).dp,
++                corner = v.getValue(SongsOpt.Corner).dp,
++                outline = v.getValue(SongsOpt.Outline).dp,
++                outlineAlpha = v.getValue(SongsOpt.OutlineAlpha) / 100f,
++                padding = v.getValue(SongsOpt.Padding).dp,
++                titleSize = v.getValue(SongsOpt.TitleSize),
++                artistSize = v.getValue(SongsOpt.ArtistSize),
++                textFromAlbum = v.getValue(SongsOpt.TextFromAlbum),
++                textGap = v.getValue(SongsOpt.TextGap).dp,
++                spacing = v.getValue(SongsOpt.Spacing).dp,
++            )
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 828cbeb..b7204f9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -132,7 +132,10 @@ import me.spica27.spicamusic.common.entity.Artist
+ import me.spica27.spicamusic.common.entity.Song
+ import me.spica27.spicamusic.addons.morph.MorphSortSlot
+ import me.spica27.spicamusic.addons.morph.MorphSortSpec
++import me.spica27.spicamusic.addons.library.SongsGap
++import me.spica27.spicamusic.addons.library.SongsStyle
+ import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
++import me.spica27.spicamusic.addons.library.rememberSongsStyle
+ import me.spica27.spicamusic.ui.dialog.SortMenuOption
+ import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+ import me.spica27.spicamusic.ui.home.HomeViewModel
+@@ -401,6 +404,7 @@ fun MusicPage(
+     val originalArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
+     // Add-on hook (Main screen UI + Morph): its own sort orders. Null keeps the original ones.
+     val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
++    val songsStyle = rememberSongsStyle()
+     val sortedSongs = addonSort?.songs ?: originalSongs
+     val sortedAlbums = addonSort?.albums ?: originalAlbums
+     val sortedArtists = addonSort?.artists ?: originalArtists
+@@ -786,6 +790,7 @@ fun MusicPage(
+                                         )
+                                     },
+                                     onLongClick = { backStack.add(SongMenuRoute(song)) },
++                                    style = songsStyle,
+                                     modifier =
+                                         Modifier
+                                             .animateItem(
+@@ -1240,6 +1245,7 @@ private fun MusicSongRow(
+     onClick: () -> Unit,
+     onLongClick: () -> Unit,
+     modifier: Modifier = Modifier,
++    style: SongsStyle? = null,
+ ) {
+     val colors = MaterialTheme.colorScheme
+     val highlight by animateColorAsState(
+@@ -1259,21 +1265,27 @@ private fun MusicSongRow(
+                 .combinedClickHighlight(
+                     onClick = onClick,
+                     onLongClick = onLongClick,
+-                ).padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding, vertical = Spacing.Small),
++                ).padding(
++                    horizontal = style?.padding ?: LayoutTokens.MusicHeaderHorizontalPadding,
++                    vertical = style?.verticalPadding ?: Spacing.Small,
++                ),
+         verticalAlignment = Alignment.CenterVertically,
+-        horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
++        // Add-on style: gaps are placed by hand (they can be negative).
++        horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
+     ) {
+         AudioCover(
+             artwork = song.artwork(),
+             modifier =
+-                Modifier
+-                    .size(RowCoverSize)
+-                    .clip(Shapes.MediumCornerBasedShape),
++                style?.coverModifier(colors.onSurface)
++                    ?: Modifier
++                        .size(RowCoverSize)
++                        .clip(Shapes.MediumCornerBasedShape),
+         )
+-        Column(modifier = Modifier.weight(1f)) {
++        if (style != null) SongsGap(style.albumGap)
++        Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
+             Text(
+                 text = song.displayName,
+-                style = MaterialTheme.typography.bodyLarge,
++                style = style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge,
+                 fontWeight = FontWeight.SemiBold,
+                 color = titleColor,
+                 maxLines = 1,
+@@ -1284,12 +1296,14 @@ private fun MusicSongRow(
+                     listOf(song.artist.ifBlank { stringResource(R.string.unknown_artist) }, song.album)
+                         .filter(String::isNotBlank)
+                         .joinToString(" · "),
+-                style = MaterialTheme.typography.bodySmall,
++                style = style?.artistStyle(MaterialTheme.typography.bodySmall) ?: MaterialTheme.typography.bodySmall,
+                 color = colors.onSurfaceVariant,
+                 maxLines = 1,
+                 overflow = TextOverflow.Ellipsis,
++                modifier = style?.artistModifier() ?: Modifier,
+             )
+         }
++        if (style != null) SongsGap(Spacing.Medium)
+         AnimatedContent(
+             targetState = isPlaying,
+             transitionSpec = {
+diff --git a/app/src/main/res/values/strings_library.xml b/app/src/main/res/values/strings_library.xml
+index 95f3e55..92c9129 100644
+--- a/app/src/main/res/values/strings_library.xml
++++ b/app/src/main/res/values/strings_library.xml
+@@ -15,7 +15,7 @@
+   <string name="songs_view_title">Songs</string>
+   <string name="songs_view_settings">Songs view settings</string>
+   <string name="songs_settings_group">Songs view</string>
+-  <string name="songs_settings_hint">Open the Songs view from the Library button in the bottom bar.</string>
++  <string name="songs_settings_hint">Applies to the Songs list in the Music tab while Main screen UI is on.</string>
+   <string name="songs_view_empty">No songs found</string>
+   <string name="songs_view_reset">Reset to defaults</string>
+   <string name="songs_more_cd">More options</string>
