@@ -1,0 +1,158 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 799e85a..f7ecb09 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import androidx.compose.runtime.rememberUpdatedState
+ import me.spica27.spicamusic.addons.topbar.SubPageTopBar
+ import me.spica27.spicamusic.ui.widget.displayName
+ import me.spica27.spicamusic.R
+@@ -62,6 +63,9 @@ internal class AppChrome(
+ ) {
+     /** Playlist name, shown in the top bar of the playlist page (it can be renamed). */
+     var playlistTitle by mutableStateOf<String?>(null)
++
++    /** Opens the options of the playlist page. Set only while that page is browsing. */
++    var playlistMenu by mutableStateOf<(() -> Unit)?>(null)
+ }
+ 
+ internal val LocalAppChrome = staticCompositionLocalOf<AppChrome?> { null }
+@@ -121,6 +125,18 @@ fun AddonPlaylistTitle(name: String) {
+     }
+ }
+ 
++/** The playlist page gives the bottom bar its options menu (select, sort, rename, delete). */
++@Composable
++fun AddonPlaylistMenu(open: () -> Unit) {
++    val chrome = LocalAppChrome.current ?: return
++    val latest by rememberUpdatedState(open)
++    DisposableEffect(chrome) {
++        val action: () -> Unit = { latest() }
++        chrome.playlistMenu = action
++        onDispose { if (chrome.playlistMenu === action) chrome.playlistMenu = null }
++    }
++}
++
+ /**
+  * Space an Artist/Album/Favourites/Playlist/Stats page keeps free under the app top bar (not
+  * counting the status bar), or null while that page should keep its own header.
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index c0ea542..7aad0f3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.ui.navigation.PlaylistDetailRoute
+ import me.spica27.spicamusic.ui.navigation.HomeRoute
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import android.os.Build
+@@ -181,7 +182,18 @@ private fun AddonBottomBar() {
+     val backStack = LocalBackStack.current
+ 
+     val settingsLabel = stringResource(R.string.bbar_settings)
+-    val dotsItems = remember(settingsLabel) { listOf(GlassMenuItemRecord(id = "settings", title = settingsLabel)) }
++    // On the playlist page the dots menu also has the playlist options.
++    val chrome = LocalAppChrome.current
++    val playlistMenu = chrome?.playlistMenu
++    val showPlaylistMenu = playlistMenu != null && backStack.lastScreenOrNull() is PlaylistDetailRoute
++    val playlistLabel = stringResource(R.string.addon_bbar_playlist_options)
++    val dotsItems =
++        remember(settingsLabel, playlistLabel, showPlaylistMenu) {
++            listOfNotNull(
++                if (showPlaylistMenu) GlassMenuItemRecord(id = "playlist", title = playlistLabel) else null,
++                GlassMenuItemRecord(id = "settings", title = settingsLabel),
++            )
++        }
+     val noItems = remember { emptyList<GlassMenuItemRecord>() }
+ 
+     Row(
+@@ -229,7 +241,12 @@ private fun AddonBottomBar() {
+                 label = stringResource(R.string.bbar_menu),
+                 iconSize = iconSize,
+                 items = dotsItems,
+-                onSelect = { if (it == "settings") backStack.add(SettingsRoute) },
++                onSelect = {
++                    when (it) {
++                        "settings" -> backStack.add(SettingsRoute)
++                        "playlist" -> chrome?.playlistMenu?.invoke()
++                    }
++                },
+                 onClick = null,
+             )
+         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/playlistdetail/PlaylistDetailScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/playlistdetail/PlaylistDetailScreen.kt
+index 587e7f1..116fc4d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/playlistdetail/PlaylistDetailScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/playlistdetail/PlaylistDetailScreen.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.ui.playlistdetail
+ 
++import me.spica27.spicamusic.addons.mainscreen.AddonPlaylistMenu
+ import me.spica27.spicamusic.addons.mainscreen.AddonPlaylistTitle
+ import me.spica27.spicamusic.addons.mainscreen.AddonHideTopBar
+ import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
+@@ -247,6 +248,26 @@ fun PlaylistDetailScreen(playlist: Playlist) {
+     val isPlaylistEmpty =
+         browseSongs.itemCount == 0 && browseSongs.loadState.refresh is LoadState.NotLoading
+ 
++    // The options menu of the playlist (shared by the original top bar and the add-on bottom bar).
++    val openPlaylistMenu: (PopupAnchor?) -> Unit = { anchor ->
++        backStack.add(
++            PlaylistOptionsRoute(
++                playlistName = displayName,
++                isMultiSelectMode = isMultiSelectMode,
++                isPlaylistEmpty = isPlaylistEmpty,
++                playlistId = playlist.playlistId ?: 0L,
++                onSelectAll = viewModel::selectAll,
++                onDeselectAll = viewModel::deselectAll,
++                onEnterSortMode = viewModel::enterSortMode,
++                onToggleMultiSelectMode = viewModel::toggleMultiSelectMode,
++                onRename = viewModel::renamePlaylist,
++                onDelete = viewModel::deletePlaylist,
++                anchor = anchor,
++            ),
++        )
++    }
++    if (!isSearchMode && !isSortMode) AddonPlaylistMenu { openPlaylistMenu(null) } // add-on hook
++
+     // 歌单被删除时返回上一页
+     LaunchedEffect(playlistDeleted) {
+         if (playlistDeleted) backStack.removeLastOrNull()
+@@ -613,23 +634,7 @@ fun PlaylistDetailScreen(playlist: Playlist) {
+                                 showSearchAction = !isMultiSelectMode && !isPlaylistEmpty,
+                                 onBack = { backStack.removeLastOrNull() },
+                                 onSearch = viewModel::enterSearchMode,
+-                                onMore = { anchor ->
+-                                    backStack.add(
+-                                        PlaylistOptionsRoute(
+-                                            playlistName = displayName,
+-                                            isMultiSelectMode = isMultiSelectMode,
+-                                            isPlaylistEmpty = isPlaylistEmpty,
+-                                            playlistId = playlist.playlistId ?: 0L,
+-                                            onSelectAll = viewModel::selectAll,
+-                                            onDeselectAll = viewModel::deselectAll,
+-                                            onEnterSortMode = viewModel::enterSortMode,
+-                                            onToggleMultiSelectMode = viewModel::toggleMultiSelectMode,
+-                                            onRename = viewModel::renamePlaylist,
+-                                            onDelete = viewModel::deletePlaylist,
+-                                            anchor = anchor,
+-                                        ),
+-                                    )
+-                                },
++                                onMore = openPlaylistMenu,
+                             )
+ 
+                         TopBarState.Search ->
+diff --git a/app/src/main/res/values/strings_addons_playlist_menu.xml b/app/src/main/res/values/strings_addons_playlist_menu.xml
+new file mode 100644
+index 0000000..e1a4e32
+--- /dev/null
++++ b/app/src/main/res/values/strings_addons_playlist_menu.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="addon_bbar_playlist_options">Playlist options</string>
++</resources>
