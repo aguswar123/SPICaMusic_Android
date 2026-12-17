@@ -132,7 +132,10 @@ import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.morph.MorphSortSlot
 import me.spica27.spicamusic.addons.morph.MorphSortSpec
+import me.spica27.spicamusic.addons.library.SongsGap
+import me.spica27.spicamusic.addons.library.SongsStyle
 import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
+import me.spica27.spicamusic.addons.library.rememberSongsStyle
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.ui.home.HomeViewModel
@@ -401,6 +404,7 @@ fun MusicPage(
     val originalArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
     // Add-on hook (Main screen UI + Morph): its own sort orders. Null keeps the original ones.
     val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
+    val songsStyle = rememberSongsStyle()
     val sortedSongs = addonSort?.songs ?: originalSongs
     val sortedAlbums = addonSort?.albums ?: originalAlbums
     val sortedArtists = addonSort?.artists ?: originalArtists
@@ -786,6 +790,7 @@ fun MusicPage(
                                         )
                                     },
                                     onLongClick = { backStack.add(SongMenuRoute(song)) },
+                                    style = songsStyle,
                                     modifier =
                                         Modifier
                                             .animateItem(
@@ -1240,6 +1245,7 @@ private fun MusicSongRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    style: SongsStyle? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val highlight by animateColorAsState(
@@ -1259,21 +1265,27 @@ private fun MusicSongRow(
                 .combinedClickHighlight(
                     onClick = onClick,
                     onLongClick = onLongClick,
-                ).padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding, vertical = Spacing.Small),
+                ).padding(
+                    horizontal = style?.padding ?: LayoutTokens.MusicHeaderHorizontalPadding,
+                    vertical = style?.verticalPadding ?: Spacing.Small,
+                ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
+        // Add-on style: gaps are placed by hand (they can be negative).
+        horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
     ) {
         AudioCover(
             artwork = song.artwork(),
             modifier =
-                Modifier
-                    .size(RowCoverSize)
-                    .clip(Shapes.MediumCornerBasedShape),
+                style?.coverModifier(colors.onSurface)
+                    ?: Modifier
+                        .size(RowCoverSize)
+                        .clip(Shapes.MediumCornerBasedShape),
         )
-        Column(modifier = Modifier.weight(1f)) {
+        if (style != null) SongsGap(style.albumGap)
+        Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
             Text(
                 text = song.displayName,
-                style = MaterialTheme.typography.bodyLarge,
+                style = style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = titleColor,
                 maxLines = 1,
@@ -1284,12 +1296,14 @@ private fun MusicSongRow(
                     listOf(song.artist.ifBlank { stringResource(R.string.unknown_artist) }, song.album)
                         .filter(String::isNotBlank)
                         .joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall,
+                style = style?.artistStyle(MaterialTheme.typography.bodySmall) ?: MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = style?.artistModifier() ?: Modifier,
             )
         }
+        if (style != null) SongsGap(Spacing.Medium)
         AnimatedContent(
             targetState = isPlaying,
             transitionSpec = {

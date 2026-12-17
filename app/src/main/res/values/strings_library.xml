@@ -15,7 +15,7 @@
   <string name="songs_view_title">Songs</string>
   <string name="songs_view_settings">Songs view settings</string>
   <string name="songs_settings_group">Songs view</string>
-  <string name="songs_settings_hint">Open the Songs view from the Library button in the bottom bar.</string>
+  <string name="songs_settings_hint">Applies to the Songs list in the Music tab while Main screen UI is on.</string>
   <string name="songs_view_empty">No songs found</string>
   <string name="songs_view_reset">Reset to defaults</string>
   <string name="songs_more_cd">More options</string>
