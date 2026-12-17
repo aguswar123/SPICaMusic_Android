@@ -131,8 +131,13 @@ internal fun SongsCover(
 
 /** The three dots on the right of the styled row. Opens the same window as holding the song. */
 @Composable
-internal fun SongsMoreButton(onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
+internal fun SongsMoreButton(
+    style: SongsStyle,
+    onClick: () -> Unit,
+) {
+    // The dots sit about 22dp inside the 48dp round button. Shift it right so the dots line up
+    // with the right padding, like the cover on the left (never past the screen edge).
+    IconButton(onClick = onClick, modifier = Modifier.offset(x = minOf(22.dp, style.padding))) {
         Icon(
             imageVector = Icons.Default.MoreVert,
             contentDescription = stringResource(R.string.songs_more_cd),

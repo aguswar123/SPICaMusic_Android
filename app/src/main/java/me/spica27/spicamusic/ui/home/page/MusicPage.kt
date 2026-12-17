@@ -1291,7 +1291,8 @@ private fun MusicSongRow(
             Text(
                 text = song.displayName,
                 style = style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
+                // Add-on style: normal weight title.
+                fontWeight = if (style != null) FontWeight.Normal else FontWeight.SemiBold,
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1312,7 +1313,7 @@ private fun MusicSongRow(
             )
         }
         // Add-on style: three dots (same window as holding the song) instead of duration / bars.
-        if (style != null) SongsMoreButton(onClick = onLongClick)
+        if (style != null) SongsMoreButton(style = style, onClick = onLongClick)
         if (style == null) AnimatedContent(
             targetState = isPlaying,
             transitionSpec = {
