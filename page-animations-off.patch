@@ -1,0 +1,198 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
+index e283895..fdc2409 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
+@@ -59,6 +59,12 @@ fun AnimationScreen() {
+         scope.launch { prefs.setFloat(TabsOnKey, if (on) 1f else 0f) }
+     }
+ 
++    val screenOn = rememberTabsValue(ScreenAnimKey, 0f) > 0.5f
++
++    fun setScreen(on: Boolean) {
++        scope.launch { prefs.setFloat(ScreenAnimKey, if (on) 1f else 0f) }
++    }
++
+     AboutScaffold(title = stringResource(R.string.anim_title)) {
+         item(key = "tabs") {
+             AboutSectionCard(title = stringResource(R.string.anim_title)) {
+@@ -69,6 +75,14 @@ fun AnimationScreen() {
+                     onClick = { backStack.add(TabsAnimationRoute) },
+                     trailingContent = { Switch(checked = anim.on, onCheckedChange = ::setOn) },
+                 )
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.anim_screen),
++                    subtitle = stringResource(R.string.anim_screen_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { setScreen(!screenOn) },
++                    trailingContent = { Switch(checked = screenOn, onCheckedChange = ::setScreen) },
++                )
+             }
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/ScreenAnimation.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/ScreenAnimation.kt
+new file mode 100644
+index 0000000..fdae57a
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/ScreenAnimation.kt
+@@ -0,0 +1,34 @@
++package me.spica27.spicamusic.addons.animation
++
++import androidx.compose.animation.ContentTransform
++import androidx.compose.animation.EnterTransition
++import androidx.compose.animation.ExitTransition
++import androidx.compose.animation.togetherWith
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.datastore.preferences.core.stringPreferencesKey
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.addons.mainscreen.MainScreenUiAddon
++
++internal val ScreenAnimKey = stringPreferencesKey("screen_anim_on")
++
++private var lastMainUi = false
++
++/**
++ * True while the original page animations (open and close slide, rising items) are switched off.
++ * Only with Main screen UI on; without it the app keeps its original behaviour.
++ */
++@Composable
++internal fun rememberPageAnimationsOff(): Boolean {
++    val manager = rememberAddonManager()
++    val flow = remember(manager) { manager.isActive(MainScreenUiAddon) }
++    val mainUi by flow.collectAsStateWithLifecycle(initialValue = lastMainUi)
++    lastMainUi = mainUi
++    val animations = rememberTabsValue(ScreenAnimKey, 0f) > 0.5f
++    return mainUi && !animations
++}
++
++/** The next screen simply appears; the one behind never moves. */
++internal fun instantTransform(): ContentTransform = EnterTransition.None togetherWith ExitTransition.None
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/TabsAnimation.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/TabsAnimation.kt
+index f7d2df7..c9dc9b3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/TabsAnimation.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/TabsAnimation.kt
+@@ -59,7 +59,7 @@ internal data class TabsAnimation(
+ private val lastValues = HashMap<String, Float>()
+ 
+ @Composable
+-private fun rememberTabsValue(key: androidx.datastore.preferences.core.Preferences.Key<String>, default: Float): Float {
++internal fun rememberTabsValue(key: androidx.datastore.preferences.core.Preferences.Key<String>, default: Float): Float {
+     val prefs = koinInject<PreferencesManager>()
+     val value by remember(key) { prefs.getFloat(key, default) }
+         .collectAsStateWithLifecycle(initialValue = lastValues[key.name] ?: default)
+@@ -115,7 +115,8 @@ internal fun <T : Any> BlurTabs(page: T, content: @Composable (T) -> Unit) {
+     // Read so the old page is removed when the motion ends.
+     finished.let {}
+     val from = pages.from
+-    CompositionLocalProvider(LocalEntranceOff provides (anim.on || (returning && !pages.switched))) {
++    val appOff = LocalEntranceOff.current
++    CompositionLocalProvider(LocalEntranceOff provides (appOff || anim.on || (returning && !pages.switched))) {
+         Box(Modifier.fillMaxSize()) {
+             listOfNotNull(from, pages.to).forEach { shown ->
+                 // Keyed by name, which stays the same after the app is restarted by the system.
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+index 2a03853..2479e7a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+@@ -1,5 +1,8 @@
+ package me.spica27.spicamusic.ui
+ 
++import me.spica27.spicamusic.addons.animation.LocalEntranceOff
++import me.spica27.spicamusic.addons.animation.instantTransform
++import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
+ import me.spica27.spicamusic.addons.morph.MorphDemoButton
+ import android.app.Activity
+ import androidx.compose.animation.SharedTransitionLayout
+@@ -94,6 +97,8 @@ fun AppScaffold() {
+ 
+     val windowLayout = rememberWindowLayout()
+ 
++    val animationsOff = rememberPageAnimationsOff()
++
+     SPICaMusicTheme(
+         darkTheme = isDarkMode,
+         themeColor = color,
+@@ -108,27 +113,51 @@ fun AppScaffold() {
+             LocalWindowLayout provides windowLayout,
+             LocalShellInsets provides ShellInsets(),
+             LocalPaneInfo provides PaneInfo(),
++            LocalEntranceOff provides animationsOff,
+         ) {
+             // 页面层单独提供模糊源，避免对话框采样到自身。
+             SharedTransitionLayout {
+-                NavDisplay(
+-                    modifier =
+-                        Modifier
+-                            .fillMaxSize()
+-                            .liquidGlassSource(dialogHazeState),
+-                    backStack = navigator.entries,
+-                    onBack = { navigator.removeLastOrNull() },
+-                    entryDecorators = entryDecorators,
+-                    sceneStrategies = sceneStrategies,
+-                    entryProvider = entryProvider,
+-                    transitionSpec = {
+-                        Nav3Transitions.iosStyle()
+-                    },
+-                    popTransitionSpec = {
+-                        Nav3Transitions.iosStylePop()
+-                    },
+-                    sharedTransitionScope = this,
+-                )
++                // Add-on hook: with the default page animations off, screens change instantly.
++                if (animationsOff) {
++                    NavDisplay(
++                        modifier =
++                            Modifier
++                                .fillMaxSize()
++                                .liquidGlassSource(dialogHazeState),
++                        backStack = navigator.entries,
++                        onBack = { navigator.removeLastOrNull() },
++                        entryDecorators = entryDecorators,
++                        sceneStrategies = sceneStrategies,
++                        entryProvider = entryProvider,
++                        transitionSpec = {
++                            instantTransform()
++                        },
++                        popTransitionSpec = {
++                            instantTransform()
++                        },
++                        predictivePopTransitionSpec = { instantTransform() },
++                        sharedTransitionScope = this,
++                    )
++                } else {
++                    NavDisplay(
++                        modifier =
++                            Modifier
++                                .fillMaxSize()
++                                .liquidGlassSource(dialogHazeState),
++                        backStack = navigator.entries,
++                        onBack = { navigator.removeLastOrNull() },
++                        entryDecorators = entryDecorators,
++                        sceneStrategies = sceneStrategies,
++                        entryProvider = entryProvider,
++                        transitionSpec = {
++                            Nav3Transitions.iosStyle()
++                        },
++                        popTransitionSpec = {
++                            Nav3Transitions.iosStylePop()
++                        },
++                        sharedTransitionScope = this,
++                    )
++                }
+             }
+             MorphDemoButton() // add-on hook: floating Morph test button
+         }
+diff --git a/app/src/main/res/values/strings_tabs_animation.xml b/app/src/main/res/values/strings_tabs_animation.xml
+index 745ea1f..74e35b5 100644
+--- a/app/src/main/res/values/strings_tabs_animation.xml
++++ b/app/src/main/res/values/strings_tabs_animation.xml
+@@ -11,4 +11,6 @@
+     <string name="anim_time">Time</string>
+     <string name="anim_zoom">Zoom (0 = still)</string>
+     <string name="anim_reset">Reset to default</string>
++    <string name="anim_screen">Default page animations</string>
++    <string name="anim_screen_desc">Slide when opening or closing a page, and items rising into place</string>
+ </resources>
