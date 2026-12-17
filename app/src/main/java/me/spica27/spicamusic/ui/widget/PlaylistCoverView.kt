@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.widget
 
+import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -43,12 +44,8 @@ fun PlaylistCoverView(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier) {
-        ShowOnIdleContent(
-            true,
-            enter = materialSharedAxisYIn(true),
-            exit = materialSharedAxisYOut(true),
-            delayMillis = 335,
-        ) {
+        // Add-on hook: with the tab blur on, the cover is simply there, without sliding in.
+        val cover: @Composable () -> Unit = {
             when {
                 coverMediaStoreIds.isEmpty() -> DefaultMusicCover(Modifier.fillMaxSize())
                 coverMediaStoreIds.size < COMBINATION_COVER_COUNT ->
@@ -58,6 +55,18 @@ fun PlaylistCoverView(
                         covers = coverMediaStoreIds.take(COMBINATION_COVER_COUNT).map(::songArtwork),
                         modifier = Modifier.fillMaxSize(),
                     )
+            }
+        }
+        if (LocalEntranceOff.current) {
+            cover()
+        } else {
+            ShowOnIdleContent(
+                true,
+                enter = materialSharedAxisYIn(true),
+                exit = materialSharedAxisYOut(true),
+                delayMillis = 335,
+            ) {
+                cover()
             }
         }
     }

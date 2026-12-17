@@ -71,6 +71,14 @@ internal class AddonMusicSort(
     val menu: MorphSortSpec,
 )
 
+// Last known values. A returning Music page must use the right order on its first frame,
+// otherwise the list is re-ordered after the scroll position is restored and jumps away.
+private var lastMainOn = false
+private var lastMorphOn = false
+private val lastSort = HashMap<Any, String>()
+private var lastDates: Map<Long, FileDates> = emptyMap()
+private var lastArtistInfo: Map<Long, ArtistInfo> = emptyMap()
+
 /**
  * Hook for MusicPage. Returns null (= keep the original sorting and menu) unless both
  * Main screen UI and Morph are on.
@@ -85,8 +93,10 @@ internal fun rememberAddonMusicSort(
     val manager = rememberAddonManager()
     val mainFlow = remember(manager) { manager.isActive(MainScreenUiAddon) }
     val morphFlow = remember(manager) { manager.isActive(MorphAddon) }
-    val mainOn by mainFlow.collectAsStateWithLifecycle(initialValue = false)
-    val morphOn by morphFlow.collectAsStateWithLifecycle(initialValue = false)
+    val mainOn by mainFlow.collectAsStateWithLifecycle(initialValue = lastMainOn)
+    val morphOn by morphFlow.collectAsStateWithLifecycle(initialValue = lastMorphOn)
+    lastMainOn = mainOn
+    lastMorphOn = morphOn
     if (!mainOn || !morphOn) return null
 
     val prefs = koinInject<PreferencesManager>()
@@ -97,7 +107,8 @@ internal fun rememberAddonMusicSort(
     val choices =
         SortKeys.mapIndexed { i, key ->
             val flow = remember(key) { prefs.getString(key) }
-            val stored by flow.collectAsStateWithLifecycle(initialValue = "")
+            val stored by flow.collectAsStateWithLifecycle(initialValue = lastSort[key].orEmpty())
+            lastSort[key] = stored
             val parts = stored.split(':')
             val field = TabFields[i].firstOrNull { it.id == parts.first() } ?: SortField.Name
             SortChoice(field, parts.getOrNull(1) == Desc)
@@ -110,11 +121,14 @@ internal fun rememberAddonMusicSort(
     val needDates =
         songChoice.field == SortField.DateAdded || songChoice.field == SortField.DateModified ||
             albumChoice.field == SortField.DateAdded || artistChoice.field == SortField.DateAdded
-    val dates by produceState(emptyMap<Long, FileDates>(), needDates, songs) {
-        if (needDates) value = withContext(Dispatchers.IO) { readFileDates(context) }
+    val dates by produceState(lastDates, needDates, songs) {
+        if (needDates) {
+            value = withContext(Dispatchers.IO) { readFileDates(context) }
+            lastDates = value
+        }
     }
     val needArtistInfo = artistChoice.field == SortField.AlbumCount || artistChoice.field == SortField.DateAdded
-    val artistInfo by produceState(emptyMap<Long, ArtistInfo>(), needArtistInfo, artists, dates) {
+    val artistInfo by produceState(lastArtistInfo, needArtistInfo, artists, dates) {
         if (needArtistInfo) {
             value =
                 withContext(Dispatchers.IO) {
@@ -127,6 +141,7 @@ internal fun rememberAddonMusicSort(
                             )
                     }
                 }
+            lastArtistInfo = value
         }
     }
 

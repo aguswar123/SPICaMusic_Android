@@ -52,10 +52,15 @@ internal data class TabsAnimation(
     val zoom: Float,
 )
 
+// Last known values, so a returning screen does not start with the add-on briefly off.
+private val lastValues = HashMap<String, Float>()
+
 @Composable
 private fun rememberTabsValue(key: androidx.datastore.preferences.core.Preferences.Key<String>, default: Float): Float {
     val prefs = koinInject<PreferencesManager>()
-    val value by remember(key) { prefs.getFloat(key, default) }.collectAsStateWithLifecycle(initialValue = default)
+    val value by remember(key) { prefs.getFloat(key, default) }
+        .collectAsStateWithLifecycle(initialValue = lastValues[key.name] ?: default)
+    lastValues[key.name] = value
     return value
 }
 
@@ -104,7 +109,8 @@ internal fun <T : Any> BlurTabs(page: T, content: @Composable (T) -> Unit) {
     CompositionLocalProvider(LocalEntranceOff provides anim.on) {
         Box(Modifier.fillMaxSize()) {
             listOfNotNull(from, pages.to).forEach { shown ->
-                key(shown) {
+                // Keyed by name, which stays the same after the app is restarted by the system.
+                key((shown as? Enum<*>)?.name ?: shown) {
                     val leaving = shown == from
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
