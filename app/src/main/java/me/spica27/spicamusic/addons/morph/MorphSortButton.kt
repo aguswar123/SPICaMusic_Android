@@ -154,6 +154,7 @@ fun MorphGlassButton(
     val click = rememberUpdatedState(onClick)
     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
     val select = rememberUpdatedState(onSelect)
+    val pause = rememberPauseCapture()
     // Kyant glass look (Liquid glass v2 values). Only read when the Kyant style is on.
     val kyantOn = s.glassStyle == MorphGlassKyant
     val kyantValues = if (kyantOn) rememberGlassValues(MorphKyantOpts) else null
@@ -208,6 +209,7 @@ fun MorphGlassButton(
             if (v.colorScheme != s.colorScheme) v.colorScheme = s.colorScheme
             v.menuWidth = s.menuWidth.takeIf { it >= 0f }
             v.alignment = s.alignment
+            v.pauseWhileAnimating = pause
             (v.getChildAt(0) as? ImageView)?.let { icon ->
                 icon.swapIcon(iconRes, iconSwap)
                 val pad = (iconPadding.value * icon.resources.displayMetrics.density).toInt()

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hbars_quality">Haze quality</string>
+    <string name="hbars_quality_high">Quality</string>
+    <string name="hbars_quality_balanced">Balanced</string>
+    <string name="hbars_quality_performance">Performance</string>
+    <string name="hbars_quality_custom">Custom</string>
+    <string name="hbars_quality_scale">Blur resolution</string>
+</resources>

@@ -35,6 +35,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.core.preferences.PreferencesManager
+import org.koin.compose.koinInject
 import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
@@ -63,6 +65,9 @@ fun MorphSettingsScreen() {
     val scope = rememberCoroutineScope()
     val on by manager.addonSwitch(MorphAddon).collectAsStateWithLifecycle(initialValue = false)
     val s by store.settings.collectAsStateWithLifecycle(initialValue = MorphSettings())
+
+    val prefs = koinInject<PreferencesManager>()
+    val pause = rememberPauseCapture()
 
     fun update(block: MorphSettings.() -> MorphSettings) {
         scope.launch { store.save(s.block()) }
@@ -106,6 +111,19 @@ fun MorphSettingsScreen() {
                     onClick = { update { copy(demoButton = !demoButton) } },
                     trailingContent = {
                         Switch(checked = s.demoButton, onCheckedChange = { update { copy(demoButton = it) } })
+                    },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.morph_pause_capture),
+                    subtitle = stringResource(R.string.morph_pause_capture_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { scope.launch { prefs.setFloat(PauseCaptureKey, if (pause) 0f else 1f) } },
+                    trailingContent = {
+                        Switch(
+                            checked = pause,
+                            onCheckedChange = { scope.launch { prefs.setFloat(PauseCaptureKey, if (it) 1f else 0f) } },
+                        )
                     },
                 )
                 AboutItemDivider()

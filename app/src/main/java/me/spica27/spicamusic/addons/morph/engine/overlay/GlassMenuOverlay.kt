@@ -49,6 +49,8 @@ internal class GlassMenuOverlay private constructor(
   // The last capture of the screen is reused until something behind the glass changes.
   private var backdropStale = true
   private var backdropSignature = 0
+  // One capture that must happen even while captures are paused (menu start and close).
+  private var captureForced = true
 
   init {
     setWillNotDraw(false)
@@ -150,11 +152,14 @@ internal class GlassMenuOverlay private constructor(
       return
     }
     val signature = childSignature()
-    if (backdropStale || signature != backdropSignature || !node.hasDisplayList() ||
+    // Optional: keep the old capture while the menu is opening or closing.
+    val paused = active != null && active.anchor.pauseWhileAnimating && active.needsFrame
+    if (captureForced || (backdropStale && !paused) || signature != backdropSignature || !node.hasDisplayList() ||
       node.width != width || node.height != height
     ) {
       recordBackdrop(node)
       backdropStale = false
+      captureForced = false
       backdropSignature = signature
     }
 
@@ -235,7 +240,7 @@ internal class GlassMenuOverlay private constructor(
       session = GlassMenuSession(this, anchor, density, supportsGlass, through, width, height, insets())
     }
     startupFrames = StartupFrames
-    backdropStale = true
+    captureForced = true
     isFocusable = true
     isFocusableInTouchMode = true
     requestFocus()
@@ -261,6 +266,7 @@ internal class GlassMenuOverlay private constructor(
     val active = session ?: return
     if (!active.expanded) return
     active.close()
+    captureForced = true
     releaseInput()
     active.anchor.notifyOpenChange(false)
     requestFrame()

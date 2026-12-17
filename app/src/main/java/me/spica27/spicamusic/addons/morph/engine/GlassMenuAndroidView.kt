@@ -76,6 +76,7 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
       overlay?.invalidate()
     }
   internal var menuWidth: Float? = null
+  internal var pauseWhileAnimating = false
   internal var alignment = "auto"
 
   private val supportsGlass get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU

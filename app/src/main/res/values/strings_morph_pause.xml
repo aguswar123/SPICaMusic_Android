@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="morph_pause_capture">Pause glass while animating</string>
+    <string name="morph_pause_capture_desc">The glass keeps one picture while the menu opens or closes, then updates live again.</string>
+</resources>

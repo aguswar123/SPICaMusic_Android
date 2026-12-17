@@ -4,6 +4,10 @@ package me.spica27.spicamusic.addons.mainscreen
 
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -93,6 +97,14 @@ private enum class HazeOpt(
 }
 
 private val LinkKey = stringPreferencesKey("haze_bars_link")
+private val QualityKey = stringPreferencesKey("haze_bars_quality")
+private val QualityScaleKey = stringPreferencesKey("haze_bars_quality_scale")
+private const val QualityHigh = 0
+private const val QualityBalanced = 1
+private const val QualityPerformance = 2
+private const val QualityCustom = 3
+private const val DefaultScale = 45f
+
 private const val SideTop = "top"
 private const val SideBottom = "bottom"
 
@@ -117,6 +129,8 @@ internal class HazeBars(
     val state: HazeState,
     val top: HazeValues,
     val bottom: HazeValues,
+    val quality: Int,
+    val scale: Float,
 )
 
 @Composable
@@ -148,7 +162,12 @@ internal fun rememberHazeBars(): HazeBars {
     val state = rememberHazeState()
     val top = rememberHazeValues(SideTop)
     val bottom = rememberHazeValues(SideBottom)
-    return remember(active, state, top, bottom) { HazeBars(active, state, top, bottom) }
+    val prefs = koinInject<PreferencesManager>()
+    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectAsStateWithLifecycle(initialValue = 0f)
+    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectAsStateWithLifecycle(initialValue = DefaultScale)
+    return remember(active, state, top, bottom, quality, scale) {
+        HazeBars(active, state, top, bottom, quality.roundToInt(), scale)
+    }
 }
 
 /** Marks the pages as the picture that the bars blur. No-op while the add-on is off. */
@@ -169,12 +188,19 @@ internal fun HazeBarLayers(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val chrome = MaterialTheme.colorScheme.background
+    val mode =
+        when (bars.quality) {
+            QualityBalanced -> HazePerformanceMode.Balanced
+            QualityPerformance -> HazePerformanceMode.Performance
+            QualityCustom -> HazePerformanceMode.Fixed(bars.scale / 100f)
+            else -> HazePerformanceMode.Quality
+        }
     Box(Modifier.fillMaxSize()) {
         if (bars.top.enabled) {
-            HazeBand(bars.state, bars.top, chrome, statusTop + topBase, true, Modifier.align(Alignment.TopCenter))
+            HazeBand(bars.state, bars.top, chrome, statusTop + topBase, true, mode, Modifier.align(Alignment.TopCenter))
         }
         if (bars.bottom.enabled) {
-            HazeBand(bars.state, bars.bottom, chrome, maxOf(bottomBase, navBottom), false, Modifier.align(Alignment.BottomCenter))
+            HazeBand(bars.state, bars.bottom, chrome, maxOf(bottomBase, navBottom), false, mode, Modifier.align(Alignment.BottomCenter))
         }
     }
 }
@@ -187,6 +213,7 @@ private fun HazeBand(
     chrome: Color,
     base: Dp,
     top: Boolean,
+    mode: HazePerformanceMode,
     modifier: Modifier,
 ) {
     val density = LocalDensity.current
@@ -229,7 +256,7 @@ private fun HazeBand(
             .hazeBlur(
                 input = HazeInput.Sources(state),
                 style = style,
-                performanceMode = HazePerformanceMode.Quality,
+                performanceMode = mode,
             ),
     )
 }
@@ -261,6 +288,8 @@ internal fun HazeBarsSettingsCard() {
     val linked = link > 0.5f
     val top = rememberHazeValues(SideTop)
     val bottom = rememberHazeValues(SideBottom)
+    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectAsStateWithLifecycle(initialValue = 0f)
+    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectAsStateWithLifecycle(initialValue = DefaultScale)
 
     fun HazeValues.of(opt: HazeOpt) =
         when (opt) {
@@ -310,6 +339,40 @@ internal fun HazeBarsSettingsCard() {
             },
         )
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(stringResource(R.string.hbars_quality), style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    QualityHigh to R.string.hbars_quality_high,
+                    QualityBalanced to R.string.hbars_quality_balanced,
+                    QualityPerformance to R.string.hbars_quality_performance,
+                    QualityCustom to R.string.hbars_quality_custom,
+                ).forEach { (id, label) ->
+                    FilterChip(
+                        selected = quality.roundToInt() == id,
+                        onClick = { scope.launch { prefs.setFloat(QualityKey, id.toFloat()) } },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
+            }
+            if (quality.roundToInt() == QualityCustom) {
+                var drag by remember { mutableStateOf<Float?>(null) }
+                val value = drag ?: scale
+                Text("${stringResource(R.string.hbars_quality_scale)}: ${value.roundToInt()} %")
+                Slider(
+                    value = value,
+                    onValueChange = { drag = it.roundToInt().toFloat() },
+                    valueRange = 10f..100f,
+                    onValueChangeFinished = {
+                        val end = drag
+                        if (end != null) {
+                            scope.launch {
+                                prefs.setFloat(QualityScaleKey, end)
+                                drag = null
+                            }
+                        }
+                    },
+                )
+            }
             listOf(SideTop to top, SideBottom to bottom).forEach { (side, values) ->
                 val other = if (side == SideTop) SideBottom else SideTop
                 Row(
@@ -369,6 +432,8 @@ internal fun HazeBarsSettingsCard() {
             TextButton(
                 onClick = {
                     scope.launch {
+                        prefs.setFloat(QualityKey, 0f)
+                        prefs.setFloat(QualityScaleKey, DefaultScale)
                         listOf(SideTop, SideBottom).forEach { s ->
                             prefs.setFloat(enabledKey(s), 1f)
                             HazeOpt.entries.forEach { prefs.setFloat(it.key(s), it.default) }
