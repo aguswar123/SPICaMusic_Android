@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.ui
 
+import me.spica27.spicamusic.addons.animation.LocalEntranceOff
+import me.spica27.spicamusic.addons.animation.instantTransform
+import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
 import me.spica27.spicamusic.addons.morph.MorphDemoButton
 import android.app.Activity
 import androidx.compose.animation.SharedTransitionLayout
@@ -94,6 +97,8 @@ fun AppScaffold() {
 
     val windowLayout = rememberWindowLayout()
 
+    val animationsOff = rememberPageAnimationsOff()
+
     SPICaMusicTheme(
         darkTheme = isDarkMode,
         themeColor = color,
@@ -108,27 +113,51 @@ fun AppScaffold() {
             LocalWindowLayout provides windowLayout,
             LocalShellInsets provides ShellInsets(),
             LocalPaneInfo provides PaneInfo(),
+            LocalEntranceOff provides animationsOff,
         ) {
             // 页面层单独提供模糊源，避免对话框采样到自身。
             SharedTransitionLayout {
-                NavDisplay(
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .liquidGlassSource(dialogHazeState),
-                    backStack = navigator.entries,
-                    onBack = { navigator.removeLastOrNull() },
-                    entryDecorators = entryDecorators,
-                    sceneStrategies = sceneStrategies,
-                    entryProvider = entryProvider,
-                    transitionSpec = {
-                        Nav3Transitions.iosStyle()
-                    },
-                    popTransitionSpec = {
-                        Nav3Transitions.iosStylePop()
-                    },
-                    sharedTransitionScope = this,
-                )
+                // Add-on hook: with the default page animations off, screens change instantly.
+                if (animationsOff) {
+                    NavDisplay(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .liquidGlassSource(dialogHazeState),
+                        backStack = navigator.entries,
+                        onBack = { navigator.removeLastOrNull() },
+                        entryDecorators = entryDecorators,
+                        sceneStrategies = sceneStrategies,
+                        entryProvider = entryProvider,
+                        transitionSpec = {
+                            instantTransform()
+                        },
+                        popTransitionSpec = {
+                            instantTransform()
+                        },
+                        predictivePopTransitionSpec = { instantTransform() },
+                        sharedTransitionScope = this,
+                    )
+                } else {
+                    NavDisplay(
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .liquidGlassSource(dialogHazeState),
+                        backStack = navigator.entries,
+                        onBack = { navigator.removeLastOrNull() },
+                        entryDecorators = entryDecorators,
+                        sceneStrategies = sceneStrategies,
+                        entryProvider = entryProvider,
+                        transitionSpec = {
+                            Nav3Transitions.iosStyle()
+                        },
+                        popTransitionSpec = {
+                            Nav3Transitions.iosStylePop()
+                        },
+                        sharedTransitionScope = this,
+                    )
+                }
             }
             MorphDemoButton() // add-on hook: floating Morph test button
         }

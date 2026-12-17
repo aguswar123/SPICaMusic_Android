@@ -11,4 +11,6 @@
     <string name="anim_time">Time</string>
     <string name="anim_zoom">Zoom (0 = still)</string>
     <string name="anim_reset">Reset to default</string>
+    <string name="anim_screen">Default page animations</string>
+    <string name="anim_screen_desc">Slide when opening or closing a page, and items rising into place</string>
 </resources>

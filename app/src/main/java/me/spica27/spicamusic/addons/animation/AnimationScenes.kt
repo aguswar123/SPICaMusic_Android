@@ -59,6 +59,12 @@ fun AnimationScreen() {
         scope.launch { prefs.setFloat(TabsOnKey, if (on) 1f else 0f) }
     }
 
+    val screenOn = rememberTabsValue(ScreenAnimKey, 0f) > 0.5f
+
+    fun setScreen(on: Boolean) {
+        scope.launch { prefs.setFloat(ScreenAnimKey, if (on) 1f else 0f) }
+    }
+
     AboutScaffold(title = stringResource(R.string.anim_title)) {
         item(key = "tabs") {
             AboutSectionCard(title = stringResource(R.string.anim_title)) {
@@ -68,6 +74,14 @@ fun AnimationScreen() {
                     icon = Icons.Default.Settings,
                     onClick = { backStack.add(TabsAnimationRoute) },
                     trailingContent = { Switch(checked = anim.on, onCheckedChange = ::setOn) },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.anim_screen),
+                    subtitle = stringResource(R.string.anim_screen_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { setScreen(!screenOn) },
+                    trailingContent = { Switch(checked = screenOn, onCheckedChange = ::setScreen) },
                 )
             }
         }

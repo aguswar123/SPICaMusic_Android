@@ -59,7 +59,7 @@ internal data class TabsAnimation(
 private val lastValues = HashMap<String, Float>()
 
 @Composable
-private fun rememberTabsValue(key: androidx.datastore.preferences.core.Preferences.Key<String>, default: Float): Float {
+internal fun rememberTabsValue(key: androidx.datastore.preferences.core.Preferences.Key<String>, default: Float): Float {
     val prefs = koinInject<PreferencesManager>()
     val value by remember(key) { prefs.getFloat(key, default) }
         .collectAsStateWithLifecycle(initialValue = lastValues[key.name] ?: default)
@@ -115,7 +115,8 @@ internal fun <T : Any> BlurTabs(page: T, content: @Composable (T) -> Unit) {
     // Read so the old page is removed when the motion ends.
     finished.let {}
     val from = pages.from
-    CompositionLocalProvider(LocalEntranceOff provides (anim.on || (returning && !pages.switched))) {
+    val appOff = LocalEntranceOff.current
+    CompositionLocalProvider(LocalEntranceOff provides (appOff || anim.on || (returning && !pages.switched))) {
         Box(Modifier.fillMaxSize()) {
             listOfNotNull(from, pages.to).forEach { shown ->
                 // Keyed by name, which stays the same after the app is restarted by the system.
