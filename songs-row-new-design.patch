@@ -1,0 +1,173 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
+index 8c66014..e782f73 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
+@@ -24,7 +24,7 @@ internal enum class SongsOpt(
+ ) {
+     AlbumSize("album_size", R.string.songs_opt_album_size, 36f, 80f, 48f, 1f, "dp"),
+     Outline("outline", R.string.songs_opt_outline, 0f, 4f, 0f, 0.5f, "dp"),
+-    OutlineAlpha("outline_alpha", R.string.songs_opt_outline_alpha, 0f, 100f, 25f, 5f, "%"),
++    OutlineAlpha("outline_alpha", R.string.songs_opt_outline_alpha, 0f, 100f, 100f, 5f, "%"),
+     Corner("corner", R.string.songs_opt_corner, 0f, 50f, 12f, 1f, "dp"),
+     Padding("padding", R.string.songs_opt_padding, 0f, 24f, 16f, 1f, "dp"),
+     TitleSize("title_size", R.string.songs_opt_title_size, 12f, 24f, 16f, 1f, "sp"),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+index 21c2dfe..11506cd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+@@ -1,11 +1,27 @@
+ package me.spica27.spicamusic.addons.library
+ 
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.MoreVert
++import androidx.compose.material.icons.filled.PlayArrow
++import androidx.compose.material3.IconButton
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.res.stringResource
++import com.kyant.shapes.RoundedCornerStyle
++import com.kyant.shapes.RoundedRectangle
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.icons.Icon
++import me.spica27.spicamusic.artwork.artwork
++import me.spica27.spicamusic.common.entity.Song
++import me.spica27.spicamusic.ui.widget.AudioCover
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.Immutable
+ import androidx.compose.runtime.remember
+@@ -44,14 +60,15 @@ internal class SongsStyle(
+     val albumGap: Dp get() = max(0f, textFromAlbum).dp
+     private val textShift: Dp get() = min(0f, textFromAlbum).dp
+ 
+-    fun coverModifier(outlineColor: Color): Modifier {
+-        val shape = RoundedCornerShape(corner)
++    /** Continuous corners, and the outline is always white (dark and light mode). */
++    fun coverModifier(): Modifier {
++        val shape = RoundedRectangle(corner, RoundedCornerStyle.Continuous)
+         return Modifier
+             .size(albumSize)
+             .clip(shape)
+             .then(
+                 // 0.dp would still draw a hairline, so skip the border completely.
+-                if (outline > 0.dp) Modifier.border(outline, outlineColor.copy(alpha = outlineAlpha), shape) else Modifier,
++                if (outline > 0.dp) Modifier.border(outline, Color.White.copy(alpha = outlineAlpha), shape) else Modifier,
+             )
+     }
+ 
+@@ -87,6 +104,43 @@ internal fun SongsGap(width: Dp) {
+     Spacer(Modifier.width(width))
+ }
+ 
++/** Album cover of the styled row. The playing song gets a play icon inside the cover. */
++@Composable
++internal fun SongsCover(
++    style: SongsStyle,
++    song: Song,
++    isPlaying: Boolean,
++) {
++    Box(style.coverModifier()) {
++        AudioCover(artwork = song.artwork(), modifier = Modifier.fillMaxSize())
++        if (isPlaying) {
++            Box(
++                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),
++                contentAlignment = Alignment.Center,
++            ) {
++                Icon(
++                    imageVector = Icons.Default.PlayArrow,
++                    contentDescription = null,
++                    tint = Color.White,
++                    modifier = Modifier.size((style.albumSize / 2).coerceAtMost(28.dp)),
++                )
++            }
++        }
++    }
++}
++
++/** The three dots on the right of the styled row. Opens the same window as holding the song. */
++@Composable
++internal fun SongsMoreButton(onClick: () -> Unit) {
++    IconButton(onClick = onClick) {
++        Icon(
++            imageVector = Icons.Default.MoreVert,
++            contentDescription = stringResource(R.string.songs_more_cd),
++            tint = MaterialTheme.colorScheme.onSurfaceVariant,
++        )
++    }
++}
++
+ /** null = keep the original Songs row (Main screen UI is off or still loading). */
+ @Composable
+ internal fun rememberSongsStyle(): SongsStyle? {
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index b7204f9..b4ac77b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -132,7 +132,9 @@ import me.spica27.spicamusic.common.entity.Artist
+ import me.spica27.spicamusic.common.entity.Song
+ import me.spica27.spicamusic.addons.morph.MorphSortSlot
+ import me.spica27.spicamusic.addons.morph.MorphSortSpec
++import me.spica27.spicamusic.addons.library.SongsCover
+ import me.spica27.spicamusic.addons.library.SongsGap
++import me.spica27.spicamusic.addons.library.SongsMoreButton
+ import me.spica27.spicamusic.addons.library.SongsStyle
+ import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
+ import me.spica27.spicamusic.addons.library.rememberSongsStyle
+@@ -1273,14 +1275,17 @@ private fun MusicSongRow(
+         // Add-on style: gaps are placed by hand (they can be negative).
+         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
+     ) {
+-        AudioCover(
+-            artwork = song.artwork(),
+-            modifier =
+-                style?.coverModifier(colors.onSurface)
+-                    ?: Modifier
++        if (style != null) {
++            SongsCover(style = style, song = song, isPlaying = isPlaying)
++        } else {
++            AudioCover(
++                artwork = song.artwork(),
++                modifier =
++                    Modifier
+                         .size(RowCoverSize)
+                         .clip(Shapes.MediumCornerBasedShape),
+-        )
++            )
++        }
+         if (style != null) SongsGap(style.albumGap)
+         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
+             Text(
+@@ -1293,8 +1298,11 @@ private fun MusicSongRow(
+             )
+             Text(
+                 text =
+-                    listOf(song.artist.ifBlank { stringResource(R.string.unknown_artist) }, song.album)
+-                        .filter(String::isNotBlank)
++                    listOf(
++                        song.artist.ifBlank { stringResource(R.string.unknown_artist) },
++                        // Add-on style: "Artist · time" instead of "Artist · album".
++                        if (style != null) song.getFormattedDuration() else song.album,
++                    ).filter(String::isNotBlank)
+                         .joinToString(" · "),
+                 style = style?.artistStyle(MaterialTheme.typography.bodySmall) ?: MaterialTheme.typography.bodySmall,
+                 color = colors.onSurfaceVariant,
+@@ -1303,8 +1311,9 @@ private fun MusicSongRow(
+                 modifier = style?.artistModifier() ?: Modifier,
+             )
+         }
+-        if (style != null) SongsGap(Spacing.Medium)
+-        AnimatedContent(
++        // Add-on style: three dots (same window as holding the song) instead of duration / bars.
++        if (style != null) SongsMoreButton(onClick = onLongClick)
++        if (style == null) AnimatedContent(
+             targetState = isPlaying,
+             transitionSpec = {
+                 (
