@@ -13,6 +13,7 @@ import com.kyant.backdrop.drawBackdrop
 import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import me.spica27.spicamusic.addons.navbar.StableNavigationBars
 import androidx.compose.material3.*
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.runtime.*
@@ -154,7 +155,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
 
     Row(
         modifier
-            .navigationBarsPadding()
+            .windowInsetsPadding(StableNavigationBars)
             .padding(start = dp(MiniOpt.Side), end = dp(MiniOpt.Side), bottom = dp(MiniOpt.Bottom))
             .widthIn(max = 480.dp)
             .fillMaxWidth()

@@ -12,7 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import me.spica27.spicamusic.addons.navbar.StableSafeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -199,7 +200,7 @@ internal fun MainScreenUiCanvas() {
         ) {
             TopBarOverlay(Modifier.align(Alignment.TopCenter))
         }
-        BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding().padding(12.dp)) {
+        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(StableSafeDrawing).padding(12.dp)) {
             val density = LocalDensity.current
             val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
             val maxY = with(density) { (maxHeight - buttonSize).toPx() }.coerceAtLeast(0f)

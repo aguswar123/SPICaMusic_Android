@@ -17,7 +17,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
+import me.spica27.spicamusic.addons.navbar.StableNavigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -191,7 +192,7 @@ private fun AddonBottomBar() {
                 if (miniShow > 0.5f) {
                     Modifier
                 } else {
-                    Modifier.navigationBarsPadding().padding(bottom = miniBottom.dp)
+                    Modifier.windowInsetsPadding(StableNavigationBars).padding(bottom = miniBottom.dp)
                 },
             ).padding(start = miniSide.dp, end = miniSide.dp, bottom = v.getValue(BarOpt.Gap).dp),
         verticalAlignment = Alignment.CenterVertically,
