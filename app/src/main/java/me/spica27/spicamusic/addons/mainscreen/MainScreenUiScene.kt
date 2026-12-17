@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.topbar.TopBarHost
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.animation.AnimationEntryCard
 import me.spica27.spicamusic.addons.animation.BlurTabs
@@ -26,8 +27,6 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,9 +55,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.unit.Dp
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
-import me.spica27.spicamusic.addons.topbar.TopBarOverlay
 import me.spica27.spicamusic.addons.topbar.TopBarSettingsCard
-import me.spica27.spicamusic.addons.topbar.rememberTopBarHost
 import me.spica27.spicamusic.ui.home.HomePage
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import me.spica27.spicamusic.ui.home.page.FinderPage
@@ -151,110 +148,18 @@ fun MainScreenUiScreen() {
 /** The blank canvas with a floating settings button the user can drag anywhere. */
 @Composable
 internal fun MainScreenUiCanvas() {
-    val prefs = koinInject<PreferencesManager>()
-    val backStack = LocalBackStack.current
-    val scope = rememberCoroutineScope()
-    val savedX by prefs.getFloat(FabXKey, -1f).collectWarm(FabXKey.name, -1f)
-    val savedY by prefs.getFloat(FabYKey, -1f).collectWarm(FabYKey.name, -1f)
-    val buttonSize = 56.dp
     // The original pages (Discover / Music / Library). The page is chosen by the bottom bar tabs.
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val pageStateHolder = rememberSaveableStateHolder()
-    // The bottom bar, mini player and player live above all pages (see AppChrome.kt).
+    // Both bars, their blur and the player live above all pages (see AppChrome.kt).
     val chrome = checkNotNull(LocalAppChrome.current)
-    val topBarHost = rememberTopBarHost(chrome.musicView)
-
-    // The picture behind the glass tabs (only used when Liquid glass v2 is on).
-    val glassBackdrop = rememberLayerBackdrop()
-    // Only record the pages for the glass while Liquid glass v2 is on.
-    val glassOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
-    val hazeBars = rememberHazeBars()
-    val mochyPlayer = chrome.mochy
-    Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .then(if (glassOn) Modifier.layerBackdrop(glassBackdrop) else Modifier)
-                .hazeBarsSource(hazeBars)
-                .background(MaterialTheme.colorScheme.background),
-        ) {
-            val bottomInset = with(LocalDensity.current) { chrome.stackHeight.intValue.toDp() }
-            // Pages wait until the top bar switch is known, so the old headers never flash.
-            if (topBarHost.ready) {
-                CompositionLocalProvider(LocalTopBarHost provides topBarHost, LocalMochyPlayer provides mochyPlayer) {
-                    AddonPages(homeViewModel, pageStateHolder, bottomInset)
-                }
-            }
-        }
-        HazeBarLayers(
-            hazeBars,
-            topBase = if (topBarHost.active) topBarHost.contentTop else 0.dp,
-            bottomBase = 0.dp,
-            drawBottom = false,
-        )
-        // Drawn before the settings button, so the button always stays on top.
-        CompositionLocalProvider(
-            LocalGlassBackdrop provides glassBackdrop,
-            LocalTopBarHost provides topBarHost,
-            LocalMochyPlayer provides mochyPlayer,
-        ) {
-            TopBarOverlay(Modifier.align(Alignment.TopCenter))
-        }
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(StableSafeDrawing).padding(12.dp)) {
-            val density = LocalDensity.current
-            val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
-            val maxY = with(density) { (maxHeight - buttonSize).toPx() }.coerceAtLeast(0f)
-            // With the top bar on, the default spot is just under its right button.
-            val topDefault = if (topBarHost.active && maxY > 0f) with(density) { (topBarHost.contentTop - 12.dp).toPx() } / maxY else 0f
-            // Default spot: top right. Saved as fractions so rotation / other screens still fit.
-            val base = Offset(
-                (if (savedX < 0f) 1f else savedX).coerceIn(0f, 1f) * maxX,
-                (if (savedY < 0f) topDefault else savedY).coerceIn(0f, 1f) * maxY,
-            )
-            val currentBase by rememberUpdatedState(base)
-            var drag by remember { mutableStateOf<Offset?>(null) }
-            val pos = drag ?: base
-
-            Box(
-                Modifier
-                    .offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
-                    .size(buttonSize)
-                    .shadow(6.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .clickable { backStack.add(SettingsRoute) }
-                    .pointerInput(maxX, maxY) {
-                        detectDragGestures(
-                            onDragStart = { drag = currentBase },
-                            onDragCancel = { drag = null },
-                            onDragEnd = {
-                                val end = drag
-                                if (end != null && maxX > 0f && maxY > 0f) {
-                                    scope.launch {
-                                        prefs.setFloat(FabXKey, end.x / maxX)
-                                        prefs.setFloat(FabYKey, end.y / maxY)
-                                        drag = null
-                                    }
-                                } else {
-                                    drag = null
-                                }
-                            },
-                        ) { change, amount ->
-                            change.consume()
-                            val cur = drag ?: currentBase
-                            drag = Offset(
-                                (cur.x + amount.x).coerceIn(0f, maxX),
-                                (cur.y + amount.y).coerceIn(0f, maxY),
-                            )
-                        }
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Settings,
-                    contentDescription = stringResource(R.string.main_ui_settings_button),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
+    val topBarHost = checkNotNull(LocalAppTopBarHost.current)
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        val bottomInset = with(LocalDensity.current) { chrome.stackHeight.intValue.toDp() }
+        // Pages wait until the top bar switch is known, so the old headers never flash.
+        if (topBarHost.ready) {
+            CompositionLocalProvider(LocalTopBarHost provides topBarHost, LocalMochyPlayer provides chrome.mochy) {
+                AddonPages(homeViewModel, pageStateHolder, bottomInset)
             }
         }
     }
@@ -283,6 +188,74 @@ private fun AddonPages(
                     )
                 HomePage.Library -> LibraryPage(bottomContentPadding = bottomInset)
             }
+        }
+    }
+}
+
+/** The draggable settings button. Drawn by AppChrome, above the blur bands and both bars. */
+@Composable
+internal fun AddonSettingsFab(topBarHost: TopBarHost) {
+    val prefs = koinInject<PreferencesManager>()
+    val backStack = LocalBackStack.current
+    val scope = rememberCoroutineScope()
+    val savedX by prefs.getFloat(FabXKey, -1f).collectWarm(FabXKey.name, -1f)
+    val savedY by prefs.getFloat(FabYKey, -1f).collectWarm(FabYKey.name, -1f)
+    val buttonSize = 56.dp
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(StableSafeDrawing).padding(12.dp)) {
+        val density = LocalDensity.current
+        val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
+        val maxY = with(density) { (maxHeight - buttonSize).toPx() }.coerceAtLeast(0f)
+        // With the top bar on, the default spot is just under its right button.
+        val topDefault = if (topBarHost.active && maxY > 0f) with(density) { (topBarHost.contentTop - 12.dp).toPx() } / maxY else 0f
+        // Default spot: top right. Saved as fractions so rotation / other screens still fit.
+        val base = Offset(
+            (if (savedX < 0f) 1f else savedX).coerceIn(0f, 1f) * maxX,
+            (if (savedY < 0f) topDefault else savedY).coerceIn(0f, 1f) * maxY,
+        )
+        val currentBase by rememberUpdatedState(base)
+        var drag by remember { mutableStateOf<Offset?>(null) }
+        val pos = drag ?: base
+
+        Box(
+            Modifier
+                .offset { IntOffset(pos.x.roundToInt(), pos.y.roundToInt()) }
+                .size(buttonSize)
+                .shadow(6.dp, CircleShape)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .clickable { backStack.add(SettingsRoute) }
+                .pointerInput(maxX, maxY) {
+                    detectDragGestures(
+                        onDragStart = { drag = currentBase },
+                        onDragCancel = { drag = null },
+                        onDragEnd = {
+                            val end = drag
+                            if (end != null && maxX > 0f && maxY > 0f) {
+                                scope.launch {
+                                    prefs.setFloat(FabXKey, end.x / maxX)
+                                    prefs.setFloat(FabYKey, end.y / maxY)
+                                    drag = null
+                                }
+                            } else {
+                                drag = null
+                            }
+                        },
+                    ) { change, amount ->
+                        change.consume()
+                        val cur = drag ?: currentBase
+                        drag = Offset(
+                            (cur.x + amount.x).coerceIn(0f, maxX),
+                            (cur.y + amount.y).coerceIn(0f, maxY),
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.Settings,
+                contentDescription = stringResource(R.string.main_ui_settings_button),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
         }
     }
 }

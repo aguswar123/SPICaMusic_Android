@@ -1,5 +1,12 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.topbar.TopBarOverlay
+import me.spica27.spicamusic.addons.topbar.TopBarHost
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -50,6 +57,9 @@ internal class AppChrome(
 )
 
 internal val LocalAppChrome = staticCompositionLocalOf<AppChrome?> { null }
+
+/** The one top bar host. The main screen pages and both bars share its controls. */
+internal val LocalAppTopBarHost = compositionLocalOf<TopBarHost?> { null }
 
 private fun showsBars(route: ScreenRoute?) =
     route is HomeRoute ||
@@ -105,6 +115,9 @@ fun AddonAppChrome(
     val backdrop = rememberLayerBackdrop()
     val glassOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
     val hazeBars = rememberHazeBars()
+    val topBarHost = rememberTopBarHost(musicView)
+    // The top bar is only on the main screen for now.
+    val topShown = shown && route is HomeRoute
 
     Box(modifier) {
         Box(
@@ -115,10 +128,13 @@ fun AddonAppChrome(
                 .then(if (shown) Modifier.hazeBarsSource(hazeBars) else Modifier)
                 .background(MaterialTheme.colorScheme.background),
         ) {
-            CompositionLocalProvider(LocalAppChrome provides chrome) { content() }
+            CompositionLocalProvider(
+                LocalAppChrome provides chrome,
+                LocalAppTopBarHost provides topBarHost,
+            ) { content() }
         }
         if (active) {
-            AppBars(chrome, backdrop, hazeBars, shown)
+            AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown)
             CompositionLocalProvider(LocalMochyPlayer provides mochy) { MochyPlayerOverlay(mochy) }
         }
     }
@@ -127,32 +143,50 @@ fun AddonAppChrome(
 @Composable
 private fun AppBars(
     chrome: AppChrome,
+    topBarHost: TopBarHost,
     backdrop: LayerBackdrop,
     hazeBars: HazeBars,
     shown: Boolean,
+    topShown: Boolean,
 ) {
-    val barHost = rememberTopBarHost(chrome.musicView)
-    // Hidden bars are kept alive but not placed: nothing is drawn and they take no touches.
-    Box(
-        Modifier.fillMaxSize().layout { measurable, constraints ->
-            val placeable = measurable.measure(constraints)
-            layout(placeable.width, placeable.height) { if (shown) placeable.place(0, 0) }
-        },
+    // A search field that leaves the screen must not keep the keyboard open.
+    val focusManager = LocalFocusManager.current
+    var topFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(topShown) {
+        if (!topShown && topFocused) focusManager.clearFocus()
+    }
+    CompositionLocalProvider(
+        LocalGlassBackdrop provides backdrop,
+        LocalTopBarHost provides topBarHost,
+        LocalMochyPlayer provides chrome.mochy,
     ) {
-        HazeBarLayers(
-            hazeBars,
-            topBase = 0.dp,
-            bottomBase = with(LocalDensity.current) { chrome.stackHeight.intValue.toDp() },
-            drawTop = false,
-        )
-        CompositionLocalProvider(
-            LocalGlassBackdrop provides backdrop,
-            LocalTopBarHost provides barHost,
-            LocalMochyPlayer provides chrome.mochy,
-        ) {
+        Box(Modifier.fillMaxSize().placedIf(shown)) {
+            HazeBarLayers(
+                hazeBars,
+                topBase = 0.dp,
+                bottomBase = with(LocalDensity.current) { chrome.stackHeight.intValue.toDp() },
+                drawTop = false,
+            )
             AddonBottomStack(
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { chrome.stackHeight.intValue = it.height },
             )
         }
+        Box(Modifier.fillMaxSize().placedIf(topShown)) {
+            HazeBarLayers(
+                hazeBars,
+                topBase = if (topBarHost.active) topBarHost.contentTop else 0.dp,
+                bottomBase = 0.dp,
+                drawBottom = false,
+            )
+            TopBarOverlay(Modifier.align(Alignment.TopCenter).onFocusChanged { topFocused = it.hasFocus })
+            AddonSettingsFab(topBarHost)
+        }
     }
 }
+
+// Hidden layers are kept alive but not placed: nothing is drawn and they take no touches.
+private fun Modifier.placedIf(shown: Boolean) =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height) { if (shown) placeable.place(0, 0) }
+    }
