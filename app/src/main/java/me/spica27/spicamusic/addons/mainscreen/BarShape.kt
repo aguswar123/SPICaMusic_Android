@@ -1,11 +1,11 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -21,7 +21,7 @@ internal const val CornerSquircle = "squircle"
 @Composable
 internal fun rememberCornerStyle(): String {
     val prefs = koinInject<PreferencesManager>()
-    val style by prefs.getString(CornerStyleKey, CornerContinuous).collectAsStateWithLifecycle(initialValue = CornerContinuous)
+    val style by prefs.getString(CornerStyleKey, CornerContinuous).collectWarm(CornerStyleKey.name, CornerContinuous)
     return style
 }
 

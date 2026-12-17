@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.annotation.StringRes
 import me.spica27.spicamusic.addons.player.LocalMochyPlayer
 import me.spica27.spicamusic.addons.player.MochyPlayButton
@@ -73,7 +74,7 @@ private fun miniValues(): Map<MiniOpt, Float> {
     val prefs = koinInject<PreferencesManager>()
     return MiniOpt.entries.associateWith { opt ->
         val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
-        flow.collectAsStateWithLifecycle(initialValue = opt.default).value
+        flow.collectWarm(opt.key.name, opt.default).value
     }
 }
 

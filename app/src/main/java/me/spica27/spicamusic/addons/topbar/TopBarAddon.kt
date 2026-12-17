@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.topbar
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.morph.MorphSortSpec
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
@@ -124,7 +125,7 @@ val LocalTopBarHost =
 fun rememberTopBarHost(): TopBarHost {
     val manager = rememberAddonManager()
     val flow = remember(manager) { manager.isActive(TopBarAddon).map<Boolean, Boolean?> { it } }
-    val active by flow.collectAsStateWithLifecycle(initialValue = null)
+    val active by flow.collectWarm("warm_top_bar", null)
     val v = rememberTopValues()
     val viewState = rememberSaveable { mutableIntStateOf(0) }
     val controls = remember(viewState) { TopBarControls(viewState) }

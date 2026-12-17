@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.player
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -15,7 +16,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -77,7 +77,7 @@ internal fun rememberPlayerLayout(): PlayerLayout {
     val values =
         PlayerOpt.entries.associateWith { opt ->
             val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
-            flow.collectAsStateWithLifecycle(initialValue = opt.default).value
+            flow.collectWarm(opt.key.name, opt.default).value
         }
     SideEffect { layout.saved = values }
     return layout

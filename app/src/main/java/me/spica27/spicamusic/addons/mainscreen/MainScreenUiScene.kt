@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.animation.AnimationEntryCard
 import me.spica27.spicamusic.addons.animation.BlurTabs
 import androidx.compose.foundation.background
@@ -154,8 +155,8 @@ internal fun MainScreenUiCanvas() {
     val prefs = koinInject<PreferencesManager>()
     val backStack = LocalBackStack.current
     val scope = rememberCoroutineScope()
-    val savedX by prefs.getFloat(FabXKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
-    val savedY by prefs.getFloat(FabYKey, -1f).collectAsStateWithLifecycle(initialValue = -1f)
+    val savedX by prefs.getFloat(FabXKey, -1f).collectWarm(FabXKey.name, -1f)
+    val savedY by prefs.getFloat(FabYKey, -1f).collectWarm(FabYKey.name, -1f)
     val buttonSize = 56.dp
     // The original pages (Discover / Music / Library). The page is chosen by the bottom bar tabs.
     val homeViewModel: HomeViewModel = koinActivityViewModel()

@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import android.os.Build
 import com.kyant.backdrop.Backdrop
 import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
@@ -119,7 +120,7 @@ private fun barValues(): Map<BarOpt, Float> {
     val prefs = koinInject<PreferencesManager>()
     return BarOpt.entries.associateWith { opt ->
         val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
-        flow.collectAsStateWithLifecycle(initialValue = opt.default).value
+        flow.collectWarm(opt.key.name, opt.default).value
     }
 }
 
@@ -136,15 +137,15 @@ internal fun AddonBottomStack(modifier: Modifier = Modifier) {
 private fun AddonBottomBar() {
     val manager = rememberAddonManager()
     val activeFlow = remember(manager) { manager.isActive(BottomBarAddon) }
-    val active by activeFlow.collectAsStateWithLifecycle(initialValue = false)
+    val active by activeFlow.collectWarm("warm_bottom_bar", false)
     if (!active) return
 
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     val v = barValues()
-    val miniSide by prefs.getFloat(MiniSideKey, 16f).collectAsStateWithLifecycle(initialValue = 16f)
-    val miniBottom by prefs.getFloat(MiniBottomKey, 20f).collectAsStateWithLifecycle(initialValue = 20f)
-    val miniShow by prefs.getFloat(MiniShowKey, 1f).collectAsStateWithLifecycle(initialValue = 1f)
+    val miniSide by prefs.getFloat(MiniSideKey, 16f).collectWarm(MiniSideKey.name, 16f)
+    val miniBottom by prefs.getFloat(MiniBottomKey, 20f).collectWarm(MiniBottomKey.name, 20f)
+    val miniShow by prefs.getFloat(MiniShowKey, 1f).collectWarm(MiniShowKey.name, 1f)
     // The tabs are the original Discover / Music / Library pages. The page lives in HomeViewModel.
     val homeVm: HomeViewModel = koinActivityViewModel()
     val currentPage by homeVm.currentPage.collectAsStateWithLifecycle()

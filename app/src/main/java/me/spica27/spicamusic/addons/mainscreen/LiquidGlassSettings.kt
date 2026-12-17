@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -174,7 +175,7 @@ internal fun rememberGlassValues(opts: List<GlassOpt> = GlassOpt.entries): Map<G
     val prefs = koinInject<PreferencesManager>()
     return opts.associateWith { opt ->
         val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
-        flow.collectAsStateWithLifecycle(initialValue = opt.default).value
+        flow.collectWarm(opt.key.name, opt.default).value
     }
 }
 
@@ -182,7 +183,7 @@ internal fun rememberGlassValues(opts: List<GlassOpt> = GlassOpt.entries): Map<G
 internal fun rememberGlassHighlightStyle(): String {
     val prefs = koinInject<PreferencesManager>()
     val style by prefs.getString(GlassHighlightStyleKey, GlassHighlightDefault)
-        .collectAsStateWithLifecycle(initialValue = GlassHighlightDefault)
+        .collectWarm(GlassHighlightStyleKey.name, GlassHighlightDefault)
     return style
 }
 

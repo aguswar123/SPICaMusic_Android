@@ -2,6 +2,7 @@
 
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.material3.FilterChip
@@ -136,11 +137,11 @@ internal class HazeBars(
 @Composable
 private fun rememberHazeValues(side: String): HazeValues {
     val prefs = koinInject<PreferencesManager>()
-    val enabled by remember(side) { prefs.getFloat(enabledKey(side), 1f) }.collectAsStateWithLifecycle(initialValue = 1f)
+    val enabled by remember(side) { prefs.getFloat(enabledKey(side), 1f) }.collectWarm(enabledKey(side).name, 1f)
     val v =
         HazeOpt.entries.map { opt ->
             val flow = remember(side, opt) { prefs.getFloat(opt.key(side), opt.default) }
-            flow.collectAsStateWithLifecycle(initialValue = opt.default).value
+            flow.collectWarm(opt.key(side).name, opt.default).value
         }
     return HazeValues(
         enabled = enabled > 0.5f,
@@ -158,13 +159,13 @@ private fun rememberHazeValues(side: String): HazeValues {
 internal fun rememberHazeBars(): HazeBars {
     val manager = rememberAddonManager()
     val flow = remember(manager) { manager.isActive(HazeBarsAddon) }
-    val active by flow.collectAsStateWithLifecycle(initialValue = false)
+    val active by flow.collectWarm("warm_haze_bars", false)
     val state = rememberHazeState()
     val top = rememberHazeValues(SideTop)
     val bottom = rememberHazeValues(SideBottom)
     val prefs = koinInject<PreferencesManager>()
-    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectAsStateWithLifecycle(initialValue = 0f)
-    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectAsStateWithLifecycle(initialValue = DefaultScale)
+    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectWarm(QualityKey.name, 0f)
+    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectWarm(QualityScaleKey.name, DefaultScale)
     return remember(active, state, top, bottom, quality, scale) {
         HazeBars(active, state, top, bottom, quality.roundToInt(), scale)
     }
@@ -288,8 +289,8 @@ internal fun HazeBarsSettingsCard() {
     val linked = link > 0.5f
     val top = rememberHazeValues(SideTop)
     val bottom = rememberHazeValues(SideBottom)
-    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectAsStateWithLifecycle(initialValue = 0f)
-    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectAsStateWithLifecycle(initialValue = DefaultScale)
+    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectWarm(QualityKey.name, 0f)
+    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectWarm(QualityScaleKey.name, DefaultScale)
 
     fun HazeValues.of(opt: HazeOpt) =
         when (opt) {

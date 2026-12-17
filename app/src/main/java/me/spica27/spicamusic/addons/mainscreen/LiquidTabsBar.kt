@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -102,7 +103,7 @@ internal fun LiquidTabsBar(
             GlassAccentIos
         } else {
             val flow = remember(accentKey) { prefs.getString(accentKey, GlassAccentIos) }
-            flow.collectAsStateWithLifecycle(initialValue = GlassAccentIos).value
+            flow.collectWarm(accentKey.name, GlassAccentIos).value
         }
     val accent = if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
     // The tabs are the original Discover / Music / Library pages. The page lives in HomeViewModel.

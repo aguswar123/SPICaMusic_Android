@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
@@ -8,7 +9,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.map
 import androidx.datastore.preferences.core.stringPreferencesKey
 import me.spica27.spicamusic.R
@@ -37,7 +37,7 @@ internal val FabYKey = stringPreferencesKey("main_ui_fab_y")
 fun rememberMainScreenUiActive(): Boolean? {
     val manager = rememberAddonManager()
     val flow = remember(manager) { manager.isActive(MainScreenUiAddon).map<Boolean, Boolean?> { it } }
-    val state by flow.collectAsStateWithLifecycle(initialValue = null)
+    val state by flow.collectWarm("warm_main_ui", null)
     return state
 }
 

@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.topbar
 
+import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.morph.IconSwap
 import me.spica27.spicamusic.addons.morph.MorphAddon
@@ -223,7 +224,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
     if (!host.active) return
     val prefs = koinInject<PreferencesManager>()
     val v = rememberTopValues()
-    val style by prefs.getString(TopAnimKey, AnimSlide).collectAsStateWithLifecycle(initialValue = AnimSlide)
+    val style by prefs.getString(TopAnimKey, AnimSlide).collectWarm(TopAnimKey.name, AnimSlide)
     val home: HomeViewModel = koinActivityViewModel()
     val player = LocalPlayerViewModel.current
     val backStack = LocalBackStack.current
@@ -236,7 +237,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
     val ctrl = host.controls
     val addons = rememberAddonManager()
     val morphFlow = remember(addons) { addons.isActive(MorphAddon) }
-    val morphOn by morphFlow.collectAsStateWithLifecycle(initialValue = false)
+    val morphOn by morphFlow.collectWarm("warm_morph", false)
     val colors = MaterialTheme.colorScheme
 
     val td = remember { TabDir().also { it.last = page.ordinal } }
