@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.artistdetail
 
+import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -269,6 +270,8 @@ fun ArtistDetailScreen(artist: Artist) {
 
     val listState = rememberLazyListState()
     val header = remember(listState) { ArtistHeaderState(listState) }
+    // Add-on: the app top bar replaces this header, and the picture only scrolls away.
+    val addonBar = rememberAddonSubBarTop() != null
     val scope = rememberCoroutineScope()
     val overscrollEffect = remember(scope) { IOSOverscrollEffect(scope, Orientation.Vertical) }
     val reducedMotion = LocalReducedMotion.current
@@ -286,7 +289,8 @@ fun ArtistDetailScreen(artist: Artist) {
 
     // 归位：空闲（没在滚、手指没按着）时头部不允许停在半折叠态。
     // 以「空闲时的位置」而非「滚动结束」为触发源：数据增删、窗口尺寸变化让列表被动夹紧时同样会归位
-    LaunchedEffect(header, reducedMotion) {
+    LaunchedEffect(header, reducedMotion, addonBar) {
+        if (addonBar) return@LaunchedEffect
         var settleJob: Job? = null
         snapshotFlow {
             val range = header.rangePx
@@ -553,23 +557,25 @@ fun ArtistDetailScreen(artist: Artist) {
             }
         }
 
-        // ── [L2] 顶栏底色 + 发丝线（随交接浮现）────────────────────────────────
-        val barColor = MaterialTheme.colorScheme.background
-        val hairlineColor = MaterialTheme.colorScheme.outlineVariant
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(statusBarTop + HEADER_HEIGHT)
-                .drawBehind {
-                    val a = handoff()
-                    drawRect(barColor.copy(alpha = a))
-                    drawRect(
-                        color = hairlineColor.copy(alpha = 0.14f * a),
-                        topLeft = Offset(0f, size.height - 1.dp.toPx()),
-                        size = Size(size.width, 1.dp.toPx()),
-                    )
-                },
-        )
+        if (!addonBar) {
+            // ── [L2] 顶栏底色 + 发丝线（随交接浮现）────────────────────────────────
+            val barColor = MaterialTheme.colorScheme.background
+            val hairlineColor = MaterialTheme.colorScheme.outlineVariant
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(statusBarTop + HEADER_HEIGHT)
+                    .drawBehind {
+                        val a = handoff()
+                        drawRect(barColor.copy(alpha = a))
+                        drawRect(
+                            color = hairlineColor.copy(alpha = 0.14f * a),
+                            topLeft = Offset(0f, size.height - 1.dp.toPx()),
+                            size = Size(size.width, 1.dp.toPx()),
+                        )
+                    },
+            )
+        }
 
         // ── [L3] 浮动头像（全部运动收敛在一个 graphicsLayer）─────────────────────
         Box(
@@ -582,7 +588,7 @@ fun ArtistDetailScreen(artist: Artist) {
                     val dockedPx = AVATAR_DOCKED.toPx()
                     val expandedBottom = (avatarTop + avatarExpanded).toPx()
                     val dockedBottom = (statusBarTop + (HEADER_HEIGHT + AVATAR_DOCKED) / 2).toPx()
-                    val dockDistance = expandedBottom - dockedBottom
+                    val dockDistance = if (addonBar) Float.MAX_VALUE else expandedBottom - dockedBottom
 
                     val scrolled = header.scrolledPx
                     val t = (scrolled / dockDistance).coerceIn(0f, 1f)
@@ -620,45 +626,47 @@ fun ArtistDetailScreen(artist: Artist) {
             )
         }
 
-        // ── [L4] 顶栏内容：返回 / 小标题 / 播放 ─────────────────────────────────
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(top = statusBarTop)
-                .height(HEADER_HEIGHT),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { backStack.removeLastOrNull() }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.back),
-                    tint = MaterialTheme.colorScheme.onSurface,
+        if (!addonBar) {
+            // ── [L4] 顶栏内容：返回 / 小标题 / 播放 ─────────────────────────────────
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = statusBarTop)
+                    .height(HEADER_HEIGHT),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = { backStack.removeLastOrNull() }) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.back),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Text(
+                    text = artistName,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .padding(start = DOCKED_TITLE_START, end = Spacing.Small)
+                            .graphicsLayer {
+                                val a = titleReveal()
+                                alpha = a
+                                translationY = (1f - a) * 4.dp.toPx()
+                            },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.W600,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                DockedPlayButton(
+                    playState = playState,
+                    enabled = barRevealed && (content == null || songs.isNotEmpty()),
+                    reveal = titleReveal,
+                    onClick = onPrimaryAction,
+                    modifier = Modifier.padding(end = Spacing.Small),
                 )
             }
-            Text(
-                text = artistName,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .padding(start = DOCKED_TITLE_START, end = Spacing.Small)
-                        .graphicsLayer {
-                            val a = titleReveal()
-                            alpha = a
-                            translationY = (1f - a) * 4.dp.toPx()
-                        },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.W600,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            DockedPlayButton(
-                playState = playState,
-                enabled = barRevealed && (content == null || songs.isNotEmpty()),
-                reveal = titleReveal,
-                onClick = onPrimaryAction,
-                modifier = Modifier.padding(end = Spacing.Small),
-            )
         }
     }
 }

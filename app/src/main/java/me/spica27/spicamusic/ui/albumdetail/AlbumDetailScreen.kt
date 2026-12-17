@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.albumdetail
 
+import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import android.widget.Toast
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -350,52 +351,55 @@ fun AlbumDetailScreen(album: Album) {
         }
 
         // ── [L3] 固定顶栏（背景/标题在折叠尾段浮现）────────────────────────────
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(statusBarTop + HEADER_HEIGHT)
-                .align(Alignment.TopStart),
-        ) {
-            Row(
+        // Add-on: the app top bar replaces this header.
+        if (rememberAddonSubBarTop() == null) {
+            Box(
                 Modifier
                     .fillMaxWidth()
-                    .height(HEADER_HEIGHT)
-                    .align(Alignment.BottomCenter),
-                verticalAlignment = Alignment.CenterVertically,
+                    .height(statusBarTop + HEADER_HEIGHT)
+                    .align(Alignment.TopStart),
             ) {
-                IconButton(
-                    modifier = Modifier,
-                    onClick = { backStack.removeLastOrNull() },
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(HEADER_HEIGHT)
+                        .align(Alignment.BottomCenter),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = stringResource(R.string.back),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                    IconButton(
+                        modifier = Modifier,
+                        onClick = { backStack.removeLastOrNull() },
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = album.title,
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .padding(end = Spacing.ExtraSmall)
+                                .graphicsLayer {
+                                    val a = ((collapseProgress() - 0.6f) / 0.3f).coerceIn(0f, 1f)
+                                    alpha = a
+                                    translationY = (1f - a) * 4.dp.toPx()
+                                },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.W600,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
-                }
-                Text(
-                    text = album.title,
-                    modifier =
-                        Modifier
-                            .weight(1f)
-                            .padding(end = Spacing.ExtraSmall)
-                            .graphicsLayer {
-                                val a = ((collapseProgress() - 0.6f) / 0.3f).coerceIn(0f, 1f)
-                                alpha = a
-                                translationY = (1f - a) * 4.dp.toPx()
-                            },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.W600,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                IconButton(onClick = { backStack.add(AlbumMenuRoute(album)) }) {
-                    Icon(
-                        Icons.Default.MoreVert,
-                        contentDescription = stringResource(R.string.more),
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
+                    IconButton(onClick = { backStack.add(AlbumMenuRoute(album)) }) {
+                        Icon(
+                            Icons.Default.MoreVert,
+                            contentDescription = stringResource(R.string.more),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }

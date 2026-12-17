@@ -1,5 +1,13 @@
 package me.spica27.spicamusic.ui.listeningstats
 
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.PaddingValues
+import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -102,14 +110,8 @@ internal fun ListeningStatsScreen() {
         onStopOrDispose { context.unregisterReceiver(receiver) }
     }
 
-    GroupedPageScaffold(
-        title = stringResource(R.string.listening_stats),
-        navigationIcon = {
-            IconButton(onClick = { backStack.removeLastOrNull() }) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-            }
-        },
-    ) {
+    val addonTop = rememberAddonSubBarTop()
+    val statsBody: LazyListScope.() -> Unit = {
         item(key = "filters", contentType = "filters") {
             ListeningFilters(
                 tab = tab,
@@ -176,6 +178,26 @@ internal fun ListeningStatsScreen() {
             }
         }
         item(key = "addon_bar_space") { AddonBarSpace() } // add-on hook
+    }
+    if (addonTop != null) {
+        // Add-on: the app top bar shows the title, so there is no large title or back button.
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + addonTop),
+                content = statsBody,
+            )
+        }
+    } else {
+        GroupedPageScaffold(
+            title = stringResource(R.string.listening_stats),
+            navigationIcon = {
+                IconButton(onClick = { backStack.removeLastOrNull() }) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                }
+            },
+            content = statsBody,
+        )
     }
 }
 

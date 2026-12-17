@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.ui.playlistdetail
 
+import me.spica27.spicamusic.addons.mainscreen.AddonPlaylistTitle
+import me.spica27.spicamusic.addons.mainscreen.AddonHideTopBar
+import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import me.spica27.spicamusic.addons.mainscreen.AddonHideBars
 import android.annotation.SuppressLint
 import androidx.activity.compose.BackHandler
@@ -225,6 +228,7 @@ fun PlaylistDetailScreen(playlist: Playlist) {
     val sortModeLimitExceeded by viewModel.sortModeLimitExceeded.collectAsStateWithLifecycle()
     val isMultiSelectMode by viewModel.isMultiSelectMode.collectAsStateWithLifecycle()
     AddonHideBars(isMultiSelectMode) // add-on hook
+    val addonBar = rememberAddonSubBarTop() != null
     val selectedSongs by viewModel.selectedSongs.collectAsStateWithLifecycle()
     val playlistDeleted by viewModel.playlistDeleted.collectAsStateWithLifecycle()
 
@@ -237,6 +241,7 @@ fun PlaylistDetailScreen(playlist: Playlist) {
     val haptics = LocalHapticFeedback.current
 
     val displayName = currentPlaylist?.playlistName ?: playlist.playlistName
+    AddonPlaylistTitle(displayName)
 
     // 歌单确实为空（区别于"首屏还没加载完"）：空态提示与搜索入口都以它为准
     val isPlaylistEmpty =
@@ -562,81 +567,87 @@ fun PlaylistDetailScreen(playlist: Playlist) {
             animationSpec = tween(200),
             label = "modeBarAlpha",
         )
-        val topBarBg = MaterialTheme.colorScheme.background
-        val hairlineColor = MaterialTheme.colorScheme.outlineVariant
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(statusBarTop + HEADER_HEIGHT)
-                .align(Alignment.TopStart)
-                .drawBehind {
-                    val scrollAlpha = ((collapseProgress() - 0.55f) / 0.45f).coerceIn(0f, 1f)
-                    val bgAlpha = maxOf(scrollAlpha, modeBarAlpha)
-                    drawRect(topBarBg.copy(alpha = bgAlpha))
-                    // 折叠完成后浮现的底部发丝线（搜索态由覆盖层自己绘制）
-                    if (!isSearchMode) {
-                        drawRect(
-                            color = hairlineColor.copy(alpha = 0.14f * bgAlpha),
-                            topLeft =
-                                androidx.compose.ui.geometry
-                                    .Offset(0f, size.height - 1.dp.toPx()),
-                            size = Size(size.width, 1.dp.toPx()),
-                        )
+        // Add-on: the app top bar replaces the browse header. Search and sort keep their own bar,
+        // and the app top bar steps aside while they are open.
+        val ownTopBar = !addonBar || topBarState != TopBarState.Browse
+        AddonHideTopBar(addonBar && topBarState != TopBarState.Browse)
+        if (ownTopBar) {
+            val topBarBg = MaterialTheme.colorScheme.background
+            val hairlineColor = MaterialTheme.colorScheme.outlineVariant
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(statusBarTop + HEADER_HEIGHT)
+                    .align(Alignment.TopStart)
+                    .drawBehind {
+                        val scrollAlpha = ((collapseProgress() - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                        val bgAlpha = maxOf(scrollAlpha, modeBarAlpha)
+                        drawRect(topBarBg.copy(alpha = bgAlpha))
+                        // 折叠完成后浮现的底部发丝线（搜索态由覆盖层自己绘制）
+                        if (!isSearchMode) {
+                            drawRect(
+                                color = hairlineColor.copy(alpha = 0.14f * bgAlpha),
+                                topLeft =
+                                    androidx.compose.ui.geometry
+                                        .Offset(0f, size.height - 1.dp.toPx()),
+                                size = Size(size.width, 1.dp.toPx()),
+                            )
+                        }
+                    },
+            ) {
+                AnimatedContent(
+                    targetState = topBarState,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .height(HEADER_HEIGHT)
+                            .align(Alignment.BottomCenter),
+                    transitionSpec = { materialSharedAxisZ(forward = true) },
+                    label = "playlistTopBar",
+                ) { state ->
+                    when (state) {
+                        TopBarState.Browse ->
+                            BrowseTopBar(
+                                title = displayName,
+                                collapseProgress = collapseProgress,
+                                showSearchAction = !isMultiSelectMode && !isPlaylistEmpty,
+                                onBack = { backStack.removeLastOrNull() },
+                                onSearch = viewModel::enterSearchMode,
+                                onMore = { anchor ->
+                                    backStack.add(
+                                        PlaylistOptionsRoute(
+                                            playlistName = displayName,
+                                            isMultiSelectMode = isMultiSelectMode,
+                                            isPlaylistEmpty = isPlaylistEmpty,
+                                            playlistId = playlist.playlistId ?: 0L,
+                                            onSelectAll = viewModel::selectAll,
+                                            onDeselectAll = viewModel::deselectAll,
+                                            onEnterSortMode = viewModel::enterSortMode,
+                                            onToggleMultiSelectMode = viewModel::toggleMultiSelectMode,
+                                            onRename = viewModel::renamePlaylist,
+                                            onDelete = viewModel::deletePlaylist,
+                                            anchor = anchor,
+                                        ),
+                                    )
+                                },
+                            )
+
+                        TopBarState.Search ->
+                            SearchTopBar(
+                                keyword = viewModel.searchKeyword.collectAsStateWithLifecycle().value,
+                                focusRequester = searchFocusRequester,
+                                onKeywordChange = viewModel::updateSearchKeyword,
+                                onClear = { viewModel.updateSearchKeyword("") },
+                                onBack = { exitSearch() },
+                                onImeSearch = { keyboardController?.hide() },
+                            )
+
+                        TopBarState.Sort ->
+                            SortTopBar(
+                                onCancel = viewModel::cancelSortMode,
+                                onDone = viewModel::finishSortMode,
+                            )
                     }
-                },
-        ) {
-            AnimatedContent(
-                targetState = topBarState,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .height(HEADER_HEIGHT)
-                        .align(Alignment.BottomCenter),
-                transitionSpec = { materialSharedAxisZ(forward = true) },
-                label = "playlistTopBar",
-            ) { state ->
-                when (state) {
-                    TopBarState.Browse ->
-                        BrowseTopBar(
-                            title = displayName,
-                            collapseProgress = collapseProgress,
-                            showSearchAction = !isMultiSelectMode && !isPlaylistEmpty,
-                            onBack = { backStack.removeLastOrNull() },
-                            onSearch = viewModel::enterSearchMode,
-                            onMore = { anchor ->
-                                backStack.add(
-                                    PlaylistOptionsRoute(
-                                        playlistName = displayName,
-                                        isMultiSelectMode = isMultiSelectMode,
-                                        isPlaylistEmpty = isPlaylistEmpty,
-                                        playlistId = playlist.playlistId ?: 0L,
-                                        onSelectAll = viewModel::selectAll,
-                                        onDeselectAll = viewModel::deselectAll,
-                                        onEnterSortMode = viewModel::enterSortMode,
-                                        onToggleMultiSelectMode = viewModel::toggleMultiSelectMode,
-                                        onRename = viewModel::renamePlaylist,
-                                        onDelete = viewModel::deletePlaylist,
-                                        anchor = anchor,
-                                    ),
-                                )
-                            },
-                        )
-
-                    TopBarState.Search ->
-                        SearchTopBar(
-                            keyword = viewModel.searchKeyword.collectAsStateWithLifecycle().value,
-                            focusRequester = searchFocusRequester,
-                            onKeywordChange = viewModel::updateSearchKeyword,
-                            onClear = { viewModel.updateSearchKeyword("") },
-                            onBack = { exitSearch() },
-                            onImeSearch = { keyboardController?.hide() },
-                        )
-
-                    TopBarState.Sort ->
-                        SortTopBar(
-                            onCancel = viewModel::cancelSortMode,
-                            onDone = viewModel::finishSortMode,
-                        )
                 }
             }
         }

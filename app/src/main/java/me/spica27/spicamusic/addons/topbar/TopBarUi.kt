@@ -419,3 +419,66 @@ fun MusicViewMenu(
             }
     }
 }
+
+/** An empty round button of the top bar. The sub pages have no actions on it yet. */
+@Composable
+private fun TopEmptyCircle(
+    size: Dp,
+    shape: Shape,
+) {
+    val colors = MaterialTheme.colorScheme
+    val glassBackdrop = LocalGlassBackdrop.current
+    val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
+    if (lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        LiquidButton(
+            onClick = {},
+            backdrop = glassBackdrop,
+            modifier = Modifier.size(size),
+            shape = { shape },
+            surfaceColor = colors.surfaceContainerHigh,
+        ) {}
+        return
+    }
+    Box(
+        Modifier
+            .size(size)
+            .shadow(3.dp, shape)
+            .clip(shape)
+            .background(colors.surfaceContainerHigh)
+            .border(1.dp, colors.onSurface.copy(alpha = 0.12f), shape),
+    )
+}
+
+/** The top bar of the Artist, Album, Favourites, Playlist and Listening Stats pages: title only. */
+@Composable
+fun SubPageTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+) {
+    val v = rememberTopValues()
+    val h = v.getValue(TopOpt.Height).dp
+    val shape = RoundedCornerShape((10f + (v.getValue(TopOpt.Height) / 2f - 10f) * v.getValue(TopOpt.Round) / 100f).dp)
+    Row(
+        modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .padding(start = v.getValue(TopOpt.Side).dp, top = v.getValue(TopOpt.TopGap).dp, end = v.getValue(TopOpt.Side).dp)
+            .height(h),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(v.getValue(TopOpt.Gap).dp),
+    ) {
+        TopEmptyCircle(h, shape)
+        Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+        TopEmptyCircle(h, shape)
+    }
+}

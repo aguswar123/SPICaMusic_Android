@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.favorite
 
+import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import me.spica27.spicamusic.addons.mainscreen.AddonHideBars
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -371,15 +372,18 @@ private fun FavoriteScreenContent() {
             }
         }
 
-        FavoriteTopBar(
-            title = stringResource(R.string.favorites_title),
-            listState = listState,
-            solid = mastheadGone,
-            showPlayAll = mastheadGone && songCount > 0 && !isMultiSelectMode,
-            onPlayAll = { viewModel.playAllSongs() },
-            onBack = { backStack.removeLastOrNull() },
-            modifier = Modifier.align(Alignment.TopStart),
-        )
+        // Add-on: the app top bar replaces this header.
+        if (rememberAddonSubBarTop() == null) {
+            FavoriteTopBar(
+                title = stringResource(R.string.favorites_title),
+                listState = listState,
+                solid = mastheadGone,
+                showPlayAll = mastheadGone && songCount > 0 && !isMultiSelectMode,
+                onPlayAll = { viewModel.playAllSongs() },
+                onBack = { backStack.removeLastOrNull() },
+                modifier = Modifier.align(Alignment.TopStart),
+            )
+        }
 
         AnimatedVisibility(
             visible = isMultiSelectMode,
