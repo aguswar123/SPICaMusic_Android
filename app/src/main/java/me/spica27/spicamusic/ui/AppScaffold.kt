@@ -5,6 +5,7 @@ import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import me.spica27.spicamusic.addons.animation.instantTransform
 import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
 import me.spica27.spicamusic.addons.morph.MorphDemoButton
+import me.spica27.spicamusic.addons.morph.liquid.AddonLiquidMorphHost
 import me.spica27.spicamusic.addons.debug.DebugRecorderOverlay
 import android.app.Activity
 import androidx.compose.animation.SharedTransitionLayout
@@ -119,6 +120,7 @@ fun AppScaffold() {
         ) {
             // 页面层单独提供模糊源，避免对话框采样到自身。
             // Add-on hook: the permanent bottom bar and mini player sit above all pages.
+            AddonLiquidMorphHost { // add-on hook: Liquid Morph host layer, closed below
             AddonAppChrome(Modifier.fillMaxSize().liquidGlassSource(dialogHazeState)) {
                 SharedTransitionLayout {
                     // Add-on hook: with the default page animations off, screens change instantly.
@@ -145,6 +147,7 @@ fun AppScaffold() {
             }
             MorphDemoButton() // add-on hook: floating Morph test button
             DebugRecorderOverlay() // add-on hook: floating debug record button
+            } // end of the Liquid Morph host
         }
     }
 }
