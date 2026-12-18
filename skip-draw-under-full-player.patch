@@ -1,0 +1,138 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 3259138..013b952 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import androidx.compose.ui.draw.drawWithContent
+ import me.spica27.spicamusic.ui.navigation.SettingsRoute
+ import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.ui.unit.Dp
+@@ -154,21 +155,25 @@ fun AddonAppChrome(
+     val topShown = shown && route is HomeRoute
+ 
+     Box(modifier) {
+-        Box(
+-            Modifier
+-                .fillMaxSize()
+-                // Pages are only recorded for blur and glass while the bars are on screen.
+-                .then(if (shown && glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
+-                .then(if (shown) Modifier.hazeBarsSource(hazeBars) else Modifier)
+-                .background(MaterialTheme.colorScheme.background),
+-        ) {
+-            CompositionLocalProvider(
+-                LocalAppChrome provides chrome,
+-                LocalAppTopBarHost provides topBarHost,
+-            ) { content() }
++        // The full player is opaque from edge to edge. While it is up, the pages and bars under it
++        // are not drawn, so their blur and glass cost no GPU time. They stay composed and current.
++        Box(Modifier.fillMaxSize().drawWithContent { if (!mochy.coversScreen) drawContent() }) {
++            Box(
++                Modifier
++                    .fillMaxSize()
++                    // Pages are only recorded for blur and glass while the bars are on screen.
++                    .then(if (shown && glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
++                    .then(if (shown) Modifier.hazeBarsSource(hazeBars) else Modifier)
++                    .background(MaterialTheme.colorScheme.background),
++            ) {
++                CompositionLocalProvider(
++                    LocalAppChrome provides chrome,
++                    LocalAppTopBarHost provides topBarHost,
++                ) { content() }
++            }
++            if (active) AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown)
+         }
+         if (active) {
+-            AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown)
+             CompositionLocalProvider(LocalMochyPlayer provides mochy) { MochyPlayerOverlay(mochy) }
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+index fe428dd..5b1247c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+@@ -1,5 +1,10 @@
+ package me.spica27.spicamusic.addons.morph
+ 
++import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
++import androidx.compose.runtime.derivedStateOf
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.foundation.layout.statusBars
++import androidx.compose.foundation.layout.WindowInsets
+ import android.os.Build
+ import android.graphics.Shader
+ import android.graphics.RenderEffect
+@@ -151,8 +156,17 @@ private fun ImageView.setSwapBlur(radius: Float) {
+  * the player or another screen covers the Music page.
+  */
+ @Composable
+-private fun isMorphSortCovered(): Boolean =
+-    LocalMochyPlayer.current?.visible == true || LocalBackStack.current.lastOrNull() !is HomeRoute
++private fun isMorphSortCovered(): Boolean {
++    val player = LocalMochyPlayer.current
++    val density = LocalDensity.current
++    // Where the button ends. The player only hides it once its top edge has reached the button,
++    // so the button no longer vanishes while the player is still small.
++    val buttonBottom = WindowInsets.statusBars.getTop(density) + with(density) { LocalTopBarHost.current.contentTop.toPx() }
++    val coveredByPlayer by remember(player, buttonBottom) {
++        derivedStateOf { player != null && player.sheetTop <= buttonBottom }
++    }
++    return coveredByPlayer || LocalBackStack.current.lastOrNull() !is HomeRoute
++}
+ 
+ /** The glass trigger button with the Morph menu. Used by the Music sort button and the demo button. */
+ @Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+index 05c1dd0..ef9e438 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.player
+ 
+ // Open / close motion and layout modelled on Mochy Music's Flagship player (GPL-3.0). See NOTICE.md.
+ 
++import androidx.compose.runtime.SideEffect
+ import android.app.Activity
+ import android.content.Context
+ import android.media.AudioManager
+@@ -130,6 +131,7 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
+     LaunchedEffect(item == null) { if (item == null) state.close() }
+     val layout = rememberPlayerLayout()
+     var editing by remember { mutableStateOf(false) }
++    SideEffect { state.editing = editing }
+ 
+     BackHandler(enabled = state.expanded) { state.close() }
+     BackHandler(enabled = editing) { editing = false }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
+index 24fc589..c1e6ec3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.player
+ 
++import androidx.compose.ui.util.lerp
+ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.spring
+ import androidx.compose.runtime.Stable
+@@ -35,12 +36,21 @@ internal class MochyPlayerState(
+     var titleSize by mutableFloatStateOf(16f)
+     var icon by mutableFloatStateOf(24f)
+ 
++    /** The player is shrunk to make room for its settings, so the page shows around it. */
++    var editing by mutableStateOf(false)
++
+     /** Where the player was last sent. */
+     var expanded by mutableStateOf(false)
+         private set
+ 
+     val visible by derivedStateOf { expanded || progress.value > 0.001f }
+ 
++    /** The full player is up and hides everything behind it. */
++    val coversScreen by derivedStateOf { expanded && !editing && progress.value >= 0.999f }
++
++    /** Top edge of the sheet in px, or a huge value while the player is closed. */
++    val sheetTop by derivedStateOf { if (!visible) Float.MAX_VALUE else lerp(pill.top, 0f, progress.value) }
++
+     private var held = 0f
+ 
+     fun open() {

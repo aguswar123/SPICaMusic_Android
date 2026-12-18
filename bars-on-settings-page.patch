@@ -1,0 +1,65 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 969264c..3259138 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.ui.navigation.SettingsRoute
+ import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.ui.unit.Dp
+ import me.spica27.spicamusic.addons.topbar.TopBarOverlay
+@@ -73,7 +74,8 @@ private fun showsBars(route: ScreenRoute?) =
+         route is FavoriteRoute ||
+         route is PlaylistDetailRoute ||
+         route is AllPlaylistsRoute ||
+-        route is ListeningStatsRoute
++        route is ListeningStatsRoute ||
++        route is SettingsRoute
+ 
+ /** Leaves every other page and dialog, back to the main screen. */
+ internal fun AppNavigator.returnHome() {
+@@ -117,6 +119,10 @@ fun AddonHideBars(hide: Boolean) {
+     }
+ }
+ 
++/** Bottom space of a page's list: [default] normally, enough to clear the bars with the add-on. */
++@Composable
++fun addonBarBottom(default: Dp): Dp = if (rememberMainScreenUiActive() == true) 200.dp else default
++
+ /** Empty space at the end of a page, so its last rows can scroll above the bars. */
+ @Composable
+ fun AddonBarSpace() {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index 7aad0f3..c9b9e6f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -243,7 +243,7 @@ private fun AddonBottomBar() {
+                 items = dotsItems,
+                 onSelect = {
+                     when (it) {
+-                        "settings" -> backStack.add(SettingsRoute)
++                        "settings" -> if (backStack.lastScreenOrNull() !is SettingsRoute) backStack.add(SettingsRoute)
+                         "playlist" -> chrome?.playlistMenu?.invoke()
+                     }
+                 },
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
+index cd492b1..fc23138 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/settings/SettingsScene.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.ui.settings
+ 
++import me.spica27.spicamusic.addons.mainscreen.addonBarBottom
+ import androidx.compose.animation.AnimatedVisibility
+ import androidx.compose.animation.animateColorAsState
+ import androidx.compose.animation.core.animateFloatAsState
+@@ -154,7 +155,7 @@ fun SettingsScreen() {
+             contentPadding =
+                 PaddingValues(
+                     top = statusBarTop + 56.dp,
+-                    bottom = 96.dp,
++                    bottom = addonBarBottom(96.dp),
+                 ),
+             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
+             overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
