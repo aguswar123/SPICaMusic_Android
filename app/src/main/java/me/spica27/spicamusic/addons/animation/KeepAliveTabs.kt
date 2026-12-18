@@ -77,7 +77,9 @@ internal fun <T : Enum<T>> KeepAliveTabs(
                 withFrameNanos {}
                 withFrameNanos {}
             }
+            DebugLog.event("tabs", "animation start ${anim.time.toInt()}ms blur=${anim.blur} zoom=${anim.zoom}")
             progress.animateTo(1f, tween(anim.time.toInt(), easing = LinearEasing))
+            DebugLog.event("tabs", "animation end")
             state.from = null
             finished++
         }
