@@ -1,0 +1,585 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt
+new file mode 100644
+index 0000000..dfb543e
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt
+@@ -0,0 +1,137 @@
++package me.spica27.spicamusic.addons.animation
++
++import android.os.Build
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.CubicBezierEasing
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.runtime.withFrameNanos
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.BlurEffect
++import androidx.compose.ui.graphics.TileMode
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.layout.layout
++import androidx.compose.ui.unit.dp
++
++/**
++ * True inside the kept-alive tab pages (Main screen UI). Items inside a page then do not rise,
++ * fade or move; the pages read this where they use animateItem / entrance.
++ */
++val LocalStillPages = staticCompositionLocalOf { false }
++
++/**
++ * True for the tab page that is on screen. Hidden pages stay composed, so they read this to
++ * stay quiet (no toasts, no top bar requests, no refresh). Default true = original behaviour.
++ */
++val LocalPageVisible = compositionLocalOf { true }
++
++private class TabState<T>(var to: T) {
++    var from: T? = null
++}
++
++private val TabEase = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
++
++/**
++ * Keeps every tab page that was opened alive. Switching only changes which page is placed:
++ * a hidden page is not measured, drawn or touched, and is never rebuilt, so a switch is an
++ * instant snap. With "tabs animation" on, only the blur / zoom runs between the two pages.
++ */
++@Composable
++internal fun <T : Enum<T>> KeepAliveTabs(
++    page: T,
++    all: List<T>,
++    content: @Composable (T) -> Unit,
++) {
++    val anim = rememberTabsAnimation()
++    val state = remember { TabState(page) }
++    // Pages are built the first time they are opened, then kept.
++    val created = remember { HashSet<T>().apply { add(page) } }
++    var fresh = false
++    if (state.to != page) {
++        fresh = created.add(page)
++        state.from = if (anim.on) state.to else null
++        state.to = page
++    }
++    val builtNow = fresh
++    val progress = remember(page) { Animatable(if (state.from == null) 1f else 0f) }
++    var finished by remember { mutableIntStateOf(0) }
++    LaunchedEffect(page) {
++        if (state.from != null) {
++            // A page that is opened for the first time is built invisibly for two frames first.
++            if (builtNow) {
++                withFrameNanos {}
++                withFrameNanos {}
++            }
++            progress.animateTo(1f, tween(anim.time.toInt(), easing = LinearEasing))
++            state.from = null
++            finished++
++        }
++    }
++    // Read so the old page is hidden when the motion ends.
++    finished.let {}
++    val from = state.from
++    CompositionLocalProvider(LocalEntranceOff provides true, LocalStillPages provides true) {
++        Box(Modifier.fillMaxSize()) {
++            all.forEach { p ->
++                if (p in created) {
++                    key(p.name) {
++                        val isTarget = p == state.to
++                        val leaving = p == from
++                        val shown = isTarget || leaving
++                        CompositionLocalProvider(LocalPageVisible provides isTarget) {
++                            Box(
++                                Modifier
++                                    .layout { measurable, constraints ->
++                                        if (shown) {
++                                            val placeable = measurable.measure(constraints)
++                                            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
++                                        } else {
++                                            // Hidden: not measured, drawn or hit-tested.
++                                            layout(0, 0) {}
++                                        }
++                                    }.fillMaxSize()
++                                    .graphicsLayer {
++                                        val t = progress.value
++                                        var amount = 0f
++                                        if (t < 1f) {
++                                            amount =
++                                                if (anim.style == TabsStyleOneByOne) {
++                                                    if (leaving) (t * 2f).coerceAtMost(1f) else ((1f - t) * 2f).coerceAtMost(1f)
++                                                } else {
++                                                    if (leaving) TabEase.transform(t) else 1f - TabEase.transform(t)
++                                                }
++                                        }
++                                        alpha = 1f - amount
++                                        val scale = 1f + amount * anim.zoom / 100f * (if (leaving) 1f else -1f)
++                                        scaleX = scale
++                                        scaleY = scale
++                                        val radius = amount * anim.blur.dp.toPx() * 1.73f
++                                        renderEffect =
++                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radius > 0.5f) {
++                                                BlurEffect(radius, radius, TileMode.Clamp)
++                                            } else {
++                                                null
++                                            }
++                                    },
++                            ) {
++                                content(p)
++                            }
++                        }
++                    }
++                }
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+index 9050c70..f759691 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MainScreenUiScene.kt
+@@ -3,7 +3,7 @@ package me.spica27.spicamusic.addons.mainscreen
+ import me.spica27.spicamusic.addons.topbar.TopBarHost
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import me.spica27.spicamusic.addons.animation.AnimationEntryCard
+-import me.spica27.spicamusic.addons.animation.BlurTabs
++import me.spica27.spicamusic.addons.animation.KeepAliveTabs
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.gestures.detectDragGestures
+@@ -177,7 +177,7 @@ private fun AddonPages(
+ ) {
+     val backStack = LocalBackStack.current
+     val currentPage by homeViewModel.currentPage.collectAsStateWithLifecycle()
+-    BlurTabs(currentPage) { page ->
++    KeepAliveTabs(currentPage, HomePage.entries) { page ->
+         pageStateHolder.SaveableStateProvider(page) {
+             when (page) {
+                 HomePage.Finder -> FinderPage(bottomContentPadding = bottomInset)
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/FinderPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/FinderPage.kt
+index dead0dd..65c77ee 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/FinderPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/FinderPage.kt
+@@ -49,6 +49,8 @@ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.filled.Settings
+ import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material3.HorizontalDivider
++import me.spica27.spicamusic.addons.animation.LocalPageVisible
++import me.spica27.spicamusic.addons.animation.LocalStillPages
+ import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+@@ -123,6 +125,9 @@ private val ItemPlacementSpec: FiniteAnimationSpec<IntOffset> =
+ 
+ @Composable
+ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
++    // Add-on hook (kept-alive tabs): items stay still, and only the visible page acts.
++    val stillPages = LocalStillPages.current
++    val pageVisible = LocalPageVisible.current
+     val backStack = LocalBackStack.current
+     val homeViewModel: HomeViewModel = koinActivityViewModel()
+     val playerViewModel = LocalPlayerViewModel.current
+@@ -137,15 +142,16 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+ 
+     val frequentPlaylistName = stringResource(R.string.finder_frequent_playlist_name)
+ 
+-    LaunchedEffect(snackbarMessage) {
++    LaunchedEffect(snackbarMessage, pageVisible) {
++        if (!pageVisible) return@LaunchedEffect
+         val message = snackbarMessage ?: return@LaunchedEffect
+         Toast.makeText(App.getInstance(), message, Toast.LENGTH_SHORT).show()
+         homeViewModel.clearSnackbar()
+     }
+ 
+-    LaunchedEffect(Unit) { homeViewModel.refreshWeeklyStats() }
++    LaunchedEffect(pageVisible) { if (pageVisible) homeViewModel.refreshWeeklyStats() }
+ 
+-    var playEntrance by remember { mutableStateOf(true) }
++    var playEntrance by remember { mutableStateOf(!stillPages) }
+     LaunchedEffect(Unit) {
+         if (playEntrance) {
+             delay(1400)
+@@ -213,9 +219,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+                         modifier =
+                             Modifier
+                                 .animateItem(
+-                                    fadeInSpec = ListItemFadeInSpec,
++                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                                     placementSpec = null,
+-                                    fadeOutSpec = ListItemFadeOutSpec,
++                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                                 ).entrance(order = 2, play = playEntrance),
+                     )
+                 }
+@@ -230,9 +236,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+                         modifier =
+                             Modifier
+                                 .animateItem(
+-                                    fadeInSpec = ListItemFadeInSpec,
++                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                                     placementSpec = null,
+-                                    fadeOutSpec = ListItemFadeOutSpec,
++                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                                 ).entrance(order = 3, play = playEntrance),
+                     )
+                 }
+@@ -263,9 +269,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+                         modifier =
+                             Modifier
+                                 .animateItem(
+-                                    fadeInSpec = ListItemFadeInSpec,
++                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                                     placementSpec = null,
+-                                    fadeOutSpec = ListItemFadeOutSpec,
++                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                                 ).entrance(order = 3, play = playEntrance),
+                     )
+                 }
+@@ -289,9 +295,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+                     modifier =
+                         Modifier
+                             .animateItem(
+-                                fadeInSpec = ListItemFadeInSpec,
+-                                placementSpec = ItemPlacementSpec,
+-                                fadeOutSpec = ListItemFadeOutSpec,
++                                fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
++                                placementSpec = if (stillPages) null else ItemPlacementSpec,
++                                fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                             ).padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
+                             .padding(top = Spacing.ExtraLarge),
+                 )
+@@ -306,9 +312,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+                     onClick = { homeViewModel.navigateToPage(HomePage.Library) },
+                     modifier =
+                         Modifier.animateItem(
+-                            fadeInSpec = ListItemFadeInSpec,
+-                            placementSpec = ItemPlacementSpec,
+-                            fadeOutSpec = ListItemFadeOutSpec,
++                            fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
++                            placementSpec = if (stillPages) null else ItemPlacementSpec,
++                            fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                         ),
+                 )
+             }
+@@ -322,9 +328,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+                     onClick = { homeViewModel.navigateToPage(HomePage.Music) },
+                     modifier =
+                         Modifier.animateItem(
+-                            fadeInSpec = ListItemFadeInSpec,
+-                            placementSpec = ItemPlacementSpec,
+-                            fadeOutSpec = ListItemFadeOutSpec,
++                            fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
++                            placementSpec = if (stillPages) null else ItemPlacementSpec,
++                            fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                         ),
+                 )
+             }
+@@ -338,9 +344,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+                     onClick = { backStack.add(SettingsRoute) },
+                     modifier =
+                         Modifier.animateItem(
+-                            fadeInSpec = ListItemFadeInSpec,
+-                            placementSpec = ItemPlacementSpec,
+-                            fadeOutSpec = ListItemFadeOutSpec,
++                            fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
++                            placementSpec = if (stillPages) null else ItemPlacementSpec,
++                            fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                         ),
+                 )
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/LibraryPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/LibraryPage.kt
+index 1d8b027..fff3d18 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/LibraryPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/LibraryPage.kt
+@@ -53,6 +53,8 @@ import androidx.compose.material.icons.filled.PlayArrow
+ import androidx.compose.material.icons.filled.Scanner
+ import androidx.compose.material.icons.rounded.MusicNote
+ import androidx.compose.material3.HorizontalDivider
++import me.spica27.spicamusic.addons.animation.LocalPageVisible
++import me.spica27.spicamusic.addons.animation.LocalStillPages
+ import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+@@ -139,6 +141,9 @@ private val PlaylistPlacementSpec: FiniteAnimationSpec<IntOffset> =
+ 
+ @Composable
+ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
++    // Add-on hook (kept-alive tabs): items stay still, and only the visible page acts.
++    val stillPages = LocalStillPages.current
++    val pageVisible = LocalPageVisible.current
+     val backStack = LocalBackStack.current
+     val viewModel: LibraryPageViewModel = koinActivityViewModel()
+     val homeViewModel: HomeViewModel = koinActivityViewModel()
+@@ -154,13 +159,14 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
+         }
+     val favoritePlaylistName = stringResource(R.string.finder_favorites_playlist_name)
+ 
+-    LaunchedEffect(snackbarMessage) {
++    LaunchedEffect(snackbarMessage, pageVisible) {
++        if (!pageVisible) return@LaunchedEffect
+         val message = snackbarMessage ?: return@LaunchedEffect
+         Toast.makeText(App.getInstance(), message, Toast.LENGTH_SHORT).show()
+         homeViewModel.clearSnackbar()
+     }
+ 
+-    var playEntrance by remember { mutableStateOf(true) }
++    var playEntrance by remember { mutableStateOf(!stillPages) }
+     LaunchedEffect(Unit) {
+         if (playEntrance) {
+             delay(1400)
+@@ -252,9 +258,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
+                     modifier =
+                         Modifier
+                             .animateItem(
+-                                fadeInSpec = ListItemFadeInSpec,
++                                fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                                 placementSpec = null,
+-                                fadeOutSpec = ListItemFadeOutSpec,
++                                fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                             ).padding(horizontal = pageGutter)
+                             .padding(top = Spacing.ExtraLarge),
+                 )
+@@ -266,9 +272,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
+                         modifier =
+                             Modifier
+                                 .animateItem(
+-                                    fadeInSpec = ListItemFadeInSpec,
++                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                                     placementSpec = null,
+-                                    fadeOutSpec = ListItemFadeOutSpec,
++                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                                 ).padding(horizontal = pageGutter)
+                                 .padding(top = Spacing.Medium),
+                     )
+@@ -300,9 +306,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
+                         modifier =
+                             Modifier
+                                 .animateItem(
+-                                    fadeInSpec = ListItemFadeInSpec,
++                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                                     placementSpec = null,
+-                                    fadeOutSpec = ListItemFadeOutSpec,
++                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                                 ).padding(horizontal = pageGutter)
+                                 .padding(top = Spacing.Medium),
+                     )
+@@ -330,9 +336,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
+                             Modifier
+                                 .fillMaxWidth()
+                                 .animateItem(
+-                                    fadeInSpec = ListItemFadeInSpec,
++                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                                     placementSpec = null,
+-                                    fadeOutSpec = ListItemFadeOutSpec,
++                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                                 ).padding(horizontal = pageGutter),
+                     )
+                 }
+@@ -348,9 +354,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
+                 ) { index, item ->
+                     val rowModifier =
+                         Modifier.animateItem(
+-                            fadeInSpec = ListItemFadeInSpec,
+-                            placementSpec = PlaylistPlacementSpec,
+-                            fadeOutSpec = ListItemFadeOutSpec,
++                            fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
++                            placementSpec = if (stillPages) null else PlaylistPlacementSpec,
++                            fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
+                         )
+                     PlaylistRow(
+                         item = item,
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 9ce907f..6affc8d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -76,6 +76,8 @@ import androidx.compose.material.icons.filled.Schedule
+ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.filled.SortByAlpha
+ import androidx.compose.material.icons.rounded.MusicNote
++import me.spica27.spicamusic.addons.animation.LocalPageVisible
++import me.spica27.spicamusic.addons.animation.LocalStillPages
+ import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.MaterialTheme
+@@ -322,8 +324,11 @@ fun MusicPage(
+     val playerViewModel = LocalPlayerViewModel.current
+     // Add-on hook (Top bar): when it is on, the bar replaces the masthead and the toolbar.
+     val topBarHost = LocalTopBarHost.current
++    // Add-on hook (kept-alive tabs): items stay still, and only the visible page acts.
++    val stillPages = LocalStillPages.current
++    val pageVisible = LocalPageVisible.current
+     val reducedMotion = LocalReducedMotion.current
+-    val itemPlacementSpec = if (reducedMotion) null else ItemPlacementSpringSpec
++    val itemPlacementSpec = if (reducedMotion || stillPages) null else ItemPlacementSpringSpec
+ 
+     val allSongs by homeViewModel.allSongs.collectAsStateWithLifecycle()
+     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
+@@ -357,8 +362,8 @@ fun MusicPage(
+     val searchTransition = updateTransition(isSearchMode, label = "musicSearchMode")
+ 
+     // 刊头与工具栏只在首屏入场；列表在每次切换分类时重新入场。
+-    var playEntrance by remember { mutableStateOf(true) }
+-    var playItemEntrance by remember { mutableStateOf(true) }
++    var playEntrance by remember { mutableStateOf(!stillPages) }
++    var playItemEntrance by remember { mutableStateOf(!stillPages) }
+     var itemEntranceReplayKey by remember { mutableIntStateOf(0) }
+     LaunchedEffect(itemEntranceReplayKey) {
+         delay(ENTRANCE_GATE_MILLIS)
+@@ -366,7 +371,7 @@ fun MusicPage(
+         playItemEntrance = false
+     }
+     val itemEntranceOrderBase = if (itemEntranceReplayKey == 0) ENTRANCE_ORDER_ITEM_BASE else 0
+-    val itemFadeInSpec = if (playItemEntrance) null else ItemFadeInSpec
++    val itemFadeInSpec = if (playItemEntrance || stillPages) null else ItemFadeInSpec
+ 
+     fun selectTab(tab: MusicBrowserTab) {
+         if (tab == selectedTab) {
+@@ -374,7 +379,7 @@ fun MusicPage(
+             return
+         }
+         playEntrance = false
+-        playItemEntrance = true
++        playItemEntrance = !stillPages
+         itemEntranceReplayKey++
+         if (isSearchMode) {
+             searchGridState.requestScrollToItem(0)
+@@ -452,7 +457,7 @@ fun MusicPage(
+         playItemEntrance = false
+     }
+ 
+-    BackHandler(enabled = active && isSearchMode, onBack = ::exitSearch)
++    BackHandler(enabled = active && pageVisible && isSearchMode, onBack = ::exitSearch)
+ 
+     LaunchedEffect(isSearchMode, searchGridState, keyboardController, focusManager) {
+         if (isSearchMode) {
+@@ -501,38 +506,39 @@ fun MusicPage(
+ 
+     // Add-on hook (Morph): the menu of the glass sort button, here and in the top bar.
+     val morphSort = addonSort?.menu
+-    SideEffect { topBarHost.controls.morphSort = if (isSearchMode) null else morphSort }
++    SideEffect { if (pageVisible) topBarHost.controls.morphSort = if (isSearchMode) null else morphSort }
+ 
+     // Add-on hook (Top bar): the top bar picks the view, starts search and opens the sort menu.
+-    LaunchedEffect(topBarHost.active, topBarHost.controls.musicView) {
+-        if (topBarHost.active) {
++    LaunchedEffect(topBarHost.active, topBarHost.controls.musicView, pageVisible) {
++        if (pageVisible && topBarHost.active) {
+             val wanted = MusicBrowserTab.entries[topBarHost.controls.musicView.coerceIn(0, 2)]
+             if (wanted != selectedTab) selectTab(wanted)
+         }
+     }
+-    LaunchedEffect(topBarHost.controls.searchRequested) {
+-        if (topBarHost.controls.searchRequested) {
++    LaunchedEffect(topBarHost.controls.searchRequested, pageVisible) {
++        if (pageVisible && topBarHost.controls.searchRequested) {
+             topBarHost.controls.searchRequested = false
+             enterSearch()
+         }
+     }
+     // Search through the top bar: its middle is the text field, so the old search layer stays hidden.
+-    LaunchedEffect(isSearchMode) {
++    LaunchedEffect(isSearchMode, pageVisible) {
++        if (!pageVisible) return@LaunchedEffect
+         topBarHost.controls.searching = isSearchMode
+         if (!isSearchMode) topBarHost.controls.query = ""
+     }
+-    LaunchedEffect(topBarHost.controls.query) {
+-        if (topBarHost.active && isSearchMode) searchQuery = topBarHost.controls.query
++    LaunchedEffect(topBarHost.controls.query, pageVisible) {
++        if (pageVisible && topBarHost.active && isSearchMode) searchQuery = topBarHost.controls.query
+     }
+-    LaunchedEffect(topBarHost.controls.closeSearchRequested) {
+-        if (topBarHost.controls.closeSearchRequested) {
++    LaunchedEffect(topBarHost.controls.closeSearchRequested, pageVisible) {
++        if (pageVisible && topBarHost.controls.closeSearchRequested) {
+             topBarHost.controls.closeSearchRequested = false
+             exitSearch()
+         }
+     }
+-    LaunchedEffect(topBarHost.controls.sortRequest) {
++    LaunchedEffect(topBarHost.controls.sortRequest, pageVisible) {
+         val anchor = topBarHost.controls.sortRequest
+-        if (anchor != null) {
++        if (pageVisible && anchor != null) {
+             topBarHost.controls.sortRequest = null
+             openSortMenu(anchor)
+         }
+@@ -772,7 +778,7 @@ fun MusicPage(
+                                             .animateItem(
+                                                 fadeInSpec = itemFadeInSpec,
+                                                 placementSpec = null,
+-                                                fadeOutSpec = ItemFadeOutSpec,
++                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
+                                             ).entrance(
+                                                 order = itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+@@ -805,7 +811,7 @@ fun MusicPage(
+                                             .animateItem(
+                                                 fadeInSpec = itemFadeInSpec,
+                                                 placementSpec = itemPlacementSpec,
+-                                                fadeOutSpec = ItemFadeOutSpec,
++                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
+                                             ).entrance(
+                                                 order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+@@ -834,7 +840,7 @@ fun MusicPage(
+                                             .animateItem(
+                                                 fadeInSpec = itemFadeInSpec,
+                                                 placementSpec = null,
+-                                                fadeOutSpec = ItemFadeOutSpec,
++                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
+                                             ).entrance(
+                                                 order = itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+@@ -864,7 +870,7 @@ fun MusicPage(
+                                             .animateItem(
+                                                 fadeInSpec = itemFadeInSpec,
+                                                 placementSpec = itemPlacementSpec,
+-                                                fadeOutSpec = ItemFadeOutSpec,
++                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
+                                             ).entrance(
+                                                 order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+@@ -891,7 +897,7 @@ fun MusicPage(
+                                             .animateItem(
+                                                 fadeInSpec = itemFadeInSpec,
+                                                 placementSpec = itemPlacementSpec,
+-                                                fadeOutSpec = ItemFadeOutSpec,
++                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
+                                             ).entrance(
+                                                 order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+@@ -920,7 +926,7 @@ fun MusicPage(
+                                             .animateItem(
+                                                 fadeInSpec = itemFadeInSpec,
+                                                 placementSpec = null,
+-                                                fadeOutSpec = ItemFadeOutSpec,
++                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
+                                             ).entrance(
+                                                 order = itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+@@ -950,7 +956,7 @@ fun MusicPage(
+                                             .animateItem(
+                                                 fadeInSpec = itemFadeInSpec,
+                                                 placementSpec = itemPlacementSpec,
+-                                                fadeOutSpec = ItemFadeOutSpec,
++                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
+                                             ).entrance(
+                                                 order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+@@ -976,7 +982,7 @@ fun MusicPage(
+                                             .animateItem(
+                                                 fadeInSpec = itemFadeInSpec,
+                                                 placementSpec = itemPlacementSpec,
+-                                                fadeOutSpec = ItemFadeOutSpec,
++                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
+                                             ).entrance(
+                                                 order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
