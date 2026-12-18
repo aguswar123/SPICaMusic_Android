@@ -1,0 +1,85 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt
+index 0bae2cf..d77c8e6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt
+@@ -77,7 +77,9 @@ internal fun <T : Enum<T>> KeepAliveTabs(
+                 withFrameNanos {}
+                 withFrameNanos {}
+             }
++            DebugLog.event("tabs", "animation start ${anim.time.toInt()}ms blur=${anim.blur} zoom=${anim.zoom}")
+             progress.animateTo(1f, tween(anim.time.toInt(), easing = LinearEasing))
++            DebugLog.event("tabs", "animation end")
+             state.from = null
+             finished++
+         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/debug/DebugRecorder.kt b/app/src/main/java/me/spica27/spicamusic/addons/debug/DebugRecorder.kt
+index bbb4e7d..e24437a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/debug/DebugRecorder.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/debug/DebugRecorder.kt
+@@ -171,11 +171,15 @@ object DebugRecorder {
+     @Volatile
+     private var budgetNs = 16_666_667L
+ 
++    // The platform can report one frame twice; the same frame has the same vsync time.
++    @Volatile
++    private var lastVsync = -1L
++
+     private val stopping = AtomicBoolean(false)
+     private var job: Job? = null
+     private var window: Window? = null
+     private var listener: Window.OnFrameMetricsAvailableListener? = null
+-    private var frameThread: HandlerThread? = null
++    private val frameThread: HandlerThread by lazy { HandlerThread("debug-frames").also { it.start() } }
+     private var tree: Timber.Tree? = null
+     private var crashHandler: Thread.UncaughtExceptionHandler? = null
+     private var previousHandler: Thread.UncaughtExceptionHandler? = null
+@@ -201,6 +205,7 @@ object DebugRecorder {
+                 if (recordingState.value) return@withContext
+                 stopping.set(false)
+                 agg.reset()
++                lastVsync = -1L
+                 startedAt = SystemClock.elapsedRealtime()
+                 startedWall = System.currentTimeMillis()
+                 DebugLog.begin(header)
+@@ -245,8 +250,6 @@ object DebugRecorder {
+         }
+         window = null
+         listener = null
+-        frameThread?.quitSafely()
+-        frameThread = null
+         tree?.let { Timber.uproot(it) }
+         tree = null
+         val h = crashHandler
+@@ -280,13 +283,11 @@ object DebugRecorder {
+         try {
+             val hz = win.decorView.display?.refreshRate ?: 60f
+             budgetNs = (1_000_000_000.0 / hz).toLong()
+-            val thread = HandlerThread("debug-frames").also { it.start() }
+-            frameThread = thread
+             val l =
+                 Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
+                     onFrame(metrics, dropped)
+                 }
+-            win.addOnFrameMetricsAvailableListener(l, Handler(thread.looper))
++            win.addOnFrameMetricsAvailableListener(l, Handler(frameThread.looper))
+             window = win
+             listener = l
+         } catch (e: Exception) {
+@@ -298,6 +299,9 @@ object DebugRecorder {
+         metrics: FrameMetrics,
+         dropped: Int,
+     ) {
++        val vsync = metrics.getMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP)
++        if (vsync == lastVsync) return
++        lastVsync = vsync
+         val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
+         val layout = metrics.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION)
+         val draw = metrics.getMetric(FrameMetrics.DRAW_DURATION)
+@@ -408,6 +412,7 @@ object DebugRecorder {
+                 val f = agg.take()
+                 val line = StringBuilder()
+                 line.append("cpu=").append(cpuPct).append('%')
++                if (power != null) line.append(" thermal=").append(power.currentThermalStatus)
+                 if (top.isNotEmpty()) line.append(" [").append(top).append(']')
+                 line.append(" heap=").append(javaMb).append("MB native=").append(nativeMb).append("MB")
+                 if (f.count > 0) {
