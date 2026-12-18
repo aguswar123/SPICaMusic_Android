@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import me.spica27.spicamusic.addons.core.collectWarm
+import me.spica27.spicamusic.addons.debug.DebugLog
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
@@ -83,10 +84,13 @@ internal enum class AlbumOpt(
 @Composable
 internal fun rememberAlbumsValues(): Map<AlbumOpt, Float> {
     val prefs = koinInject<PreferencesManager>()
-    return AlbumOpt.entries.associateWith { opt ->
-        val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
-        flow.collectWarm("lib_" + opt.key.name, opt.default).value
-    }
+    val values =
+        AlbumOpt.entries.associateWith { opt ->
+            val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
+            flow.collectWarm("lib_" + opt.key.name, opt.default).value
+        }
+    DebugLog.state("albums_values", values.values.joinToString(","))
+    return values
 }
 
 @Immutable

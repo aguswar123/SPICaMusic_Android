@@ -10,6 +10,7 @@ import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
 import me.spica27.spicamusic.addons.library.ArtistsSettingsScreen
 import me.spica27.spicamusic.addons.library.LibraryScreen
 import me.spica27.spicamusic.addons.thumbnails.ThumbnailsScreen
+import me.spica27.spicamusic.addons.debug.DebugHistoryScreen
 import me.spica27.spicamusic.addons.library.SongsSettingsScreen
 import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2PageScreen
 import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2Screen
@@ -96,6 +97,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is AlbumsViewRoute -> NavEntry(key) { AlbumsSettingsScreen() }
                 is ArtistsViewRoute -> NavEntry(key) { ArtistsSettingsScreen() }
                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
+                is DebugHistoryRoute -> NavEntry(key) { DebugHistoryScreen() }
                 is MorphRoute -> NavEntry(key) { MorphSettingsScreen() }
                 is AnimationRoute -> NavEntry(key) { AnimationScreen() }
                 is TabsAnimationRoute -> NavEntry(key) { TabsAnimationScreen() }

@@ -5,6 +5,7 @@ import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import me.spica27.spicamusic.addons.animation.instantTransform
 import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
 import me.spica27.spicamusic.addons.morph.MorphDemoButton
+import me.spica27.spicamusic.addons.debug.DebugRecorderOverlay
 import android.app.Activity
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -143,6 +144,7 @@ fun AppScaffold() {
                 }
             }
             MorphDemoButton() // add-on hook: floating Morph test button
+            DebugRecorderOverlay() // add-on hook: floating debug record button
         }
     }
 }

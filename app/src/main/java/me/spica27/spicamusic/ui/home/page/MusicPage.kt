@@ -78,6 +78,7 @@ import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.rounded.MusicNote
 import me.spica27.spicamusic.addons.animation.LocalPageVisible
 import me.spica27.spicamusic.addons.animation.LocalStillPages
+import me.spica27.spicamusic.addons.debug.DebugLog
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -327,6 +328,7 @@ fun MusicPage(
     // Add-on hook (kept-alive tabs): items stay still, and only the visible page acts.
     val stillPages = LocalStillPages.current
     val pageVisible = LocalPageVisible.current
+    DebugLog.count("compose:MusicPage")
     val reducedMotion = LocalReducedMotion.current
     val itemPlacementSpec = if (reducedMotion || stillPages) null else ItemPlacementSpringSpec
 
@@ -507,6 +509,9 @@ fun MusicPage(
     // Add-on hook (Morph): the menu of the glass sort button, here and in the top bar.
     val morphSort = addonSort?.menu
     SideEffect { if (pageVisible) topBarHost.controls.morphSort = if (isSearchMode) null else morphSort }
+    LaunchedEffect(topBarHost.controls.musicView, topBarHost.controls.searching, topBarHost.controls.searchRequested, topBarHost.controls.sortRequest != null, pageVisible, selectedTab) {
+        DebugLog.event("music", "topbar view=${topBarHost.controls.musicView} searching=${topBarHost.controls.searching} searchRequested=${topBarHost.controls.searchRequested} sortOpen=${topBarHost.controls.sortRequest != null} pageVisible=$pageVisible tab=$selectedTab")
+    }
 
     // Add-on hook (Top bar): the top bar picks the view, starts search and opens the sort menu.
     LaunchedEffect(topBarHost.active, topBarHost.controls.musicView, pageVisible) {

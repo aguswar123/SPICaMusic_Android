@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="dbg_title">Debug recorder</string>
+  <string name="dbg_desc">Floating button that records what the app does (timing, CPU, GPU, tab switches) into a text log.</string>
+  <string name="dbg_history_title">Debug recordings</string>
+  <string name="dbg_enable">Show floating record button</string>
+  <string name="dbg_enable_desc">Tap the button to start or stop. Drag it to move it. A recording is saved here when you stop it.</string>
+  <string name="dbg_history_header">Recordings</string>
+  <string name="dbg_empty">No recordings yet</string>
+  <string name="dbg_saved">Saved %1$s</string>
+  <string name="dbg_actions">Actions</string>
+  <string name="dbg_copy">Copy to clipboard</string>
+  <string name="dbg_copy_done">Copied to clipboard</string>
+  <string name="dbg_copy_cut">Copied, but shortened. Use Save to Downloads for the full log.</string>
+  <string name="dbg_save">Save to Downloads</string>
+  <string name="dbg_save_done">Saved to Downloads</string>
+  <string name="dbg_save_failed">Could not save the file</string>
+  <string name="dbg_delete">Delete this recording</string>
+  <string name="dbg_crash_tag">crash</string>
+  <string name="dbg_cd_record">Debug recorder button</string>
+  <string name="dbg_loading">Loading…</string>
+</resources>

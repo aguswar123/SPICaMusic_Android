@@ -24,6 +24,8 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
+import me.spica27.spicamusic.addons.debug.DebugLog
+import me.spica27.spicamusic.addons.debug.DebugPageProbe
 
 /**
  * True inside the kept-alive tab pages (Main screen UI). Items inside a page then do not rise,
@@ -61,6 +63,7 @@ internal fun <T : Enum<T>> KeepAliveTabs(
     var fresh = false
     if (state.to != page) {
         fresh = created.add(page)
+        DebugLog.event("tabs", "switch ${state.to.name} -> ${page.name} newlyBuilt=$fresh tabsAnimation=${anim.on}")
         state.from = if (anim.on) state.to else null
         state.to = page
     }
@@ -126,6 +129,7 @@ internal fun <T : Enum<T>> KeepAliveTabs(
                                             }
                                     },
                             ) {
+                                DebugPageProbe(p.name, isTarget)
                                 content(p)
                             }
                         }

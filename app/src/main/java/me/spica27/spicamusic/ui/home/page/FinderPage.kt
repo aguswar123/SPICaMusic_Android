@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.HorizontalDivider
 import me.spica27.spicamusic.addons.animation.LocalPageVisible
 import me.spica27.spicamusic.addons.animation.LocalStillPages
+import me.spica27.spicamusic.addons.debug.DebugLog
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -128,6 +129,7 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
     // Add-on hook (kept-alive tabs): items stay still, and only the visible page acts.
     val stillPages = LocalStillPages.current
     val pageVisible = LocalPageVisible.current
+    DebugLog.count("compose:FinderPage")
     val backStack = LocalBackStack.current
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val playerViewModel = LocalPlayerViewModel.current

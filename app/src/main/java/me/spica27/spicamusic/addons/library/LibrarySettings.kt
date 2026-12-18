@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.datastore.preferences.core.stringPreferencesKey
 import me.spica27.spicamusic.addons.core.collectWarm
+import me.spica27.spicamusic.addons.debug.DebugLog
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.compose.koinInject
@@ -41,8 +42,11 @@ internal enum class SongsOpt(
 @Composable
 internal fun rememberSongsValues(): Map<SongsOpt, Float> {
     val prefs = koinInject<PreferencesManager>()
-    return SongsOpt.entries.associateWith { opt ->
-        val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
-        flow.collectWarm("lib_" + opt.key.name, opt.default).value
-    }
+    val values =
+        SongsOpt.entries.associateWith { opt ->
+            val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
+            flow.collectWarm("lib_" + opt.key.name, opt.default).value
+        }
+    DebugLog.state("songs_values", values.values.joinToString(","))
+    return values
 }

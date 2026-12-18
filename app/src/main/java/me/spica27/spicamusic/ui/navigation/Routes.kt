@@ -100,6 +100,9 @@ data object ArtistsViewRoute : ScreenRoute
 data object ThumbnailsRoute : ScreenRoute
 
 @Serializable
+data object DebugHistoryRoute : ScreenRoute
+
+@Serializable
 data object MorphRoute : ScreenRoute
 
 @Serializable
