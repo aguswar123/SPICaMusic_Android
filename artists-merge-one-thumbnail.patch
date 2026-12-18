@@ -1,0 +1,53 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/ArtistsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/ArtistsStyle.kt
+index aca6ccc..a3099ec 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/ArtistsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/ArtistsStyle.kt
+@@ -143,7 +143,7 @@ private fun ArtistsStyledCard(
+         AudioCover(
+             artwork = artist.artwork(),
+             modifier = Modifier.fillMaxSize(),
+-            thumb = if (style.columns >= 4) ThumbGroup.Artist4 else ThumbGroup.Artist3,
++            thumb = ThumbGroup.Artist,
+         )
+         Box(
+             Modifier
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt
+index 0836177..d77589c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt
+@@ -115,7 +115,7 @@ internal object ThumbSource {
+                     .first()
+                     .mapNotNull { it.artwork() }
+                     .distinctBy { it.mediaStoreId }
+-            ThumbGroup.Artist3, ThumbGroup.Artist4 ->
++            ThumbGroup.Artist ->
+                 koin
+                     .get<IArtistRepository>()
+                     .getAllArtistsFlow()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsAddon.kt
+index 9132184..9354ecc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsAddon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsAddon.kt
+@@ -30,8 +30,7 @@ enum class ThumbGroup(
+     Song("song", R.string.thumbs_g_song, R.string.thumbs_h_song, intArrayOf(128, 192, 256)),
+     Album2("album2", R.string.thumbs_g_album2, R.string.thumbs_h_album2, intArrayOf(320, 448, 576)),
+     Album3("album3", R.string.thumbs_g_album3, R.string.thumbs_h_album3, intArrayOf(192, 288, 384)),
+-    Artist3("artist3", R.string.thumbs_g_artist3, R.string.thumbs_h_artist3, intArrayOf(192, 288, 384)),
+-    Artist4("artist4", R.string.thumbs_g_artist4, R.string.thumbs_h_artist4, intArrayOf(128, 224, 288)),
++    Artist("artist", R.string.thumbs_g_artist, R.string.thumbs_h_artist, intArrayOf(192, 288, 384)),
+     ;
+ 
+     /** Stored choice: 0 = Small, 1 = Medium (default), 2 = Large. */
+diff --git a/app/src/main/res/values/strings_artists.xml b/app/src/main/res/values/strings_artists.xml
+index b374280..e140737 100644
+--- a/app/src/main/res/values/strings_artists.xml
++++ b/app/src/main/res/values/strings_artists.xml
+@@ -8,6 +8,6 @@
+   <string name="artists_opt_corner">Artist corner (Shapes)</string>
+   <string name="artists_opt_outline">Artist outline weight</string>
+   <string name="artists_opt_text_size">Text size (Artist name · songs)</string>
+-  <string name="thumbs_h_artist3">Artists tab, 3 per row</string>
+-  <string name="thumbs_h_artist4">Artists tab, 4 per row</string>
++  <string name="thumbs_g_artist">Artist thumbnail</string>
++  <string name="thumbs_h_artist">Artists tab, 3 or 4 per row</string>
+ </resources>
