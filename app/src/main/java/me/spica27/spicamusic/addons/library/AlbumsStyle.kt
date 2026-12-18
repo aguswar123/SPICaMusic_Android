@@ -37,6 +37,7 @@ import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
+import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -170,7 +171,11 @@ private fun AlbumsStyledCard(
     Box(
         modifier = modifier.aspectRatio(1f).clip(shape).clickHighlight(onClick = onClick),
     ) {
-        AudioCover(artwork = album.artwork(), modifier = Modifier.fillMaxSize())
+        AudioCover(
+            artwork = album.artwork(),
+            modifier = Modifier.fillMaxSize(),
+            thumb = if (style.columns >= 3) ThumbGroup.Album3 else ThumbGroup.Album2,
+        )
         Box(
             Modifier
                 .align(align)

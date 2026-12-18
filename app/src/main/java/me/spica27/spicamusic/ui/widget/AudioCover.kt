@@ -16,6 +16,8 @@ import com.skydoves.landscapist.core.ImageRequest
 import com.skydoves.landscapist.core.model.CachePolicy
 import com.skydoves.landscapist.image.LandscapistImage
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+import me.spica27.spicamusic.addons.thumbnails.ThumbnailCover
 import me.spica27.spicamusic.artwork.MusicArtwork
 
 /** 封面来源都在本机，只走内存缓存；写磁盘缓存只会把原图再复制一份 */
@@ -45,18 +47,23 @@ fun DefaultMusicCover(modifier: Modifier = Modifier) {
 fun AudioCover(
     artwork: MusicArtwork?,
     modifier: Modifier = Modifier,
+    thumb: ThumbGroup? = null,
     placeHolder: @Composable () -> Unit = { DefaultMusicCover() },
 ) {
     Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
         if (artwork == null || artwork.isEmpty) {
             placeHolder()
         } else {
-            LandscapistImage(
-                imageModel = { artwork },
-                modifier = Modifier.fillMaxSize(),
-                requestBuilder = ArtworkRequestBuilder,
-                failure = { placeHolder() },
-            )
+            val original: @Composable () -> Unit = {
+                LandscapistImage(
+                    imageModel = { artwork },
+                    modifier = Modifier.fillMaxSize(),
+                    requestBuilder = ArtworkRequestBuilder,
+                    failure = { placeHolder() },
+                )
+            }
+            // Add-on hook: small list covers can come from saved thumbnails.
+            if (thumb != null) ThumbnailCover(artwork, thumb, original) else original()
         }
     }
 }

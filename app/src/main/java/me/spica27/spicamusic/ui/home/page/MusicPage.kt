@@ -133,6 +133,7 @@ import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.morph.MorphSortSlot
 import me.spica27.spicamusic.addons.morph.MorphSortSpec
 import me.spica27.spicamusic.addons.library.AlbumsStyledRow
+import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.addons.library.SongsCover
 import me.spica27.spicamusic.addons.library.SongsGap
 import me.spica27.spicamusic.addons.library.SongsMoreButton
@@ -1313,6 +1314,7 @@ private fun MusicSongRow(
         } else {
             AudioCover(
                 artwork = song.artwork(),
+                thumb = ThumbGroup.Song,
                 modifier =
                     Modifier
                         .size(RowCoverSize)
@@ -1397,6 +1399,7 @@ private fun MusicAlbumCard(
     ) {
         AudioCover(
             artwork = album.artwork(),
+            thumb = ThumbGroup.Album2,
             modifier =
                 Modifier
                     .fillMaxWidth()

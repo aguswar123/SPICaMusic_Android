@@ -35,6 +35,11 @@ object ArtworkLoader {
     var generation: Int = 0
         private set
 
+    /** Same resolver as the image requests; used by the Thumbnails add-on to build saved covers. */
+    @Volatile
+    var musicFetcher: MusicArtworkFetcher? = null
+        private set
+
     fun install(context: Context): Landscapist {
         val app = context.applicationContext
         AndroidContextProvider.initialize(app)
@@ -53,6 +58,7 @@ object ArtworkLoader {
             MusicArtworkFetcher(app) {
                 withTimeoutOrNull(TREE_ROOTS_TIMEOUT_MILLIS) { treeRoots.filterNotNull().first() } ?: emptyList()
             }
+        musicFetcher = fetcher
         val landscapist =
             Landscapist
                 .builder()

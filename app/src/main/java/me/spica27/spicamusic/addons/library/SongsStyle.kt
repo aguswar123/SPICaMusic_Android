@@ -17,6 +17,7 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Song
+import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.ui.widget.AudioCover
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
@@ -112,7 +113,7 @@ internal fun SongsCover(
     isPlaying: Boolean,
 ) {
     Box(style.coverModifier()) {
-        AudioCover(artwork = song.artwork(), modifier = Modifier.fillMaxSize())
+        AudioCover(artwork = song.artwork(), modifier = Modifier.fillMaxSize(), thumb = ThumbGroup.Song)
         if (isPlaying) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),

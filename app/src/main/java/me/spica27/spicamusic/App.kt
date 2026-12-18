@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.spcia.lyric_core.di.extraInfoModule
+import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
 import me.spica27.spicamusic.artwork.ArtworkLoader
 import me.spica27.spicamusic.artwork.ArtworkTreeRoot
 import me.spica27.spicamusic.audioeffects.AudioEffectsApplier
@@ -103,6 +104,9 @@ class App : Application() {
                 }.distinctUntilChanged()
                 .collect(ArtworkLoader::updateTreeRoots)
         }
+
+        // Thumbnails add-on (does nothing while the add-on is off)
+        ThumbRuntime.start(this)
 
         // Koin 启动后：加载并应用持久化音效设置
         audioEffectsApplier.start(appScope)

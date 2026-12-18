@@ -76,6 +76,22 @@ class MusicArtworkFetcher(
         }
     }
 
+    /** Raw cover bytes through the same fallback chain as [fetch] (Thumbnails add-on). null = no artwork. */
+    suspend fun loadArtworkBytes(artwork: MusicArtwork): ByteArray? =
+        withContext(Dispatchers.IO) {
+            val resolved = if (artwork.path.isBlank()) resolveSongFile(artwork) else artwork
+            ensureActive()
+            embeddedPicture(resolved)
+                ?: run {
+                    ensureActive()
+                    folderImage(resolved)
+                }
+                ?: run {
+                    ensureActive()
+                    mediaStoreThumbnail(resolved)
+                }
+        }
+
     /** 只有歌曲 id（如歌手代表曲）时补全路径，让目录图回退与歌曲行一致 */
     @Suppress("DEPRECATION")
     private fun resolveSongFile(artwork: MusicArtwork): MusicArtwork =

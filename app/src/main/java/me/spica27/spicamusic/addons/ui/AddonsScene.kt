@@ -15,6 +15,7 @@ import me.spica27.spicamusic.addons.core.AddonManager
 import me.spica27.spicamusic.addons.core.AddonRegistry
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.mainscreen.MainScreenUiEntryRow
+import me.spica27.spicamusic.addons.thumbnails.ThumbnailsEntryRow
 import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
@@ -40,6 +41,8 @@ fun AddonsScreen() {
                 )
                 AboutItemDivider()
                 MainScreenUiEntryRow()
+                AboutItemDivider()
+                ThumbnailsEntryRow()
                 addons.forEach { addon ->
                     AboutItemDivider()
                     AddonRow(addon = addon, manager = manager)
