@@ -1,0 +1,946 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/App.kt b/app/src/main/java/me/spica27/spicamusic/App.kt
+index ee59842..af816b1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/App.kt
++++ b/app/src/main/java/me/spica27/spicamusic/App.kt
+@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
+ import kotlinx.coroutines.flow.map
+ import kotlinx.coroutines.launch
+ import me.spcia.lyric_core.di.extraInfoModule
++import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
+ import me.spica27.spicamusic.artwork.ArtworkLoader
+ import me.spica27.spicamusic.artwork.ArtworkTreeRoot
+ import me.spica27.spicamusic.audioeffects.AudioEffectsApplier
+@@ -104,6 +105,9 @@ class App : Application() {
+                 .collect(ArtworkLoader::updateTreeRoots)
+         }
+ 
++        // Thumbnails add-on (does nothing while the add-on is off)
++        ThumbRuntime.start(this)
++
+         // Koin 启动后：加载并应用持久化音效设置
+         audioEffectsApplier.start(appScope)
+         startAudioAddons(get<PreferencesManager>(), get<EqualizerPreferences>(), this, get<LoudnessPrefs>(), appScope)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
+index 2165145..7e39aa6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
+@@ -38,6 +38,7 @@ import com.kyant.shapes.RoundedCornerStyle
+ import com.kyant.shapes.RoundedRectangle
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
++import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.common.entity.Album
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+@@ -171,7 +172,11 @@ private fun AlbumsStyledCard(
+     Box(
+         modifier = modifier.aspectRatio(1f).clip(shape).clickHighlight(onClick = onClick),
+     ) {
+-        AudioCover(artwork = album.artwork(), modifier = Modifier.fillMaxSize())
++        AudioCover(
++            artwork = album.artwork(),
++            modifier = Modifier.fillMaxSize(),
++            thumb = if (style.columns >= 3) ThumbGroup.Album3 else ThumbGroup.Album2,
++        )
+         Box(
+             Modifier
+                 .align(align)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+index 3bbfe40..0e94163 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+@@ -17,6 +17,7 @@ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.icons.Icon
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.common.entity.Song
++import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+ import me.spica27.spicamusic.ui.widget.AudioCover
+ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.offset
+@@ -112,7 +113,7 @@ internal fun SongsCover(
+     isPlaying: Boolean,
+ ) {
+     Box(style.coverModifier()) {
+-        AudioCover(artwork = song.artwork(), modifier = Modifier.fillMaxSize())
++        AudioCover(artwork = song.artwork(), modifier = Modifier.fillMaxSize(), thumb = ThumbGroup.Song)
+         if (isPlaying) {
+             Box(
+                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt
+new file mode 100644
+index 0000000..2ede057
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt
+@@ -0,0 +1,204 @@
++package me.spica27.spicamusic.addons.thumbnails
++
++import android.content.Context
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.FlowPreview
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.async
++import kotlinx.coroutines.awaitAll
++import kotlinx.coroutines.coroutineScope
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.StateFlow
++import kotlinx.coroutines.flow.asStateFlow
++import kotlinx.coroutines.flow.collectLatest
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.debounce
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.flow.map
++import kotlinx.coroutines.flow.update
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Semaphore
++import kotlinx.coroutines.sync.withPermit
++import me.spica27.spicamusic.addons.core.AddonManager
++import me.spica27.spicamusic.artwork.ArtworkLoader
++import me.spica27.spicamusic.artwork.MusicArtwork
++import me.spica27.spicamusic.artwork.artwork
++import me.spica27.spicamusic.core.preferences.AddonPreferences
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.storage.api.IAlbumRepository
++import me.spica27.spicamusic.storage.api.ISongRepository
++import org.koin.core.context.GlobalContext
++import timber.log.Timber
++import java.util.concurrent.atomic.AtomicInteger
++
++/** [active] = master AND add-on switch. [choice] = saved px of each group. [version] changes after a build/clear. */
++data class ThumbConfig(
++    val active: Boolean = false,
++    val choice: Map<ThumbGroup, Int> = emptyMap(),
++    val version: Int = 0,
++)
++
++data class ThumbStats(
++    val done: Int,
++    val total: Int,
++    val bytes: Long,
++)
++
++data class GroupProgress(
++    val busy: Boolean = false,
++    val done: Int = 0,
++    val total: Int = 0,
++)
++
++/** Process-wide state. Started once from App.onCreate (after Koin). */
++object ThumbRuntime {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val _config = MutableStateFlow(ThumbConfig())
++    val config: StateFlow<ThumbConfig> = _config.asStateFlow()
++
++    internal lateinit var appContext: Context
++
++    fun px(group: ThumbGroup): Int = _config.value.choice[group] ?: group.sizes[1]
++
++    internal fun bump() = _config.update { it.copy(version = it.version + 1) }
++
++    @OptIn(FlowPreview::class)
++    fun start(context: Context) {
++        appContext = context.applicationContext
++        scope.launch {
++            val koin = GlobalContext.get()
++            val prefs = koin.get<PreferencesManager>()
++            val manager = AddonManager(AddonPreferences(prefs))
++            val sizeFlows =
++                ThumbGroup.entries.map { g ->
++                    prefs.getFloat(g.sizeKey, 1f).map { g to g.sizes[it.toInt().coerceIn(0, 2)] }
++                }
++            launch {
++                combine(manager.isActive(ThumbnailsAddon), combine(sizeFlows) { it.toMap() }) { a, m -> a to m }
++                    .collect { (a, m) -> _config.update { it.copy(active = a, choice = m) } }
++            }
++            // New songs: keep every group that was built once up to date.
++            val songs = koin.get<ISongRepository>()
++            val albums = koin.get<IAlbumRepository>()
++            combine(
++                _config.map { it.active }.distinctUntilChanged(),
++                prefs.getFloat(ThumbAutoKey, 1f).map { it >= 0.5f },
++                songs.getAllSongsFlow().map { it.size }.distinctUntilChanged(),
++                albums.getAllAlbumsFlow().map { it.size }.distinctUntilChanged(),
++            ) { active, auto, _, _ -> active && auto }
++                .debounce(5_000)
++                .collectLatest { go -> if (go) ThumbBuilder.buildBuilt() }
++        }
++    }
++}
++
++/** Where the covers of each group come from (distinct by saved key). */
++internal object ThumbSource {
++    suspend fun items(group: ThumbGroup): List<MusicArtwork> {
++        val koin = GlobalContext.get()
++        return when (group) {
++            ThumbGroup.Song ->
++                koin
++                    .get<ISongRepository>()
++                    .getAllSongs()
++                    .map { it.artwork() }
++                    .filter { !it.isEmpty }
++                    .distinctBy { it.mediaStoreId to it.size }
++            ThumbGroup.Album2, ThumbGroup.Album3 ->
++                koin
++                    .get<IAlbumRepository>()
++                    .getAllAlbumsFlow()
++                    .first()
++                    .mapNotNull { it.artwork() }
++                    .distinctBy { it.mediaStoreId }
++            else -> emptyList()
++        }
++    }
++
++    suspend fun stats(group: ThumbGroup): ThumbStats {
++        val px = ThumbRuntime.px(group)
++        var done = 0
++        var bytes = 0L
++        val items = items(group)
++        items.forEach { a ->
++            val f = ThumbStore.file(group, px, a)
++            if (f.exists()) {
++                done++
++                bytes += f.length()
++            }
++        }
++        return ThumbStats(done, items.size, bytes)
++    }
++}
++
++/** Builds only the missing thumbnails; saved ones are skipped. */
++object ThumbBuilder {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++    private val _progress = MutableStateFlow<Map<ThumbGroup, GroupProgress>>(emptyMap())
++    val progress: StateFlow<Map<ThumbGroup, GroupProgress>> = _progress.asStateFlow()
++    private val jobs = HashMap<ThumbGroup, Job>()
++
++    fun build(groups: Collection<ThumbGroup>) {
++        groups.filter { !it.soon }.forEach { g ->
++            synchronized(jobs) {
++                val running = jobs[g]?.isActive == true
++                if (!running) {
++                    jobs[g] = scope.launch { runGroup(g) }
++                }
++                Unit
++            }
++        }
++    }
++
++    /** Auto build: only groups that already have saved thumbnails. */
++    internal suspend fun buildBuilt() {
++        val todo = ThumbGroup.entries.filter { !it.soon && ThumbSource.stats(it).done > 0 }
++        build(todo)
++    }
++
++    fun cancelAll() {
++        synchronized(jobs) {
++            jobs.values.forEach { it.cancel() }
++            jobs.clear()
++        }
++        _progress.value = emptyMap()
++    }
++
++    private suspend fun runGroup(group: ThumbGroup) {
++        val px = ThumbRuntime.px(group)
++        try {
++            val missing = ThumbSource.items(group).filter { !ThumbStore.file(group, px, it).exists() }
++            if (missing.isEmpty()) return
++            val total = missing.size
++            val count = AtomicInteger(0)
++            _progress.update { it + (group to GroupProgress(true, 0, total)) }
++            val fetcher = ArtworkLoader.musicFetcher
++            val gate = Semaphore(2)
++            coroutineScope {
++                missing
++                    .map { artwork ->
++                        async {
++                            gate.withPermit {
++                                try {
++                                    val bytes = fetcher?.loadArtworkBytes(artwork)
++                                    // no artwork -> empty marker, so it is not retried every build
++                                    val data = if (bytes == null) ByteArray(0) else ThumbStore.encode(bytes, px) ?: ByteArray(0)
++                                    ThumbStore.write(group, px, artwork, data)
++                                } catch (e: Exception) {
++                                    Timber.w(e, "Thumbnail failed: %s", artwork)
++                                }
++                                val n = count.incrementAndGet()
++                                _progress.update { it + (group to GroupProgress(true, n, total)) }
++                            }
++                        }
++                    }.awaitAll()
++            }
++        } finally {
++            _progress.update { it - group }
++            ThumbRuntime.bump()
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbStore.kt
+new file mode 100644
+index 0000000..a5c9547
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbStore.kt
+@@ -0,0 +1,132 @@
++package me.spica27.spicamusic.addons.thumbnails
++
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.os.Build
++import android.util.LruCache
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.artwork.MusicArtwork
++import java.io.ByteArrayOutputStream
++import java.io.File
++import kotlin.math.min
++
++/**
++ * Saved thumbnails: `files/thumbs/<group>_<px>/<mediaStoreId>_<size>.webp`.
++ * It lives in filesDir (not cacheDir) so Android never clears it. A 0 byte file means
++ * "this song has no artwork" so it is not tried again on every build.
++ */
++internal object ThumbStore {
++    private val cache =
++        object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 16).toInt()) {
++            override fun sizeOf(
++                key: String,
++                value: Bitmap,
++            ): Int = value.byteCount
++        }
++
++    private fun root() = File(ThumbRuntime.appContext.filesDir, "thumbs")
++
++    fun dir(
++        group: ThumbGroup,
++        px: Int,
++    ) = File(root(), "${group.id}_$px")
++
++    fun file(
++        group: ThumbGroup,
++        px: Int,
++        artwork: MusicArtwork,
++    ) = File(dir(group, px), "${artwork.mediaStoreId}_${artwork.size}.webp")
++
++    private fun key(
++        group: ThumbGroup,
++        px: Int,
++        artwork: MusicArtwork,
++    ) = "${group.id}_$px:${artwork.mediaStoreId}_${artwork.size}"
++
++    fun cached(
++        group: ThumbGroup,
++        px: Int,
++        artwork: MusicArtwork,
++    ): Bitmap? = cache.get(key(group, px, artwork))
++
++    /** null = not saved yet (or the song has no artwork). */
++    suspend fun load(
++        group: ThumbGroup,
++        px: Int,
++        artwork: MusicArtwork,
++    ): Bitmap? =
++        withContext(Dispatchers.IO) {
++            val k = key(group, px, artwork)
++            val hit = cache.get(k)
++            if (hit != null) return@withContext hit
++            val f = file(group, px, artwork)
++            if (!f.exists() || f.length() == 0L) return@withContext null
++            val bmp = BitmapFactory.decodeFile(f.path)
++            if (bmp != null) cache.put(k, bmp)
++            bmp
++        }
++
++    /** Empty [data] writes the "no artwork" marker. Written to a temp file first. */
++    fun write(
++        group: ThumbGroup,
++        px: Int,
++        artwork: MusicArtwork,
++        data: ByteArray,
++    ) {
++        val target = file(group, px, artwork)
++        target.parentFile?.mkdirs()
++        val tmp = File(target.parentFile, target.name + ".tmp")
++        tmp.writeBytes(data)
++        if (!tmp.renameTo(target)) {
++            target.delete()
++            tmp.renameTo(target)
++        }
++    }
++
++    /** All saved sizes of [group] except [keepPx] (after the size was changed). */
++    fun clearOthers(
++        group: ThumbGroup,
++        keepPx: Int,
++    ) {
++        root().listFiles()?.forEach { d ->
++            if (d.name.startsWith(group.id + "_") && d.name != "${group.id}_$keepPx") d.deleteRecursively()
++        }
++        cache.evictAll()
++    }
++
++    /** null = every group. */
++    fun clear(group: ThumbGroup?) {
++        root().listFiles()?.forEach { d ->
++            if (group == null || d.name.startsWith(group.id + "_")) d.deleteRecursively()
++        }
++        cache.evictAll()
++    }
++
++    /** Crop to a square, scale down to [px] and save as WebP. null = not a readable image. */
++    fun encode(
++        bytes: ByteArray,
++        px: Int,
++    ): ByteArray? {
++        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
++        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
++        val side = min(bounds.outWidth, bounds.outHeight)
++        var sample = 1
++        while (side / (sample * 2) >= px) sample *= 2
++        val decoded =
++            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
++                ?: return null
++        val s = min(decoded.width, decoded.height)
++        val square = if (decoded.width == decoded.height) decoded else Bitmap.createBitmap(decoded, (decoded.width - s) / 2, (decoded.height - s) / 2, s, s)
++        val scaled = if (s > px) Bitmap.createScaledBitmap(square, px, px, true) else square
++        val out = ByteArrayOutputStream()
++        @Suppress("DEPRECATION")
++        val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
++        scaled.compress(format, 85, out)
++        if (scaled !== square) scaled.recycle()
++        if (square !== decoded) square.recycle()
++        decoded.recycle()
++        return out.toByteArray()
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailCover.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailCover.kt
+new file mode 100644
+index 0000000..ac16ace
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailCover.kt
+@@ -0,0 +1,48 @@
++package me.spica27.spicamusic.addons.thumbnails
++
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.layout.ContentScale
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import me.spica27.spicamusic.artwork.MusicArtwork
++
++/**
++ * Hook target of AudioCover. Add-on off, or thumbnail not saved yet = [original]
++ * (the normal loading). Saved thumbnail = the small file, no big decode.
++ */
++@Composable
++fun ThumbnailCover(
++    artwork: MusicArtwork,
++    group: ThumbGroup,
++    original: @Composable () -> Unit,
++) {
++    val cfg by ThumbRuntime.config.collectAsStateWithLifecycle()
++    val px = cfg.choice[group]
++    if (!cfg.active || px == null) {
++        original()
++        return
++    }
++    var bmp by remember(artwork, px) { mutableStateOf(ThumbStore.cached(group, px, artwork)) }
++    var missing by remember(artwork, px, cfg.version) { mutableStateOf(false) }
++    LaunchedEffect(artwork, px, cfg.version) {
++        if (bmp == null) {
++            val loaded = ThumbStore.load(group, px, artwork)
++            if (loaded != null) bmp = loaded else missing = true
++        }
++    }
++    val current = bmp
++    if (current != null) {
++        val image = remember(current) { current.asImageBitmap() }
++        Image(bitmap = image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
++    } else if (missing) {
++        original()
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsAddon.kt
+new file mode 100644
+index 0000000..0710838
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsAddon.kt
+@@ -0,0 +1,41 @@
++package me.spica27.spicamusic.addons.thumbnails
++
++import androidx.annotation.StringRes
++import androidx.datastore.preferences.core.stringPreferencesKey
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++
++/**
++ * Saved small covers for lists. Not in AddonRegistry.all because it has its own screen
++ * (like Main screen UI). With the add-on off nothing changes from the original loading.
++ */
++object ThumbnailsAddon : Addon {
++    override val id = "thumbnails"
++    override val titleRes = R.string.thumbs_title
++    override val descriptionRes = R.string.thumbs_desc
++}
++
++/**
++ * One kind of list that shows small covers. Each group has its own saved size (Small,
++ * Medium, Large = [sizes]) because a 3 per row cell is smaller than a 2 per row cell.
++ * [soon] groups are listed in the screen but not used yet.
++ */
++enum class ThumbGroup(
++    val id: String,
++    @StringRes val title: Int,
++    @StringRes val hint: Int,
++    val sizes: IntArray,
++    val soon: Boolean = false,
++) {
++    Song("song", R.string.thumbs_g_song, R.string.thumbs_h_song, intArrayOf(128, 192, 256)),
++    Album2("album2", R.string.thumbs_g_album2, R.string.thumbs_h_album2, intArrayOf(320, 448, 576)),
++    Album3("album3", R.string.thumbs_g_album3, R.string.thumbs_h_album3, intArrayOf(192, 288, 384)),
++    Artist3("artist3", R.string.thumbs_g_artist3, R.string.thumbs_h_soon, intArrayOf(192, 288, 384), soon = true),
++    Artist4("artist4", R.string.thumbs_g_artist4, R.string.thumbs_h_soon, intArrayOf(128, 224, 288), soon = true),
++    ;
++
++    /** Stored choice: 0 = Small, 1 = Medium (default), 2 = Large. */
++    val sizeKey = stringPreferencesKey("thumbs_size_$id")
++}
++
++internal val ThumbAutoKey = stringPreferencesKey("thumbs_auto")
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsScene.kt
+new file mode 100644
+index 0000000..51a21a1
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsScene.kt
+@@ -0,0 +1,206 @@
++package me.spica27.spicamusic.addons.thumbnails
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Image
++import androidx.compose.material3.Button
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.LinearProgressIndicator
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.alpha
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.flow.map
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++import me.spica27.spicamusic.ui.navigation.ThumbnailsRoute
++import org.koin.compose.koinInject
++import java.util.Locale
++
++/** Row shown in the Add-ons list. Opens the Thumbnails screen. */
++@Composable
++fun ThumbnailsEntryRow() {
++    val manager = rememberAddonManager()
++    val backStack = LocalBackStack.current
++    val on by manager.addonSwitch(ThumbnailsAddon).collectAsStateWithLifecycle(initialValue = false)
++    AboutRow(
++        title = stringResource(R.string.thumbs_title),
++        subtitle = stringResource(if (on) R.string.thumbs_entry_on else R.string.thumbs_entry_off),
++        icon = Icons.Default.Image,
++        onClick = { backStack.add(ThumbnailsRoute) },
++    )
++}
++
++@Composable
++fun ThumbnailsScreen() {
++    val manager = rememberAddonManager()
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    val on by manager.addonSwitch(ThumbnailsAddon).collectAsStateWithLifecycle(initialValue = false)
++    val cfg by ThumbRuntime.config.collectAsStateWithLifecycle()
++    val progress by ThumbBuilder.progress.collectAsStateWithLifecycle()
++    val autoFlow = remember(prefs) { prefs.getFloat(ThumbAutoKey, 1f).map { it >= 0.5f } }
++    val auto by autoFlow.collectAsStateWithLifecycle(initialValue = true)
++    var stats by remember { mutableStateOf<Map<ThumbGroup, ThumbStats>>(emptyMap()) }
++    val busyGroups = progress.filterValues { it.busy }.keys
++
++    // Counts are re-read when a size changes or a build / clear finishes.
++    LaunchedEffect(cfg.choice, cfg.version, busyGroups) {
++        stats =
++            withContext(Dispatchers.IO) {
++                ThumbGroup.entries.filter { !it.soon }.associateWith { ThumbSource.stats(it) }
++            }
++    }
++
++    AboutScaffold(title = stringResource(R.string.thumbs_title)) {
++        item(key = "switch") {
++            AboutSectionCard(title = stringResource(R.string.thumbs_title)) {
++                AboutRow(
++                    title = stringResource(R.string.thumbs_switch),
++                    subtitle = stringResource(R.string.thumbs_desc),
++                    icon = Icons.Default.Image,
++                    onClick = { scope.launch { manager.setEnabled(ThumbnailsAddon, !on) } },
++                    trailingContent = {
++                        Switch(checked = on, onCheckedChange = { scope.launch { manager.setEnabled(ThumbnailsAddon, it) } })
++                    },
++                )
++            }
++        }
++        ThumbGroup.entries.forEach { group ->
++            item(key = "group_${group.id}") {
++                AboutSectionCard(title = stringResource(group.title), subtitle = stringResource(group.hint)) {
++                    if (group.soon) {
++                        Text(
++                            stringResource(R.string.thumbs_soon),
++                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).alpha(0.6f),
++                        )
++                    } else {
++                        GroupBody(group, stats[group], progress[group], cfg.choice[group] ?: group.sizes[1], on) { idx ->
++                            scope.launch {
++                                prefs.setFloat(group.sizeKey, idx.toFloat())
++                                withContext(Dispatchers.IO) { ThumbStore.clearOthers(group, group.sizes[idx]) }
++                                ThumbRuntime.bump()
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        item(key = "all") {
++            AboutSectionCard(title = stringResource(R.string.thumbs_all_groups)) {
++                AboutRow(
++                    title = stringResource(R.string.thumbs_auto),
++                    subtitle = stringResource(R.string.thumbs_auto_desc),
++                    icon = Icons.Default.Image,
++                    onClick = { scope.launch { prefs.setFloat(ThumbAutoKey, if (auto) 0f else 1f) } },
++                    trailingContent = {
++                        Switch(checked = auto, onCheckedChange = { scope.launch { prefs.setFloat(ThumbAutoKey, if (it) 1f else 0f) } })
++                    },
++                )
++                AboutItemDivider()
++                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
++                    Button(
++                        onClick = { ThumbBuilder.build(ThumbGroup.entries.filter { !it.soon }) },
++                        enabled = on && busyGroups.isEmpty(),
++                        modifier = Modifier.fillMaxWidth(),
++                    ) { Text(stringResource(R.string.thumbs_build_all)) }
++                    OutlinedButton(
++                        onClick = {
++                            ThumbBuilder.cancelAll()
++                            scope.launch {
++                                withContext(Dispatchers.IO) { ThumbStore.clear(null) }
++                                ThumbRuntime.bump()
++                            }
++                        },
++                        modifier = Modifier.fillMaxWidth(),
++                    ) { Text(stringResource(R.string.thumbs_clear_all)) }
++                }
++            }
++        }
++    }
++}
++
++@Composable
++private fun GroupBody(
++    group: ThumbGroup,
++    stats: ThumbStats?,
++    progress: GroupProgress?,
++    px: Int,
++    enabled: Boolean,
++    onSize: (Int) -> Unit,
++) {
++    val busy = progress?.busy == true
++    val done = stats?.done ?: 0
++    val total = stats?.total ?: 0
++    val mb = String.format(Locale.US, "%.1f", (stats?.bytes ?: 0L) / 1_048_576.0)
++    val fraction =
++        when {
++            busy && progress!!.total > 0 -> progress.done.toFloat() / progress.total
++            total > 0 -> done.toFloat() / total
++            else -> 0f
++        }
++    val message =
++        when {
++            busy -> stringResource(R.string.thumbs_building, progress!!.done, progress.total)
++            total > 0 && done >= total -> stringResource(R.string.thumbs_up_to_date)
++            done > 0 -> stringResource(R.string.thumbs_missing, total - done)
++            else -> stringResource(R.string.thumbs_nothing)
++        }
++    Column(
++        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).alpha(if (enabled) 1f else 0.45f),
++        verticalArrangement = Arrangement.spacedBy(8.dp),
++    ) {
++        Text(stringResource(R.string.thumbs_stats, done, total, mb), style = MaterialTheme.typography.bodyMedium)
++        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++            val labels = listOf(R.string.thumbs_size_small, R.string.thumbs_size_medium, R.string.thumbs_size_large)
++            group.sizes.forEachIndexed { idx, size ->
++                FilterChip(
++                    selected = px == size,
++                    onClick = { if (enabled && !busy) onSize(idx) },
++                    label = { Text("${stringResource(labels[idx])} $size px") },
++                )
++            }
++        }
++        LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
++        Text(message, style = MaterialTheme.typography.bodySmall)
++        Button(
++            onClick = { ThumbBuilder.build(listOf(group)) },
++            enabled = enabled && !busy && !(total > 0 && done >= total),
++            modifier = Modifier.fillMaxWidth(),
++        ) {
++            Text(
++                when {
++                    busy -> stringResource(R.string.thumbs_btn_building)
++                    total > 0 && done >= total -> stringResource(R.string.thumbs_up_to_date)
++                    done > 0 -> stringResource(R.string.thumbs_btn_missing, total - done)
++                    else -> stringResource(R.string.thumbs_btn_build)
++                },
++            )
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+index fa07b6a..f12ee47 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+@@ -15,6 +15,7 @@ import me.spica27.spicamusic.addons.core.AddonManager
+ import me.spica27.spicamusic.addons.core.AddonRegistry
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
+ import me.spica27.spicamusic.addons.mainscreen.MainScreenUiEntryRow
++import me.spica27.spicamusic.addons.thumbnails.ThumbnailsEntryRow
+ import me.spica27.spicamusic.ui.about.AboutItemDivider
+ import me.spica27.spicamusic.ui.about.AboutRow
+ import me.spica27.spicamusic.ui.about.AboutScaffold
+@@ -40,6 +41,8 @@ fun AddonsScreen() {
+                 )
+                 AboutItemDivider()
+                 MainScreenUiEntryRow()
++                AboutItemDivider()
++                ThumbnailsEntryRow()
+                 addons.forEach { addon ->
+                     AboutItemDivider()
+                     AddonRow(addon = addon, manager = manager)
+diff --git a/app/src/main/java/me/spica27/spicamusic/artwork/ArtworkLoader.kt b/app/src/main/java/me/spica27/spicamusic/artwork/ArtworkLoader.kt
+index 9095886..38e8b8f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/artwork/ArtworkLoader.kt
++++ b/app/src/main/java/me/spica27/spicamusic/artwork/ArtworkLoader.kt
+@@ -35,6 +35,11 @@ object ArtworkLoader {
+     var generation: Int = 0
+         private set
+ 
++    /** Same resolver as the image requests; used by the Thumbnails add-on to build saved covers. */
++    @Volatile
++    var musicFetcher: MusicArtworkFetcher? = null
++        private set
++
+     fun install(context: Context): Landscapist {
+         val app = context.applicationContext
+         AndroidContextProvider.initialize(app)
+@@ -53,6 +58,7 @@ object ArtworkLoader {
+             MusicArtworkFetcher(app) {
+                 withTimeoutOrNull(TREE_ROOTS_TIMEOUT_MILLIS) { treeRoots.filterNotNull().first() } ?: emptyList()
+             }
++        musicFetcher = fetcher
+         val landscapist =
+             Landscapist
+                 .builder()
+diff --git a/app/src/main/java/me/spica27/spicamusic/artwork/MusicArtworkFetcher.kt b/app/src/main/java/me/spica27/spicamusic/artwork/MusicArtworkFetcher.kt
+index 0e96b1b..8e68c17 100644
+--- a/app/src/main/java/me/spica27/spicamusic/artwork/MusicArtworkFetcher.kt
++++ b/app/src/main/java/me/spica27/spicamusic/artwork/MusicArtworkFetcher.kt
+@@ -76,6 +76,22 @@ class MusicArtworkFetcher(
+         }
+     }
+ 
++    /** Raw cover bytes through the same fallback chain as [fetch] (Thumbnails add-on). null = no artwork. */
++    suspend fun loadArtworkBytes(artwork: MusicArtwork): ByteArray? =
++        withContext(Dispatchers.IO) {
++            val resolved = if (artwork.path.isBlank()) resolveSongFile(artwork) else artwork
++            ensureActive()
++            embeddedPicture(resolved)
++                ?: run {
++                    ensureActive()
++                    folderImage(resolved)
++                }
++                ?: run {
++                    ensureActive()
++                    mediaStoreThumbnail(resolved)
++                }
++        }
++
+     /** 只有歌曲 id（如歌手代表曲）时补全路径，让目录图回退与歌曲行一致 */
+     @Suppress("DEPRECATION")
+     private fun resolveSongFile(artwork: MusicArtwork): MusicArtwork =
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 9df60e9..1836df5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -133,6 +133,7 @@ import me.spica27.spicamusic.common.entity.Song
+ import me.spica27.spicamusic.addons.morph.MorphSortSlot
+ import me.spica27.spicamusic.addons.morph.MorphSortSpec
+ import me.spica27.spicamusic.addons.library.AlbumsStyledRow
++import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+ import me.spica27.spicamusic.addons.library.SongsCover
+ import me.spica27.spicamusic.addons.library.SongsGap
+ import me.spica27.spicamusic.addons.library.SongsMoreButton
+@@ -1313,6 +1314,7 @@ private fun MusicSongRow(
+         } else {
+             AudioCover(
+                 artwork = song.artwork(),
++                thumb = ThumbGroup.Song,
+                 modifier =
+                     Modifier
+                         .size(RowCoverSize)
+@@ -1397,6 +1399,7 @@ private fun MusicAlbumCard(
+     ) {
+         AudioCover(
+             artwork = album.artwork(),
++            thumb = ThumbGroup.Album2,
+             modifier =
+                 Modifier
+                     .fillMaxWidth()
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index d8be9d2..058cbd5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -8,6 +8,7 @@ import androidx.navigation3.scene.DialogSceneStrategy
+ import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
+ import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
+ import me.spica27.spicamusic.addons.library.LibraryScreen
++import me.spica27.spicamusic.addons.thumbnails.ThumbnailsScreen
+ import me.spica27.spicamusic.addons.library.SongsSettingsScreen
+ import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2PageScreen
+ import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2Screen
+@@ -92,6 +93,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is LibraryRoute -> NavEntry(key) { LibraryScreen() }
+                 is SongsViewRoute -> NavEntry(key) { SongsSettingsScreen() }
+                 is AlbumsViewRoute -> NavEntry(key) { AlbumsSettingsScreen() }
++                is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
+                 is MorphRoute -> NavEntry(key) { MorphSettingsScreen() }
+                 is AnimationRoute -> NavEntry(key) { AnimationScreen() }
+                 is TabsAnimationRoute -> NavEntry(key) { TabsAnimationScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index 8819503..aa50d46 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -93,6 +93,9 @@ data object SongsViewRoute : ScreenRoute
+ @Serializable
+ data object AlbumsViewRoute : ScreenRoute
+ 
++@Serializable
++data object ThumbnailsRoute : ScreenRoute
++
+ @Serializable
+ data object MorphRoute : ScreenRoute
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/widget/AudioCover.kt b/app/src/main/java/me/spica27/spicamusic/ui/widget/AudioCover.kt
+index 85637c1..ef00e99 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/widget/AudioCover.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/widget/AudioCover.kt
+@@ -16,6 +16,8 @@ import com.skydoves.landscapist.core.ImageRequest
+ import com.skydoves.landscapist.core.model.CachePolicy
+ import com.skydoves.landscapist.image.LandscapistImage
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
++import me.spica27.spicamusic.addons.thumbnails.ThumbnailCover
+ import me.spica27.spicamusic.artwork.MusicArtwork
+ 
+ /** 封面来源都在本机，只走内存缓存；写磁盘缓存只会把原图再复制一份 */
+@@ -45,18 +47,23 @@ fun DefaultMusicCover(modifier: Modifier = Modifier) {
+ fun AudioCover(
+     artwork: MusicArtwork?,
+     modifier: Modifier = Modifier,
++    thumb: ThumbGroup? = null,
+     placeHolder: @Composable () -> Unit = { DefaultMusicCover() },
+ ) {
+     Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+         if (artwork == null || artwork.isEmpty) {
+             placeHolder()
+         } else {
+-            LandscapistImage(
+-                imageModel = { artwork },
+-                modifier = Modifier.fillMaxSize(),
+-                requestBuilder = ArtworkRequestBuilder,
+-                failure = { placeHolder() },
+-            )
++            val original: @Composable () -> Unit = {
++                LandscapistImage(
++                    imageModel = { artwork },
++                    modifier = Modifier.fillMaxSize(),
++                    requestBuilder = ArtworkRequestBuilder,
++                    failure = { placeHolder() },
++                )
++            }
++            // Add-on hook: small list covers can come from saved thumbnails.
++            if (thumb != null) ThumbnailCover(artwork, thumb, original) else original()
+         }
+     }
+ }
+diff --git a/app/src/main/res/values/strings_thumbnails.xml b/app/src/main/res/values/strings_thumbnails.xml
+new file mode 100644
+index 0000000..407d1e7
+--- /dev/null
++++ b/app/src/main/res/values/strings_thumbnails.xml
+@@ -0,0 +1,34 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="thumbs_title">Thumbnails</string>
++  <string name="thumbs_desc">Small covers are saved once and loaded from files. The big player cover stays original.</string>
++  <string name="thumbs_switch">Use saved thumbnails</string>
++  <string name="thumbs_entry_on">On</string>
++  <string name="thumbs_entry_off">Off</string>
++  <string name="thumbs_g_song">Song list thumbnail</string>
++  <string name="thumbs_h_song">Song rows (small square cover)</string>
++  <string name="thumbs_g_album2">Album 2 row thumbnail</string>
++  <string name="thumbs_h_album2">Albums tab, 2 per row</string>
++  <string name="thumbs_g_album3">Album 3 row thumbnail</string>
++  <string name="thumbs_h_album3">Albums tab, 3 per row</string>
++  <string name="thumbs_g_artist3">Artist 3 row thumbnail</string>
++  <string name="thumbs_g_artist4">Artist 4 row thumbnail</string>
++  <string name="thumbs_h_soon">Next update</string>
++  <string name="thumbs_soon">Not available yet. Coming with the Artists update.</string>
++  <string name="thumbs_size_small">Small</string>
++  <string name="thumbs_size_medium">Medium</string>
++  <string name="thumbs_size_large">Large</string>
++  <string name="thumbs_stats">%1$d / %2$d covers saved · %3$s MB</string>
++  <string name="thumbs_building">Building %1$d / %2$d…</string>
++  <string name="thumbs_up_to_date">Up to date</string>
++  <string name="thumbs_missing">%d still missing</string>
++  <string name="thumbs_nothing">Nothing built yet.</string>
++  <string name="thumbs_btn_build">Build thumbnails</string>
++  <string name="thumbs_btn_building">Building…</string>
++  <string name="thumbs_btn_missing">Build %d missing</string>
++  <string name="thumbs_all_groups">All groups</string>
++  <string name="thumbs_auto">Build new songs automatically</string>
++  <string name="thumbs_auto_desc">Only covers that are missing. Groups never built are left alone.</string>
++  <string name="thumbs_build_all">Build all groups</string>
++  <string name="thumbs_clear_all">Clear all thumbnails</string>
++</resources>
