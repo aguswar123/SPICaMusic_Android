@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +73,7 @@ internal enum class AlbumOpt(
     TextPadV("text_pad_v", R.string.albums_opt_text_pad_v, 0f, 24f, 10f, 1f, "dp"),
     TitleSize("title_size", R.string.albums_opt_title_size, 10f, 22f, 14f, 1f, "sp"),
     ArtistSize("artist_size", R.string.albums_opt_artist_size, 8f, 18f, 12f, 1f, "sp"),
-    TextGap("text_gap", R.string.albums_opt_text_gap, 0f, 16f, 2f, 1f, "dp"),
+    TextGap("text_gap", R.string.albums_opt_text_gap, -12f, 16f, 2f, 1f, "dp"),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")
@@ -198,23 +199,37 @@ private fun AlbumsStyledCard(
                         top = if (style.textTop) style.textPadV else 0.dp,
                         bottom = if (style.textTop) 0.dp else style.textPadV,
                     ),
-            verticalArrangement = Arrangement.spacedBy(style.textGap),
         ) {
-            Text(
-                text = album.title,
-                style = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * scale),
-                fontWeight = FontWeight.SemiBold,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${album.artistDisplay()} · ${stringResource(R.string.songs_count_format, album.numberOfSongs)}",
-                style = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize * scale),
-                color = Color.White.copy(alpha = 0.82f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            val songs = stringResource(R.string.songs_count_format, album.numberOfSongs)
+            if (style.columns >= 3) {
+                // 3 per row: one line only, "Album name · 10 songs".
+                Text(
+                    text = "${album.title} · $songs",
+                    style = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * scale),
+                    fontWeight = FontWeight.Normal,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            } else {
+                Text(
+                    text = album.title,
+                    style = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize),
+                    fontWeight = FontWeight.Normal,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${album.artistDisplay()} · $songs",
+                    style = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize),
+                    color = Color.White.copy(alpha = 0.82f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    // Gap can be negative, so it is placed by hand (padding can't be negative).
+                    modifier = Modifier.gapAbove(style.textGap),
+                )
+            }
         }
         // 0.dp would still draw a hairline, so skip the border completely.
         if (style.outline > 0.dp) {
@@ -228,4 +243,13 @@ private fun TextStyle.scaledToSp(sizeSp: Float): TextStyle =
         copy(fontSize = sizeSp.sp, lineHeight = (lineHeight.value * sizeSp / fontSize.value).sp)
     } else {
         copy(fontSize = sizeSp.sp)
+    }
+
+private fun Modifier.gapAbove(gap: Dp): Modifier =
+    layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val g = gap.roundToPx()
+        layout(placeable.width, (placeable.height + g).coerceAtLeast(0)) {
+            placeable.placeRelative(0, g)
+        }
     }
