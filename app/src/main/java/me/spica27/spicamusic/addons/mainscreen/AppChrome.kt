@@ -1,10 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
 import androidx.compose.runtime.rememberUpdatedState
-import me.spica27.spicamusic.addons.topbar.SubPageTopBar
-import me.spica27.spicamusic.ui.widget.displayName
-import me.spica27.spicamusic.R
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import me.spica27.spicamusic.addons.topbar.TopBarOverlay
 import me.spica27.spicamusic.addons.topbar.TopBarHost
@@ -61,9 +57,6 @@ internal class AppChrome(
     val musicView: MutableIntState,
     val stackHeight: MutableIntState,
 ) {
-    /** Playlist name, shown in the top bar of the playlist page (it can be renamed). */
-    var playlistTitle by mutableStateOf<String?>(null)
-
     /** Opens the options of the playlist page. Set only while that page is browsing. */
     var playlistMenu by mutableStateOf<(() -> Unit)?>(null)
 }
@@ -72,20 +65,6 @@ internal val LocalAppChrome = staticCompositionLocalOf<AppChrome?> { null }
 
 /** The one top bar host. The main screen pages and both bars share its controls. */
 internal val LocalAppTopBarHost = compositionLocalOf<TopBarHost?> { null }
-
-@Composable
-private fun subPageTitle(
-    route: ScreenRoute?,
-    chrome: AppChrome,
-): String =
-    when (route) {
-        is AlbumDetailRoute -> route.album.title
-        is ArtistDetailRoute -> route.artist.displayName()
-        is PlaylistDetailRoute -> chrome.playlistTitle ?: route.playlist.playlistName
-        is FavoriteRoute -> stringResource(R.string.addon_subbar_favourites)
-        is ListeningStatsRoute -> stringResource(R.string.addon_subbar_stats)
-        else -> ""
-    }
 
 private fun showsBars(route: ScreenRoute?) =
     route is HomeRoute ||
@@ -100,28 +79,6 @@ private fun showsBars(route: ScreenRoute?) =
 internal fun AppNavigator.returnHome() {
     while (lastScreenOrNull() !is HomeRoute) {
         if (removeLastOrNull() == null) break
-    }
-}
-
-/** Pages that draw their own top bar (playlist search and sort) ask the app top bar to step aside. */
-private var topCoverCount by mutableIntStateOf(0)
-
-@Composable
-fun AddonHideTopBar(hide: Boolean) {
-    if (!hide) return
-    DisposableEffect(Unit) {
-        topCoverCount++
-        onDispose { topCoverCount-- }
-    }
-}
-
-/** The playlist page tells the top bar its current name. */
-@Composable
-fun AddonPlaylistTitle(name: String) {
-    val chrome = LocalAppChrome.current ?: return
-    DisposableEffect(name) {
-        chrome.playlistTitle = name
-        onDispose { if (chrome.playlistTitle == name) chrome.playlistTitle = null }
     }
 }
 
@@ -147,13 +104,6 @@ fun rememberAddonSubBarTop(): Dp? {
     val on = rememberMainScreenUiActive() == true
     return if (on && host.active && host.ready) host.contentTop else null
 }
-
-private fun hasSubBar(route: ScreenRoute?) =
-    route is ArtistDetailRoute ||
-        route is AlbumDetailRoute ||
-        route is FavoriteRoute ||
-        route is PlaylistDetailRoute ||
-        route is ListeningStatsRoute
 
 /** Pages that open their own bottom toolbar (multi select) ask the bars to step aside. */
 private var coverCount by mutableIntStateOf(0)
@@ -195,17 +145,15 @@ fun AddonAppChrome(
     val hazeBars = rememberHazeBars()
     val topBarHost = rememberTopBarHost(musicView)
     // The top bar is only on the main screen for now.
-    val topEligible = active && showsBars(route) && topCoverCount == 0
-    val topShown = topEligible && route is HomeRoute
-    val subShown = topEligible && hasSubBar(route) && topBarHost.active && topBarHost.ready
+    val topShown = shown && route is HomeRoute
 
     Box(modifier) {
         Box(
             Modifier
                 .fillMaxSize()
                 // Pages are only recorded for blur and glass while the bars are on screen.
-                .then(if ((shown || topShown || subShown) && glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
-                .then(if (shown || topShown || subShown) Modifier.hazeBarsSource(hazeBars) else Modifier)
+                .then(if (shown && glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
+                .then(if (shown) Modifier.hazeBarsSource(hazeBars) else Modifier)
                 .background(MaterialTheme.colorScheme.background),
         ) {
             CompositionLocalProvider(
@@ -214,7 +162,7 @@ fun AddonAppChrome(
             ) { content() }
         }
         if (active) {
-            AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown, subShown, route)
+            AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown)
             CompositionLocalProvider(LocalMochyPlayer provides mochy) { MochyPlayerOverlay(mochy) }
         }
     }
@@ -228,8 +176,6 @@ private fun AppBars(
     hazeBars: HazeBars,
     shown: Boolean,
     topShown: Boolean,
-    subShown: Boolean,
-    route: ScreenRoute?,
 ) {
     // A search field that leaves the screen must not keep the keyboard open.
     val focusManager = LocalFocusManager.current
@@ -253,19 +199,13 @@ private fun AppBars(
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { chrome.stackHeight.intValue = it.height },
             )
         }
-        Box(Modifier.fillMaxSize().placedIf(topShown || subShown)) {
+        Box(Modifier.fillMaxSize().placedIf(topShown)) {
             HazeBarLayers(
                 hazeBars,
                 topBase = if (topBarHost.active) topBarHost.contentTop else 0.dp,
                 bottomBase = 0.dp,
                 drawBottom = false,
             )
-        }
-        // Kept alive on the other pages, only not placed.
-        Box(Modifier.fillMaxSize().placedIf(subShown)) {
-            SubPageTopBar(subPageTitle(route, chrome), Modifier.align(Alignment.TopCenter))
-        }
-        Box(Modifier.fillMaxSize().placedIf(topShown)) {
             TopBarOverlay(Modifier.align(Alignment.TopCenter).onFocusChanged { topFocused = it.hasFocus })
             AddonSettingsFab(topBarHost)
         }

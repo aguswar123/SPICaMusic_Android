@@ -1,8 +1,6 @@
 package me.spica27.spicamusic.ui.playlistdetail
 
 import me.spica27.spicamusic.addons.mainscreen.AddonPlaylistMenu
-import me.spica27.spicamusic.addons.mainscreen.AddonPlaylistTitle
-import me.spica27.spicamusic.addons.mainscreen.AddonHideTopBar
 import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import me.spica27.spicamusic.addons.mainscreen.AddonHideBars
 import android.annotation.SuppressLint
@@ -242,7 +240,6 @@ fun PlaylistDetailScreen(playlist: Playlist) {
     val haptics = LocalHapticFeedback.current
 
     val displayName = currentPlaylist?.playlistName ?: playlist.playlistName
-    AddonPlaylistTitle(displayName)
 
     // 歌单确实为空（区别于"首屏还没加载完"）：空态提示与搜索入口都以它为准
     val isPlaylistEmpty =
@@ -588,10 +585,8 @@ fun PlaylistDetailScreen(playlist: Playlist) {
             animationSpec = tween(200),
             label = "modeBarAlpha",
         )
-        // Add-on: the app top bar replaces the browse header. Search and sort keep their own bar,
-        // and the app top bar steps aside while they are open.
+        // Add-on: the browse header is removed and nothing replaces it. Search and sort keep their own bar.
         val ownTopBar = !addonBar || topBarState != TopBarState.Browse
-        AddonHideTopBar(addonBar && topBarState != TopBarState.Browse)
         if (ownTopBar) {
             val topBarBg = MaterialTheme.colorScheme.background
             val hairlineColor = MaterialTheme.colorScheme.outlineVariant
