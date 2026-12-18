@@ -1,0 +1,26 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/debug/DebugRecorder.kt b/app/src/main/java/me/spica27/spicamusic/addons/debug/DebugRecorder.kt
+index 40e8db3..bbb4e7d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/debug/DebugRecorder.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/debug/DebugRecorder.kt
+@@ -469,16 +469,16 @@ object DebugRecorder {
+                         MainScreenUiAddon, TopBarAddon, MorphAddon, ThumbnailsAddon, IconsAddon,
+                         HazeBarsAddon, BottomBarAddon, DebugAddon,
+                     ) + AudioAddon.entries
+-            h.appendLine("add-on switches: " + addons.joinToString(", ") { "${it.id}=${manager.addonSwitch(it).first()}" })
++            h.appendLine("add-on switches: " + addons.map { "${it.id}=${manager.addonSwitch(it).first()}" }.joinToString(", "))
+             val keys =
+                 listOf(
+                     "tabs_anim_on" to TabsOnKey, "tabs_anim_style" to TabsStyleKey, "tabs_anim_blur" to TabsBlurKey,
+                     "tabs_anim_time" to TabsTimeKey, "tabs_anim_zoom" to TabsZoomKey, "screen_anim_on" to ScreenAnimKey,
+                 )
+-            h.appendLine("animation settings: " + keys.joinToString(", ") { "${it.first}=${prefs.getFloat(it.second, -1f).first()}" })
+-            h.appendLine("songs view: " + SongsOpt.entries.joinToString(", ") { "${it.name}=${prefs.getFloat(it.key, it.default).first()}" })
+-            h.appendLine("albums view: " + AlbumOpt.entries.joinToString(", ") { "${it.name}=${prefs.getFloat(it.key, it.default).first()}" })
+-            h.appendLine("artists view: " + ArtistOpt.entries.joinToString(", ") { "${it.name}=${prefs.getFloat(it.key, it.default).first()}" })
++            h.appendLine("animation settings: " + keys.map { "${it.first}=${prefs.getFloat(it.second, -1f).first()}" }.joinToString(", "))
++            h.appendLine("songs view: " + SongsOpt.entries.map { "${it.name}=${prefs.getFloat(it.key, it.default).first()}" }.joinToString(", "))
++            h.appendLine("albums view: " + AlbumOpt.entries.map { "${it.name}=${prefs.getFloat(it.key, it.default).first()}" }.joinToString(", "))
++            h.appendLine("artists view: " + ArtistOpt.entries.map { "${it.name}=${prefs.getFloat(it.key, it.default).first()}" }.joinToString(", "))
+             h.appendLine("lines: +<ms since start> [tag] text. perf = every second. cpu is percent of ONE core (can pass 100).")
+             h.toString()
+         }
