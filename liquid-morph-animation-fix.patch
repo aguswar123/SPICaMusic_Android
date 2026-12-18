@@ -1,0 +1,130 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt
+index 62b1417..99da3bd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt
+@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.WindowInsets
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.offset
+-import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.systemBars
+ import androidx.compose.foundation.shape.CornerSize
+ import androidx.compose.foundation.shape.RoundedCornerShape
+@@ -42,11 +41,13 @@ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.nativeCanvas
+ import androidx.compose.ui.input.pointer.changedToUp
+ import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.layout
+ import androidx.compose.ui.layout.onGloballyPositioned
+ import androidx.compose.ui.layout.positionInWindow
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.LocalView
++import androidx.compose.ui.unit.Constraints
+ import androidx.compose.ui.unit.IntOffset
+ import androidx.compose.ui.unit.IntSize
+ import com.kyant.backdrop.Backdrop
+@@ -210,10 +211,8 @@ private fun LiquidMorphMenuLayer(host: LiquidMorphHostState, req: LiquidMorphReq
+   }
+   BackHandler(enabled = !req.closing) { req.requestClose() }
+ 
+-  @Suppress("UNUSED_VARIABLE")
+-  val frameVersion = version // read: redraw every frame
++  // `version` is only read in layout and draw lambdas below, so a frame never recomposes anything.
+   val frame = session.motion.frame
+-  val shown = session.bounds()
+ 
+   Box(
+     Modifier
+@@ -253,23 +252,30 @@ private fun LiquidMorphMenuLayer(host: LiquidMorphHostState, req: LiquidMorphReq
+       },
+   ) {
+     // The button's own glass, shrinking back into place at the end: the same glass as the resting button.
+-    if (frame.sourceOpacity > .001f) {
+-      LiquidGlassRect(frame.sourceLobe, skin.backdrop, skin.shape, skin.surfaceColor, frame.sourceOpacity)
+-    }
+-    // The menu shell, grown from the button.
+-    val shellAlpha = (frame.contentProgress * 2f).coerceIn(0f, 1f)
+-    if (shellAlpha > .001f) {
+-      val radius = min(frame.radiusX, frame.radiusY)
+-      LiquidGlassRect(
+-        shown,
+-        host.backdrop,
+-        { RoundedCornerShape(CornerSize(radius)) },
+-        skin.surfaceColor,
+-        shellAlpha,
+-      )
+-    }
++    LiquidGlassRect(
++      rect = { version; frame.sourceLobe },
++      backdrop = skin.backdrop,
++      shape = skin.shape,
++      surfaceColor = skin.surfaceColor,
++      alpha = { version; frame.sourceOpacity },
++    )
++    // The menu shell: it starts as a small drop on the button (or under the finger) and grows into
++    // the menu, as the engine moves it. It is fully visible from the first frame; it only fades out
++    // at the very end of a close, when it has melted back into the button.
++    LiquidGlassRect(
++      rect = { version; session.bounds() },
++      backdrop = host.backdrop,
++      shape = { version; RoundedCornerShape(CornerSize(min(frame.radiusX, frame.radiusY))) },
++      surfaceColor = skin.surfaceColor,
++      alpha = {
++        version
++        if (session.expanded) 1f else (frame.contentProgress / ShellFadeOut).coerceIn(0f, 1f)
++      },
++    )
+     Spacer(
+       Modifier.fillMaxSize().drawBehind {
++        version // redraw every frame
++        val shown = session.bounds()
+         val morphBlur = anchor.config.morphBlur
+         // Rows, clipped to the shell.
+         if (frame.rowsOpacity > .001f) {
+@@ -322,16 +328,21 @@ private fun LiquidMorphMenuLayer(host: LiquidMorphHostState, req: LiquidMorphReq
+   }
+ }
+ 
+-/** One piece of library glass at [rect] (pixels, host coordinates). */
++/** The shell is fully faded out when the content of a closing menu is below this progress. */
++private const val ShellFadeOut = .12f
++
++/**
++ * One piece of library glass. [rect] (pixels, host coordinates) and [alpha] are read in the layout
++ * and draw phases, so animating them does not recompose.
++ */
+ @Composable
+ private fun LiquidGlassRect(
+-  rect: RectF,
++  rect: () -> RectF,
+   backdrop: Backdrop,
+   shape: () -> Shape,
+   surfaceColor: Color,
+-  alpha: Float,
++  alpha: () -> Float,
+ ) {
+-  val density = LocalDensity.current
+   MorphGlassSurface(
+     backdrop = backdrop,
+     shape = shape,
+@@ -339,9 +350,16 @@ private fun LiquidGlassRect(
+     pressEffect = false,
+     modifier =
+       Modifier
+-        .offset { IntOffset(rect.left.roundToInt(), rect.top.roundToInt()) }
+-        .size(with(density) { rect.width().toDp() }, with(density) { rect.height().toDp() })
+-        .graphicsLayer { this.alpha = alpha },
++        .offset {
++          val r = rect()
++          IntOffset(r.left.roundToInt(), r.top.roundToInt())
++        }.layout { measurable, _ ->
++          val r = rect()
++          val w = r.width().roundToInt().coerceAtLeast(1)
++          val h = r.height().roundToInt().coerceAtLeast(1)
++          val placeable = measurable.measure(Constraints.fixed(w, h))
++          layout(w, h) { placeable.place(0, 0) }
++        }.graphicsLayer { this.alpha = alpha() },
+   ) {}
+ }
+ 
