@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.settings
 
+import me.spica27.spicamusic.addons.mainscreen.addonBarBottom
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -154,7 +155,7 @@ fun SettingsScreen() {
             contentPadding =
                 PaddingValues(
                     top = statusBarTop + 56.dp,
-                    bottom = 96.dp,
+                    bottom = addonBarBottom(96.dp),
                 ),
             verticalArrangement = Arrangement.spacedBy(Spacing.Large),
             overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),

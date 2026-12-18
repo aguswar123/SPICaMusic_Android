@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.ui.navigation.SettingsRoute
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.Dp
 import me.spica27.spicamusic.addons.topbar.TopBarOverlay
@@ -73,7 +74,8 @@ private fun showsBars(route: ScreenRoute?) =
         route is FavoriteRoute ||
         route is PlaylistDetailRoute ||
         route is AllPlaylistsRoute ||
-        route is ListeningStatsRoute
+        route is ListeningStatsRoute ||
+        route is SettingsRoute
 
 /** Leaves every other page and dialog, back to the main screen. */
 internal fun AppNavigator.returnHome() {
@@ -116,6 +118,10 @@ fun AddonHideBars(hide: Boolean) {
         onDispose { coverCount-- }
     }
 }
+
+/** Bottom space of a page's list: [default] normally, enough to clear the bars with the add-on. */
+@Composable
+fun addonBarBottom(default: Dp): Dp = if (rememberMainScreenUiActive() == true) 200.dp else default
 
 /** Empty space at the end of a page, so its last rows can scroll above the bars. */
 @Composable

@@ -243,7 +243,7 @@ private fun AddonBottomBar() {
                 items = dotsItems,
                 onSelect = {
                     when (it) {
-                        "settings" -> backStack.add(SettingsRoute)
+                        "settings" -> if (backStack.lastScreenOrNull() !is SettingsRoute) backStack.add(SettingsRoute)
                         "playlist" -> chrome?.playlistMenu?.invoke()
                     }
                 },
