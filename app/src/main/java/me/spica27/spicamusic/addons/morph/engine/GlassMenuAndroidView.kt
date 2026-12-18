@@ -27,6 +27,9 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   var onItemSelect: ((id: String, index: Int, title: String) -> Unit)? = null
   var onMenuOpenChange: ((open: Boolean) -> Unit)? = null
 
+  /** Called when the menu session is over and the overlay no longer draws this button. */
+  internal var onSessionEnd: (() -> Unit)? = null
+
   private var overlay: GlassMenuOverlay? = null
   private var glassRenderer: Any? = null
   private var contentNode: Any? = null
@@ -266,6 +269,15 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   internal fun onSessionFinished() {
     menuActive = false
     invalidate()
+    onSessionEnd?.invoke()
+  }
+
+  /** True from open() until the session has ended. */
+  internal val isMenuActive get() = menuActive
+
+  /** Captures the screen once more for the open menu (the resting button was hidden after the first capture). */
+  internal fun refreshBackdrop() {
+    overlay?.recaptureBackdrop()
   }
 
   private companion object {

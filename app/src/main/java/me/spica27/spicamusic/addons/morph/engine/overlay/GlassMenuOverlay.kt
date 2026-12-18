@@ -292,6 +292,12 @@ internal class GlassMenuOverlay private constructor(
     return Rect(window.systemWindowInsetLeft, window.systemWindowInsetTop, window.systemWindowInsetRight, window.systemWindowInsetBottom)
   }
 
+  fun recaptureBackdrop() {
+    if (session == null) return
+    captureForced = true
+    invalidate()
+  }
+
   fun requestClose() {
     val active = session ?: return
     if (!active.expanded) return
