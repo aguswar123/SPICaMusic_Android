@@ -32,8 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.R
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOut
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -293,10 +291,11 @@ fun MorphGlassButton(
                                 withFrameNanos { }
                                 view.refreshBackdrop()
                             }
-                        } else {
-                            menuOpen.value = false
                         }
+                        // On close nothing changes here: the resting button comes back only when the
+                        // closing menu has reached it, so there are never two buttons at once.
                     }
+                    onNearlyClosed = { menuOpen.value = false }
                     onSessionEnd = { menuOpen.value = false }
                 }
             },
@@ -349,17 +348,14 @@ fun MorphGlassButton(
             }
     if (inCompose && backdrop != null) {
         val radius = s.cornerRadius
-        // Hidden at once when the menu opens (the overlay draws the glass then); fades back in while it closes.
-        val shown by animateFloatAsState(
-            targetValue = if (menuOpen.value) 0f else 1f,
-            animationSpec = if (menuOpen.value) snap() else tween(180, delayMillis = 100),
-            label = "morphTrigger",
-        )
+        // Hidden while the menu is open (the overlay draws the glass then), back as soon as it has closed.
+        val menuIsOpen = menuOpen.value
         MorphGlassSurface(
             backdrop = backdrop,
             shape = { if (radius >= 0f) RoundedCornerShape(radius.dp) else Capsule() },
             surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = outer.graphicsLayer { alpha = shown },
+            pressEffect = !menuIsOpen,
+            modifier = outer.graphicsLayer { alpha = if (menuIsOpen) 0f else 1f },
         ) {
             MorphTriggerIcon(
                 iconRes = iconRes,
@@ -384,13 +380,16 @@ private fun MorphGlassSurface(
     backdrop: Backdrop,
     shape: () -> Shape,
     surfaceColor: Color,
+    pressEffect: Boolean,
     modifier: Modifier,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val animationScope = rememberCoroutineScope()
     val look = rememberGlassLook()
     val options = rememberGlassValues(MorphButtonOpts)
-    val interactive = (options[GlassOpt.ButtonInteractive] ?: GlassOpt.ButtonInteractive.default) >= 0.5f
+    // While the menu is open the button is hidden: its press animation must not keep the window
+    // redrawing (and the menu glass re-capturing) behind the menu.
+    val interactive = pressEffect && (options[GlassOpt.ButtonInteractive] ?: GlassOpt.ButtonInteractive.default) >= 0.5f
     val pressGrow = options[GlassOpt.ButtonPressGrow] ?: GlassOpt.ButtonPressGrow.default
     val interactiveHighlight = remember(animationScope) { InteractiveHighlight(animationScope = animationScope) }
 

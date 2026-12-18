@@ -354,6 +354,7 @@ internal class GlassMenuOverlay private constructor(
     if (active != null) {
       val speed = active.anchor.config.speed
       if (active.tick(seconds * speed)) finishSession(notify = false) else running = running || active.needsFrame
+      if (active.nearlyClosed) active.anchor.onNearlyClosed?.invoke()
     }
     updateScreenCache()
     invalidate()

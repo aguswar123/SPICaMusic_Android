@@ -27,6 +27,9 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   var onItemSelect: ((id: String, index: Int, title: String) -> Unit)? = null
   var onMenuOpenChange: ((open: Boolean) -> Unit)? = null
 
+  /** Called every frame while the closing menu is back at the button, just before the session ends. */
+  internal var onNearlyClosed: (() -> Unit)? = null
+
   /** Called when the menu session is over and the overlay no longer draws this button. */
   internal var onSessionEnd: (() -> Unit)? = null
 

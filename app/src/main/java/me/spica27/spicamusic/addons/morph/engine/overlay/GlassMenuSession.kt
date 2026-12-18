@@ -157,6 +157,10 @@ internal class GlassMenuSession(
     motion.retarget(false)
   }
 
+  /** The menu is closing and has shrunk back to the button, which may still settle for a moment. */
+  val nearlyClosed: Boolean
+    get() = !expanded && motion.frame.contentProgress < 0.02f && motion.frame.sourceOpacity > 0.98f
+
   fun tick(seconds: Float): Boolean {
     val settled = if (animating) motion.advanceBy(seconds) else true
     if (settled) animating = false
