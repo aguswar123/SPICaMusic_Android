@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.about
 
+import me.spica27.spicamusic.addons.mainscreen.addonBarBottom
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
@@ -106,7 +107,7 @@ internal fun AboutScaffold(
                         start = LayoutTokens.MusicHeaderHorizontalPadding,
                         end = LayoutTokens.MusicHeaderHorizontalPadding,
                         top = Spacing.Small + paddingValues.calculateTopPadding(),
-                        bottom = Spacing.Huge + paddingValues.calculateBottomPadding(),
+                        bottom = addonBarBottom(Spacing.Huge) + paddingValues.calculateBottomPadding(),
                     ),
                 verticalArrangement = Arrangement.spacedBy(Spacing.Large),
                 overscrollEffect =

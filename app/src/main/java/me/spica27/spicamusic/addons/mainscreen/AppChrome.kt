@@ -1,5 +1,22 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
+import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
+import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
+import me.spica27.spicamusic.ui.navigation.AppLicenseRoute
+import me.spica27.spicamusic.ui.navigation.LiquidGlassV2PageRoute
+import me.spica27.spicamusic.ui.navigation.LiquidGlassV2Route
+import me.spica27.spicamusic.ui.navigation.TabsAnimationRoute
+import me.spica27.spicamusic.ui.navigation.AnimationRoute
+import me.spica27.spicamusic.ui.navigation.MorphRoute
+import me.spica27.spicamusic.ui.navigation.AlbumsViewRoute
+import me.spica27.spicamusic.ui.navigation.SongsViewRoute
+import me.spica27.spicamusic.ui.navigation.LibraryRoute
+import me.spica27.spicamusic.ui.navigation.IconsRoute
+import me.spica27.spicamusic.ui.navigation.MainScreenUiRoute
+import me.spica27.spicamusic.ui.navigation.AudioFeaturesRoute
+import me.spica27.spicamusic.ui.navigation.AddonsRoute
+import me.spica27.spicamusic.ui.navigation.AboutRoute
 import androidx.compose.ui.draw.drawWithContent
 import me.spica27.spicamusic.ui.navigation.SettingsRoute
 import androidx.compose.runtime.rememberUpdatedState
@@ -76,7 +93,25 @@ private fun showsBars(route: ScreenRoute?) =
         route is PlaylistDetailRoute ||
         route is AllPlaylistsRoute ||
         route is ListeningStatsRoute ||
-        route is SettingsRoute
+        route is SettingsRoute ||
+        // Settings sub screens and every add-on settings screen (they all use AboutScaffold).
+        route is AboutRoute ||
+        route is AddonsRoute ||
+        route is AudioFeaturesRoute ||
+        route is MainScreenUiRoute ||
+        route is IconsRoute ||
+        route is LibraryRoute ||
+        route is SongsViewRoute ||
+        route is AlbumsViewRoute ||
+        route is MorphRoute ||
+        route is AnimationRoute ||
+        route is TabsAnimationRoute ||
+        route is LiquidGlassV2Route ||
+        route is LiquidGlassV2PageRoute ||
+        route is AppLicenseRoute ||
+        route is OpenSourceLicensesRoute ||
+        route is PrivacyPolicyRoute ||
+        route is AudioEffectsRoute
 
 /** Leaves every other page and dialog, back to the main screen. */
 internal fun AppNavigator.returnHome() {
