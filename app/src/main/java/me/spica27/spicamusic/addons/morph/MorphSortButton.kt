@@ -61,6 +61,8 @@ import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import me.spica27.spicamusic.addons.mainscreen.GlassGroup
 import me.spica27.spicamusic.addons.mainscreen.GlassOpt
 import me.spica27.spicamusic.addons.mainscreen.LocalGlassBackdrop
+import me.spica27.spicamusic.addons.morph.liquid.LiquidSkin
+import me.spica27.spicamusic.addons.morph.liquid.LocalLiquidMorphHost
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -244,7 +246,11 @@ fun MorphGlassButton(
     val backdrop = LocalGlassBackdrop.current
     val liquidOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
     val wantGlass = glass ?: s.glass
-    val inCompose = wantGlass && liquidOn && backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val morphHost = LocalLiquidMorphHost.current
+    val inCompose = wantGlass && liquidOn && backdrop != null && morphHost != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val skinColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val skinRadius = s.cornerRadius
+    val skinShape: () -> Shape = remember(skinRadius) { { if (skinRadius >= 0f) RoundedCornerShape(skinRadius.dp) else Capsule() } }
     // Kyant glass look (Liquid glass v2 values). The Compose button always has it, so the morph starts from the same glass.
     val kyantOn = s.glassStyle == MorphGlassKyant || inCompose
     val kyantValues = if (kyantOn) rememberGlassValues(MorphKyantOpts) else null
@@ -301,6 +307,8 @@ fun MorphGlassButton(
             },
             update = { v ->
                 v.restingInCompose = inCompose
+                v.liquidHost = if (inCompose) morphHost else null
+                v.liquidSkin = if (inCompose && backdrop != null) LiquidSkin(backdrop, skinShape, skinColor) else null
                 v.visibility = if (hidden && !inCompose) View.INVISIBLE else View.VISIBLE
                 if (v.items !== items) v.items = items
                 if (v.config !== menuConfig) v.config = menuConfig
@@ -347,13 +355,12 @@ fun MorphGlassButton(
                 role = Role.Button
             }
     if (inCompose && backdrop != null) {
-        val radius = s.cornerRadius
         // Hidden while the menu is open (the overlay draws the glass then), back as soon as it has closed.
         val menuIsOpen = menuOpen.value
         MorphGlassSurface(
             backdrop = backdrop,
-            shape = { if (radius >= 0f) RoundedCornerShape(radius.dp) else Capsule() },
-            surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            shape = skinShape,
+            surfaceColor = skinColor,
             pressEffect = !menuIsOpen,
             modifier = outer.graphicsLayer { alpha = if (menuIsOpen) 0f else 1f },
         ) {
@@ -376,7 +383,7 @@ fun MorphGlassButton(
  * click handling: the Morph anchor on top takes the touch.
  */
 @Composable
-private fun MorphGlassSurface(
+internal fun MorphGlassSurface(
     backdrop: Backdrop,
     shape: () -> Shape,
     surfaceColor: Color,

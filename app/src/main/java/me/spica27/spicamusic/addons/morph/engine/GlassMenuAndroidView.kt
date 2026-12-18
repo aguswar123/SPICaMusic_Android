@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
 import me.spica27.spicamusic.addons.morph.engine.motion.GlassJelly
+import me.spica27.spicamusic.addons.morph.liquid.LiquidMorphHostState
+import me.spica27.spicamusic.addons.morph.liquid.LiquidSkin
 import me.spica27.spicamusic.addons.morph.engine.overlay.GlassMenuOverlay
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuConfigRecord
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
@@ -94,6 +96,10 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
    * menu is closed and the overlay only works while the menu is open. Default false: the overlay
    * draws the resting glass as before.
    */
+  /** Set when the Compose button opens its menu in the Liquid Morph host layer instead of the window overlay. */
+  internal var liquidHost: LiquidMorphHostState? = null
+  internal var liquidSkin: LiquidSkin? = null
+
   internal var restingInCompose = false
     set(value) {
       if (field == value) return
@@ -232,7 +238,8 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   fun open(x: Double?, y: Double?, width: Double?, height: Double?) {
     val target = overlay ?: return
     if (items.isEmpty() || this.width == 0 || this.height == 0) return
-    if (menuActive && target.menuSession?.expanded == true) return
+    val inHost = liquidHost?.takeIf { liquidSkin != null }
+    if (menuActive && (inHost?.isExpanded ?: (target.menuSession?.expanded == true))) return
     val pressed = if (followsPress) pressedRect(target) else null
     val through = pressed ?: if (x != null && y != null && width != null && height != null) {
       RectF(
@@ -241,6 +248,13 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
       )
     } else null
     menuActive = true
+    val host = liquidHost
+    if (host != null && liquidSkin != null) {
+      host.open(this, through)
+      notifyOpenChange(true)
+      invalidate()
+      return
+    }
     target.open(this, through)
     invalidate()
   }
@@ -258,6 +272,7 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   }
 
   fun close() {
+    liquidHost?.requestClose(this)
     overlay?.takeIf { it.menuSession?.anchor === this }?.requestClose()
   }
 
