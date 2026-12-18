@@ -1,0 +1,49 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt
+index d77c8e6..9acc8bc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/KeepAliveTabs.kt
+@@ -45,6 +45,21 @@ private class TabState<T>(var to: T) {
+ 
+ private val TabEase = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
+ 
++// The ease has a very long, almost invisible tail. The crossfade is finished when the ease
++// reaches this part of its way, so the last frames do not blur a page that is already gone.
++private const val EASE_DONE = 0.93f
++
++/** The share of the time (0..1) after which the ease has reached [EASE_DONE]. */
++private fun easeDoneFraction(): Float {
++    var lo = 0f
++    var hi = 1f
++    repeat(20) {
++        val mid = (lo + hi) / 2f
++        if (TabEase.transform(mid) < EASE_DONE) lo = mid else hi = mid
++    }
++    return hi
++}
++
+ /**
+  * Keeps every tab page that was opened alive. Switching only changes which page is placed:
+  * a hidden page is not measured, drawn or touched, and is never rebuilt, so a switch is an
+@@ -78,7 +93,10 @@ internal fun <T : Enum<T>> KeepAliveTabs(
+                 withFrameNanos {}
+             }
+             DebugLog.event("tabs", "animation start ${anim.time.toInt()}ms blur=${anim.blur} zoom=${anim.zoom}")
+-            progress.animateTo(1f, tween(anim.time.toInt(), easing = LinearEasing))
++            // Crossfade: stop as soon as the old page is fully gone. One by one: use all the time.
++            val endAt = if (anim.style == TabsStyleOneByOne) 1f else easeDoneFraction()
++            progress.animateTo(endAt, tween((anim.time * endAt).toInt(), easing = LinearEasing))
++            progress.snapTo(1f)
+             DebugLog.event("tabs", "animation end")
+             state.from = null
+             finished++
+@@ -115,7 +133,9 @@ internal fun <T : Enum<T>> KeepAliveTabs(
+                                                 if (anim.style == TabsStyleOneByOne) {
+                                                     if (leaving) (t * 2f).coerceAtMost(1f) else ((1f - t) * 2f).coerceAtMost(1f)
+                                                 } else {
+-                                                    if (leaving) TabEase.transform(t) else 1f - TabEase.transform(t)
++                                                    // Scaled so both pages reach their final look exactly at the end.
++                                                    val e = (TabEase.transform(t) / EASE_DONE).coerceAtMost(1f)
++                                                    if (leaving) e else 1f - e
+                                                 }
+                                         }
+                                         alpha = 1f - amount
