@@ -103,9 +103,6 @@ data object ThumbnailsRoute : ScreenRoute
 data object DebugHistoryRoute : ScreenRoute
 
 @Serializable
-data object MorphRoute : ScreenRoute
-
-@Serializable
 data object AnimationRoute : ScreenRoute
 
 @Serializable

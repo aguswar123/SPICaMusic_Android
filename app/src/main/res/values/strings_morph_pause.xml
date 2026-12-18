@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="morph_pause_capture">Pause glass while animating</string>
-    <string name="morph_pause_capture_desc">While the menu opens or closes, Haze and Liquid glass are cached instead of rendered again every frame.</string>
-</resources>

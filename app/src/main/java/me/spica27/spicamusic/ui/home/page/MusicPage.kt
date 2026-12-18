@@ -133,8 +133,6 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
-import me.spica27.spicamusic.addons.morph.MorphSortSlot
-import me.spica27.spicamusic.addons.morph.MorphSortSpec
 import me.spica27.spicamusic.addons.library.AlbumsStyledRow
 import me.spica27.spicamusic.addons.library.ArtistsStyledRow
 import me.spica27.spicamusic.addons.library.rememberArtistsStyle
@@ -506,9 +504,6 @@ fun MusicPage(
         backStack.add(route)
     }
 
-    // Add-on hook (Morph): the menu of the glass sort button, here and in the top bar.
-    val morphSort = addonSort?.menu
-    SideEffect { if (pageVisible) topBarHost.controls.morphSort = if (isSearchMode) null else morphSort }
     LaunchedEffect(topBarHost.controls.musicView, topBarHost.controls.searching, topBarHost.controls.searchRequested, topBarHost.controls.sortRequest != null, pageVisible, selectedTab) {
         DebugLog.event("music", "topbar view=${topBarHost.controls.musicView} searching=${topBarHost.controls.searching} searchRequested=${topBarHost.controls.searchRequested} sortOpen=${topBarHost.controls.sortRequest != null} pageVisible=$pageVisible tab=$selectedTab")
     }
@@ -743,7 +738,6 @@ fun MusicPage(
                                 onSelect = { if (isTarget) selectTab(it) },
                                 onSearch = ::enterSearch,
                                 onSort = ::openSortMenu,
-                                morphSort = morphSort,
                                 modifier = Modifier.entrance(order = 1, play = playEntrance),
                                 actionsModifier = actionsTransition,
                             )
@@ -1093,7 +1087,6 @@ private fun MusicBrowseToolbar(
     onSelect: (MusicBrowserTab) -> Unit,
     onSearch: () -> Unit,
     onSort: (PopupAnchor) -> Unit,
-    morphSort: MorphSortSpec? = null,
     modifier: Modifier = Modifier,
     actionsModifier: Modifier = Modifier,
 ) {
@@ -1108,9 +1101,7 @@ private fun MusicBrowseToolbar(
                     modifier = Modifier.size(20.dp),
                 )
             }
-            MorphSortSlot(spec = morphSort, active = sortActive) {
-                MusicSortButton(active = sortActive, onClick = onSort)
-            }
+            MusicSortButton(active = sortActive, onClick = onSort)
         }
     }
 }

@@ -2,9 +2,6 @@ package me.spica27.spicamusic.addons.topbar
 
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
-import me.spica27.spicamusic.addons.morph.IconSwap
-import me.spica27.spicamusic.addons.morph.MorphAddon
-import me.spica27.spicamusic.addons.morph.TopMorphLeftButton
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateDp
@@ -236,8 +233,6 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
     val frequent by home.frequentSongs.collectAsStateWithLifecycle()
     val ctrl = host.controls
     val addons = rememberAddonManager()
-    val morphFlow = remember(addons) { addons.isActive(MorphAddon) }
-    val morphOn by morphFlow.collectWarm("warm_morph", false)
     val colors = MaterialTheme.colorScheme
 
     val td = remember { TabDir().also { it.last = page.ordinal } }
@@ -305,32 +300,12 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
                             player.updatePlaylistWithSongs(songs = frequent, startSong = it, autoStart = true)
                         }
                     HomePage.Music -> {
-                        // With the Morph menu, the original dialog is never used.
-                        if (anchor != null && ctrl.morphSort == null) ctrl.sortRequest = anchor
+                        if (anchor != null) ctrl.sortRequest = anchor
                     }
                     HomePage.Library -> backStack.add(PlaylistCreatorRoute)
                 }
             }
-            if (morphOn) {
-                // One Morph button for all tabs, so nothing is swapped during the tab change.
-                val leftIcon =
-                    when (page) {
-                        HomePage.Finder -> R.drawable.ic_addons_top_play
-                        HomePage.Music -> R.drawable.ic_addons_top_sort
-                        HomePage.Library -> R.drawable.ic_addons_top_add
-                    }
-                TopMorphLeftButton(
-                    spec = if (page == HomePage.Music) ctrl.morphSort else null,
-                    iconRes = leftIcon,
-                    label = labels.getValue(leftKey),
-                    size = h,
-                    iconSize = iconSize,
-                    swap = IconSwap(style, dur, td.dir),
-                    onClick = { leftAction(null) },
-                )
-            } else {
-                TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir, leftAction)
-            }
+            TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir, leftAction)
             Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
                 TopSwap(middle, style, dur, td.dir) { m ->
                     if (m.search) {

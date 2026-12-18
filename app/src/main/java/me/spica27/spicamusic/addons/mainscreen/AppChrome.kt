@@ -8,7 +8,6 @@ import me.spica27.spicamusic.ui.navigation.LiquidGlassV2PageRoute
 import me.spica27.spicamusic.ui.navigation.LiquidGlassV2Route
 import me.spica27.spicamusic.ui.navigation.TabsAnimationRoute
 import me.spica27.spicamusic.ui.navigation.AnimationRoute
-import me.spica27.spicamusic.ui.navigation.MorphRoute
 import me.spica27.spicamusic.ui.navigation.AlbumsViewRoute
 import me.spica27.spicamusic.ui.navigation.SongsViewRoute
 import me.spica27.spicamusic.ui.navigation.LibraryRoute
@@ -103,7 +102,6 @@ private fun showsBars(route: ScreenRoute?) =
         route is LibraryRoute ||
         route is SongsViewRoute ||
         route is AlbumsViewRoute ||
-        route is MorphRoute ||
         route is AnimationRoute ||
         route is TabsAnimationRoute ||
         route is LiquidGlassV2Route ||

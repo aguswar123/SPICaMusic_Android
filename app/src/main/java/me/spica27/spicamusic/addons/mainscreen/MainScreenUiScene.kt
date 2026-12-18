@@ -66,7 +66,6 @@ import me.spica27.spicamusic.ui.navigation.HomeRoute
 import org.koin.compose.viewmodel.koinActivityViewModel
 import me.spica27.spicamusic.addons.icons.IconsEntryCard
 import me.spica27.spicamusic.addons.library.LibraryEntryCard
-import me.spica27.spicamusic.addons.morph.MorphEntryRow
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
@@ -131,11 +130,6 @@ fun MainScreenUiScreen() {
         }
         item(key = "library") { LibraryEntryCard(enabled = on) }
         item(key = "animation") { AnimationEntryCard() }
-        item(key = "morph") {
-            AboutSectionCard(title = stringResource(R.string.main_ui_group_menu)) {
-                MorphEntryRow()
-            }
-        }
         item(key = "icons") { IconsEntryCard() }
         item(key = "top_bar") { TopBarSettingsCard() }
         item(key = "player_layout") { PlayerLayoutSettingsCard() }

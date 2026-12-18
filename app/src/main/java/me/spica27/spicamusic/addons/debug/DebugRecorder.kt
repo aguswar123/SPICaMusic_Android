@@ -47,7 +47,6 @@ import me.spica27.spicamusic.addons.library.SongsOpt
 import me.spica27.spicamusic.addons.mainscreen.BottomBarAddon
 import me.spica27.spicamusic.addons.mainscreen.HazeBarsAddon
 import me.spica27.spicamusic.addons.mainscreen.MainScreenUiAddon
-import me.spica27.spicamusic.addons.morph.MorphAddon
 import me.spica27.spicamusic.addons.thumbnails.ThumbnailsAddon
 import me.spica27.spicamusic.addons.topbar.TopBarAddon
 import me.spica27.spicamusic.core.preferences.AddonPreferences
@@ -471,7 +470,7 @@ object DebugRecorder {
             val addons =
                 AddonRegistry.all +
                     listOf<Addon>(
-                        MainScreenUiAddon, TopBarAddon, MorphAddon, ThumbnailsAddon, IconsAddon,
+                        MainScreenUiAddon, TopBarAddon, ThumbnailsAddon, IconsAddon,
                         HazeBarsAddon, BottomBarAddon, DebugAddon,
                     ) + AudioAddon.entries
             h.appendLine("add-on switches: " + addons.map { "${it.id}=${manager.addonSwitch(it).first()}" }.joinToString(", "))

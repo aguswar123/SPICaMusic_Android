@@ -70,11 +70,7 @@ import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.core.rememberAddonManager
-import me.spica27.spicamusic.addons.morph.MorphAddon
-import me.spica27.spicamusic.addons.morph.MorphGlassButton
-import me.spica27.spicamusic.addons.morph.MorphSettings
 import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
-import me.spica27.spicamusic.addons.morph.rememberMorphSettingsStore
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutSectionCard
@@ -152,8 +148,6 @@ private fun AddonBottomBar() {
     // The tabs are the original Discover / Music / Library pages. The page lives in HomeViewModel.
     val homeVm: HomeViewModel = koinActivityViewModel()
     val currentPage by homeVm.currentPage.collectAsStateWithLifecycle()
-    // Morph is unbound from the bar buttons for now (original look). The Morph code stays for later.
-    val morphOn = false
     val glassOn = false
     // "Enable liquid glass v2" decides the look of the three tabs: on = glass tabs, off = plain pill.
     val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
@@ -223,7 +217,6 @@ private fun AddonBottomBar() {
             } else {
                 BarCircle(
                     size = h,
-                    morphOn = morphOn,
                     glassOn = glassOn,
                     icon = R.drawable.ic_bbar_back,
                     label = stringResource(R.string.bbar_back),
@@ -235,7 +228,6 @@ private fun AddonBottomBar() {
             }
             BarCircle(
                 size = h,
-                morphOn = morphOn,
                 glassOn = glassOn,
                 icon = R.drawable.ic_bbar_dots,
                 label = stringResource(R.string.bbar_menu),
@@ -328,7 +320,6 @@ private fun LiquidBarCircle(
 @Composable
 private fun BarCircle(
     size: Dp,
-    morphOn: Boolean,
     glassOn: Boolean,
     @DrawableRes icon: Int,
     label: String,
@@ -338,22 +329,7 @@ private fun BarCircle(
     onClick: (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
-    if (morphOn) {
-        Box(Modifier.size(size), contentAlignment = Alignment.Center) {
-            // Without real glass the Morph trigger draws only the icon, so give it a backing.
-            if (!glassOn) Box(Modifier.matchParentSize().clip(CircleShape).background(colors.surfaceContainerHigh))
-            MorphGlassButton(
-                items = items,
-                tint = colors.onSurface.toArgb(),
-                label = label,
-                onSelect = onSelect,
-                buttonSize = size,
-                iconRes = icon,
-                iconPadding = (size - iconSize) / 2f,
-                onClick = onClick,
-            )
-        }
-    } else {
+    run {
         var open by remember { mutableStateOf(false) }
         Box(Modifier.size(size)) {
             Box(
@@ -417,7 +393,6 @@ private fun LibraryCell(
     shape: androidx.compose.ui.graphics.Shape,
     selected: Boolean,
     selectedBg: Color,
-    morphOn: Boolean,
     iconSize: Dp,
     dim: Color,
     items: List<GlassMenuItemRecord>,
@@ -425,22 +400,7 @@ private fun LibraryCell(
 ) {
     val label = stringResource(R.string.bbar_library)
     val tint = if (selected) Color.White else dim
-    if (morphOn) {
-        Box(Modifier.size(w, h).clip(shape).then(if (selected) Modifier.background(selectedBg) else Modifier)) {
-            // glass = false: no glass bubble inside the bar, but the menu still morphs out of the icon.
-            MorphGlassButton(
-                items = items,
-                tint = tint.toArgb(),
-                label = label,
-                onSelect = onSelect,
-                buttonSize = h,
-                buttonWidth = w,
-                iconRes = R.drawable.ic_bbar_library,
-                iconPadding = (h - iconSize) / 2f,
-                glass = false,
-            )
-        }
-    } else {
+    run {
         var open by remember { mutableStateOf(false) }
         Box(Modifier.size(w, h)) {
             Box(
