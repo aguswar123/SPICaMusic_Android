@@ -49,6 +49,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.HorizontalDivider
+import me.spica27.spicamusic.addons.animation.LocalPageVisible
+import me.spica27.spicamusic.addons.animation.LocalStillPages
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -123,6 +125,9 @@ private val ItemPlacementSpec: FiniteAnimationSpec<IntOffset> =
 
 @Composable
 fun FinderPage(bottomContentPadding: Dp = 0.dp) {
+    // Add-on hook (kept-alive tabs): items stay still, and only the visible page acts.
+    val stillPages = LocalStillPages.current
+    val pageVisible = LocalPageVisible.current
     val backStack = LocalBackStack.current
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val playerViewModel = LocalPlayerViewModel.current
@@ -137,15 +142,16 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
 
     val frequentPlaylistName = stringResource(R.string.finder_frequent_playlist_name)
 
-    LaunchedEffect(snackbarMessage) {
+    LaunchedEffect(snackbarMessage, pageVisible) {
+        if (!pageVisible) return@LaunchedEffect
         val message = snackbarMessage ?: return@LaunchedEffect
         Toast.makeText(App.getInstance(), message, Toast.LENGTH_SHORT).show()
         homeViewModel.clearSnackbar()
     }
 
-    LaunchedEffect(Unit) { homeViewModel.refreshWeeklyStats() }
+    LaunchedEffect(pageVisible) { if (pageVisible) homeViewModel.refreshWeeklyStats() }
 
-    var playEntrance by remember { mutableStateOf(true) }
+    var playEntrance by remember { mutableStateOf(!stillPages) }
     LaunchedEffect(Unit) {
         if (playEntrance) {
             delay(1400)
@@ -213,9 +219,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                         modifier =
                             Modifier
                                 .animateItem(
-                                    fadeInSpec = ListItemFadeInSpec,
+                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
                                     placementSpec = null,
-                                    fadeOutSpec = ListItemFadeOutSpec,
+                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                                 ).entrance(order = 2, play = playEntrance),
                     )
                 }
@@ -230,9 +236,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                         modifier =
                             Modifier
                                 .animateItem(
-                                    fadeInSpec = ListItemFadeInSpec,
+                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
                                     placementSpec = null,
-                                    fadeOutSpec = ListItemFadeOutSpec,
+                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                                 ).entrance(order = 3, play = playEntrance),
                     )
                 }
@@ -263,9 +269,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                         modifier =
                             Modifier
                                 .animateItem(
-                                    fadeInSpec = ListItemFadeInSpec,
+                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
                                     placementSpec = null,
-                                    fadeOutSpec = ListItemFadeOutSpec,
+                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                                 ).entrance(order = 3, play = playEntrance),
                     )
                 }
@@ -289,9 +295,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                     modifier =
                         Modifier
                             .animateItem(
-                                fadeInSpec = ListItemFadeInSpec,
-                                placementSpec = ItemPlacementSpec,
-                                fadeOutSpec = ListItemFadeOutSpec,
+                                fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                                placementSpec = if (stillPages) null else ItemPlacementSpec,
+                                fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                             ).padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding)
                             .padding(top = Spacing.ExtraLarge),
                 )
@@ -306,9 +312,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                     onClick = { homeViewModel.navigateToPage(HomePage.Library) },
                     modifier =
                         Modifier.animateItem(
-                            fadeInSpec = ListItemFadeInSpec,
-                            placementSpec = ItemPlacementSpec,
-                            fadeOutSpec = ListItemFadeOutSpec,
+                            fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                            placementSpec = if (stillPages) null else ItemPlacementSpec,
+                            fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                         ),
                 )
             }
@@ -322,9 +328,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                     onClick = { homeViewModel.navigateToPage(HomePage.Music) },
                     modifier =
                         Modifier.animateItem(
-                            fadeInSpec = ListItemFadeInSpec,
-                            placementSpec = ItemPlacementSpec,
-                            fadeOutSpec = ListItemFadeOutSpec,
+                            fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                            placementSpec = if (stillPages) null else ItemPlacementSpec,
+                            fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                         ),
                 )
             }
@@ -338,9 +344,9 @@ fun FinderPage(bottomContentPadding: Dp = 0.dp) {
                     onClick = { backStack.add(SettingsRoute) },
                     modifier =
                         Modifier.animateItem(
-                            fadeInSpec = ListItemFadeInSpec,
-                            placementSpec = ItemPlacementSpec,
-                            fadeOutSpec = ListItemFadeOutSpec,
+                            fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                            placementSpec = if (stillPages) null else ItemPlacementSpec,
+                            fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                         ),
                 )
             }

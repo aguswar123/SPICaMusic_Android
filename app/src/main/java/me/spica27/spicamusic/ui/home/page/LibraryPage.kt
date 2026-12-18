@@ -53,6 +53,8 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.HorizontalDivider
+import me.spica27.spicamusic.addons.animation.LocalPageVisible
+import me.spica27.spicamusic.addons.animation.LocalStillPages
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -139,6 +141,9 @@ private val PlaylistPlacementSpec: FiniteAnimationSpec<IntOffset> =
 
 @Composable
 fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
+    // Add-on hook (kept-alive tabs): items stay still, and only the visible page acts.
+    val stillPages = LocalStillPages.current
+    val pageVisible = LocalPageVisible.current
     val backStack = LocalBackStack.current
     val viewModel: LibraryPageViewModel = koinActivityViewModel()
     val homeViewModel: HomeViewModel = koinActivityViewModel()
@@ -154,13 +159,14 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
         }
     val favoritePlaylistName = stringResource(R.string.finder_favorites_playlist_name)
 
-    LaunchedEffect(snackbarMessage) {
+    LaunchedEffect(snackbarMessage, pageVisible) {
+        if (!pageVisible) return@LaunchedEffect
         val message = snackbarMessage ?: return@LaunchedEffect
         Toast.makeText(App.getInstance(), message, Toast.LENGTH_SHORT).show()
         homeViewModel.clearSnackbar()
     }
 
-    var playEntrance by remember { mutableStateOf(true) }
+    var playEntrance by remember { mutableStateOf(!stillPages) }
     LaunchedEffect(Unit) {
         if (playEntrance) {
             delay(1400)
@@ -252,9 +258,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                     modifier =
                         Modifier
                             .animateItem(
-                                fadeInSpec = ListItemFadeInSpec,
+                                fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
                                 placementSpec = null,
-                                fadeOutSpec = ListItemFadeOutSpec,
+                                fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                             ).padding(horizontal = pageGutter)
                             .padding(top = Spacing.ExtraLarge),
                 )
@@ -266,9 +272,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                         modifier =
                             Modifier
                                 .animateItem(
-                                    fadeInSpec = ListItemFadeInSpec,
+                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
                                     placementSpec = null,
-                                    fadeOutSpec = ListItemFadeOutSpec,
+                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                                 ).padding(horizontal = pageGutter)
                                 .padding(top = Spacing.Medium),
                     )
@@ -300,9 +306,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                         modifier =
                             Modifier
                                 .animateItem(
-                                    fadeInSpec = ListItemFadeInSpec,
+                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
                                     placementSpec = null,
-                                    fadeOutSpec = ListItemFadeOutSpec,
+                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                                 ).padding(horizontal = pageGutter)
                                 .padding(top = Spacing.Medium),
                     )
@@ -330,9 +336,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                             Modifier
                                 .fillMaxWidth()
                                 .animateItem(
-                                    fadeInSpec = ListItemFadeInSpec,
+                                    fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
                                     placementSpec = null,
-                                    fadeOutSpec = ListItemFadeOutSpec,
+                                    fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                                 ).padding(horizontal = pageGutter),
                     )
                 }
@@ -348,9 +354,9 @@ fun LibraryPage(bottomContentPadding: Dp = 0.dp) {
                 ) { index, item ->
                     val rowModifier =
                         Modifier.animateItem(
-                            fadeInSpec = ListItemFadeInSpec,
-                            placementSpec = PlaylistPlacementSpec,
-                            fadeOutSpec = ListItemFadeOutSpec,
+                            fadeInSpec = if (stillPages) null else ListItemFadeInSpec,
+                            placementSpec = if (stillPages) null else PlaylistPlacementSpec,
+                            fadeOutSpec = if (stillPages) null else ListItemFadeOutSpec,
                         )
                     PlaylistRow(
                         item = item,

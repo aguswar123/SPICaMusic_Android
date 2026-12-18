@@ -3,7 +3,7 @@ package me.spica27.spicamusic.addons.mainscreen
 import me.spica27.spicamusic.addons.topbar.TopBarHost
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.animation.AnimationEntryCard
-import me.spica27.spicamusic.addons.animation.BlurTabs
+import me.spica27.spicamusic.addons.animation.KeepAliveTabs
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -177,7 +177,7 @@ private fun AddonPages(
 ) {
     val backStack = LocalBackStack.current
     val currentPage by homeViewModel.currentPage.collectAsStateWithLifecycle()
-    BlurTabs(currentPage) { page ->
+    KeepAliveTabs(currentPage, HomePage.entries) { page ->
         pageStateHolder.SaveableStateProvider(page) {
             when (page) {
                 HomePage.Finder -> FinderPage(bottomContentPadding = bottomInset)

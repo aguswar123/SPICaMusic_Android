@@ -76,6 +76,8 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.rounded.MusicNote
+import me.spica27.spicamusic.addons.animation.LocalPageVisible
+import me.spica27.spicamusic.addons.animation.LocalStillPages
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -322,8 +324,11 @@ fun MusicPage(
     val playerViewModel = LocalPlayerViewModel.current
     // Add-on hook (Top bar): when it is on, the bar replaces the masthead and the toolbar.
     val topBarHost = LocalTopBarHost.current
+    // Add-on hook (kept-alive tabs): items stay still, and only the visible page acts.
+    val stillPages = LocalStillPages.current
+    val pageVisible = LocalPageVisible.current
     val reducedMotion = LocalReducedMotion.current
-    val itemPlacementSpec = if (reducedMotion) null else ItemPlacementSpringSpec
+    val itemPlacementSpec = if (reducedMotion || stillPages) null else ItemPlacementSpringSpec
 
     val allSongs by homeViewModel.allSongs.collectAsStateWithLifecycle()
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
@@ -357,8 +362,8 @@ fun MusicPage(
     val searchTransition = updateTransition(isSearchMode, label = "musicSearchMode")
 
     // 刊头与工具栏只在首屏入场；列表在每次切换分类时重新入场。
-    var playEntrance by remember { mutableStateOf(true) }
-    var playItemEntrance by remember { mutableStateOf(true) }
+    var playEntrance by remember { mutableStateOf(!stillPages) }
+    var playItemEntrance by remember { mutableStateOf(!stillPages) }
     var itemEntranceReplayKey by remember { mutableIntStateOf(0) }
     LaunchedEffect(itemEntranceReplayKey) {
         delay(ENTRANCE_GATE_MILLIS)
@@ -366,7 +371,7 @@ fun MusicPage(
         playItemEntrance = false
     }
     val itemEntranceOrderBase = if (itemEntranceReplayKey == 0) ENTRANCE_ORDER_ITEM_BASE else 0
-    val itemFadeInSpec = if (playItemEntrance) null else ItemFadeInSpec
+    val itemFadeInSpec = if (playItemEntrance || stillPages) null else ItemFadeInSpec
 
     fun selectTab(tab: MusicBrowserTab) {
         if (tab == selectedTab) {
@@ -374,7 +379,7 @@ fun MusicPage(
             return
         }
         playEntrance = false
-        playItemEntrance = true
+        playItemEntrance = !stillPages
         itemEntranceReplayKey++
         if (isSearchMode) {
             searchGridState.requestScrollToItem(0)
@@ -452,7 +457,7 @@ fun MusicPage(
         playItemEntrance = false
     }
 
-    BackHandler(enabled = active && isSearchMode, onBack = ::exitSearch)
+    BackHandler(enabled = active && pageVisible && isSearchMode, onBack = ::exitSearch)
 
     LaunchedEffect(isSearchMode, searchGridState, keyboardController, focusManager) {
         if (isSearchMode) {
@@ -501,38 +506,39 @@ fun MusicPage(
 
     // Add-on hook (Morph): the menu of the glass sort button, here and in the top bar.
     val morphSort = addonSort?.menu
-    SideEffect { topBarHost.controls.morphSort = if (isSearchMode) null else morphSort }
+    SideEffect { if (pageVisible) topBarHost.controls.morphSort = if (isSearchMode) null else morphSort }
 
     // Add-on hook (Top bar): the top bar picks the view, starts search and opens the sort menu.
-    LaunchedEffect(topBarHost.active, topBarHost.controls.musicView) {
-        if (topBarHost.active) {
+    LaunchedEffect(topBarHost.active, topBarHost.controls.musicView, pageVisible) {
+        if (pageVisible && topBarHost.active) {
             val wanted = MusicBrowserTab.entries[topBarHost.controls.musicView.coerceIn(0, 2)]
             if (wanted != selectedTab) selectTab(wanted)
         }
     }
-    LaunchedEffect(topBarHost.controls.searchRequested) {
-        if (topBarHost.controls.searchRequested) {
+    LaunchedEffect(topBarHost.controls.searchRequested, pageVisible) {
+        if (pageVisible && topBarHost.controls.searchRequested) {
             topBarHost.controls.searchRequested = false
             enterSearch()
         }
     }
     // Search through the top bar: its middle is the text field, so the old search layer stays hidden.
-    LaunchedEffect(isSearchMode) {
+    LaunchedEffect(isSearchMode, pageVisible) {
+        if (!pageVisible) return@LaunchedEffect
         topBarHost.controls.searching = isSearchMode
         if (!isSearchMode) topBarHost.controls.query = ""
     }
-    LaunchedEffect(topBarHost.controls.query) {
-        if (topBarHost.active && isSearchMode) searchQuery = topBarHost.controls.query
+    LaunchedEffect(topBarHost.controls.query, pageVisible) {
+        if (pageVisible && topBarHost.active && isSearchMode) searchQuery = topBarHost.controls.query
     }
-    LaunchedEffect(topBarHost.controls.closeSearchRequested) {
-        if (topBarHost.controls.closeSearchRequested) {
+    LaunchedEffect(topBarHost.controls.closeSearchRequested, pageVisible) {
+        if (pageVisible && topBarHost.controls.closeSearchRequested) {
             topBarHost.controls.closeSearchRequested = false
             exitSearch()
         }
     }
-    LaunchedEffect(topBarHost.controls.sortRequest) {
+    LaunchedEffect(topBarHost.controls.sortRequest, pageVisible) {
         val anchor = topBarHost.controls.sortRequest
-        if (anchor != null) {
+        if (pageVisible && anchor != null) {
             topBarHost.controls.sortRequest = null
             openSortMenu(anchor)
         }
@@ -772,7 +778,7 @@ fun MusicPage(
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = null,
-                                                fadeOutSpec = ItemFadeOutSpec,
+                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).entrance(
                                                 order = itemEntranceOrderBase,
                                                 play = playItemEntrance,
@@ -805,7 +811,7 @@ fun MusicPage(
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = itemPlacementSpec,
-                                                fadeOutSpec = ItemFadeOutSpec,
+                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).entrance(
                                                 order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
@@ -834,7 +840,7 @@ fun MusicPage(
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = null,
-                                                fadeOutSpec = ItemFadeOutSpec,
+                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).entrance(
                                                 order = itemEntranceOrderBase,
                                                 play = playItemEntrance,
@@ -864,7 +870,7 @@ fun MusicPage(
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = itemPlacementSpec,
-                                                fadeOutSpec = ItemFadeOutSpec,
+                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).entrance(
                                                 order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
@@ -891,7 +897,7 @@ fun MusicPage(
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = itemPlacementSpec,
-                                                fadeOutSpec = ItemFadeOutSpec,
+                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).entrance(
                                                 order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
@@ -920,7 +926,7 @@ fun MusicPage(
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = null,
-                                                fadeOutSpec = ItemFadeOutSpec,
+                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).entrance(
                                                 order = itemEntranceOrderBase,
                                                 play = playItemEntrance,
@@ -950,7 +956,7 @@ fun MusicPage(
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = itemPlacementSpec,
-                                                fadeOutSpec = ItemFadeOutSpec,
+                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).entrance(
                                                 order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
@@ -976,7 +982,7 @@ fun MusicPage(
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = itemPlacementSpec,
-                                                fadeOutSpec = ItemFadeOutSpec,
+                                                fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).entrance(
                                                 order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
