@@ -9,6 +9,17 @@ import kotlinx.coroutines.flow.Flow
 // Last value of each setting for as long as the app process lives.
 private val warm = HashMap<String, Any>()
 
+/** Stores a value read ahead of time, so the first frame already uses it. */
+internal fun putWarm(
+    key: String,
+    value: Any,
+) {
+    warm[key] = value
+}
+
+/** True once [key] has a remembered value. */
+internal fun hasWarm(key: String): Boolean = warm.containsKey(key)
+
 /**
  * Like collectAsStateWithLifecycle, but a screen that is built again (for example when closing
  * an artist or album page) starts with the last known value instead of the default. So the bars

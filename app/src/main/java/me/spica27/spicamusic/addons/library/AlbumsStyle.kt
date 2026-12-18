@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.spica27.spicamusic.addons.core.collectWarm
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
@@ -85,7 +85,7 @@ internal fun rememberAlbumsValues(): Map<AlbumOpt, Float> {
     val prefs = koinInject<PreferencesManager>()
     return AlbumOpt.entries.associateWith { opt ->
         val flow = remember(opt) { prefs.getFloat(opt.key, opt.default) }
-        flow.collectAsStateWithLifecycle(initialValue = opt.default).value
+        flow.collectWarm("lib_" + opt.key.name, opt.default).value
     }
 }
 

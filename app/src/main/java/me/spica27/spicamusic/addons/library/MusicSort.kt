@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.spica27.spicamusic.addons.core.collectWarm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -196,14 +197,14 @@ internal fun rememberAddonMusicSort(
 
     // Album grid count (2 or 3 per row), shown at the end of the Albums menu.
     val gridFlow = remember(prefs) { prefs.getFloat(AlbumOpt.Columns.key, AlbumOpt.Columns.default) }
-    val gridCount by gridFlow.collectAsStateWithLifecycle(initialValue = AlbumOpt.Columns.default)
+    val gridCount by gridFlow.collectWarm("lib_" + AlbumOpt.Columns.key.name, AlbumOpt.Columns.default)
     val gridThree = gridCount >= 3f
     val gridHeading = stringResource(R.string.albums_grid_menu_title)
     val gridTwoTitle = stringResource(R.string.albums_columns_n, 2)
     val gridThreeTitle = stringResource(R.string.albums_columns_n, 3)
     // Artist grid count (3 or 4 per row), shown at the end of the Artists menu.
     val artistGridFlow = remember(prefs) { prefs.getFloat(ArtistOpt.Columns.key, ArtistOpt.Columns.default) }
-    val artistGridCount by artistGridFlow.collectAsStateWithLifecycle(initialValue = ArtistOpt.Columns.default)
+    val artistGridCount by artistGridFlow.collectWarm("lib_" + ArtistOpt.Columns.key.name, ArtistOpt.Columns.default)
     val artistFour = artistGridCount >= 4f
     val artistThreeTitle = stringResource(R.string.albums_columns_n, 3)
     val artistFourTitle = stringResource(R.string.albums_columns_n, 4)

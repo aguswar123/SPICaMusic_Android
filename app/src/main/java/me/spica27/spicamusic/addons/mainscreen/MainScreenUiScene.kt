@@ -4,6 +4,7 @@ import me.spica27.spicamusic.addons.topbar.TopBarHost
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.animation.AnimationEntryCard
 import me.spica27.spicamusic.addons.animation.KeepAliveTabs
+import me.spica27.spicamusic.addons.library.rememberLibraryStylesReady
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -177,6 +178,8 @@ private fun AddonPages(
 ) {
     val backStack = LocalBackStack.current
     val currentPage by homeViewModel.currentPage.collectAsStateWithLifecycle()
+    // Wait for the Songs / Albums / Artists settings, so the Music tab never shows the default look first.
+    if (!rememberLibraryStylesReady()) return
     KeepAliveTabs(currentPage, HomePage.entries) { page ->
         pageStateHolder.SaveableStateProvider(page) {
             when (page) {
