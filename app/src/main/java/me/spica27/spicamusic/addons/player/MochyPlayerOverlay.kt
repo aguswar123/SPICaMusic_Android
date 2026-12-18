@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.player
 
 // Open / close motion and layout modelled on Mochy Music's Flagship player (GPL-3.0). See NOTICE.md.
 
+import androidx.compose.runtime.SideEffect
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
@@ -130,6 +131,7 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
     LaunchedEffect(item == null) { if (item == null) state.close() }
     val layout = rememberPlayerLayout()
     var editing by remember { mutableStateOf(false) }
+    SideEffect { state.editing = editing }
 
     BackHandler(enabled = state.expanded) { state.close() }
     BackHandler(enabled = editing) { editing = false }

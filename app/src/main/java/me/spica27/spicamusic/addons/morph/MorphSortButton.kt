@@ -1,5 +1,10 @@
 package me.spica27.spicamusic.addons.morph
 
+import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.WindowInsets
 import android.os.Build
 import android.graphics.Shader
 import android.graphics.RenderEffect
@@ -151,8 +156,17 @@ private fun ImageView.setSwapBlur(radius: Float) {
  * the player or another screen covers the Music page.
  */
 @Composable
-private fun isMorphSortCovered(): Boolean =
-    LocalMochyPlayer.current?.visible == true || LocalBackStack.current.lastOrNull() !is HomeRoute
+private fun isMorphSortCovered(): Boolean {
+    val player = LocalMochyPlayer.current
+    val density = LocalDensity.current
+    // Where the button ends. The player only hides it once its top edge has reached the button,
+    // so the button no longer vanishes while the player is still small.
+    val buttonBottom = WindowInsets.statusBars.getTop(density) + with(density) { LocalTopBarHost.current.contentTop.toPx() }
+    val coveredByPlayer by remember(player, buttonBottom) {
+        derivedStateOf { player != null && player.sheetTop <= buttonBottom }
+    }
+    return coveredByPlayer || LocalBackStack.current.lastOrNull() !is HomeRoute
+}
 
 /** The glass trigger button with the Morph menu. Used by the Music sort button and the demo button. */
 @Composable

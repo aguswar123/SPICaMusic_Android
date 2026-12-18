@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import androidx.compose.ui.draw.drawWithContent
 import me.spica27.spicamusic.ui.navigation.SettingsRoute
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.Dp
@@ -154,21 +155,25 @@ fun AddonAppChrome(
     val topShown = shown && route is HomeRoute
 
     Box(modifier) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                // Pages are only recorded for blur and glass while the bars are on screen.
-                .then(if (shown && glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
-                .then(if (shown) Modifier.hazeBarsSource(hazeBars) else Modifier)
-                .background(MaterialTheme.colorScheme.background),
-        ) {
-            CompositionLocalProvider(
-                LocalAppChrome provides chrome,
-                LocalAppTopBarHost provides topBarHost,
-            ) { content() }
+        // The full player is opaque from edge to edge. While it is up, the pages and bars under it
+        // are not drawn, so their blur and glass cost no GPU time. They stay composed and current.
+        Box(Modifier.fillMaxSize().drawWithContent { if (!mochy.coversScreen) drawContent() }) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    // Pages are only recorded for blur and glass while the bars are on screen.
+                    .then(if (shown && glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .then(if (shown) Modifier.hazeBarsSource(hazeBars) else Modifier)
+                    .background(MaterialTheme.colorScheme.background),
+            ) {
+                CompositionLocalProvider(
+                    LocalAppChrome provides chrome,
+                    LocalAppTopBarHost provides topBarHost,
+                ) { content() }
+            }
+            if (active) AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown)
         }
         if (active) {
-            AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown)
             CompositionLocalProvider(LocalMochyPlayer provides mochy) { MochyPlayerOverlay(mochy) }
         }
     }

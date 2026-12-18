@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Stable
@@ -35,11 +36,20 @@ internal class MochyPlayerState(
     var titleSize by mutableFloatStateOf(16f)
     var icon by mutableFloatStateOf(24f)
 
+    /** The player is shrunk to make room for its settings, so the page shows around it. */
+    var editing by mutableStateOf(false)
+
     /** Where the player was last sent. */
     var expanded by mutableStateOf(false)
         private set
 
     val visible by derivedStateOf { expanded || progress.value > 0.001f }
+
+    /** The full player is up and hides everything behind it. */
+    val coversScreen by derivedStateOf { expanded && !editing && progress.value >= 0.999f }
+
+    /** Top edge of the sheet in px, or a huge value while the player is closed. */
+    val sheetTop by derivedStateOf { if (!visible) Float.MAX_VALUE else lerp(pill.top, 0f, progress.value) }
 
     private var held = 0f
 
