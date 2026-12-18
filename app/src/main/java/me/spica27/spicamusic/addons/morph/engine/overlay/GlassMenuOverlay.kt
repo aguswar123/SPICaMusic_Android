@@ -96,6 +96,8 @@ internal class GlassMenuOverlay private constructor(
   }
 
   override fun onPreDraw(): Boolean {
+    // Idle: no menu and no resting glass drawn here, so nothing is watched or captured.
+    if (session == null && anchors.none { it.restsInOverlay }) return true
     val changed = backdropChanged()
     if (changed) backdropStale = true
     if (changed or anchorsMoved()) invalidate()
@@ -148,7 +150,7 @@ internal class GlassMenuOverlay private constructor(
   private fun anchorsMoved(): Boolean {
     var moved = false
     for (anchor in anchors) {
-      if (!anchor.drawsGlass && session?.anchor !== anchor) continue
+      if (!anchor.restsInOverlay && session?.anchor !== anchor) continue
       anchorRect(anchor, probe)
       val alpha = if (anchor.isShown) anchor.effectiveAlpha() else 0f
       if (probe != anchor.placement || alpha != anchor.placementAlpha) {
@@ -174,7 +176,7 @@ internal class GlassMenuOverlay private constructor(
   private fun drawGlass(canvas: Canvas, active: GlassMenuSession?) {
     val node = backdrop ?: return
     // No menu and no glass button on screen: there is nothing to draw, so skip the capture.
-    if (active == null && anchors.none { it.drawsGlass && it.isShown }) {
+    if (active == null && anchors.none { it.restsInOverlay && it.isShown }) {
       backdropStale = true
       return
     }
@@ -191,7 +193,7 @@ internal class GlassMenuOverlay private constructor(
     }
 
     for (anchor in anchors) {
-      if (anchor !== active?.anchor && anchor.drawsGlass) drawRestingAnchor(canvas, node, anchor)
+      if (anchor !== active?.anchor && anchor.restsInOverlay) drawRestingAnchor(canvas, node, anchor)
     }
     active?.draw(canvas, node, limits)
   }

@@ -83,6 +83,21 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
 
   internal val drawsGlass get() = glass && supportsGlass
 
+  /**
+   * True when a Compose layer draws the resting button. This view then draws nothing while the
+   * menu is closed and the overlay only works while the menu is open. Default false: the overlay
+   * draws the resting glass as before.
+   */
+  internal var restingInCompose = false
+    set(value) {
+      if (field == value) return
+      field = value
+      refreshDrawing()
+    }
+
+  /** The overlay draws this anchor's resting glass (above all of Compose). */
+  internal val restsInOverlay get() = drawsGlass && !restingInCompose
+
   private val overlayDrawsChildren get() = supportsGlass && overlay != null && (glass || menuActive)
 
   init {
@@ -162,7 +177,7 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
   internal fun iconView(slot: Int): View? = null
 
   override fun dispatchDraw(canvas: Canvas) {
-    if (overlayDrawsChildren) return
+    if (restingInCompose || overlayDrawsChildren) return
     super.dispatchDraw(canvas)
   }
 
