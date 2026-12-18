@@ -1,0 +1,108 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+index cf3a456..c122376 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSortButton.kt
+@@ -32,8 +32,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import me.spica27.spicamusic.R
+ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.EaseInOut
+-import androidx.compose.animation.core.animateFloatAsState
+-import androidx.compose.animation.core.snap
+ import androidx.compose.animation.core.tween
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.fillMaxSize
+@@ -293,10 +291,11 @@ fun MorphGlassButton(
+                                 withFrameNanos { }
+                                 view.refreshBackdrop()
+                             }
+-                        } else {
+-                            menuOpen.value = false
+                         }
++                        // On close nothing changes here: the resting button comes back only when the
++                        // closing menu has reached it, so there are never two buttons at once.
+                     }
++                    onNearlyClosed = { menuOpen.value = false }
+                     onSessionEnd = { menuOpen.value = false }
+                 }
+             },
+@@ -349,17 +348,14 @@ fun MorphGlassButton(
+             }
+     if (inCompose && backdrop != null) {
+         val radius = s.cornerRadius
+-        // Hidden at once when the menu opens (the overlay draws the glass then); fades back in while it closes.
+-        val shown by animateFloatAsState(
+-            targetValue = if (menuOpen.value) 0f else 1f,
+-            animationSpec = if (menuOpen.value) snap() else tween(180, delayMillis = 100),
+-            label = "morphTrigger",
+-        )
++        // Hidden while the menu is open (the overlay draws the glass then), back as soon as it has closed.
++        val menuIsOpen = menuOpen.value
+         MorphGlassSurface(
+             backdrop = backdrop,
+             shape = { if (radius >= 0f) RoundedCornerShape(radius.dp) else Capsule() },
+             surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+-            modifier = outer.graphicsLayer { alpha = shown },
++            pressEffect = !menuIsOpen,
++            modifier = outer.graphicsLayer { alpha = if (menuIsOpen) 0f else 1f },
+         ) {
+             MorphTriggerIcon(
+                 iconRes = iconRes,
+@@ -384,13 +380,16 @@ private fun MorphGlassSurface(
+     backdrop: Backdrop,
+     shape: () -> Shape,
+     surfaceColor: Color,
++    pressEffect: Boolean,
+     modifier: Modifier,
+     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+ ) {
+     val animationScope = rememberCoroutineScope()
+     val look = rememberGlassLook()
+     val options = rememberGlassValues(MorphButtonOpts)
+-    val interactive = (options[GlassOpt.ButtonInteractive] ?: GlassOpt.ButtonInteractive.default) >= 0.5f
++    // While the menu is open the button is hidden: its press animation must not keep the window
++    // redrawing (and the menu glass re-capturing) behind the menu.
++    val interactive = pressEffect && (options[GlassOpt.ButtonInteractive] ?: GlassOpt.ButtonInteractive.default) >= 0.5f
+     val pressGrow = options[GlassOpt.ButtonPressGrow] ?: GlassOpt.ButtonPressGrow.default
+     val interactiveHighlight = remember(animationScope) { InteractiveHighlight(animationScope = animationScope) }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
+index 1a171ce..e4867f9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
+@@ -27,6 +27,9 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
+   var onItemSelect: ((id: String, index: Int, title: String) -> Unit)? = null
+   var onMenuOpenChange: ((open: Boolean) -> Unit)? = null
+ 
++  /** Called every frame while the closing menu is back at the button, just before the session ends. */
++  internal var onNearlyClosed: (() -> Unit)? = null
++
+   /** Called when the menu session is over and the overlay no longer draws this button. */
+   internal var onSessionEnd: (() -> Unit)? = null
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
+index 021a032..fa13032 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
+@@ -354,6 +354,7 @@ internal class GlassMenuOverlay private constructor(
+     if (active != null) {
+       val speed = active.anchor.config.speed
+       if (active.tick(seconds * speed)) finishSession(notify = false) else running = running || active.needsFrame
++      if (active.nearlyClosed) active.anchor.onNearlyClosed?.invoke()
+     }
+     updateScreenCache()
+     invalidate()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuSession.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuSession.kt
+index b267e5a..bbad7eb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuSession.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuSession.kt
+@@ -157,6 +157,10 @@ internal class GlassMenuSession(
+     motion.retarget(false)
+   }
+ 
++  /** The menu is closing and has shrunk back to the button, which may still settle for a moment. */
++  val nearlyClosed: Boolean
++    get() = !expanded && motion.frame.contentProgress < 0.02f && motion.frame.sourceOpacity > 0.98f
++
+   fun tick(seconds: Float): Boolean {
+     val settled = if (animating) motion.advanceBy(seconds) else true
+     if (settled) animating = false
