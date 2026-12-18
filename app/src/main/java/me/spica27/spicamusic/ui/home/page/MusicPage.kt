@@ -133,6 +133,8 @@ import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.morph.MorphSortSlot
 import me.spica27.spicamusic.addons.morph.MorphSortSpec
 import me.spica27.spicamusic.addons.library.AlbumsStyledRow
+import me.spica27.spicamusic.addons.library.ArtistsStyledRow
+import me.spica27.spicamusic.addons.library.rememberArtistsStyle
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.addons.library.SongsCover
 import me.spica27.spicamusic.addons.library.SongsGap
@@ -411,6 +413,7 @@ fun MusicPage(
     val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
     val songsStyle = rememberSongsStyle()
     val albumsStyle = rememberAlbumsStyle()
+    val artistsStyle = rememberArtistsStyle()
     val sortedSongs = addonSort?.songs ?: originalSongs
     val sortedAlbums = addonSort?.albums ?: originalAlbums
     val sortedArtists = addonSort?.artists ?: originalArtists
@@ -920,6 +923,36 @@ fun MusicPage(
                                                 fadeOutSpec = ItemFadeOutSpec,
                                             ).entrance(
                                                 order = itemEntranceOrderBase,
+                                                play = playItemEntrance,
+                                                replayKey = itemEntranceReplayKey,
+                                            ),
+                                )
+                            }
+                        } else if (artistsStyle != null) {
+                            // Add-on style (Library > Artist): whole rows of 3 or 4 covers.
+                            val artistRows = filteredArtists.chunked(artistsStyle.columns)
+                            itemsIndexed(
+                                items = artistRows,
+                                key = { _, group -> "artistrow:${artistsStyle.columns}:${group.first().artistId}" },
+                                span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                contentType = { _, _ -> "artistrow" },
+                            ) { row, group ->
+                                ArtistsStyledRow(
+                                    artists = group,
+                                    style = artistsStyle,
+                                    onClick = { artist ->
+                                        if (showingSearch) dismissKeyboard()
+                                        backStack.add(ArtistDetailRoute(artist))
+                                    },
+                                    modifier =
+                                        Modifier
+                                            .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
+                                            .animateItem(
+                                                fadeInSpec = itemFadeInSpec,
+                                                placementSpec = itemPlacementSpec,
+                                                fadeOutSpec = ItemFadeOutSpec,
+                                            ).entrance(
+                                                order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
                                                 replayKey = itemEntranceReplayKey,
                                             ),

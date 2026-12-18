@@ -94,6 +94,9 @@ data object SongsViewRoute : ScreenRoute
 data object AlbumsViewRoute : ScreenRoute
 
 @Serializable
+data object ArtistsViewRoute : ScreenRoute
+
+@Serializable
 data object ThumbnailsRoute : ScreenRoute
 
 @Serializable

@@ -30,8 +30,8 @@ enum class ThumbGroup(
     Song("song", R.string.thumbs_g_song, R.string.thumbs_h_song, intArrayOf(128, 192, 256)),
     Album2("album2", R.string.thumbs_g_album2, R.string.thumbs_h_album2, intArrayOf(320, 448, 576)),
     Album3("album3", R.string.thumbs_g_album3, R.string.thumbs_h_album3, intArrayOf(192, 288, 384)),
-    Artist3("artist3", R.string.thumbs_g_artist3, R.string.thumbs_h_soon, intArrayOf(192, 288, 384), soon = true),
-    Artist4("artist4", R.string.thumbs_g_artist4, R.string.thumbs_h_soon, intArrayOf(128, 224, 288), soon = true),
+    Artist3("artist3", R.string.thumbs_g_artist3, R.string.thumbs_h_artist3, intArrayOf(192, 288, 384)),
+    Artist4("artist4", R.string.thumbs_g_artist4, R.string.thumbs_h_artist4, intArrayOf(128, 224, 288)),
     ;
 
     /** Stored choice: 0 = Small, 1 = Medium (default), 2 = Large. */

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="artists_view_settings">Artist view</string>
+  <string name="artists_view_desc">Grid, text, corners and outline of the artist covers</string>
+  <string name="artists_settings_group">Artist grid</string>
+  <string name="artists_settings_hint">Applies to the Artists tab of the new main screen. Changes show right away.</string>
+  <string name="artists_opt_columns">Grid count (artists per row)</string>
+  <string name="artists_opt_corner">Artist corner (Shapes)</string>
+  <string name="artists_opt_outline">Artist outline weight</string>
+  <string name="artists_opt_text_size">Text size (Artist name · songs)</string>
+  <string name="thumbs_h_artist3">Artists tab, 3 per row</string>
+  <string name="thumbs_h_artist4">Artists tab, 4 per row</string>
+</resources>

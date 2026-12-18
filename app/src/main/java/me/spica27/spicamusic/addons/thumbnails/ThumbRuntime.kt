@@ -29,6 +29,7 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.core.preferences.AddonPreferences
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.storage.api.IAlbumRepository
+import me.spica27.spicamusic.storage.api.IArtistRepository
 import me.spica27.spicamusic.storage.api.ISongRepository
 import org.koin.core.context.GlobalContext
 import timber.log.Timber
@@ -114,7 +115,13 @@ internal object ThumbSource {
                     .first()
                     .mapNotNull { it.artwork() }
                     .distinctBy { it.mediaStoreId }
-            else -> emptyList()
+            ThumbGroup.Artist3, ThumbGroup.Artist4 ->
+                koin
+                    .get<IArtistRepository>()
+                    .getAllArtistsFlow()
+                    .first()
+                    .mapNotNull { it.artwork() }
+                    .distinctBy { it.mediaStoreId }
         }
     }
 
