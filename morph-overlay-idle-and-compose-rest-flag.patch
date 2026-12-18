@@ -1,0 +1,75 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
+index e05193a..a4b0854 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/GlassMenuAndroidView.kt
+@@ -83,6 +83,21 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
+ 
+   internal val drawsGlass get() = glass && supportsGlass
+ 
++  /**
++   * True when a Compose layer draws the resting button. This view then draws nothing while the
++   * menu is closed and the overlay only works while the menu is open. Default false: the overlay
++   * draws the resting glass as before.
++   */
++  internal var restingInCompose = false
++    set(value) {
++      if (field == value) return
++      field = value
++      refreshDrawing()
++    }
++
++  /** The overlay draws this anchor's resting glass (above all of Compose). */
++  internal val restsInOverlay get() = drawsGlass && !restingInCompose
++
+   private val overlayDrawsChildren get() = supportsGlass && overlay != null && (glass || menuActive)
+ 
+   init {
+@@ -162,7 +177,7 @@ class GlassMenuAndroidView(context: Context) : FrameLayout(context) {
+   internal fun iconView(slot: Int): View? = null
+ 
+   override fun dispatchDraw(canvas: Canvas) {
+-    if (overlayDrawsChildren) return
++    if (restingInCompose || overlayDrawsChildren) return
+     super.dispatchDraw(canvas)
+   }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
+index 79f2b35..c16876b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/overlay/GlassMenuOverlay.kt
+@@ -96,6 +96,8 @@ internal class GlassMenuOverlay private constructor(
+   }
+ 
+   override fun onPreDraw(): Boolean {
++    // Idle: no menu and no resting glass drawn here, so nothing is watched or captured.
++    if (session == null && anchors.none { it.restsInOverlay }) return true
+     val changed = backdropChanged()
+     if (changed) backdropStale = true
+     if (changed or anchorsMoved()) invalidate()
+@@ -148,7 +150,7 @@ internal class GlassMenuOverlay private constructor(
+   private fun anchorsMoved(): Boolean {
+     var moved = false
+     for (anchor in anchors) {
+-      if (!anchor.drawsGlass && session?.anchor !== anchor) continue
++      if (!anchor.restsInOverlay && session?.anchor !== anchor) continue
+       anchorRect(anchor, probe)
+       val alpha = if (anchor.isShown) anchor.effectiveAlpha() else 0f
+       if (probe != anchor.placement || alpha != anchor.placementAlpha) {
+@@ -174,7 +176,7 @@ internal class GlassMenuOverlay private constructor(
+   private fun drawGlass(canvas: Canvas, active: GlassMenuSession?) {
+     val node = backdrop ?: return
+     // No menu and no glass button on screen: there is nothing to draw, so skip the capture.
+-    if (active == null && anchors.none { it.drawsGlass && it.isShown }) {
++    if (active == null && anchors.none { it.restsInOverlay && it.isShown }) {
+       backdropStale = true
+       return
+     }
+@@ -191,7 +193,7 @@ internal class GlassMenuOverlay private constructor(
+     }
+ 
+     for (anchor in anchors) {
+-      if (anchor !== active?.anchor && anchor.drawsGlass) drawRestingAnchor(canvas, node, anchor)
++      if (anchor !== active?.anchor && anchor.restsInOverlay) drawRestingAnchor(canvas, node, anchor)
+     }
+     active?.draw(canvas, node, limits)
+   }
