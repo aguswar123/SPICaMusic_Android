@@ -115,7 +115,7 @@ internal object ThumbSource {
                     .first()
                     .mapNotNull { it.artwork() }
                     .distinctBy { it.mediaStoreId }
-            ThumbGroup.Artist3, ThumbGroup.Artist4 ->
+            ThumbGroup.Artist ->
                 koin
                     .get<IArtistRepository>()
                     .getAllArtistsFlow()
