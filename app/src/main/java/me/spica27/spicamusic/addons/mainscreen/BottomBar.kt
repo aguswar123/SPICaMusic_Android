@@ -162,9 +162,11 @@ private fun AddonBottomBar() {
     val smooth = v.getValue(BarOpt.Squircle) / 100f
     val cornerStyle = rememberCornerStyle()
     val pillShape = cornerShape(cornerStyle, radius.dp, smooth)
+    val glassPillShape = glassSafeShape(cornerStyle, radius.dp, smooth)
     val cellH = h - 8.dp
     val cellW = h * 1.1f
     val cellShape = cornerShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
+    val glassCellShape = glassSafeShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
     val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
     val dim = colors.onSurfaceVariant
 
@@ -248,8 +250,8 @@ private fun AddonBottomBar() {
                 width = cellW * 3 + 12.dp,
                 barHeight = h,
                 iconSize = iconSize,
-                barShape = pillShape,
-                indicatorShape = cellShape,
+                barShape = glassPillShape,
+                indicatorShape = glassCellShape,
             )
         } else Row(
             Modifier

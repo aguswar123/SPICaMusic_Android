@@ -39,3 +39,13 @@ internal fun cornerShape(
         CornerSquircle -> SquircleShape(radius, smooth)
         else -> RoundedRectangle(radius, RoundedCornerStyle.Continuous)
     }
+
+/**
+ * Glass lens effects only accept rounded rectangles, so the custom squircle
+ * falls back to the continuous corner while glass is drawn.
+ */
+internal fun glassSafeShape(
+    style: String,
+    radius: Dp,
+    smooth: Float,
+): Shape = cornerShape(if (style == CornerSquircle) CornerContinuous else style, radius, smooth)

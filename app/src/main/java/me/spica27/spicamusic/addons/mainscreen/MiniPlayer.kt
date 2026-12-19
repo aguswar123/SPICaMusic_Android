@@ -129,7 +129,6 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     val playing by player.isPlaying.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     val cornerStyle = rememberCornerStyle()
-    val shape = cornerShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
     val outline = dp(MiniOpt.Outline)
     val title = v.getValue(MiniOpt.Title)
     val icon = dp(MiniOpt.Icon)
@@ -139,6 +138,11 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
     val glass = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val look = if (glass) rememberGlassLook() else null
+    val shape = if (glass) {
+        glassSafeShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
+    } else {
+        cornerShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
+    }
 
     // The full player grows out of these parts.
     val mochy = LocalMochyPlayer.current
