@@ -60,6 +60,7 @@ private enum class MiniOpt(
     ArtSquircle("art_squircle", R.string.mini_art_squircle, 0f, 100f, 60f, "%"),
     Title("title", R.string.mini_title, 13f, 22f, 16f, "sp"),
     Icon("icon", R.string.mini_icon, 18f, 34f, 24f, "dp"),
+    NextSize("next_size", R.string.mini_next_size, 50f, 150f, 100f, "%"),
     Outline("outline", R.string.mini_outline, 0f, 6f, 1f, "dp"),
     OutlineAlpha("outline_alpha", R.string.mini_outline_alpha, 0f, 100f, 25f, "%"),
     Show("show", R.string.mini_show, 0f, 1f, 1f),
@@ -148,6 +149,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             artRadius = with(density) { dp(MiniOpt.ArtRadius).toPx() }
             titleSize = v.getValue(MiniOpt.Title)
             this.icon = v.getValue(MiniOpt.Icon)
+            nextScale = v.getValue(MiniOpt.NextSize) / 100f
             if (!on(MiniOpt.Next)) next = Rect.Zero
             if (!on(MiniOpt.Artist)) artist = Rect.Zero
         }
@@ -237,13 +239,15 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             unit = { iconPx * 0.9f / 131.26f },
         )
         if (on(MiniOpt.Next)) {
+            // Own size slider for the next button (100% = the old size).
+            val nextScale = v.getValue(MiniOpt.NextSize) / 100f
             MochySkipButton(
                 backwards = false,
                 color = colors.onSurface,
                 description = stringResource(R.string.mini_skip),
                 onClick = { player.skipToNext() },
-                modifier = Modifier.size(maxOf(44.dp, icon * 1.5f)).reportBounds { mochy?.next = it },
-                unit = { iconPx * 1.5f / 157.32f },
+                modifier = Modifier.size(maxOf(44.dp, icon * 1.5f * nextScale)).reportBounds { mochy?.next = it },
+                unit = { iconPx * 1.5f * nextScale / 157.32f },
             )
         }
     }

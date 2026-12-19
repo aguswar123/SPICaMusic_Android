@@ -35,6 +35,8 @@ internal class MochyPlayerState(
     var artRadius by mutableFloatStateOf(0f)
     var titleSize by mutableFloatStateOf(16f)
     var icon by mutableFloatStateOf(24f)
+    // Size of the mini player next button relative to its default (1 = default).
+    var nextScale by mutableFloatStateOf(1f)
 
     /** The player is shrunk to make room for its settings, so the page shows around it. */
     var editing by mutableStateOf(false)

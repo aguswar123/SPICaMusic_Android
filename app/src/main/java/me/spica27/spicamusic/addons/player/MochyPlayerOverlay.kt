@@ -343,7 +343,7 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                 val hasMiniNext = state.next != Rect.Zero
                 val miniNext = if (hasMiniNext) local(state.next) else miniPlay
                 val miniPlayUnit = state.icon * d * 0.9f / 131.26f
-                val miniSkipUnit = state.icon * d * 1.5f / 157.32f
+                val miniSkipUnit = state.icon * d * 1.5f * state.nextScale / 157.32f
                 MochyPlayButton(
                     playing = playing,
                     color = textColor,
