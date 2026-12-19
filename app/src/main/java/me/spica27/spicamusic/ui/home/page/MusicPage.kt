@@ -78,6 +78,8 @@ import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.rounded.MusicNote
 import me.spica27.spicamusic.addons.animation.LocalPageVisible
 import me.spica27.spicamusic.addons.animation.LocalStillPages
+import me.spica27.spicamusic.addons.animation.rememberRowsAnimation
+import me.spica27.spicamusic.addons.animation.rowsOffsetSpec
 import me.spica27.spicamusic.addons.debug.DebugLog
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.IconButton
@@ -133,7 +135,10 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
+import me.spica27.spicamusic.addons.library.AlbumCornerRef
 import me.spica27.spicamusic.addons.library.AlbumsStyledCard
+import me.spica27.spicamusic.addons.library.ArtistCornerRef
+import me.spica27.spicamusic.addons.library.CellMotion
 import me.spica27.spicamusic.addons.library.ArtistsStyledCard
 import me.spica27.spicamusic.addons.library.gridCell
 import me.spica27.spicamusic.addons.library.rememberArtistsStyle
@@ -144,6 +149,8 @@ import me.spica27.spicamusic.addons.library.SongsMoreButton
 import me.spica27.spicamusic.addons.library.SongsStyle
 import me.spica27.spicamusic.addons.library.addonScrollbar
 import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
+import me.spica27.spicamusic.addons.library.rememberRowsMotion
+import me.spica27.spicamusic.addons.library.rowsLayer
 import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
 import me.spica27.spicamusic.addons.library.rememberSongsStyle
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
@@ -628,6 +635,17 @@ fun MusicPage(
                     MusicBrowserTab.Artists -> artistsStyle
                     else -> null
                 }
+            // Add-on hook (rows animation): the cards slide (and scale) to their new place when the
+            // grid count changes. rows is null while the animation is off: the cards just jump.
+            val rowsAnim = rememberRowsAnimation()
+            val rowsReduced = LocalReducedMotion.current
+            val rows =
+                rememberRowsMotion(
+                    tab = browseTab,
+                    columns = styledGrid?.columns,
+                    anim = rowsAnim,
+                    enabled = albumsStyle != null && rowsAnim.on && !rowsReduced,
+                )
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(styledGrid?.columns ?: 2),
@@ -876,9 +894,14 @@ fun MusicPage(
                                 key = { i, album -> sortRowKey("album:${album.id}", i, showingSearch) },
                                 contentType = { _, _ -> "albumcell" },
                             ) { index, album ->
+                                val cell = remember { CellMotion() }
+                                cell.setColumns(albumsStyle.columns)
+                                val cornerFn: (() -> Float)? =
+                                    rows?.let { r -> { cell.layerCornerDp(r.progress.floatValue, albumsStyle.corner.value, AlbumCornerRef, rowsAnim.style) } }
                                 AlbumsStyledCard(
                                     album = album,
                                     style = albumsStyle,
+                                    corner = cornerFn,
                                     onClick = {
                                         if (showingSearch) dismissKeyboard()
                                         backStack.add(AlbumDetailRoute(album))
@@ -887,13 +910,14 @@ fun MusicPage(
                                         Modifier
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
-                                                placementSpec = null,
+                                                placementSpec = if (rows != null) rowsOffsetSpec(rowsAnim) else null,
                                                 fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).gridCell(
                                                 column = index % albumsStyle.columns,
                                                 columns = albumsStyle.columns,
                                                 bleed = LayoutTokens.MusicHeaderHorizontalPadding - albumsStyle.padding,
-                                            ).padding(bottom = albumsStyle.gapY)
+                                            ).then(if (rows != null) Modifier.rowsLayer(rows, cell, rowsAnim.style) else Modifier)
+                                            .padding(bottom = albumsStyle.gapY)
                                             .entrance(
                                                 order = minOf(index / albumsStyle.columns, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
@@ -964,9 +988,14 @@ fun MusicPage(
                                 key = { i, artist -> sortRowKey("artist:${artist.artistId}", i, showingSearch) },
                                 contentType = { _, _ -> "artistcell" },
                             ) { index, artist ->
+                                val cell = remember { CellMotion() }
+                                cell.setColumns(artistsStyle.columns)
+                                val cornerFn: (() -> Float)? =
+                                    rows?.let { r -> { cell.layerCornerDp(r.progress.floatValue, artistsStyle.corner.value, ArtistCornerRef, rowsAnim.style) } }
                                 ArtistsStyledCard(
                                     artist = artist,
                                     style = artistsStyle,
+                                    corner = cornerFn,
                                     onClick = {
                                         if (showingSearch) dismissKeyboard()
                                         backStack.add(ArtistDetailRoute(artist))
@@ -975,13 +1004,14 @@ fun MusicPage(
                                         Modifier
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
-                                                placementSpec = null,
+                                                placementSpec = if (rows != null) rowsOffsetSpec(rowsAnim) else null,
                                                 fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
                                             ).gridCell(
                                                 column = index % artistsStyle.columns,
                                                 columns = artistsStyle.columns,
                                                 bleed = LayoutTokens.MusicHeaderHorizontalPadding - artistsStyle.padding,
-                                            ).padding(bottom = artistsStyle.gapY)
+                                            ).then(if (rows != null) Modifier.rowsLayer(rows, cell, rowsAnim.style) else Modifier)
+                                            .padding(bottom = artistsStyle.gapY)
                                             .entrance(
                                                 order = minOf(index / artistsStyle.columns, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,

@@ -2,6 +2,10 @@
 <resources>
   <string name="anim_rows">Rows animation</string>
   <string name="anim_rows_desc">Albums and artists move to their new place when the grid count changes</string>
+  <string name="anim_rows_style">Style</string>
+  <string name="anim_rows_style_scale">Scale</string>
+  <string name="anim_rows_style_slide">Slide</string>
+  <string name="anim_rows_style_fade">Fade</string>
   <string name="anim_rows_motion">Motion</string>
   <string name="anim_rows_spring">Spring</string>
   <string name="anim_rows_tween">Tween</string>

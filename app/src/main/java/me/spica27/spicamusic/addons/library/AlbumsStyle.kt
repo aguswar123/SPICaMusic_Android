@@ -145,14 +145,17 @@ internal fun AlbumsStyledCard(
     style: AlbumsStyle,
     onClick: () -> Unit,
     modifier: Modifier,
+    corner: (() -> Float)? = null,
 ) {
     // Same smooth corners as the Songs cover. The outline is drawn last, on top, so it
-    // never changes the cover size.
-    val shape = RoundedRectangle(style.corner, RoundedCornerStyle.Continuous)
+    // never changes the cover size. The Corner setting is the corner at 2 per row; a smaller
+    // card gets a proportionally smaller corner, so every count has the same shape.
+    // [corner] is the moving corner (dp) while the grid count changes.
+    val shape = RoundedRectangle(style.corner * AlbumCornerRef / style.columns, RoundedCornerStyle.Continuous)
     val align = if (style.textTop) Alignment.TopStart else Alignment.BottomStart
     val scale = if (style.columns >= 3) 0.85f else 1f
     Box(
-        modifier = modifier.aspectRatio(1f).clip(shape).clickHighlight(onClick = onClick),
+        modifier = modifier.aspectRatio(1f).cardClip(shape, corner).clickHighlight(onClick = onClick),
     ) {
         AudioCover(
             artwork = album.artwork(),

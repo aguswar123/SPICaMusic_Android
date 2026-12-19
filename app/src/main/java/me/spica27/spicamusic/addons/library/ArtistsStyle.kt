@@ -119,13 +119,16 @@ internal fun ArtistsStyledCard(
     style: AlbumsStyle,
     onClick: () -> Unit,
     modifier: Modifier,
+    corner: (() -> Float)? = null,
 ) {
-    val shape = RoundedRectangle(style.corner, RoundedCornerStyle.Continuous)
+    // The Corner setting is the corner at 3 per row; a smaller card gets a proportionally smaller
+    // corner. [corner] is the moving corner (dp) while the grid count changes.
+    val shape = RoundedRectangle(style.corner * ArtistCornerRef / style.columns, RoundedCornerStyle.Continuous)
     val align = if (style.textTop) Alignment.TopStart else Alignment.BottomStart
     val scale = if (style.columns >= 4) 0.72f else 0.85f
     // One line only: "Artist name · 40 songs".
     val line = "${artist.displayName()} · ${stringResource(R.string.songs_count_format, artist.songCount)}"
-    Box(modifier = modifier.aspectRatio(1f).clip(shape).clickHighlight(onClick = onClick)) {
+    Box(modifier = modifier.aspectRatio(1f).cardClip(shape, corner).clickHighlight(onClick = onClick)) {
         AudioCover(
             artwork = artist.artwork(),
             modifier = Modifier.fillMaxSize(),

@@ -59,6 +59,20 @@ fun RowsAnimationScreen() {
                 )
                 AboutItemDivider()
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    Text(stringResource(R.string.anim_rows_style))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            RowsStyleScale to R.string.anim_rows_style_scale,
+                            RowsStyleSlide to R.string.anim_rows_style_slide,
+                            RowsStyleFade to R.string.anim_rows_style_fade,
+                        ).forEach { (id, label) ->
+                            FilterChip(
+                                selected = anim.style == id,
+                                onClick = { save(RowsStyleKey, id.toFloat()) },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
                     Text(stringResource(R.string.anim_rows_motion))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
@@ -104,6 +118,7 @@ fun RowsAnimationScreen() {
                     title = stringResource(R.string.anim_reset),
                     icon = Icons.Default.Settings,
                     onClick = {
+                        save(RowsStyleKey, RowsStyleScale.toFloat())
                         save(RowsTypeKey, RowsTypeSpring.toFloat())
                         save(RowsDampingKey, RowsDefaultDamping)
                         save(RowsStiffnessKey, RowsDefaultStiffness)
