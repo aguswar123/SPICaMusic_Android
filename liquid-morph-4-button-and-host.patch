@@ -1,0 +1,1023 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index d760ad5..fb50d39 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.addons.morph.liquid.LiquidMorphHost
+ import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
+ import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
+ import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
+@@ -187,7 +188,7 @@ fun AddonAppChrome(
+     // The top bar is only on the main screen for now.
+     val topShown = shown && route is HomeRoute
+ 
+-    Box(modifier) {
++    LiquidMorphHost(modifier) {
+         // The full player is opaque from edge to edge. While it is up, the pages and bars under it
+         // are not drawn, so their blur and glass cost no GPU time. They stay composed and current.
+         Box(Modifier.fillMaxSize().drawWithContent { if (!mochy.coversScreen) drawContent() }) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+index c48aa15..b4a7733 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+@@ -33,6 +33,7 @@ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.morph.MorphOriginChips
+ import me.spica27.spicamusic.addons.morph.MorphOriginKey
+ import me.spica27.spicamusic.addons.morph.MorphOriginTrigger
++import me.spica27.spicamusic.addons.morph.MorphTryStage
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+ import org.koin.compose.koinInject
+@@ -232,7 +233,10 @@ internal fun GlassCardSection(
+                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                 )
+             }
+-            if (card == GlassCard.Morph) MorphOriginChips()
++            if (card == GlassCard.Morph) {
++                MorphTryStage()
++                MorphOriginChips()
++            }
+             if (accentKey != null) {
+                 Text(stringResource(R.string.lg_accent), Modifier.padding(top = 8.dp))
+                 Row(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphTryStage.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphTryStage.kt
+new file mode 100644
+index 0000000..47a9f88
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphTryStage.kt
+@@ -0,0 +1,121 @@
++package me.spica27.spicamusic.addons.morph
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.widthIn
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.MoreVert
++import androidx.compose.material3.Icon
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import com.kyant.backdrop.backdrops.layerBackdrop
++import com.kyant.backdrop.backdrops.rememberLayerBackdrop
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
++import me.spica27.spicamusic.addons.morph.liquid.LiquidMorphButton
++
++private const val PlusPath = "M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"
++private const val PlayPath = "M8 5v14l11-7z"
++
++/**
++ * A small colorful stage with two Morph buttons, at the top of the Liquid Morph settings page.
++ * The stage is opaque, so the glass of the resting button and of the open menu see the same pixels.
++ */
++@Composable
++internal fun MorphTryStage() {
++    val stage = rememberLayerBackdrop()
++    var selected by remember { mutableStateOf<String?>(null) }
++    val items = listOf(
++        GlassMenuItemRecord(
++            id = "actions",
++            actions = listOf(
++                GlassMenuItemRecord(id = "play", title = stringResource(R.string.lm_try_play), iconPath = PlayPath),
++                GlassMenuItemRecord(id = "queue", title = stringResource(R.string.lm_try_queue), iconPath = PlusPath),
++                GlassMenuItemRecord(id = "share", title = stringResource(R.string.lm_try_share)),
++            ),
++        ),
++        GlassMenuItemRecord(id = "sep0", separator = true),
++        GlassMenuItemRecord(id = "heading", title = stringResource(R.string.lm_try_heading), heading = true),
++        GlassMenuItemRecord(id = "title", title = stringResource(R.string.lm_try_title_row), checked = true, keepOpen = true),
++        GlassMenuItemRecord(id = "artist", title = stringResource(R.string.lm_try_artist), checked = false, keepOpen = true),
++        GlassMenuItemRecord(id = "album", title = stringResource(R.string.lm_try_album), checked = false, keepOpen = true),
++        GlassMenuItemRecord(id = "sep1", separator = true),
++        GlassMenuItemRecord(
++            id = "more",
++            title = stringResource(R.string.lm_try_more),
++            subtitle = stringResource(R.string.lm_try_more_sub),
++            chevron = true,
++        ),
++        GlassMenuItemRecord(id = "delete", title = stringResource(R.string.lm_try_delete), destructive = true),
++    )
++    Text(
++        text = stringResource(R.string.lm_try_hint),
++        style = MaterialTheme.typography.bodySmall,
++        color = MaterialTheme.colorScheme.onSurfaceVariant,
++        modifier = Modifier.padding(top = 8.dp),
++    )
++    Box(
++        Modifier
++            .padding(top = 8.dp)
++            .fillMaxWidth()
++            .height(220.dp)
++            .clip(RoundedCornerShape(28.dp)),
++    ) {
++        Box(
++            Modifier
++                .matchParentSize()
++                .layerBackdrop(stage)
++                .background(
++                    Brush.linearGradient(
++                        listOf(Color(0xFF3F6FE0), Color(0xFF9B59E6), Color(0xFFFF8A65)),
++                    ),
++                )
++                .drawBehind {
++                    drawCircle(Color(0x55FFFFFF), radius = size.minDimension * .28f, center = Offset(size.width * .2f, size.height * .3f))
++                    drawCircle(Color(0x33000000), radius = size.minDimension * .34f, center = Offset(size.width * .78f, size.height * .72f))
++                },
++        )
++        LiquidMorphButton(
++            items = items,
++            onSelect = { selected = it.title },
++            backdrop = stage,
++            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(56.dp),
++        ) {
++            Icon(Icons.Default.MoreVert, contentDescription = null, tint = Color.White)
++        }
++        LiquidMorphButton(
++            items = items,
++            onSelect = { selected = it.title },
++            backdrop = stage,
++            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp).height(52.dp).widthIn(min = 160.dp),
++        ) {
++            Text(stringResource(R.string.lm_try_button), color = Color.White, modifier = Modifier.padding(horizontal = 20.dp))
++        }
++    }
++    selected?.let {
++        Text(
++            text = stringResource(R.string.lm_try_selected, it),
++            style = MaterialTheme.typography.bodySmall,
++            modifier = Modifier.padding(top = 6.dp),
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphButton.kt
+new file mode 100644
+index 0000000..27a96a8
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphButton.kt
+@@ -0,0 +1,142 @@
++package me.spica27.spicamusic.addons.morph.liquid
++
++import androidx.compose.foundation.layout.Box
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.input.pointer.PointerEventPass
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.LayoutCoordinates
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.layout.positionInRoot
++import androidx.compose.ui.unit.toSize
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import com.kyant.backdrop.Backdrop
++import com.kyant.shapes.Capsule
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
++import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
++import me.spica27.spicamusic.addons.morph.rememberMorphSettings
++
++/** Where the button is and where the finger went down last. Plain fields: no recomposition. */
++private class MorphButtonRefs {
++    var button: LayoutCoordinates? = null
++    var icon: LayoutCoordinates? = null
++    var pressX = 0f
++    var pressY = 0f
++    var pressTime = 0L
++    var warmJob: Job? = null
++}
++
++private const val PressMemoryMillis = 1000L
++private const val WarmMillis = 900L
++
++private fun LayoutCoordinates?.rootRect(): Rect? =
++    this?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
++
++/**
++ * A Liquid button that opens a Morph menu. It looks like [LiquidButton] (same glass, same options)
++ * and the menu grows out of it, the finger or the icon (Liquid glass v2 -> Liquid Morph).
++ * [backdrop] is the glass backdrop under the button, like for [LiquidButton].
++ *
++ * Without a Morph host above (LocalLiquidMorph is null) it is only a normal glass button.
++ */
++@Composable
++internal fun LiquidMorphButton(
++    items: List<GlassMenuItemRecord>,
++    onSelect: (GlassMenuItemRecord) -> Unit,
++    backdrop: Backdrop,
++    modifier: Modifier = Modifier,
++    shape: () -> Shape = { Capsule() },
++    tint: Color = Color.Unspecified,
++    surfaceColor: Color = Color.Unspecified,
++    alignment: String = "auto",
++    menuWidth: Float? = null,
++    content: @Composable () -> Unit,
++) {
++    val host = LocalLiquidMorph.current
++    val settings = rememberMorphSettings()
++    val owner = remember { Any() }
++    val refs = remember { MorphButtonRefs() }
++    val scope = rememberCoroutineScope()
++    val latestItems by rememberUpdatedState(items)
++    val latestSelect by rememberUpdatedState(onSelect)
++    val latestSettings by rememberUpdatedState(settings)
++    val latestContent by rememberUpdatedState(content)
++    val latestShape by rememberUpdatedState(shape)
++
++    LiquidButton(
++        onClick = {
++            if (host != null && refs.button?.isAttached == true) {
++                host.open(
++                    MorphRequest(
++                        owner = owner,
++                        items = latestItems,
++                        settings = latestSettings,
++                        alignment = alignment,
++                        menuWidth = menuWidth,
++                        shape = { latestShape() },
++                        tint = tint,
++                        surfaceColor = surfaceColor,
++                        anchor = { refs.button.rootRect() },
++                        icon = { refs.icon.rootRect() },
++                        press = {
++                            val button = refs.button
++                            val age = System.currentTimeMillis() - refs.pressTime
++                            if (button == null || !button.isAttached || age > PressMemoryMillis) {
++                                null
++                            } else {
++                                button.positionInRoot() + Offset(refs.pressX, refs.pressY)
++                            }
++                        },
++                        lobeContent = { latestContent() },
++                        onSelect = { latestSelect(it) },
++                    ),
++                )
++            }
++        },
++        backdrop = backdrop,
++        modifier = modifier
++            .onGloballyPositioned { refs.button = it }
++            .graphicsLayer {
++                // The open menu draws the same glass in its own layer, so this one steps aside.
++                alpha = if (host != null && host.activeOwner === owner) 0f else 1f
++            }
++            .pointerInput(host) {
++                awaitEachGesture {
++                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
++                    refs.pressX = down.position.x
++                    refs.pressY = down.position.y
++                    refs.pressTime = System.currentTimeMillis()
++                    if (host != null) {
++                        // Start recording the app now, so the glass of the menu has it on the first frame.
++                        refs.warmJob?.cancel()
++                        host.warm = true
++                        refs.warmJob = scope.launch {
++                            delay(WarmMillis)
++                            if (host.session == null) host.warm = false
++                        }
++                    }
++                    do {
++                        val event = awaitPointerEvent(PointerEventPass.Initial)
++                    } while (event.changes.any { it.pressed })
++                }
++            },
++        shape = shape,
++        tint = tint,
++        surfaceColor = surfaceColor,
++    ) {
++        Box(Modifier.onGloballyPositioned { refs.icon = it }) { content() }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt
+new file mode 100644
+index 0000000..0c6d8e4
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt
+@@ -0,0 +1,267 @@
++package me.spica27.spicamusic.addons.morph.liquid
++
++import androidx.activity.compose.BackHandler
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.requiredSize
++import androidx.compose.foundation.layout.systemBars
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.key
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.withFrameNanos
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.BlurEffect
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.TileMode
++import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.isSpecified
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.graphics.nativeCanvas
++import androidx.compose.ui.hapticfeedback.HapticFeedbackType
++import androidx.compose.ui.input.pointer.changedToUp
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.layout
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.layout.positionInRoot
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalHapticFeedback
++import androidx.compose.foundation.gestures.awaitEachGesture
++import androidx.compose.foundation.gestures.awaitFirstDown
++import androidx.compose.ui.unit.Constraints
++import androidx.compose.ui.unit.IntOffset
++import com.kyant.backdrop.Backdrop
++import com.kyant.backdrop.backdrops.layerBackdrop
++import com.kyant.backdrop.backdrops.rememberLayerBackdrop
++import com.kyant.backdrop.drawBackdrop
++import com.kyant.shapes.RoundedCornerStyle
++import com.kyant.shapes.RoundedRectangle
++import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
++import me.spica27.spicamusic.addons.mainscreen.GlassOpt
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
++import kotlin.math.max
++import kotlin.math.roundToInt
++
++private const val MaxFrameSeconds = 1f / 20f
++
++/** Extra surface tint of the open menu (the rows need a calmer background than a small button). */
++private const val MenuSurfaceExtra = 0.45f
++
++/**
++ * Liquid Morph host. It wraps the whole app: every Morph button opens its menu in the layer drawn
++ * on top of everything. The app is recorded into its own backdrop only while a menu is opening or
++ * open, and the menu glass is drawn from that backdrop with the Backdrop library.
++ */
++@Composable
++internal fun LiquidMorphHost(
++    modifier: Modifier,
++    content: @Composable () -> Unit,
++) {
++    val state = remember { LiquidMorphState() }
++    val hostBackdrop = rememberLayerBackdrop()
++    val density = LocalDensity.current
++    val context = LocalContext.current
++    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
++    val systemBars = WindowInsets.systemBars
++    val top = systemBars.getTop(density).toFloat()
++    val bottom = systemBars.getBottom(density).toFloat()
++    SideEffect {
++        state.density = density.density
++        state.context = context
++        state.dark = dark
++        state.insetTop = top
++        state.insetBottom = bottom
++    }
++    val recording = state.session != null || state.warm
++    Box(
++        modifier.onGloballyPositioned {
++            state.hostOrigin = it.positionInRoot()
++            state.hostWidth = it.size.width
++            state.hostHeight = it.size.height
++        },
++    ) {
++        Box(
++            Modifier
++                .fillMaxSize()
++                .then(if (recording) Modifier.layerBackdrop(hostBackdrop) else Modifier),
++        ) {
++            CompositionLocalProvider(LocalLiquidMorph provides state) { content() }
++        }
++        val session = state.session
++        if (session != null) {
++            key(session) { MorphSessionLayer(state, session, hostBackdrop) }
++        }
++    }
++}
++
++@Composable
++private fun MorphSessionLayer(
++    state: LiquidMorphState,
++    session: MorphSession,
++    hostBackdrop: Backdrop,
++) {
++    val look = rememberGlassLook()
++    val density = LocalDensity.current
++    val haptics = LocalHapticFeedback.current
++    val surface = MaterialTheme.colorScheme.surface
++    val request = session.request
++    val tintStrength =
++        (rememberGlassValues(listOf(GlassOpt.ButtonTint))[GlassOpt.ButtonTint] ?: GlassOpt.ButtonTint.default) / 100f
++    val buttonSurface = if (request.surfaceColor.isSpecified) request.surfaceColor else surface
++
++    SideEffect { session.haptic = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
++    BackHandler(enabled = session.expanded) { session.requestClose() }
++    LaunchedEffect(session) {
++        var last = withFrameNanos { it }
++        while (true) {
++            val now = withFrameNanos { it }
++            val seconds = ((now - last) / 1_000_000_000f).coerceIn(0f, MaxFrameSeconds)
++            last = now
++            if (session.tick(seconds * session.speed)) {
++                state.finish(session)
++                break
++            }
++        }
++    }
++
++    Box(Modifier.fillMaxSize().morphTouch(session)) {
++        // The menu shell. It is fully visible from the first frame, a small blob inside the button.
++        Box(
++            Modifier
++                .placedAt(session) { session.shown }
++                .drawBackdrop(
++                    backdrop = hostBackdrop,
++                    shape = {
++                        session.frameTick
++                        RoundedRectangle(with(density) { session.shellRadius().toDp() }, RoundedCornerStyle.Continuous)
++                    },
++                    effects = { look.applyEffects(this) },
++                    highlight = { look.highlight() },
++                    shadow = { look.shadow() },
++                    innerShadow = { look.innerShadow() },
++                    onDrawSurface = {
++                        if (look.surfaceAlpha > 0f) {
++                            drawRect(surface.copy(alpha = surface.alpha * look.surfaceAlpha))
++                        }
++                        session.frameTick
++                        val extra = MenuSurfaceExtra * session.frame.contentProgress.coerceIn(0f, 1f)
++                        if (extra > 0f) drawRect(surface.copy(alpha = extra))
++                    },
++                ),
++        ) {
++            Box(
++                Modifier
++                    .fillMaxSize()
++                    .graphicsLayer {
++                        session.frameTick
++                        val frame = session.frame
++                        alpha = frame.rowsOpacity.coerceIn(0f, 1f)
++                        val blur = frame.contentBlur
++                        renderEffect = if (blur > .01f) BlurEffect(blur, blur, TileMode.Decal) else null
++                    }
++                    .drawBehind {
++                        session.frameTick
++                        drawIntoCanvas { session.drawMenu(it.nativeCanvas) }
++                    },
++            )
++        }
++
++        // The button lobe: the same glass as the resting button, shrinking into the menu.
++        Box(
++            Modifier
++                .placedAt(session) { session.lobe }
++                .graphicsLayer {
++                    session.frameTick
++                    alpha = session.frame.sourceOpacity.coerceIn(0f, 1f)
++                }
++                .drawBackdrop(
++                    backdrop = hostBackdrop,
++                    shape = request.shape,
++                    effects = { look.applyEffects(this) },
++                    highlight = { look.highlight() },
++                    shadow = { look.shadow() },
++                    innerShadow = { look.innerShadow() },
++                    onDrawSurface = {
++                        if (request.tint.isSpecified) {
++                            drawRect(request.tint, blendMode = BlendMode.Hue)
++                            drawRect(request.tint.copy(alpha = tintStrength))
++                        }
++                        if (look.surfaceAlpha > 0f) {
++                            drawRect(buttonSurface.copy(alpha = buttonSurface.alpha * look.surfaceAlpha))
++                        }
++                    },
++                ),
++            contentAlignment = Alignment.Center,
++        ) {
++            Box(
++                Modifier
++                    .requiredSize(
++                        with(density) { session.anchorWidth.toDp() },
++                        with(density) { session.anchorHeight.toDp() },
++                    )
++                    .graphicsLayer {
++                        session.frameTick
++                        val frame = session.frame
++                        val zoom = frame.sourceZoom
++                        scaleX = session.lobe.width() / session.anchorWidth * zoom
++                        scaleY = session.lobe.height() / session.anchorHeight * zoom
++                        val blur = frame.sourceBlur
++                        renderEffect = if (blur > .01f) BlurEffect(blur, blur, TileMode.Decal) else null
++                    },
++                contentAlignment = Alignment.Center,
++            ) {
++                request.lobeContent()
++            }
++        }
++    }
++}
++
++/** Places a child at the rectangle [rect], read while laying out, so the motion never recomposes. */
++private fun Modifier.placedAt(
++    session: MorphSession,
++    rect: () -> android.graphics.RectF,
++): Modifier =
++    layout { measurable, constraints ->
++        session.frameTick
++        val r = rect()
++        val w = max(r.width().roundToInt(), 1)
++        val h = max(r.height().roundToInt(), 1)
++        val placeable = measurable.measure(Constraints.fixed(w, h))
++        layout(constraints.maxWidth, constraints.maxHeight) {
++            placeable.place(IntOffset(r.left.roundToInt(), r.top.roundToInt()))
++        }
++    }
++
++/** While the menu is up it takes every touch: scroll, press plate, jelly, select, dismiss. */
++private fun Modifier.morphTouch(session: MorphSession): Modifier =
++    pointerInput(session) {
++        awaitEachGesture {
++            val down = awaitFirstDown(requireUnconsumed = false)
++            down.consume()
++            session.onDown(down.position.x, down.position.y)
++            while (true) {
++                val event = awaitPointerEvent()
++                val change = event.changes.firstOrNull { it.id == down.id } ?: break
++                change.consume()
++                if (change.changedToUp()) {
++                    session.onUp(change.position.x, change.position.y)
++                    break
++                } else if (!change.pressed) {
++                    session.onCancel()
++                    break
++                } else {
++                    session.onMove(change.position.x, change.position.y)
++                }
++            }
++        }
++    }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphState.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphState.kt
+new file mode 100644
+index 0000000..7b491ed
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphState.kt
+@@ -0,0 +1,117 @@
++package me.spica27.spicamusic.addons.morph.liquid
++
++import android.content.Context
++import android.graphics.RectF
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.Stable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Shape
++import me.spica27.spicamusic.addons.morph.MorphOriginIcon
++import me.spica27.spicamusic.addons.morph.MorphOriginPress
++import me.spica27.spicamusic.addons.morph.MorphSettings
++import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
++import kotlin.math.min
++
++/** One menu a button wants to open. All rectangles are in root pixels. */
++internal class MorphRequest(
++    /** The button. It hides its resting glass while its menu is open. */
++    val owner: Any,
++    val items: List<GlassMenuItemRecord>,
++    val settings: MorphSettings,
++    /** "auto", "start", "end" or "center". */
++    val alignment: String,
++    /** Menu width in dp, null = fit the rows. */
++    val menuWidth: Float?,
++    val shape: () -> Shape,
++    val tint: Color,
++    val surfaceColor: Color,
++    val anchor: () -> Rect?,
++    val icon: () -> Rect?,
++    /** Where the finger went down, in root pixels. Null when that was too long ago. */
++    val press: () -> Offset?,
++    /** The button content, drawn again inside the open menu layer, scaled with the button lobe. */
++    val lobeContent: @Composable () -> Unit,
++    val onSelect: (GlassMenuItemRecord) -> Unit,
++)
++
++internal val LocalLiquidMorph = staticCompositionLocalOf<LiquidMorphState?> { null }
++
++/** Shared by the host layer (at the top of the app) and every Morph button. */
++@Stable
++internal class LiquidMorphState {
++    var session by mutableStateOf<MorphSession?>(null)
++        private set
++
++    /** True a moment before a menu opens, so the app is already recorded when the glass needs it. */
++    var warm by mutableStateOf(false)
++
++    val activeOwner: Any? get() = session?.request?.owner
++
++    var hostOrigin = Offset.Zero
++    var hostWidth = 0
++    var hostHeight = 0
++    var insetTop = 0f
++    var insetBottom = 0f
++    var density = 1f
++    var dark = true
++    var context: Context? = null
++
++    fun open(request: MorphRequest): Boolean {
++        if (session != null) return false
++        val ctx = context ?: return false
++        if (hostWidth <= 0 || hostHeight <= 0 || request.items.isEmpty()) return false
++        val anchor = localAnchor(request) ?: return false
++        val through: RectF? =
++            when (request.settings.origin) {
++                MorphOriginPress -> pressRect(request, anchor)
++                MorphOriginIcon -> request.icon()?.let { toLocal(it) }
++                else -> null
++            }
++        session =
++            MorphSession(
++                request = request,
++                context = ctx,
++                density = density,
++                windowWidth = hostWidth.toFloat(),
++                windowHeight = hostHeight.toFloat(),
++                insetTop = insetTop,
++                insetBottom = insetBottom,
++                anchor = anchor,
++                through = through,
++                dark = dark,
++                anchorNow = { localAnchor(request) },
++            )
++        warm = false
++        return true
++    }
++
++    fun finish(finished: MorphSession) {
++        if (session === finished) session = null
++    }
++
++    private fun toLocal(rect: Rect) =
++        RectF(rect.left - hostOrigin.x, rect.top - hostOrigin.y, rect.right - hostOrigin.x, rect.bottom - hostOrigin.y)
++
++    private fun localAnchor(request: MorphRequest): RectF? = request.anchor()?.let { toLocal(it) }
++
++    private fun pressRect(request: MorphRequest, anchor: RectF): RectF? {
++        val press = request.press() ?: return null
++        val half = min(anchor.height() / 2f, PressRadius * density)
++        val centerX = clampCenter(press.x - hostOrigin.x, anchor.left + half, anchor.right - half)
++        val centerY = clampCenter(press.y - hostOrigin.y, anchor.top + half, anchor.bottom - half)
++        return RectF(centerX - half, centerY - half, centerX + half, centerY + half)
++    }
++
++    private fun clampCenter(value: Float, low: Float, high: Float): Float =
++        if (low <= high) value.coerceIn(low, high) else (low + high) / 2f
++
++    private companion object {
++        const val PressRadius = 22f
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/MorphSession.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/MorphSession.kt
+new file mode 100644
+index 0000000..2d28795
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/MorphSession.kt
+@@ -0,0 +1,280 @@
++package me.spica27.spicamusic.addons.morph.liquid
++
++import android.content.Context
++import android.graphics.Canvas
++import android.graphics.RectF
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableLongStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import me.spica27.spicamusic.addons.morph.engine.content.GlassMenuContent
++import me.spica27.spicamusic.addons.morph.engine.content.GlassRow
++import me.spica27.spicamusic.addons.morph.engine.motion.GlassJelly
++import me.spica27.spicamusic.addons.morph.engine.motion.GlassMotion
++import me.spica27.spicamusic.addons.morph.engine.motion.GlassSpring
++import me.spica27.spicamusic.addons.morph.engine.motion.GlassSpringSpec
++import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
++import kotlin.math.abs
++import kotlin.math.max
++import kotlin.math.min
++
++/**
++ * One open Morph menu. This is the original GlassMenuSession without the window overlay and the
++ * shader: the same layout, motion, scrolling, press plate and selection. The Compose layer reads
++ * [shown], [lobe] and [frame] every frame and draws the glass with the Backdrop library.
++ * All coordinates are pixels inside the host layer.
++ */
++internal class MorphSession(
++    val request: MorphRequest,
++    context: Context,
++    private val density: Float,
++    windowWidth: Float,
++    windowHeight: Float,
++    insetTop: Float,
++    insetBottom: Float,
++    anchor: RectF,
++    through: RectF?,
++    val dark: Boolean,
++    private val anchorNow: () -> RectF?,
++) {
++    private val settings = request.settings
++    private val motion = GlassMotion()
++    private val content = GlassMenuContent(context, density)
++    val target = RectF()
++    private val source = RectF(anchor)
++    private val throughRect = RectF()
++
++    /** The menu shell, with the jelly stretch. */
++    val shown = RectF()
++
++    /** The part of the button that is still outside the menu. */
++    val lobe = RectF()
++    val anchorWidth = max(anchor.width(), 1f)
++    val anchorHeight = max(anchor.height(), 1f)
++
++    private val plateTop = GlassSpring(.25f, 8f)
++    private val plateHeight = GlassSpring(.25f, 8f)
++    private val plateAlpha = GlassSpring(.004f, .05f)
++    private val jelly = GlassJelly()
++    private val plateRect = RectF()
++    private var plateVisible = false
++    private var activeRow: GlassRow? = null
++
++    private var scroll = 0f
++    private var maximumScroll = 0f
++    private var touchStartX = 0f
++    private var touchStartY = 0f
++    private var touchStartScroll = 0f
++    private var scrolling = false
++    private var touchInside = false
++    private var animating = true
++    private var dismissOnUp = false
++    private val availableWidth: Float
++    private val maximumHeight: Float
++    private val opensAbove: Boolean
++    private val opensFromRight: Boolean
++
++    /** Changes every frame. Read it in a layout, graphicsLayer or draw block to follow the motion. */
++    var frameTick by mutableLongStateOf(0L)
++        private set
++    var expanded by mutableStateOf(true)
++        private set
++
++    /** Called when the highlighted row changes. */
++    var haptic: (() -> Unit)? = null
++
++    val frame get() = motion.frame
++    val speed: Float get() = settings.speed
++
++    init {
++        val margin = 16f * density
++        availableWidth = windowWidth - margin * 2f
++        content.dark = dark
++        content.setItems(request.items, request.menuWidth, availableWidth)
++        throughRect.set(through ?: source)
++
++        val top = insetTop
++        val bottom = windowHeight - insetBottom
++        maximumHeight = bottom - top - margin
++        val height = min(content.height, maximumHeight)
++        maximumScroll = max(content.height - height, 0f)
++        val width = content.width
++        val alignment = request.alignment
++        opensFromRight = alignment == "end" || alignment == "auto" && throughRect.centerX() > windowWidth / 2f
++        val left = when {
++            alignment == "center" -> throughRect.centerX() - width / 2f
++            opensFromRight -> source.right - width
++            else -> source.left
++        }.coerceIn(margin, max(windowWidth - width - margin, margin))
++        val roomBelow = bottom - source.top
++        val roomAbove = source.bottom - top
++        opensAbove = roomBelow < height && roomAbove > roomBelow
++        val menuTop = (if (opensAbove) source.bottom - height else source.top)
++            .coerceIn(top, max(bottom - height, top))
++        target.set(left, menuTop, left + width, menuTop + height)
++
++        motion.initialize(
++            source, target, CornerRadius * density, density, throughRect, settings.followsPress, settings.tuning,
++        )
++        motion.retarget(true)
++        plateAlpha.reset(0f)
++        plateTop.reset(0f)
++        plateHeight.reset(0f)
++        refresh()
++    }
++
++    /** Corner radius of the menu shell in pixels. */
++    fun shellRadius(): Float = min(frame.radiusX, frame.radiusY)
++
++    fun requestClose() {
++        if (expanded) close()
++    }
++
++    private fun close() {
++        expanded = false
++        animating = true
++        plateVisible = false
++        plateAlpha.target(0f, PlateFade)
++        jelly.release()
++        anchorNow()?.let { source.set(it) }
++        motion.updateSource(source, if (throughRect.isEmpty) source else throughRect)
++        motion.retarget(false)
++    }
++
++    /** Advances everything. Returns true when the menu is closed and the animation is finished. */
++    fun tick(seconds: Float): Boolean {
++        val settled = if (animating) motion.advanceBy(seconds) else true
++        if (settled) animating = false
++        plateTop.advance(seconds)
++        plateHeight.advance(seconds)
++        plateAlpha.advance(seconds)
++        jelly.advance(seconds)
++        refresh()
++        frameTick++
++        return settled && !expanded
++    }
++
++    private fun refresh() {
++        shown.set(motion.frame.bounds)
++        jelly.deformMenu(
++            shown, if (opensFromRight) -1f else 1f, if (opensAbove) -1f else 1f, density, settings.jelly,
++        )
++        lobe.set(motion.frame.sourceLobe)
++    }
++
++    /**
++     * Draws the plate and the rows into [canvas], sized like [shown]. The content is laid out in
++     * the size of the final menu and scaled to the shell, like the original.
++     */
++    fun drawMenu(canvas: Canvas) {
++        val frame = motion.frame
++        val width = shown.width()
++        val height = shown.height()
++        val scaleX = width / max(target.width(), 1f)
++        val scaleY = height / max(target.height(), 1f)
++        val zoom = frame.contentZoom
++        canvas.save()
++        canvas.translate(width * .5f * (1f - zoom), height * .5f * (1f - zoom))
++        canvas.scale(scaleX * zoom, scaleY * zoom)
++        if (plateAlpha.value > .001f) {
++            updatePlateRect()
++            content.drawPlate(
++                canvas, plateRect, plateAlpha.value, jelly.lightPositionX - target.left, settings.plate, 1f,
++            )
++        }
++        content.draw(canvas, scroll)
++        canvas.restore()
++    }
++
++    private fun updatePlateRect() {
++        val top = plateTop.value - scroll
++        plateRect.set(PlateInset * density, top, target.width() - PlateInset * density, top + plateHeight.value)
++    }
++
++    fun onDown(x: Float, y: Float) {
++        if (!expanded) return
++        touchInside = target.contains(x, y)
++        dismissOnUp = !touchInside
++        touchStartX = x
++        touchStartY = y
++        touchStartScroll = scroll
++        scrolling = false
++        if (touchInside) {
++            jelly.down(x, y)
++            highlight(rowFor(x, y), immediate = true)
++        }
++    }
++
++    fun onMove(x: Float, y: Float) {
++        if (!expanded || !touchInside) return
++        val dy = y - touchStartY
++        if (maximumScroll > 0f && (scrolling || abs(dy) > 10f * density)) {
++            if (!scrolling) {
++                highlight(null, immediate = false)
++                jelly.releaseDrag()
++            }
++            scrolling = true
++            scroll = (touchStartScroll - dy).coerceIn(0f, maximumScroll)
++            return
++        }
++        jelly.move(x, y)
++        highlight(rowFor(x, y), immediate = false)
++    }
++
++    fun onUp(x: Float, y: Float) {
++        if (!expanded) return
++        jelly.release()
++        val localX = x - target.left
++        val localY = y - target.top + scroll
++        val action = content.actionAt(localX, localY)
++        val row = content.rowAt(localX, localY)
++        when {
++            dismissOnUp -> requestClose()
++            action != null && !scrolling -> selectItem(action)
++            row != null && !scrolling -> selectItem(row.item)
++            else -> highlight(null, immediate = false)
++        }
++    }
++
++    fun onCancel() {
++        jelly.release()
++        highlight(null, immediate = false)
++    }
++
++    private fun rowFor(x: Float, y: Float): GlassRow? =
++        content.nearestRow(x - target.left, y - target.top + scroll, ScrubSlack * density)
++
++    private fun highlight(row: GlassRow?, immediate: Boolean) {
++        if (row === activeRow) return
++        val hadRow = activeRow != null
++        activeRow = row
++        if (row == null) {
++            plateVisible = false
++            plateAlpha.target(0f, PlateFade)
++        } else {
++            if (!plateVisible && !hadRow) {
++                plateTop.reset(row.rect.top)
++                plateHeight.reset(row.rect.height())
++            } else {
++                plateTop.target(row.rect.top, PlateSlide)
++                plateHeight.target(row.rect.height(), PlateSlide)
++                haptic?.invoke()
++            }
++            plateVisible = true
++            if (immediate) plateAlpha.reset(1f) else plateAlpha.target(1f, PlateFade)
++        }
++    }
++
++    private fun selectItem(item: GlassMenuItemRecord) {
++        request.onSelect(item)
++        if (item.keepOpen) highlight(null, immediate = false) else requestClose()
++    }
++
++    private companion object {
++        const val CornerRadius = 34f
++        const val PlateInset = 8f
++        const val ScrubSlack = 24f
++        val PlateSlide = GlassSpringSpec(.85f, .13f)
++        val PlateFade = GlassSpringSpec(1f, .14f)
++    }
++}
+diff --git a/app/src/main/res/values/strings_morph_try.xml b/app/src/main/res/values/strings_morph_try.xml
+new file mode 100644
+index 0000000..5cd8278
+--- /dev/null
++++ b/app/src/main/res/values/strings_morph_try.xml
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="lm_try_hint">Try it here: tap a button. The menu grows out of the button, the finger or the icon, as chosen below.</string>
++  <string name="lm_try_button">Open menu</string>
++  <string name="lm_try_selected">Selected: %1$s</string>
++  <string name="lm_try_heading">Sort by</string>
++  <string name="lm_try_title_row">Title</string>
++  <string name="lm_try_artist">Artist</string>
++  <string name="lm_try_album">Album</string>
++  <string name="lm_try_more">More options</string>
++  <string name="lm_try_more_sub">Opens a sub menu</string>
++  <string name="lm_try_delete">Delete</string>
++  <string name="lm_try_play">Play</string>
++  <string name="lm_try_queue">Queue</string>
++  <string name="lm_try_share">Share</string>
++</resources>
