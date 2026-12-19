@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="lm_title">Liquid Morph</string>
+  <string name="lm_group_general">Motion</string>
+  <string name="lm_group_open">Opening (button shrinks)</string>
+  <string name="lm_group_close">Closing (menu is absorbed)</string>
+  <string name="lm_speed">Speed</string>
+  <string name="lm_jelly">Jelly (press and drag stretch)</string>
+  <string name="lm_plate">Press highlight strength</string>
+  <string name="lm_shrink_scale">Button shrink size</string>
+  <string name="lm_shrink_duration">Opening time</string>
+  <string name="lm_shrink_damping">Opening damping (0 = automatic)</string>
+  <string name="lm_absorb_duration">Closing time</string>
+  <string name="lm_absorb_damping">Closing damping</string>
+  <string name="lm_origin">Menu grows out of</string>
+  <string name="lm_origin_trigger">Button</string>
+  <string name="lm_origin_press">Finger</string>
+  <string name="lm_origin_icon">Icon</string>
+  <string name="lm_origin_hint">The glass look (blur, lens, highlight, shadow) comes from the Liquid glass v2 look page.</string>
+</resources>
