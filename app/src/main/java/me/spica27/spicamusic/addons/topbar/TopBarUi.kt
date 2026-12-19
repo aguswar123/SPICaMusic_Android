@@ -177,7 +177,7 @@ private fun TopCircle(
                     anchor = PopupAnchor(p.x, p.y, c.size.width.toFloat(), c.size.height.toFloat())
                 },
             shape = { shape },
-            surfaceColor = colors.surfaceContainerHigh,
+            // No surfaceColor here: the liquid button uses the app surface color, like the other glass parts.
         ) {
             TopSwap(iconKey, style, dur, dir) { k ->
                 Icon(
