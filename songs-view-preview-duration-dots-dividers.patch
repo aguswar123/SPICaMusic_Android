@@ -1,0 +1,617 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/LibraryScenes.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/LibraryScenes.kt
+index 28e5ddb..61008ba 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/LibraryScenes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/LibraryScenes.kt
+@@ -1,6 +1,18 @@
+ package me.spica27.spicamusic.addons.library
+ 
++import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.material3.Button
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.Switch
++import androidx.compose.ui.Alignment
++import androidx.datastore.preferences.core.booleanPreferencesKey
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import me.spica27.spicamusic.ui.home.HomeViewModel
++import me.spica27.spicamusic.ui.home.page.MusicSongRow
++import org.koin.compose.viewmodel.koinActivityViewModel
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Album
+@@ -86,49 +98,155 @@ fun LibraryScreen() {
+     }
+ }
+ 
+-/** Settings only: the sliders of the Songs view. The list itself lives on the new main screen. */
++private val SongsPreviewKey = booleanPreferencesKey("songs_view_preview")
++
++/** Settings of the Songs view, with a live preview of 5 songs on top (can be switched off). */
+ @Composable
+ fun SongsSettingsScreen() {
+     val prefs = koinInject<PreferencesManager>()
+     val scope = rememberCoroutineScope()
+     val v = rememberSongsValues()
++    val homeViewModel: HomeViewModel = koinActivityViewModel()
++    val allSongs by homeViewModel.allSongs.collectAsStateWithLifecycle()
++    val previewOn by remember { prefs.getBoolean(SongsPreviewKey, true) }.collectAsStateWithLifecycle(initialValue = true)
++    val style = rememberSongsStyle()
+     AboutScaffold(title = stringResource(R.string.songs_view_settings)) {
+-        item(key = "sliders") {
++        item(key = "preview") {
+             AboutSectionCard(
+-                title = stringResource(R.string.songs_settings_group),
+-                subtitle = stringResource(R.string.songs_settings_hint),
++                title = stringResource(R.string.songs_preview_title),
++                subtitle = stringResource(R.string.songs_preview_hint),
+             ) {
+-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+-                    SongsOpt.entries.forEach { opt ->
+-                        key(opt) {
+-                            val saved = v.getValue(opt)
+-                            var drag by remember { mutableStateOf<Float?>(null) }
+-                            val value = drag ?: saved
+-                            val shown = if (opt.step < 1f) "%.1f".format(value) else value.roundToInt().toString()
+-                            Text("${stringResource(opt.label)}: $shown ${opt.unit}")
+-                            Slider(
+-                                value = value,
+-                                onValueChange = { drag = (it / opt.step).roundToInt() * opt.step },
+-                                valueRange = opt.min..opt.max,
+-                                onValueChangeFinished = {
+-                                    val end = drag
+-                                    if (end != null) {
+-                                        scope.launch {
+-                                            prefs.setFloat(opt.key, end)
+-                                            drag = null
+-                                        }
+-                                    }
+-                                },
+-                            )
++                Row(
++                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
++                    verticalAlignment = Alignment.CenterVertically,
++                    horizontalArrangement = Arrangement.SpaceBetween,
++                ) {
++                    Text(stringResource(R.string.songs_preview_show))
++                    Switch(
++                        checked = previewOn,
++                        onCheckedChange = { on -> scope.launch { prefs.setBoolean(SongsPreviewKey, on) } },
++                    )
++                }
++                if (previewOn) {
++                    val sample = allSongs.take(5)
++                    if (sample.isEmpty()) {
++                        Text(
++                            text = stringResource(R.string.songs_preview_empty),
++                            modifier = Modifier.padding(16.dp),
++                        )
++                    } else {
++                        // MusicSongRow bleeds 16dp to each side, so give it the same 16dp back.
++                        Column(Modifier.padding(horizontal = 16.dp)) {
++                            sample.forEach { song ->
++                                key(song.mediaStoreId) {
++                                    MusicSongRow(
++                                        song = song,
++                                        isPlaying = false,
++                                        onClick = {},
++                                        onLongClick = {},
++                                        style = style,
++                                    )
++                                }
++                            }
+                         }
+                     }
+-                    TextButton(
+-                        onClick = { scope.launch { SongsOpt.entries.forEach { prefs.setFloat(it.key, it.default) } } },
+-                    ) {
+-                        Text(stringResource(R.string.songs_view_reset))
++                }
++            }
++        }
++        SongsGroup.entries.forEach { group ->
++            item(key = "group_${group.name}") {
++                val on = group.enabled(v)
++                AboutSectionCard(
++                    title = group.title?.let { stringResource(it) } ?: stringResource(R.string.songs_settings_group),
++                    subtitle = if (group == SongsGroup.Existing) stringResource(R.string.songs_settings_hint) else null,
++                ) {
++                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).alpha(if (on) 1f else 0.4f)) {
++                        SongsOpt.entries.filter { it.group == group }.forEach { opt ->
++                            key(opt) {
++                                SongsOptControl(opt = opt, saved = v.getValue(opt), enabled = on) { value ->
++                                    scope.launch { prefs.setFloat(opt.key, value) }
++                                }
++                            }
++                        }
+                     }
+                 }
+             }
+         }
++        item(key = "reset") {
++            TextButton(
++                onClick = {
++                    scope.launch {
++                        SongsOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
++                    }
++                },
++            ) {
++                Text(stringResource(R.string.songs_view_reset))
++            }
++        }
++    }
++}
++
++/** One setting: slider, switch, or a choice of buttons. Sliders save when released. */
++@Composable
++private fun SongsOptControl(
++    opt: SongsOpt,
++    saved: Float,
++    enabled: Boolean,
++    onSet: (Float) -> Unit,
++) {
++    when (opt.kind) {
++        SongsKind.Slider -> {
++            var drag by remember { mutableStateOf<Float?>(null) }
++            val value = drag ?: saved
++            val shown = if (opt.step < 1f) "%.1f".format(value) else value.roundToInt().toString()
++            Text("${stringResource(opt.label)}: $shown ${opt.unit}")
++            Slider(
++                value = value,
++                enabled = enabled,
++                onValueChange = { drag = (it / opt.step).roundToInt() * opt.step },
++                valueRange = opt.min..opt.max,
++                onValueChangeFinished = {
++                    val end = drag
++                    if (end != null) {
++                        onSet(end)
++                        drag = null
++                    }
++                },
++            )
++        }
++        SongsKind.Switch ->
++            Row(
++                modifier = Modifier.fillMaxWidth(),
++                verticalAlignment = Alignment.CenterVertically,
++                horizontalArrangement = Arrangement.SpaceBetween,
++            ) {
++                Text(stringResource(opt.label))
++                Switch(
++                    checked = saved >= 0.5f,
++                    enabled = enabled,
++                    onCheckedChange = { on -> onSet(if (on) 1f else 0f) },
++                )
++            }
++        SongsKind.Choice ->
++            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
++                Text(stringResource(opt.label))
++                Row(
++                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
++                    horizontalArrangement = Arrangement.spacedBy(8.dp),
++                ) {
++                    opt.choices.forEachIndexed { index, res ->
++                        val selected = saved.roundToInt() == index
++                        if (selected) {
++                            Button(onClick = { onSet(index.toFloat()) }, enabled = enabled, modifier = Modifier.weight(1f)) {
++                                Text(stringResource(res))
++                            }
++                        } else {
++                            OutlinedButton(onClick = { onSet(index.toFloat()) }, enabled = enabled, modifier = Modifier.weight(1f)) {
++                                Text(stringResource(res))
++                            }
++                        }
++                    }
++                }
++            }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
+index 1ef8230..077e432 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/LibrarySettings.kt
+@@ -11,9 +11,35 @@ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import org.koin.compose.koinInject
+ 
++/** How a [SongsOpt] is shown in the settings: slider, on/off switch, or a choice (stored as 0, 1, ...). */
++internal enum class SongsKind { Slider, Switch, Choice }
++
++/** Settings cards of the Songs view. [Existing] keeps the original title. */
++internal enum class SongsGroup(
++    @StringRes val title: Int?,
++) {
++    Layout(R.string.songs_group_layout),
++    Existing(null),
++    Duration(R.string.songs_group_duration),
++    OneRow(R.string.songs_group_one_row),
++    Dots(R.string.songs_group_dots),
++    Dividers(R.string.songs_group_dividers),
++    ;
++
++    /** A group is greyed out while the option it depends on is off. */
++    fun enabled(v: Map<SongsOpt, Float>): Boolean =
++        when (this) {
++            Duration -> v.getValue(SongsOpt.ShowDuration) >= 0.5f
++            OneRow -> v.getValue(SongsOpt.RowLayout) >= 0.5f
++            Dividers -> v.getValue(SongsOpt.ShowDividers) >= 0.5f
++            else -> true
++        }
++}
++
+ /**
+- * Every number the Songs list of the Music tab can be tuned with. Defaults are the original look.
+- * Stored as floats, key `songs_view_<id>`. */
++ * Every value the Songs list of the Music tab can be tuned with. Defaults are the original look.
++ * Stored as floats, key `songs_view_<id>`. Switches are 0/1, choices are 0, 1, ...
++ */
+ internal enum class SongsOpt(
+     id: String,
+     @StringRes val label: Int,
+@@ -22,7 +48,21 @@ internal enum class SongsOpt(
+     val default: Float,
+     val step: Float,
+     val unit: String,
++    val group: SongsGroup = SongsGroup.Existing,
++    val kind: SongsKind = SongsKind.Slider,
++    val choices: List<Int> = emptyList(),
+ ) {
++    RowLayout(
++        "row_layout", R.string.songs_opt_row_layout, 0f, 1f, 0f, 1f, "",
++        SongsGroup.Layout, SongsKind.Choice, listOf(R.string.songs_choice_two_rows, R.string.songs_choice_one_row),
++    ),
++    ShowDuration("show_duration", R.string.songs_opt_show_duration, 0f, 1f, 0f, 1f, "", SongsGroup.Layout, SongsKind.Switch),
++    ShowDividers("show_dividers", R.string.songs_opt_show_dividers, 0f, 1f, 0f, 1f, "", SongsGroup.Layout, SongsKind.Switch),
++    DotsDirection(
++        "dots_direction", R.string.songs_opt_dots_direction, 0f, 1f, 0f, 1f, "",
++        SongsGroup.Layout, SongsKind.Choice, listOf(R.string.songs_choice_vertical, R.string.songs_choice_horizontal),
++    ),
++
+     AlbumSize("album_size", R.string.songs_opt_album_size, 36f, 80f, 48f, 1f, "dp"),
+     Outline("outline", R.string.songs_opt_outline, 0f, 4f, 0f, 0.5f, "dp"),
+     OutlineAlpha("outline_alpha", R.string.songs_opt_outline_alpha, 0f, 100f, 100f, 5f, "%"),
+@@ -33,6 +73,21 @@ internal enum class SongsOpt(
+     TextFromAlbum("text_from_album", R.string.songs_opt_text_from_album, -8f, 32f, 12f, 1f, "dp"),
+     TextGap("text_gap", R.string.songs_opt_text_gap, -12f, 16f, 0f, 1f, "dp"),
+     Spacing("spacing", R.string.songs_opt_spacing, 0f, 32f, 16f, 1f, "dp"),
++
++    DurationWidth("duration_width", R.string.songs_opt_duration_width, 32f, 72f, 56f, 1f, "dp", SongsGroup.Duration),
++    DurationSize("duration_size", R.string.songs_opt_duration_size, 9f, 16f, 12f, 1f, "sp", SongsGroup.Duration),
++    DurationAlpha("duration_alpha", R.string.songs_opt_duration_alpha, 20f, 100f, 60f, 5f, "%", SongsGroup.Duration),
++    DurationGap("duration_gap", R.string.songs_opt_duration_gap, 0f, 24f, 8f, 1f, "dp", SongsGroup.Duration),
++
++    RowGap("row_gap", R.string.songs_opt_row_gap, 2f, 24f, 8f, 1f, "dp", SongsGroup.OneRow),
++    ArtistAlpha("artist_alpha", R.string.songs_opt_artist_alpha, 30f, 100f, 70f, 5f, "%", SongsGroup.OneRow),
++
++    DotSize("dot_size", R.string.songs_opt_dot_size, 1f, 8f, 4f, 0.5f, "dp", SongsGroup.Dots),
++    DotSpace("dot_space", R.string.songs_opt_dot_space, 0f, 12f, 2f, 0.5f, "dp", SongsGroup.Dots),
++
++    LineThickness("line_thickness", R.string.songs_opt_line_thickness, 0.5f, 3f, 0.5f, 0.5f, "dp", SongsGroup.Dividers),
++    LineAlpha("line_alpha", R.string.songs_opt_line_alpha, 5f, 60f, 16f, 1f, "%", SongsGroup.Dividers),
++    LineInset("line_inset", R.string.songs_opt_line_inset, 0f, 40f, 16f, 1f, "dp", SongsGroup.Dividers),
+     ;
+ 
+     val key = stringPreferencesKey("songs_view_$id")
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+index 0e94163..f2e39b0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+@@ -2,7 +2,19 @@ package me.spica27.spicamusic.addons.library
+ 
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
++import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material3.Text
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.layout.Layout
++import androidx.compose.ui.semantics.contentDescription
++import androidx.compose.ui.semantics.semantics
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.Constraints
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.MoreVert
+@@ -56,6 +68,27 @@ internal class SongsStyle(
+     val textGap: Dp,
+     /** Space between two songs, split on top and bottom of each row. */
+     val spacing: Dp,
++    // Layout switches
++    val oneRow: Boolean = false,
++    val showDuration: Boolean = false,
++    val showDividers: Boolean = false,
++    val dotsHorizontal: Boolean = false,
++    // Duration column
++    val durationWidth: Dp = 56.dp,
++    val durationSize: Float = 12f,
++    val durationAlpha: Float = 0.6f,
++    val durationGap: Dp = 8.dp,
++    // One row mode
++    val rowGap: Dp = 8.dp,
++    val artistAlpha: Float = 0.7f,
++    // Three dots
++    val dotSize: Dp = 4.dp,
++    val dotSpace: Dp = 2.dp,
++    // Dividers
++    val lineThickness: Dp = 0.5.dp,
++    val lineAlpha: Float = 0.16f,
++    val lineInset: Dp = 16.dp,
++    val lineColor: Color = Color.White,
+ ) {
+     val verticalPadding: Dp get() = spacing / 2
+     val albumGap: Dp get() = max(0f, textFromAlbum).dp
+@@ -76,6 +109,24 @@ internal class SongsStyle(
+     /** Padding can't be negative, so a negative value shifts the text with offset instead. */
+     fun columnModifier(): Modifier = Modifier.offset(x = textShift)
+ 
++    /** Hairline at the bottom of the row (between two songs), drawn with the row. */
++    fun dividerModifier(): Modifier =
++        if (!showDividers) {
++            Modifier
++        } else {
++            Modifier.drawBehind {
++                val inset = lineInset.toPx()
++                val thickness = lineThickness.toPx()
++                val y = size.height - thickness / 2f
++                drawLine(
++                    color = lineColor.copy(alpha = lineAlpha),
++                    start = Offset(inset, y),
++                    end = Offset(size.width - inset, y),
++                    strokeWidth = thickness,
++                )
++            }
++        }
++
+     fun titleStyle(base: TextStyle): TextStyle = base.scaledTo(titleSize)
+ 
+     fun artistStyle(base: TextStyle): TextStyle = base.scaledTo(artistSize)
+@@ -130,20 +181,95 @@ internal fun SongsCover(
+     }
+ }
+ 
+-/** The three dots on the right of the styled row. Opens the same window as holding the song. */
++/** Duration column on the left of the styled row (with the gap to the album). */
++@Composable
++internal fun SongsDuration(
++    style: SongsStyle,
++    song: Song,
++) {
++    Text(
++        text = song.getFormattedDuration(),
++        style = MaterialTheme.typography.bodySmall.scaledTo(style.durationSize),
++        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.durationAlpha),
++        maxLines = 1,
++        softWrap = false,
++        modifier = Modifier.width(style.durationWidth),
++    )
++    Spacer(Modifier.width(style.durationGap))
++}
++
++/** One row mode: "Title   Artist" on one line. The artist is cut first, never the title. */
++@Composable
++internal fun SongsOneLineText(
++    style: SongsStyle,
++    song: Song,
++    titleColor: Color,
++) {
++    val gap = style.rowGap
++    val artistName = song.artist.ifBlank { stringResource(R.string.unknown_artist) }
++    val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
++    val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
++    val artistColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.artistAlpha)
++    Layout(
++        content = {
++            Text(
++                text = song.displayName,
++                style = titleStyle,
++                color = titleColor,
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++            )
++            Text(
++                text = artistName,
++                style = artistStyle,
++                color = artistColor,
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++            )
++        },
++    ) { measurables, c ->
++        val gapPx = gap.roundToPx()
++        val loose = c.copy(minWidth = 0, minHeight = 0)
++        val title = measurables[0].measure(loose)
++        val room = if (c.hasBoundedWidth) (c.maxWidth - title.width - gapPx).coerceAtLeast(0) else Constraints.Infinity
++        val artist = measurables[1].measure(loose.copy(maxWidth = room))
++        val width = (if (c.hasBoundedWidth) c.maxWidth else title.width + gapPx + artist.width).coerceIn(c.minWidth, c.maxWidth)
++        val height = max(title.height, artist.height)
++        layout(width, height) {
++            title.placeRelative(0, (height - title.height) / 2)
++            artist.placeRelative(title.width + gapPx, (height - artist.height) / 2)
++        }
++    }
++}
++
++/**
++ * The three dots on the right of the styled row. Opens the same window as holding the song.
++ * Drawn as dots, so weight, spacing and direction can change.
++ */
+ @Composable
+ internal fun SongsMoreButton(
+     style: SongsStyle,
+     onClick: () -> Unit,
+ ) {
+-    // The dots sit about 22dp inside the 48dp round button. Shift it right so the dots line up
++    val description = stringResource(R.string.songs_more_cd)
++    val color = MaterialTheme.colorScheme.onSurfaceVariant
++    // The dots sit in the middle of the 48dp round button. Shift it right so the dots line up
+     // with the right padding, like the cover on the left (never past the screen edge).
+-    IconButton(onClick = onClick, modifier = Modifier.offset(x = minOf(22.dp, style.padding))) {
+-        Icon(
+-            imageVector = Icons.Default.MoreVert,
+-            contentDescription = stringResource(R.string.songs_more_cd),
+-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+-        )
++    val dotsWidth = if (style.dotsHorizontal) style.dotSize * 3 + style.dotSpace * 2 else style.dotSize
++    val shift = maxOf(0.dp, (48.dp - dotsWidth) / 2)
++    IconButton(
++        onClick = onClick,
++        modifier = Modifier.offset(x = minOf(shift, style.padding)).semantics { contentDescription = description },
++    ) {
++        if (style.dotsHorizontal) {
++            Row(horizontalArrangement = Arrangement.spacedBy(style.dotSpace)) {
++                repeat(3) { Box(Modifier.size(style.dotSize).background(color, CircleShape)) }
++            }
++        } else {
++            Column(verticalArrangement = Arrangement.spacedBy(style.dotSpace)) {
++                repeat(3) { Box(Modifier.size(style.dotSize).background(color, CircleShape)) }
++            }
++        }
+     }
+ }
+ 
+@@ -152,7 +278,8 @@ internal fun SongsMoreButton(
+ internal fun rememberSongsStyle(): SongsStyle? {
+     val active = rememberMainScreenUiActive() == true
+     val v = rememberSongsValues()
+-    return remember(active, v) {
++    val lineColor = MaterialTheme.colorScheme.onSurface
++    return remember(active, v, lineColor) {
+         if (!active) {
+             null
+         } else {
+@@ -167,6 +294,22 @@ internal fun rememberSongsStyle(): SongsStyle? {
+                 textFromAlbum = v.getValue(SongsOpt.TextFromAlbum),
+                 textGap = v.getValue(SongsOpt.TextGap).dp,
+                 spacing = v.getValue(SongsOpt.Spacing).dp,
++                oneRow = v.getValue(SongsOpt.RowLayout) >= 0.5f,
++                showDuration = v.getValue(SongsOpt.ShowDuration) >= 0.5f,
++                showDividers = v.getValue(SongsOpt.ShowDividers) >= 0.5f,
++                dotsHorizontal = v.getValue(SongsOpt.DotsDirection) >= 0.5f,
++                durationWidth = v.getValue(SongsOpt.DurationWidth).dp,
++                durationSize = v.getValue(SongsOpt.DurationSize),
++                durationAlpha = v.getValue(SongsOpt.DurationAlpha) / 100f,
++                durationGap = v.getValue(SongsOpt.DurationGap).dp,
++                rowGap = v.getValue(SongsOpt.RowGap).dp,
++                artistAlpha = v.getValue(SongsOpt.ArtistAlpha) / 100f,
++                dotSize = v.getValue(SongsOpt.DotSize).dp,
++                dotSpace = v.getValue(SongsOpt.DotSpace).dp,
++                lineThickness = v.getValue(SongsOpt.LineThickness).dp,
++                lineAlpha = v.getValue(SongsOpt.LineAlpha) / 100f,
++                lineInset = v.getValue(SongsOpt.LineInset).dp,
++                lineColor = lineColor,
+             )
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index d0000b8..596e4a3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -144,6 +144,8 @@ import me.spica27.spicamusic.addons.library.gridCell
+ import me.spica27.spicamusic.addons.library.rememberArtistsStyle
+ import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+ import me.spica27.spicamusic.addons.library.SongsCover
++import me.spica27.spicamusic.addons.library.SongsDuration
++import me.spica27.spicamusic.addons.library.SongsOneLineText
+ import me.spica27.spicamusic.addons.library.SongsGap
+ import me.spica27.spicamusic.addons.library.SongsMoreButton
+ import me.spica27.spicamusic.addons.library.SongsStyle
+@@ -1366,7 +1368,7 @@ private fun MusicSortButton(
+ 
+ /** 通栏歌曲行：播放中标题转主题色、行尾换律动条 */
+ @Composable
+-private fun MusicSongRow(
++internal fun MusicSongRow(
+     song: Song,
+     isPlaying: Boolean,
+     onClick: () -> Unit,
+@@ -1389,6 +1391,8 @@ private fun MusicSongRow(
+                 .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
+                 .fillMaxWidth()
+                 .drawBehind { drawRect(highlight) }
++                // Add-on style: optional divider line under the row.
++                .then(style?.dividerModifier() ?: Modifier)
+                 .combinedClickHighlight(
+                     onClick = onClick,
+                     onLongClick = onLongClick,
+@@ -1400,6 +1404,8 @@ private fun MusicSongRow(
+         // Add-on style: gaps are placed by hand (they can be negative).
+         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
+     ) {
++        // Add-on style: optional duration column before the album.
++        if (style != null && style.showDuration) SongsDuration(style = style, song = song)
+         if (style != null) {
+             SongsCover(style = style, song = song, isPlaying = isPlaying)
+         } else {
+@@ -1414,6 +1420,10 @@ private fun MusicSongRow(
+         }
+         if (style != null) SongsGap(style.albumGap)
+         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
++            if (style != null && style.oneRow) {
++                // Add-on style: title and artist on one line.
++                SongsOneLineText(style = style, song = song, titleColor = titleColor)
++            } else {
+             Text(
+                 text = song.displayName,
+                 style = style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge,
+@@ -1428,7 +1438,7 @@ private fun MusicSongRow(
+                     listOf(
+                         song.artist.ifBlank { stringResource(R.string.unknown_artist) },
+                         // Add-on style: "Artist · time" instead of "Artist · album".
+-                        if (style != null) song.getFormattedDuration() else song.album,
++                        if (style != null) (if (style.showDuration) "" else song.getFormattedDuration()) else song.album,
+                     ).filter(String::isNotBlank)
+                         .joinToString(" · "),
+                 style = style?.artistStyle(MaterialTheme.typography.bodySmall) ?: MaterialTheme.typography.bodySmall,
+@@ -1437,6 +1447,7 @@ private fun MusicSongRow(
+                 overflow = TextOverflow.Ellipsis,
+                 modifier = style?.artistModifier() ?: Modifier,
+             )
++            }
+         }
+         // Add-on style: three dots (same window as holding the song) instead of duration / bars.
+         if (style != null) SongsMoreButton(style = style, onClick = onLongClick)
+diff --git a/app/src/main/res/values/strings_songs_view.xml b/app/src/main/res/values/strings_songs_view.xml
+new file mode 100644
+index 0000000..9c2c8bf
+--- /dev/null
++++ b/app/src/main/res/values/strings_songs_view.xml
+@@ -0,0 +1,34 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="songs_preview_title">Preview</string>
++  <string name="songs_preview_hint">Shows 5 songs from your library. Changes appear when you release a slider.</string>
++  <string name="songs_preview_show">Show preview</string>
++  <string name="songs_preview_empty">No songs to preview yet</string>
++
++  <string name="songs_group_layout">Layout</string>
++  <string name="songs_group_duration">Duration column</string>
++  <string name="songs_group_one_row">One row mode</string>
++  <string name="songs_group_dots">Three dots</string>
++  <string name="songs_group_dividers">Dividers</string>
++
++  <string name="songs_opt_row_layout">Title and artist</string>
++  <string name="songs_opt_show_duration">Show duration column (left)</string>
++  <string name="songs_opt_show_dividers">Show dividers</string>
++  <string name="songs_opt_dots_direction">Three dots direction</string>
++  <string name="songs_choice_two_rows">2 rows</string>
++  <string name="songs_choice_one_row">1 row</string>
++  <string name="songs_choice_vertical">Vertical</string>
++  <string name="songs_choice_horizontal">Horizontal</string>
++
++  <string name="songs_opt_duration_width">Duration width</string>
++  <string name="songs_opt_duration_size">Duration size</string>
++  <string name="songs_opt_duration_alpha">Duration opacity</string>
++  <string name="songs_opt_duration_gap">Gap duration to album</string>
++  <string name="songs_opt_row_gap">Gap between title and artist</string>
++  <string name="songs_opt_artist_alpha">Artist opacity</string>
++  <string name="songs_opt_dot_size">Dot weight (size)</string>
++  <string name="songs_opt_dot_space">Space between dots</string>
++  <string name="songs_opt_line_thickness">Divider thickness</string>
++  <string name="songs_opt_line_alpha">Divider opacity</string>
++  <string name="songs_opt_line_inset">Divider inset (left/right)</string>
++</resources>
