@@ -13,6 +13,8 @@ import me.spica27.spicamusic.addons.library.LibraryScreen
 import me.spica27.spicamusic.addons.thumbnails.ThumbnailsScreen
 import me.spica27.spicamusic.addons.debug.DebugHistoryScreen
 import me.spica27.spicamusic.addons.library.SongsSettingsScreen
+import me.spica27.spicamusic.addons.lgui.LguiPageScreen
+import me.spica27.spicamusic.addons.lgui.LguiScreen
 import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2PageScreen
 import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2Screen
 import me.spica27.spicamusic.addons.icons.IconsScreen
@@ -105,6 +107,8 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is RowsAnimationRoute -> NavEntry(key) { RowsAnimationScreen() }
                 is LiquidGlassV2Route -> NavEntry(key) { LiquidGlassV2Screen() }
                 is LiquidGlassV2PageRoute -> NavEntry(key) { LiquidGlassV2PageScreen(page = key.page) }
+                is LguiRoute -> NavEntry(key) { LguiScreen() }
+                is LguiPageRoute -> NavEntry(key) { LguiPageScreen(page = key.page) }
                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }
                 is OpenSourceLicensesRoute -> NavEntry(key) { OpenSourceLicensesScreen() }
                 is PrivacyPolicyRoute -> NavEntry(key) { PrivacyPolicyScreen() }

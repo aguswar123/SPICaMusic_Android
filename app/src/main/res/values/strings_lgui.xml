@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lgui_section">Glass UI</string>
+    <string name="lgui_title">Liquid glass UI</string>
+    <string name="lgui_entry_desc">Glass controls, tab bars, menus, dialogs, player and list pages</string>
+    <string name="lgui_tap_to_open">Tap to open</string>
+    <string name="lgui_note_header">About</string>
+    <string name="lgui_note_title">Built on Liquid glass v2</string>
+    <string name="lgui_note">Every glass part is drawn with Liquid glass v2 and follows its settings. The parts below are added step by step.</string>
+    <string name="lgui_page_about">Part</string>
+    <string name="lgui_not_added">Not added yet</string>
+    <string name="lgui_planned_step">Planned for step %1$d</string>
+
+    <string name="lgui_group_controls">Controls</string>
+    <string name="lgui_group_navigation">Navigation</string>
+    <string name="lgui_group_overlays">Menus and dialogs</string>
+    <string name="lgui_group_player">Player</string>
+    <string name="lgui_group_pages">Pages and lists</string>
+
+    <string name="lgui_button">Glass button</string>
+    <string name="lgui_button_desc">A glass pill that stretches when pressed and dragged</string>
+    <string name="lgui_button_group">Glass button group</string>
+    <string name="lgui_button_group_desc">Buttons that melt into one shape when they touch</string>
+    <string name="lgui_switch">Glass switch</string>
+    <string name="lgui_switch_desc">A glass toggle</string>
+    <string name="lgui_slider">Glass slider</string>
+    <string name="lgui_slider_desc">A glass slider</string>
+
+    <string name="lgui_tab_bar">Glass tab bar</string>
+    <string name="lgui_tab_bar_desc">A floating bottom bar with a glass bubble, compact mode and an action button</string>
+    <string name="lgui_melox_tab_bar">MeloX tab bar</string>
+    <string name="lgui_melox_tab_bar_desc">The MeloX style bottom bar that hides when scrolling</string>
+
+    <string name="lgui_morph_menu">Morph menu</string>
+    <string name="lgui_morph_menu_desc">A button that grows into a glass menu with submenus</string>
+    <string name="lgui_popup">Glass popup</string>
+    <string name="lgui_popup_desc">A small glass bubble that opens from the tapped button</string>
+    <string name="lgui_modal">Glass modal</string>
+    <string name="lgui_modal_desc">A glass sheet that slides up from the bottom</string>
+    <string name="lgui_dialog">Glass dialog</string>
+    <string name="lgui_dialog_desc">A glass alert with buttons</string>
+    <string name="lgui_dialog_field">Dialog text field</string>
+    <string name="lgui_dialog_field_desc">An input box for dialogs with password mask, error line and trailing button</string>
+
+    <string name="lgui_artwork">Artwork and backdrop</string>
+    <string name="lgui_artwork_desc">Cover art, color palette from the cover and a flowing light background</string>
+    <string name="lgui_mini_player">MeloX mini player</string>
+    <string name="lgui_mini_player_desc">An iOS style mini player</string>
+    <string name="lgui_now_playing">Now playing transition</string>
+    <string name="lgui_now_playing_desc">The animation between the mini player and the full player</string>
+
+    <string name="lgui_list_rows">List rows</string>
+    <string name="lgui_list_rows_desc">iOS 27 style list sections, rows and dividers</string>
+    <string name="lgui_page_header">Page header</string>
+    <string name="lgui_page_header_desc">An iOS 27 style page title</string>
+    <string name="lgui_icon_tile">Icon tile and action button</string>
+    <string name="lgui_icon_tile_desc">Rounded icon tiles, action buttons and drag indicator</string>
+    <string name="lgui_interactive_rows">Interactive rows</string>
+    <string name="lgui_interactive_rows_desc">Switch, slider, stepper and text field rows</string>
+    <string name="lgui_listening_mode">Listening mode selector</string>
+    <string name="lgui_listening_mode_desc">A selector for listening modes</string>
+</resources>

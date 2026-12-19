@@ -65,6 +65,7 @@ import me.spica27.spicamusic.ui.home.page.MusicPage
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import org.koin.compose.viewmodel.koinActivityViewModel
 import me.spica27.spicamusic.addons.icons.IconsEntryCard
+import me.spica27.spicamusic.addons.lgui.LguiSettingsCard
 import me.spica27.spicamusic.addons.library.LibraryEntryCard
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutItemDivider
@@ -137,6 +138,7 @@ fun MainScreenUiScreen() {
         item(key = "bottom_bar") { BottomBarSettingsCard() }
         item(key = "haze_bars") { HazeBarsSettingsCard() }
         item(key = "liquid_glass") { LiquidGlassSettingsCard() }
+        item(key = "lgui") { LguiSettingsCard() }
     }
 }
 
