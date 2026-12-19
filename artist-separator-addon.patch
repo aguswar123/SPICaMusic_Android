@@ -1,0 +1,801 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistsep/ArtistSeparatorAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistsep/ArtistSeparatorAddon.kt
+new file mode 100644
+index 0000000..7177874
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistsep/ArtistSeparatorAddon.kt
+@@ -0,0 +1,43 @@
++package me.spica27.spicamusic.addons.artistsep
++
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++import me.spica27.spicamusic.storage.api.ArtistSeparatorPreferences
++
++/**
++ * Splits combined artist names ("A, B") with separators the user picks, and lets the user keep
++ * single names whole. Not in AddonRegistry.all because it has its own screen. With the add-on
++ * off, artists are built exactly as before.
++ */
++object ArtistSeparatorAddon : Addon {
++    override val id = ArtistSeparatorPreferences.ADDON_ID
++    override val titleRes = R.string.artsep_title
++    override val descriptionRes = R.string.artsep_desc
++}
++
++/** Names that really are one artist although they contain a comma, "&" or "/". Used for the warning only. */
++internal object ArtistNameHints {
++    private val ONE_NAME =
++        setOf(
++            "tyler, the creator",
++            "earth, wind & fire",
++            "earth, wind and fire",
++            "crosby, stills, nash & young",
++            "crosby, stills & nash",
++            "emerson, lake & palmer",
++            "peter, paul and mary",
++            "peter, paul & mary",
++            "simon & garfunkel",
++            "hall & oates",
++            "brooks & dunn",
++            "kool & the gang",
++            "sly & the family stone",
++            "mumford & sons",
++            "ac/dc",
++            "ac / dc",
++            "k/da",
++            "v/a",
++        )
++
++    fun looksLikeOneName(name: String): Boolean = name.trim().lowercase() in ONE_NAME
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistsep/ArtistSeparatorScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistsep/ArtistSeparatorScene.kt
+new file mode 100644
+index 0000000..c777690
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistsep/ArtistSeparatorScene.kt
+@@ -0,0 +1,325 @@
++package me.spica27.spicamusic.addons.artistsep
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.ExperimentalLayoutApi
++import androidx.compose.foundation.layout.FlowRow
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Person
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.HorizontalDivider
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.Surface
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.NonCancellable
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.collectLatest
++import kotlinx.coroutines.flow.drop
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.feature.library.domain.MusicScanUseCases
++import me.spica27.spicamusic.storage.api.ArtistSeparatorConfig
++import me.spica27.spicamusic.storage.api.ArtistSeparatorPreferences
++import me.spica27.spicamusic.storage.impl.db.AppDatabase
++import me.spica27.spicamusic.storage.impl.index.ArtistSplitter
++import me.spica27.spicamusic.storage.impl.index.TagJson
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.ArtistSeparatorRoute
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++import org.koin.compose.koinInject
++
++/** Row shown in the Add-ons list. Opens the Artist Separator screen. */
++@Composable
++fun ArtistSeparatorEntryRow() {
++    val manager = rememberAddonManager()
++    val backStack = LocalBackStack.current
++    val on by manager.addonSwitch(ArtistSeparatorAddon).collectAsStateWithLifecycle(initialValue = false)
++    AboutRow(
++        title = stringResource(R.string.artsep_title),
++        subtitle = stringResource(if (on) R.string.artsep_entry_on else R.string.artsep_entry_off),
++        icon = Icons.Default.Person,
++        onClick = { backStack.add(ArtistSeparatorRoute) },
++    )
++}
++
++private data class TagName(
++    val name: String,
++    val songs: Int,
++)
++
++private data class Candidate(
++    val name: String,
++    val songs: Int,
++    val parts: List<String>,
++    val suspicious: Boolean,
++)
++
++@OptIn(ExperimentalLayoutApi::class)
++@Composable
++fun ArtistSeparatorScreen() {
++    val prefs = koinInject<ArtistSeparatorPreferences>()
++    val db = koinInject<AppDatabase>()
++    val scan = koinInject<MusicScanUseCases>()
++    val manager = rememberAddonManager()
++    val scope = rememberCoroutineScope()
++
++    val config by prefs.config.collectAsStateWithLifecycle(initialValue = ArtistSeparatorConfig())
++    val own by manager.addonSwitch(ArtistSeparatorAddon).collectAsStateWithLifecycle(initialValue = false)
++    val master by manager.masterEnabled.collectAsStateWithLifecycle(initialValue = false)
++    var tags by remember { mutableStateOf<List<TagName>?>(null) }
++    var showKept by remember { mutableStateOf(false) }
++
++    // Artists are rebuilt from the saved tags (no file rescan) a moment after any change here.
++    LaunchedEffect(prefs) {
++        prefs.config.drop(1).collectLatest {
++            delay(300)
++            withContext(NonCancellable) { runCatching { scan.ensureLibraryUpToDate() } }
++        }
++    }
++
++    // Raw artist tags that hold exactly one value; these are the names that can be split.
++    LaunchedEffect(db) {
++        tags =
++            withContext(Dispatchers.IO) {
++                db
++                    .libraryDao()
++                    .artistTagCounts()
++                    .mapNotNull { row ->
++                        TagJson
++                            .decode(row.artistTags)
++                            .singleOrNull()
++                            ?.trim()
++                            ?.takeIf { it.isNotEmpty() }
++                            ?.let { it to row.songs }
++                    }.groupBy({ it.first }, { it.second })
++                    .map { (name, counts) -> TagName(name, counts.sum()) }
++            }
++    }
++
++    val candidates =
++        remember(tags, config.separators) {
++            tags
++                .orEmpty()
++                .mapNotNull { row ->
++                    val parts = ArtistSplitter.splitWith(row.name, config.separators)
++                    if (parts.size > 1) Candidate(row.name, row.songs, parts, ArtistNameHints.looksLikeOneName(row.name)) else null
++                }.sortedWith(
++                    compareByDescending<Candidate> { it.suspicious }
++                        .thenByDescending { it.songs }
++                        .thenBy { it.name.lowercase() },
++                )
++        }
++    val kept = candidates.filter { config.isKept(it.name) }
++    val toSplit = candidates.filterNot { config.isKept(it.name) }
++    val shown = if (showKept) kept else toSplit
++
++    fun changeKeep(
++        names: List<String>,
++        keep: Boolean,
++    ) {
++        scope.launch {
++            val keys = names.map(ArtistSeparatorConfig::normalize).toSet()
++            val now = prefs.current().keepWhole
++            prefs.setKeepWhole(if (keep) now + keys else now - keys)
++        }
++    }
++
++    AboutScaffold(title = stringResource(R.string.artsep_title)) {
++        item(key = "switch") {
++            AboutSectionCard(
++                title = stringResource(R.string.artsep_title),
++                subtitle = stringResource(R.string.artsep_desc),
++            ) {
++                AboutRow(
++                    title = stringResource(R.string.artsep_enable),
++                    subtitle = if (master) null else stringResource(R.string.artsep_master_off),
++                    icon = Icons.Default.Person,
++                    onClick = { scope.launch { manager.setEnabled(ArtistSeparatorAddon, !own) } },
++                    trailingContent = {
++                        Switch(
++                            checked = own,
++                            onCheckedChange = { scope.launch { manager.setEnabled(ArtistSeparatorAddon, it) } },
++                        )
++                    },
++                )
++            }
++        }
++        item(key = "separators") {
++            AboutSectionCard(
++                title = stringResource(R.string.artsep_sep_title),
++                subtitle = stringResource(R.string.artsep_sep_hint),
++            ) {
++                FlowRow(
++                    modifier = Modifier.padding(horizontal = 16.dp),
++                    horizontalArrangement = Arrangement.spacedBy(8.dp),
++                ) {
++                    separatorOptions().forEach { (id, label) ->
++                        FilterChip(
++                            selected = id in config.separators,
++                            onClick = {
++                                scope.launch {
++                                    val now = prefs.current().separators
++                                    prefs.setSeparators(if (id in now) now - id else now + id)
++                                }
++                            },
++                            label = { Text(label) },
++                        )
++                    }
++                }
++            }
++        }
++        item(key = "review") {
++            AboutSectionCard(
++                title = stringResource(R.string.artsep_review_title),
++                subtitle = stringResource(R.string.artsep_review_hint),
++            ) {
++                Column(
++                    modifier = Modifier.padding(horizontal = 16.dp),
++                    verticalArrangement = Arrangement.spacedBy(8.dp),
++                ) {
++                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                        FilterChip(
++                            selected = !showKept,
++                            onClick = { showKept = false },
++                            label = { Text(stringResource(R.string.artsep_tab_split, toSplit.size)) },
++                        )
++                        FilterChip(
++                            selected = showKept,
++                            onClick = { showKept = true },
++                            label = { Text(stringResource(R.string.artsep_tab_kept, kept.size)) },
++                        )
++                    }
++                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                        OutlinedButton(onClick = { changeKeep(candidates.map { it.name }, keep = false) }) {
++                            Text(stringResource(R.string.artsep_split_all))
++                        }
++                        OutlinedButton(onClick = { changeKeep(candidates.map { it.name }, keep = true) }) {
++                            Text(stringResource(R.string.artsep_keep_all))
++                        }
++                    }
++                }
++            }
++        }
++        if (shown.isEmpty()) {
++            item(key = "empty") {
++                Text(
++                    text =
++                        stringResource(
++                            when {
++                                tags == null -> R.string.artsep_loading
++                                showKept -> R.string.artsep_empty_kept
++                                else -> R.string.artsep_empty_split
++                            },
++                        ),
++                    style = MaterialTheme.typography.bodyMedium,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                    modifier = Modifier.padding(horizontal = 8.dp),
++                )
++            }
++        } else {
++            items(shown, key = { "name_${it.name}" }) { item ->
++                CandidateRow(item = item, kept = showKept, onKeptChange = { changeKeep(listOf(item.name), keep = it) })
++                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
++            }
++        }
++        item(key = "note") {
++            Text(
++                text = stringResource(R.string.artsep_note),
++                style = MaterialTheme.typography.bodySmall,
++                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                modifier = Modifier.padding(horizontal = 8.dp),
++            )
++        }
++    }
++}
++
++@Composable
++private fun separatorOptions(): List<Pair<String, String>> =
++    listOf(
++        ArtistSeparatorConfig.Ids.COMMA to stringResource(R.string.artsep_sep_comma),
++        ArtistSeparatorConfig.Ids.SLASH to stringResource(R.string.artsep_sep_slash),
++        ArtistSeparatorConfig.Ids.SEMICOLON to stringResource(R.string.artsep_sep_semicolon),
++        ArtistSeparatorConfig.Ids.AMPERSAND to stringResource(R.string.artsep_sep_amp),
++        ArtistSeparatorConfig.Ids.X to stringResource(R.string.artsep_sep_x),
++        ArtistSeparatorConfig.Ids.FEAT to stringResource(R.string.artsep_sep_feat),
++    )
++
++@OptIn(ExperimentalLayoutApi::class)
++@Composable
++private fun CandidateRow(
++    item: Candidate,
++    kept: Boolean,
++    onKeptChange: (Boolean) -> Unit,
++) {
++    val songs = LocalContext.current.resources.getQuantityString(R.plurals.artsep_songs, item.songs, item.songs)
++    Column(
++        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp),
++        verticalArrangement = Arrangement.spacedBy(6.dp),
++    ) {
++        Row(
++            modifier = Modifier.fillMaxWidth(),
++            horizontalArrangement = Arrangement.SpaceBetween,
++            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
++        ) {
++            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
++                Text(item.name, style = MaterialTheme.typography.titleSmall)
++                Text(
++                    songs,
++                    style = MaterialTheme.typography.bodySmall,
++                    color = MaterialTheme.colorScheme.onSurfaceVariant,
++                )
++            }
++            Switch(
++                checked = !kept,
++                onCheckedChange = { split -> onKeptChange(!split) },
++            )
++        }
++        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
++            val pills = if (kept) listOf(item.name) else item.parts
++            pills.forEach { part ->
++                Surface(
++                    shape = RoundedCornerShape(8.dp),
++                    color =
++                        if (kept) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.secondaryContainer,
++                ) {
++                    Text(
++                        part,
++                        style = MaterialTheme.typography.labelMedium,
++                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp),
++                    )
++                }
++            }
++        }
++        if (item.suspicious && !kept) {
++            Text(
++                stringResource(R.string.artsep_warn),
++                style = MaterialTheme.typography.bodySmall,
++                color = MaterialTheme.colorScheme.error,
++            )
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+index 1f442df..3d45a47 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorEntryRow
+ import me.spica27.spicamusic.addons.core.Addon
+ import me.spica27.spicamusic.addons.core.AddonManager
+ import me.spica27.spicamusic.addons.core.AddonRegistry
+@@ -45,6 +46,8 @@ fun AddonsScreen() {
+                 AboutItemDivider()
+                 ThumbnailsEntryRow()
+                 AboutItemDivider()
++                ArtistSeparatorEntryRow()
++                AboutItemDivider()
+                 DebugEntryRow()
+                 addons.forEach { addon ->
+                     AboutItemDivider()
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index 43c67c0..4fd250e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.window.DialogProperties
+ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
++import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorScreen
+ import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
+ import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
+ import me.spica27.spicamusic.addons.library.ArtistsSettingsScreen
+@@ -96,6 +97,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is AlbumsViewRoute -> NavEntry(key) { AlbumsSettingsScreen() }
+                 is ArtistsViewRoute -> NavEntry(key) { ArtistsSettingsScreen() }
+                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
++                is ArtistSeparatorRoute -> NavEntry(key) { ArtistSeparatorScreen() }
+                 is DebugHistoryRoute -> NavEntry(key) { DebugHistoryScreen() }
+                 is AnimationRoute -> NavEntry(key) { AnimationScreen() }
+                 is TabsAnimationRoute -> NavEntry(key) { TabsAnimationScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index eb18879..a16d21a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -100,6 +100,9 @@ data object ArtistsViewRoute : ScreenRoute
+ @Serializable
+ data object ThumbnailsRoute : ScreenRoute
+ 
++@Serializable
++data object ArtistSeparatorRoute : ScreenRoute
++
+ @Serializable
+ data object DebugHistoryRoute : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_artist_separator.xml b/app/src/main/res/values/strings_artist_separator.xml
+new file mode 100644
+index 0000000..855803e
+--- /dev/null
++++ b/app/src/main/res/values/strings_artist_separator.xml
+@@ -0,0 +1,32 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="artsep_title">Artist Separator</string>
++  <string name="artsep_desc">Split combined artist names like “88rising, Joji” into separate artists.</string>
++  <string name="artsep_entry_on">On · tap to manage</string>
++  <string name="artsep_entry_off">Off · tap to set up</string>
++  <string name="artsep_enable">Use these rules</string>
++  <string name="artsep_master_off">Add-ons are switched off in Settings, so this has no effect yet.</string>
++  <string name="artsep_sep_title">Separators</string>
++  <string name="artsep_sep_hint">Names are split at these.</string>
++  <string name="artsep_sep_comma">Comma ,</string>
++  <string name="artsep_sep_slash">Slash /</string>
++  <string name="artsep_sep_semicolon">Semicolon ;</string>
++  <string name="artsep_sep_amp">Ampersand &amp;</string>
++  <string name="artsep_sep_x">“ x ”</string>
++  <string name="artsep_sep_feat">feat. / ft.</string>
++  <string name="artsep_review_title">Review names</string>
++  <string name="artsep_review_hint">Everything is split by default. Switch a name off to keep it whole.</string>
++  <string name="artsep_tab_split">To split (%1$d)</string>
++  <string name="artsep_tab_kept">Kept whole (%1$d)</string>
++  <string name="artsep_split_all">Split all</string>
++  <string name="artsep_keep_all">Keep all whole</string>
++  <string name="artsep_loading">Loading names…</string>
++  <string name="artsep_empty_split">No combined names found.</string>
++  <string name="artsep_empty_kept">Nothing kept whole yet.</string>
++  <string name="artsep_warn">Looks like one artist name. Switch off to keep it whole.</string>
++  <string name="artsep_note">Changes apply right away, no rescan. While this add-on is on, it replaces the built-in “Split artist names” rule. Song rows still show the original tag text.</string>
++  <plurals name="artsep_songs">
++    <item quantity="one">%d song</item>
++    <item quantity="other">%d songs</item>
++  </plurals>
++</resources>
+diff --git a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/api/ArtistSeparatorConfig.kt b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/api/ArtistSeparatorConfig.kt
+new file mode 100644
+index 0000000..bcfb0c0
+--- /dev/null
++++ b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/api/ArtistSeparatorConfig.kt
+@@ -0,0 +1,95 @@
++package me.spica27.spicamusic.storage.api
++
++import androidx.datastore.preferences.core.stringPreferencesKey
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.flow.first
++import me.spica27.spicamusic.core.preferences.AddonPreferences
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++
++/**
++ * Settings of the "Artist Separator" add-on. [active] is true only when the add-on system and the
++ * add-on are both switched on. When active, these rules replace the built-in artist splitting.
++ */
++data class ArtistSeparatorConfig(
++    val active: Boolean = false,
++    /** Ids from [Ids]. */
++    val separators: Set<String> = Ids.DEFAULT,
++    /** Raw tag strings that must stay whole, normalized with [normalize]. */
++    val keepWhole: Set<String> = emptySet(),
++) {
++    /** Part of the index fingerprint: any change here rebuilds artists without rescanning files. */
++    val fingerprint: String
++        get() = "ast=${separators.sorted().joinToString(",")};keep=${keepWhole.sorted().joinToString("\n").hashCode()}"
++
++    fun isKept(name: String): Boolean = normalize(name) in keepWhole
++
++    object Ids {
++        const val COMMA = "comma"
++        const val SLASH = "slash"
++        const val SEMICOLON = "semicolon"
++        const val AMPERSAND = "amp"
++        const val X = "x"
++        const val FEAT = "feat"
++
++        val ALL: List<String> = listOf(COMMA, SLASH, SEMICOLON, AMPERSAND, X, FEAT)
++        val DEFAULT: Set<String> = setOf(COMMA, SLASH, SEMICOLON, FEAT)
++    }
++
++    companion object {
++        val OFF = ArtistSeparatorConfig(active = false)
++
++        fun normalize(name: String): String = name.trim().lowercase()
++    }
++}
++
++/** Reads and writes the Artist Separator settings. Uses the existing add-on switches. */
++class ArtistSeparatorPreferences(
++    private val prefs: PreferencesManager,
++) {
++    private val addonPrefs = AddonPreferences(prefs)
++
++    val config: Flow<ArtistSeparatorConfig> =
++        combine(
++            addonPrefs.masterEnabled,
++            addonPrefs.isAddonEnabled(ADDON_ID, false),
++            prefs.getString(SEPARATORS_KEY),
++            prefs.getString(KEEP_KEY),
++        ) { master, own, separators, keep ->
++            ArtistSeparatorConfig(
++                active = master && own,
++                separators = parseSeparators(separators),
++                keepWhole = parseKeep(keep),
++            )
++        }.distinctUntilChanged()
++
++    suspend fun current(): ArtistSeparatorConfig = config.first()
++
++    suspend fun setSeparators(ids: Set<String>) {
++        val valid = ids.filter { it in ArtistSeparatorConfig.Ids.ALL }.sorted()
++        // "_" marks "none selected", an empty value means "never changed" (use the defaults).
++        prefs.setString(SEPARATORS_KEY, if (valid.isEmpty()) "_" else valid.joinToString(","))
++    }
++
++    suspend fun setKeepWhole(names: Set<String>) {
++        val clean = names.map(ArtistSeparatorConfig::normalize).filter(String::isNotEmpty).toSortedSet()
++        prefs.setString(KEEP_KEY, clean.joinToString("\n"))
++    }
++
++    private fun parseSeparators(raw: String): Set<String> =
++        when {
++            raw.isBlank() -> ArtistSeparatorConfig.Ids.DEFAULT
++            raw == "_" -> emptySet()
++            else -> raw.split(",").filter { it in ArtistSeparatorConfig.Ids.ALL }.toSet()
++        }
++
++    private fun parseKeep(raw: String): Set<String> = raw.split("\n").filter(String::isNotEmpty).toSet()
++
++    companion object {
++        /** Must match the id of the add-on object in the app module. */
++        const val ADDON_ID = "artist_separator"
++        private val SEPARATORS_KEY = stringPreferencesKey("artist_separator_separators")
++        private val KEEP_KEY = stringPreferencesKey("artist_separator_keep_whole")
++    }
++}
+diff --git a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/dao/LibraryDao.kt b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/dao/LibraryDao.kt
+index 247270d..5573818 100644
+--- a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/dao/LibraryDao.kt
++++ b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/dao/LibraryDao.kt
+@@ -58,6 +58,15 @@ interface LibraryDao {
+     )
+     suspend fun indexRows(): List<IndexRow>
+ 
++    /** How many songs share each raw artist tag value (used by the Artist Separator add-on screen). */
++    data class ArtistTagCount(
++        val artistTags: String,
++        val songs: Int,
++    )
++
++    @Query("SELECT artistTags, COUNT(*) AS songs FROM Song GROUP BY artistTags")
++    suspend fun artistTagCounts(): List<ArtistTagCount>
++
+     // ===== 艺人 / 专辑 =====
+ 
+     @Query("SELECT * FROM Artist")
+diff --git a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/di/StorageModule.kt b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/di/StorageModule.kt
+index 9f4fdd7..b4224e2 100644
+--- a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/di/StorageModule.kt
++++ b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/di/StorageModule.kt
+@@ -6,6 +6,7 @@ import me.spica27.spicamusic.storage.api.IAlbumRepository
+ import me.spica27.spicamusic.storage.api.IArtistRepository
+ import me.spica27.spicamusic.storage.api.ILyricRepository
+ import me.spica27.spicamusic.storage.api.ILyricSourceReader
++import me.spica27.spicamusic.storage.api.ArtistSeparatorPreferences
+ import me.spica27.spicamusic.storage.api.IMusicScanService
+ import me.spica27.spicamusic.storage.api.IPlayHistoryRepository
+ import me.spica27.spicamusic.storage.api.IPlaylistRepository
+@@ -85,5 +86,6 @@ val storageModule =
+ 
+         // 扫描服务
+         single { LibraryAccessGate() }
+-        single<IMusicScanService> { MusicScanService(get(), get(), get(), get(), get()) }
++        single { ArtistSeparatorPreferences(get()) }
++        single<IMusicScanService> { MusicScanService(get(), get(), get(), get(), get(), get<ArtistSeparatorPreferences>()) }
+     }
+diff --git a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/index/ArtistSplitter.kt b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/index/ArtistSplitter.kt
+index 31e50dc..09b3c84 100644
+--- a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/index/ArtistSplitter.kt
++++ b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/index/ArtistSplitter.kt
+@@ -1,5 +1,7 @@
+ package me.spica27.spicamusic.storage.impl.index
+ 
++import me.spica27.spicamusic.storage.api.ArtistSeparatorConfig
++
+ /**
+  * 艺人名单拆分。
+  * - 标签里本来就是多个值：始终按原值，不再二次拆分
+@@ -11,6 +13,8 @@ object ArtistSplitter {
+ 
+     /** feat. 前须有空白或左括号，避免拆开 "Defeat." 这类词 */
+     private val FEATURING = Regex("(?i)[\\s(\\[（【]+(?:feat\\.|ft\\.|featuring)\\s+")
++    /** " x " between two names, e.g. "A x B". Needs spaces on both sides. */
++    private val X_SEPARATOR = Regex("(?i)\\s+x\\s+")
+     private val OPEN_BRACKETS = "([（【"
+     private val CLOSE_BRACKETS = ")]）】"
+ 
+@@ -23,24 +27,67 @@ object ArtistSplitter {
+         return splitSingle(cleaned.single())
+     }
+ 
++    /**
++     * With the Artist Separator add-on active its rules replace the built-in ones: the chosen
++     * separators are used even when "Split artist names" is off, and names in the keep-whole list
++     * are never split. Without it this is the same as [split].
++     */
++    fun split(
++        values: List<String>,
++        enabled: Boolean,
++        custom: ArtistSeparatorConfig,
++    ): List<String> {
++        if (!custom.active) return split(values, enabled)
++        val cleaned = values.map(String::trim).filter(String::isNotEmpty)
++        if (cleaned.size != 1) return cleaned
++        val value = cleaned.single()
++        if (custom.isKept(value)) return cleaned
++        return splitCustom(value, custom.separators)
++    }
++
++    /** Preview used by the add-on screen: split one name with these separators, ignoring the keep list. */
++    fun splitWith(
++        value: String,
++        separators: Set<String>,
++    ): List<String> = splitCustom(value.trim(), separators)
++
++    private fun splitCustom(
++        value: String,
++        ids: Set<String>,
++    ): List<String> {
++        val chars = mutableSetOf<Char>()
++        if (ArtistSeparatorConfig.Ids.COMMA in ids) chars.addAll(listOf(',', '，', '、'))
++        if (ArtistSeparatorConfig.Ids.SLASH in ids) chars.addAll(listOf('/', '／'))
++        if (ArtistSeparatorConfig.Ids.SEMICOLON in ids) chars.addAll(listOf(';', '；'))
++        if (ArtistSeparatorConfig.Ids.AMPERSAND in ids) chars.addAll(listOf('&', '＆'))
++        var parts = splitOnSeparators(value, chars)
++        if (ArtistSeparatorConfig.Ids.X in ids) parts = parts.flatMap { it.split(X_SEPARATOR) }
++        if (ArtistSeparatorConfig.Ids.FEAT in ids) parts = parts.flatMap { it.split(FEATURING) }
++        val result = parts.map(::trimBrackets).filter(String::isNotEmpty)
++        return result.ifEmpty { listOf(value) }
++    }
++
+     private fun splitSingle(value: String): List<String> =
+         splitOnSeparators(value)
+             .flatMap { part -> part.split(FEATURING) }
+             .map(::trimBrackets)
+             .filter(String::isNotEmpty)
+ 
+-    private fun splitOnSeparators(value: String): List<String> {
++    private fun splitOnSeparators(
++        value: String,
++        separators: Set<Char> = SEPARATORS,
++    ): List<String> {
+         val parts = mutableListOf<String>()
+         val current = StringBuilder()
+         var index = 0
+         while (index < value.length) {
+             val char = value[index]
+             when {
+-                char == '\\' && index + 1 < value.length && value[index + 1] in SEPARATORS -> {
++                char == '\\' && index + 1 < value.length && value[index + 1] in separators -> {
+                     current.append(value[index + 1])
+                     index++
+                 }
+-                char in SEPARATORS -> {
++                char in separators -> {
+                     parts.add(current.toString())
+                     current.clear()
+                 }
+diff --git a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/index/LibraryIndexer.kt b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/index/LibraryIndexer.kt
+index dd5e22a..a86ce49 100644
+--- a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/index/LibraryIndexer.kt
++++ b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/index/LibraryIndexer.kt
+@@ -2,12 +2,18 @@ package me.spica27.spicamusic.storage.impl.index
+ 
+ import me.spica27.spicamusic.common.entity.ArtistKind
+ import me.spica27.spicamusic.common.entity.ArtistRole
++import me.spica27.spicamusic.storage.api.ArtistSeparatorConfig
+ 
+ /** 解释规则。指纹不同于 LibraryState.indexPolicy 时重建关系。 */
+ data class IndexPolicy(
+     val splitArtists: Boolean,
++    /** Artist Separator add-on rules. Not active by default, so the fingerprint stays as before. */
++    val separator: ArtistSeparatorConfig = ArtistSeparatorConfig.OFF,
+ ) {
+-    val fingerprint: String get() = "v$INDEX_VERSION;split=${if (splitArtists) 1 else 0}"
++    val fingerprint: String
++        get() =
++            "v$INDEX_VERSION;split=${if (splitArtists) 1 else 0}" +
++                if (separator.active) ";${separator.fingerprint}" else ""
+ 
+     companion object {
+         /** 名称规范化、拆分或分组规则变化时 +1；只需重建关系，不重读文件 */
+@@ -116,7 +122,7 @@ class LibraryIndexer(
+         fun resolve(values: List<String>): List<Name> {
+             val raw = values.map(String::trim).filter(String::isNotEmpty)
+             // 整串就是群星写法（如 "V/A"）时不拆分
+-            val parts = if (raw.size == 1 && isVarious(raw.single())) raw else ArtistSplitter.split(raw, policy.splitArtists)
++            val parts = if (raw.size == 1 && isVarious(raw.single())) raw else ArtistSplitter.split(raw, policy.splitArtists, policy.separator)
+             val names = LinkedHashMap<String, Name>()
+             for (part in parts) {
+                 val key = if (isVarious(part)) VARIOUS_KEY else text.key(part)
+diff --git a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/scanner/MusicScanService.kt b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/scanner/MusicScanService.kt
+index 7b22c6b..422be6c 100644
+--- a/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/scanner/MusicScanService.kt
++++ b/feature-library-data/src/main/java/me/spica27/spicamusic/storage/impl/scanner/MusicScanService.kt
+@@ -36,6 +36,8 @@ import kotlinx.coroutines.isActive
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.suspendCancellableCoroutine
+ import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.storage.api.ArtistSeparatorConfig
++import me.spica27.spicamusic.storage.api.ArtistSeparatorPreferences
+ import me.spica27.spicamusic.storage.api.IMusicScanService
+ import me.spica27.spicamusic.storage.api.IScanFolderRepository
+ import me.spica27.spicamusic.storage.api.IScanRulesRepository
+@@ -66,6 +68,7 @@ class MusicScanService(
+     private val scanFolderRepository: IScanFolderRepository,
+     private val scanRulesRepository: IScanRulesRepository,
+     private val accessGate: LibraryAccessGate,
++    private val separatorPrefs: ArtistSeparatorPreferences? = null,
+ ) : IMusicScanService {
+     private val songDao = database.songDao()
+     private val libraryDao = database.libraryDao()
+@@ -170,6 +173,13 @@ class MusicScanService(
+             ScanRules.DEFAULT
+         }
+ 
++    /** Index rules: the built-in switch plus the Artist Separator add-on settings (if active). */
++    private suspend fun policyFor(rules: ScanRules): IndexPolicy =
++        IndexPolicy(
++            rules.splitArtistNames,
++            runCatching { separatorPrefs?.current() }.getOrNull() ?: ArtistSeparatorConfig.OFF,
++        )
++
+     override fun getScanProgress(): Flow<ScanProgress?> = _scanProgress.asStateFlow()
+ 
+     override fun isScanning(): Flow<Boolean> = _isScanning.asStateFlow()
+@@ -355,7 +365,7 @@ class MusicScanService(
+     override suspend fun ensureLibraryUpToDate() {
+         accessGate.withAccess {
+             val state = libraryDao.state()
+-            val policy = IndexPolicy(loadRules().splitArtistNames)
++            val policy = policyFor(loadRules())
+             when {
+                 state?.pendingRebuild == true || songDao.hasStaleTags(SongRowBuilder.TAG_VERSION) -> {
+                     // 没有权限时不动数据，授权后由授权流程触发扫描
+@@ -453,7 +463,7 @@ class MusicScanService(
+         val rules = loadRules()
+         val matcher = ScanRuleMatcher(rules)
+         val ignorePrefixes = loadIgnorePrefixes()
+-        val policy = IndexPolicy(rules.splitArtistNames)
++        val policy = policyFor(rules)
+         val state = libraryDao.state()
+         val rebuilding = state?.pendingRebuild == true
+         val carriedImported = if (rebuilding) libraryDao.carriedImportedIds().toHashSet() else emptySet()
+@@ -497,7 +507,7 @@ class MusicScanService(
+         val rules = loadRules()
+         val matcher = ScanRuleMatcher(rules)
+         val ignorePrefixes = loadIgnorePrefixes()
+-        val policy = IndexPolicy(rules.splitArtistNames)
++        val policy = policyFor(rules)
+         val state = libraryDao.state()
+         val carriedImported =
+             if (state?.pendingRebuild == true) libraryDao.carriedImportedIds().toHashSet() else emptySet()
