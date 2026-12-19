@@ -144,6 +144,8 @@ import me.spica27.spicamusic.addons.library.gridCell
 import me.spica27.spicamusic.addons.library.rememberArtistsStyle
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.addons.library.SongsCover
+import me.spica27.spicamusic.addons.library.SongsDuration
+import me.spica27.spicamusic.addons.library.SongsOneLineText
 import me.spica27.spicamusic.addons.library.SongsGap
 import me.spica27.spicamusic.addons.library.SongsMoreButton
 import me.spica27.spicamusic.addons.library.SongsStyle
@@ -1366,7 +1368,7 @@ private fun MusicSortButton(
 
 /** 通栏歌曲行：播放中标题转主题色、行尾换律动条 */
 @Composable
-private fun MusicSongRow(
+internal fun MusicSongRow(
     song: Song,
     isPlaying: Boolean,
     onClick: () -> Unit,
@@ -1389,6 +1391,8 @@ private fun MusicSongRow(
                 .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
                 .fillMaxWidth()
                 .drawBehind { drawRect(highlight) }
+                // Add-on style: optional divider line under the row.
+                .then(style?.dividerModifier() ?: Modifier)
                 .combinedClickHighlight(
                     onClick = onClick,
                     onLongClick = onLongClick,
@@ -1400,6 +1404,8 @@ private fun MusicSongRow(
         // Add-on style: gaps are placed by hand (they can be negative).
         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
     ) {
+        // Add-on style: optional duration column before the album.
+        if (style != null && style.showDuration) SongsDuration(style = style, song = song)
         if (style != null) {
             SongsCover(style = style, song = song, isPlaying = isPlaying)
         } else {
@@ -1414,6 +1420,10 @@ private fun MusicSongRow(
         }
         if (style != null) SongsGap(style.albumGap)
         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
+            if (style != null && style.oneRow) {
+                // Add-on style: title and artist on one line.
+                SongsOneLineText(style = style, song = song, titleColor = titleColor)
+            } else {
             Text(
                 text = song.displayName,
                 style = style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge,
@@ -1428,7 +1438,7 @@ private fun MusicSongRow(
                     listOf(
                         song.artist.ifBlank { stringResource(R.string.unknown_artist) },
                         // Add-on style: "Artist · time" instead of "Artist · album".
-                        if (style != null) song.getFormattedDuration() else song.album,
+                        if (style != null) (if (style.showDuration) "" else song.getFormattedDuration()) else song.album,
                     ).filter(String::isNotBlank)
                         .joinToString(" · "),
                 style = style?.artistStyle(MaterialTheme.typography.bodySmall) ?: MaterialTheme.typography.bodySmall,
@@ -1437,6 +1447,7 @@ private fun MusicSongRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = style?.artistModifier() ?: Modifier,
             )
+            }
         }
         // Add-on style: three dots (same window as holding the song) instead of duration / bars.
         if (style != null) SongsMoreButton(style = style, onClick = onLongClick)

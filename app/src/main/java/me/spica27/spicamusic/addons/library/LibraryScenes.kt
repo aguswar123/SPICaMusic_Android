@@ -1,6 +1,18 @@
 package me.spica27.spicamusic.addons.library
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.ui.Alignment
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.spica27.spicamusic.ui.home.HomeViewModel
+import me.spica27.spicamusic.ui.home.page.MusicSongRow
+import org.koin.compose.viewmodel.koinActivityViewModel
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
@@ -86,49 +98,155 @@ fun LibraryScreen() {
     }
 }
 
-/** Settings only: the sliders of the Songs view. The list itself lives on the new main screen. */
+private val SongsPreviewKey = booleanPreferencesKey("songs_view_preview")
+
+/** Settings of the Songs view, with a live preview of 5 songs on top (can be switched off). */
 @Composable
 fun SongsSettingsScreen() {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     val v = rememberSongsValues()
+    val homeViewModel: HomeViewModel = koinActivityViewModel()
+    val allSongs by homeViewModel.allSongs.collectAsStateWithLifecycle()
+    val previewOn by remember { prefs.getBoolean(SongsPreviewKey, true) }.collectAsStateWithLifecycle(initialValue = true)
+    val style = rememberSongsStyle()
     AboutScaffold(title = stringResource(R.string.songs_view_settings)) {
-        item(key = "sliders") {
+        item(key = "preview") {
             AboutSectionCard(
-                title = stringResource(R.string.songs_settings_group),
-                subtitle = stringResource(R.string.songs_settings_hint),
+                title = stringResource(R.string.songs_preview_title),
+                subtitle = stringResource(R.string.songs_preview_hint),
             ) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    SongsOpt.entries.forEach { opt ->
-                        key(opt) {
-                            val saved = v.getValue(opt)
-                            var drag by remember { mutableStateOf<Float?>(null) }
-                            val value = drag ?: saved
-                            val shown = if (opt.step < 1f) "%.1f".format(value) else value.roundToInt().toString()
-                            Text("${stringResource(opt.label)}: $shown ${opt.unit}")
-                            Slider(
-                                value = value,
-                                onValueChange = { drag = (it / opt.step).roundToInt() * opt.step },
-                                valueRange = opt.min..opt.max,
-                                onValueChangeFinished = {
-                                    val end = drag
-                                    if (end != null) {
-                                        scope.launch {
-                                            prefs.setFloat(opt.key, end)
-                                            drag = null
-                                        }
-                                    }
-                                },
-                            )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(R.string.songs_preview_show))
+                    Switch(
+                        checked = previewOn,
+                        onCheckedChange = { on -> scope.launch { prefs.setBoolean(SongsPreviewKey, on) } },
+                    )
+                }
+                if (previewOn) {
+                    val sample = allSongs.take(5)
+                    if (sample.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.songs_preview_empty),
+                            modifier = Modifier.padding(16.dp),
+                        )
+                    } else {
+                        // MusicSongRow bleeds 16dp to each side, so give it the same 16dp back.
+                        Column(Modifier.padding(horizontal = 16.dp)) {
+                            sample.forEach { song ->
+                                key(song.mediaStoreId) {
+                                    MusicSongRow(
+                                        song = song,
+                                        isPlaying = false,
+                                        onClick = {},
+                                        onLongClick = {},
+                                        style = style,
+                                    )
+                                }
+                            }
                         }
-                    }
-                    TextButton(
-                        onClick = { scope.launch { SongsOpt.entries.forEach { prefs.setFloat(it.key, it.default) } } },
-                    ) {
-                        Text(stringResource(R.string.songs_view_reset))
                     }
                 }
             }
         }
+        SongsGroup.entries.forEach { group ->
+            item(key = "group_${group.name}") {
+                val on = group.enabled(v)
+                AboutSectionCard(
+                    title = group.title?.let { stringResource(it) } ?: stringResource(R.string.songs_settings_group),
+                    subtitle = if (group == SongsGroup.Existing) stringResource(R.string.songs_settings_hint) else null,
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).alpha(if (on) 1f else 0.4f)) {
+                        SongsOpt.entries.filter { it.group == group }.forEach { opt ->
+                            key(opt) {
+                                SongsOptControl(opt = opt, saved = v.getValue(opt), enabled = on) { value ->
+                                    scope.launch { prefs.setFloat(opt.key, value) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item(key = "reset") {
+            TextButton(
+                onClick = {
+                    scope.launch {
+                        SongsOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
+                    }
+                },
+            ) {
+                Text(stringResource(R.string.songs_view_reset))
+            }
+        }
+    }
+}
+
+/** One setting: slider, switch, or a choice of buttons. Sliders save when released. */
+@Composable
+private fun SongsOptControl(
+    opt: SongsOpt,
+    saved: Float,
+    enabled: Boolean,
+    onSet: (Float) -> Unit,
+) {
+    when (opt.kind) {
+        SongsKind.Slider -> {
+            var drag by remember { mutableStateOf<Float?>(null) }
+            val value = drag ?: saved
+            val shown = if (opt.step < 1f) "%.1f".format(value) else value.roundToInt().toString()
+            Text("${stringResource(opt.label)}: $shown ${opt.unit}")
+            Slider(
+                value = value,
+                enabled = enabled,
+                onValueChange = { drag = (it / opt.step).roundToInt() * opt.step },
+                valueRange = opt.min..opt.max,
+                onValueChangeFinished = {
+                    val end = drag
+                    if (end != null) {
+                        onSet(end)
+                        drag = null
+                    }
+                },
+            )
+        }
+        SongsKind.Switch ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(stringResource(opt.label))
+                Switch(
+                    checked = saved >= 0.5f,
+                    enabled = enabled,
+                    onCheckedChange = { on -> onSet(if (on) 1f else 0f) },
+                )
+            }
+        SongsKind.Choice ->
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+                Text(stringResource(opt.label))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    opt.choices.forEachIndexed { index, res ->
+                        val selected = saved.roundToInt() == index
+                        if (selected) {
+                            Button(onClick = { onSet(index.toFloat()) }, enabled = enabled, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(res))
+                            }
+                        } else {
+                            OutlinedButton(onClick = { onSet(index.toFloat()) }, enabled = enabled, modifier = Modifier.weight(1f)) {
+                                Text(stringResource(res))
+                            }
+                        }
+                    }
+                }
+            }
     }
 }

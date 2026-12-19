@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="songs_preview_title">Preview</string>
+  <string name="songs_preview_hint">Shows 5 songs from your library. Changes appear when you release a slider.</string>
+  <string name="songs_preview_show">Show preview</string>
+  <string name="songs_preview_empty">No songs to preview yet</string>
+
+  <string name="songs_group_layout">Layout</string>
+  <string name="songs_group_duration">Duration column</string>
+  <string name="songs_group_one_row">One row mode</string>
+  <string name="songs_group_dots">Three dots</string>
+  <string name="songs_group_dividers">Dividers</string>
+
+  <string name="songs_opt_row_layout">Title and artist</string>
+  <string name="songs_opt_show_duration">Show duration column (left)</string>
+  <string name="songs_opt_show_dividers">Show dividers</string>
+  <string name="songs_opt_dots_direction">Three dots direction</string>
+  <string name="songs_choice_two_rows">2 rows</string>
+  <string name="songs_choice_one_row">1 row</string>
+  <string name="songs_choice_vertical">Vertical</string>
+  <string name="songs_choice_horizontal">Horizontal</string>
+
+  <string name="songs_opt_duration_width">Duration width</string>
+  <string name="songs_opt_duration_size">Duration size</string>
+  <string name="songs_opt_duration_alpha">Duration opacity</string>
+  <string name="songs_opt_duration_gap">Gap duration to album</string>
+  <string name="songs_opt_row_gap">Gap between title and artist</string>
+  <string name="songs_opt_artist_alpha">Artist opacity</string>
+  <string name="songs_opt_dot_size">Dot weight (size)</string>
+  <string name="songs_opt_dot_space">Space between dots</string>
+  <string name="songs_opt_line_thickness">Divider thickness</string>
+  <string name="songs_opt_line_alpha">Divider opacity</string>
+  <string name="songs_opt_line_inset">Divider inset (left/right)</string>
+</resources>

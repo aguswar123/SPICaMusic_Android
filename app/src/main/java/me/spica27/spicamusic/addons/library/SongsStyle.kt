@@ -2,7 +2,19 @@ package me.spica27.spicamusic.addons.library
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -56,6 +68,27 @@ internal class SongsStyle(
     val textGap: Dp,
     /** Space between two songs, split on top and bottom of each row. */
     val spacing: Dp,
+    // Layout switches
+    val oneRow: Boolean = false,
+    val showDuration: Boolean = false,
+    val showDividers: Boolean = false,
+    val dotsHorizontal: Boolean = false,
+    // Duration column
+    val durationWidth: Dp = 56.dp,
+    val durationSize: Float = 12f,
+    val durationAlpha: Float = 0.6f,
+    val durationGap: Dp = 8.dp,
+    // One row mode
+    val rowGap: Dp = 8.dp,
+    val artistAlpha: Float = 0.7f,
+    // Three dots
+    val dotSize: Dp = 4.dp,
+    val dotSpace: Dp = 2.dp,
+    // Dividers
+    val lineThickness: Dp = 0.5.dp,
+    val lineAlpha: Float = 0.16f,
+    val lineInset: Dp = 16.dp,
+    val lineColor: Color = Color.White,
 ) {
     val verticalPadding: Dp get() = spacing / 2
     val albumGap: Dp get() = max(0f, textFromAlbum).dp
@@ -75,6 +108,24 @@ internal class SongsStyle(
 
     /** Padding can't be negative, so a negative value shifts the text with offset instead. */
     fun columnModifier(): Modifier = Modifier.offset(x = textShift)
+
+    /** Hairline at the bottom of the row (between two songs), drawn with the row. */
+    fun dividerModifier(): Modifier =
+        if (!showDividers) {
+            Modifier
+        } else {
+            Modifier.drawBehind {
+                val inset = lineInset.toPx()
+                val thickness = lineThickness.toPx()
+                val y = size.height - thickness / 2f
+                drawLine(
+                    color = lineColor.copy(alpha = lineAlpha),
+                    start = Offset(inset, y),
+                    end = Offset(size.width - inset, y),
+                    strokeWidth = thickness,
+                )
+            }
+        }
 
     fun titleStyle(base: TextStyle): TextStyle = base.scaledTo(titleSize)
 
@@ -130,20 +181,95 @@ internal fun SongsCover(
     }
 }
 
-/** The three dots on the right of the styled row. Opens the same window as holding the song. */
+/** Duration column on the left of the styled row (with the gap to the album). */
+@Composable
+internal fun SongsDuration(
+    style: SongsStyle,
+    song: Song,
+) {
+    Text(
+        text = song.getFormattedDuration(),
+        style = MaterialTheme.typography.bodySmall.scaledTo(style.durationSize),
+        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.durationAlpha),
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.width(style.durationWidth),
+    )
+    Spacer(Modifier.width(style.durationGap))
+}
+
+/** One row mode: "Title   Artist" on one line. The artist is cut first, never the title. */
+@Composable
+internal fun SongsOneLineText(
+    style: SongsStyle,
+    song: Song,
+    titleColor: Color,
+) {
+    val gap = style.rowGap
+    val artistName = song.artist.ifBlank { stringResource(R.string.unknown_artist) }
+    val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
+    val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
+    val artistColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.artistAlpha)
+    Layout(
+        content = {
+            Text(
+                text = song.displayName,
+                style = titleStyle,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = artistName,
+                style = artistStyle,
+                color = artistColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+    ) { measurables, c ->
+        val gapPx = gap.roundToPx()
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val title = measurables[0].measure(loose)
+        val room = if (c.hasBoundedWidth) (c.maxWidth - title.width - gapPx).coerceAtLeast(0) else Constraints.Infinity
+        val artist = measurables[1].measure(loose.copy(maxWidth = room))
+        val width = (if (c.hasBoundedWidth) c.maxWidth else title.width + gapPx + artist.width).coerceIn(c.minWidth, c.maxWidth)
+        val height = max(title.height, artist.height)
+        layout(width, height) {
+            title.placeRelative(0, (height - title.height) / 2)
+            artist.placeRelative(title.width + gapPx, (height - artist.height) / 2)
+        }
+    }
+}
+
+/**
+ * The three dots on the right of the styled row. Opens the same window as holding the song.
+ * Drawn as dots, so weight, spacing and direction can change.
+ */
 @Composable
 internal fun SongsMoreButton(
     style: SongsStyle,
     onClick: () -> Unit,
 ) {
-    // The dots sit about 22dp inside the 48dp round button. Shift it right so the dots line up
+    val description = stringResource(R.string.songs_more_cd)
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    // The dots sit in the middle of the 48dp round button. Shift it right so the dots line up
     // with the right padding, like the cover on the left (never past the screen edge).
-    IconButton(onClick = onClick, modifier = Modifier.offset(x = minOf(22.dp, style.padding))) {
-        Icon(
-            imageVector = Icons.Default.MoreVert,
-            contentDescription = stringResource(R.string.songs_more_cd),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    val dotsWidth = if (style.dotsHorizontal) style.dotSize * 3 + style.dotSpace * 2 else style.dotSize
+    val shift = maxOf(0.dp, (48.dp - dotsWidth) / 2)
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.offset(x = minOf(shift, style.padding)).semantics { contentDescription = description },
+    ) {
+        if (style.dotsHorizontal) {
+            Row(horizontalArrangement = Arrangement.spacedBy(style.dotSpace)) {
+                repeat(3) { Box(Modifier.size(style.dotSize).background(color, CircleShape)) }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(style.dotSpace)) {
+                repeat(3) { Box(Modifier.size(style.dotSize).background(color, CircleShape)) }
+            }
+        }
     }
 }
 
@@ -152,7 +278,8 @@ internal fun SongsMoreButton(
 internal fun rememberSongsStyle(): SongsStyle? {
     val active = rememberMainScreenUiActive() == true
     val v = rememberSongsValues()
-    return remember(active, v) {
+    val lineColor = MaterialTheme.colorScheme.onSurface
+    return remember(active, v, lineColor) {
         if (!active) {
             null
         } else {
@@ -167,6 +294,22 @@ internal fun rememberSongsStyle(): SongsStyle? {
                 textFromAlbum = v.getValue(SongsOpt.TextFromAlbum),
                 textGap = v.getValue(SongsOpt.TextGap).dp,
                 spacing = v.getValue(SongsOpt.Spacing).dp,
+                oneRow = v.getValue(SongsOpt.RowLayout) >= 0.5f,
+                showDuration = v.getValue(SongsOpt.ShowDuration) >= 0.5f,
+                showDividers = v.getValue(SongsOpt.ShowDividers) >= 0.5f,
+                dotsHorizontal = v.getValue(SongsOpt.DotsDirection) >= 0.5f,
+                durationWidth = v.getValue(SongsOpt.DurationWidth).dp,
+                durationSize = v.getValue(SongsOpt.DurationSize),
+                durationAlpha = v.getValue(SongsOpt.DurationAlpha) / 100f,
+                durationGap = v.getValue(SongsOpt.DurationGap).dp,
+                rowGap = v.getValue(SongsOpt.RowGap).dp,
+                artistAlpha = v.getValue(SongsOpt.ArtistAlpha) / 100f,
+                dotSize = v.getValue(SongsOpt.DotSize).dp,
+                dotSpace = v.getValue(SongsOpt.DotSpace).dp,
+                lineThickness = v.getValue(SongsOpt.LineThickness).dp,
+                lineAlpha = v.getValue(SongsOpt.LineAlpha) / 100f,
+                lineInset = v.getValue(SongsOpt.LineInset).dp,
+                lineColor = lineColor,
             )
         }
     }
