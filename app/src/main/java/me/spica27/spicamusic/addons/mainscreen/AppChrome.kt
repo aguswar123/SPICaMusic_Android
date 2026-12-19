@@ -7,6 +7,7 @@ import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
 import me.spica27.spicamusic.ui.navigation.AppLicenseRoute
 import me.spica27.spicamusic.ui.navigation.LiquidGlassV2PageRoute
 import me.spica27.spicamusic.ui.navigation.LiquidGlassV2Route
+import me.spica27.spicamusic.ui.navigation.RowsAnimationRoute
 import me.spica27.spicamusic.ui.navigation.TabsAnimationRoute
 import me.spica27.spicamusic.ui.navigation.AnimationRoute
 import me.spica27.spicamusic.ui.navigation.AlbumsViewRoute
@@ -105,6 +106,7 @@ private fun showsBars(route: ScreenRoute?) =
         route is AlbumsViewRoute ||
         route is AnimationRoute ||
         route is TabsAnimationRoute ||
+        route is RowsAnimationRoute ||
         route is LiquidGlassV2Route ||
         route is LiquidGlassV2PageRoute ||
         route is AppLicenseRoute ||

@@ -29,6 +29,7 @@ import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.AnimationRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import me.spica27.spicamusic.ui.navigation.RowsAnimationRoute
 import me.spica27.spicamusic.ui.navigation.TabsAnimationRoute
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
@@ -59,6 +60,12 @@ fun AnimationScreen() {
         scope.launch { prefs.setFloat(TabsOnKey, if (on) 1f else 0f) }
     }
 
+    val rows = rememberRowsAnimation()
+
+    fun setRowsOn(on: Boolean) {
+        scope.launch { prefs.setFloat(RowsOnKey, if (on) 1f else 0f) }
+    }
+
     val screenOn = rememberTabsValue(ScreenAnimKey, 0f) > 0.5f
 
     fun setScreen(on: Boolean) {
@@ -82,6 +89,14 @@ fun AnimationScreen() {
                     icon = Icons.Default.Settings,
                     onClick = { setScreen(!screenOn) },
                     trailingContent = { Switch(checked = screenOn, onCheckedChange = ::setScreen) },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.anim_rows),
+                    subtitle = stringResource(R.string.anim_rows_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { backStack.add(RowsAnimationRoute) },
+                    trailingContent = { Switch(checked = rows.on, onCheckedChange = ::setRowsOn) },
                 )
             }
         }

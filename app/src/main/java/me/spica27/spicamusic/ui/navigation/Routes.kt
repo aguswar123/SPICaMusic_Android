@@ -113,6 +113,9 @@ data object AnimationRoute : ScreenRoute
 data object TabsAnimationRoute : ScreenRoute
 
 @Serializable
+data object RowsAnimationRoute : ScreenRoute
+
+@Serializable
 data object LiquidGlassV2Route : ScreenRoute
 
 @Serializable

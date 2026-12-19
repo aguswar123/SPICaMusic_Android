@@ -138,31 +138,9 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
     }
 }
 
-/**
- * One row of the styled grid ([AlbumsStyle.columns] albums). The caller makes it span the
- * whole grid width and bleeds it over the grid padding, the row sets its own side padding.
- */
+/** One album cell of the styled grid. The grid decides its place and width. */
 @Composable
-internal fun AlbumsStyledRow(
-    albums: List<Album>,
-    style: AlbumsStyle,
-    onClick: (Album) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(start = style.padding, end = style.padding, bottom = style.gapY),
-        horizontalArrangement = Arrangement.spacedBy(style.gapX),
-    ) {
-        albums.forEach { album ->
-            AlbumsStyledCard(album, style, { onClick(album) }, Modifier.weight(1f))
-        }
-        // Keep the last, shorter row the same cell size as the others.
-        repeat(style.columns - albums.size) { Spacer(Modifier.weight(1f)) }
-    }
-}
-
-@Composable
-private fun AlbumsStyledCard(
+internal fun AlbumsStyledCard(
     album: Album,
     style: AlbumsStyle,
     onClick: () -> Unit,

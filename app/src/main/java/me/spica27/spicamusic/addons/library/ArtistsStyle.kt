@@ -112,27 +112,9 @@ internal fun rememberArtistsStyle(): AlbumsStyle? {
     }
 }
 
-/** One row of the styled artist grid. The caller makes it span the grid and bleed over its padding. */
+/** One artist cell of the styled grid. The grid decides its place and width. */
 @Composable
-internal fun ArtistsStyledRow(
-    artists: List<Artist>,
-    style: AlbumsStyle,
-    onClick: (Artist) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(start = style.padding, end = style.padding, bottom = style.gapY),
-        horizontalArrangement = Arrangement.spacedBy(style.gapX),
-    ) {
-        artists.forEach { artist ->
-            ArtistsStyledCard(artist, style, { onClick(artist) }, Modifier.weight(1f))
-        }
-        repeat(style.columns - artists.size) { Spacer(Modifier.weight(1f)) }
-    }
-}
-
-@Composable
-private fun ArtistsStyledCard(
+internal fun ArtistsStyledCard(
     artist: Artist,
     style: AlbumsStyle,
     onClick: () -> Unit,

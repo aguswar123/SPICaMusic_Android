@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="anim_rows">Rows animation</string>
+  <string name="anim_rows_desc">Albums and artists move to their new place when the grid count changes</string>
+  <string name="anim_rows_motion">Motion</string>
+  <string name="anim_rows_spring">Spring</string>
+  <string name="anim_rows_tween">Tween</string>
+  <string name="anim_rows_damping">Damping ratio</string>
+  <string name="anim_rows_stiffness">Stiffness</string>
+  <string name="anim_rows_time">Duration</string>
+  <string name="anim_rows_easing">Easing</string>
+  <string name="anim_rows_ease_linear">Linear</string>
+  <string name="anim_rows_ease_smooth">Smooth</string>
+  <string name="anim_rows_ease_emphasized">Emphasized</string>
+</resources>

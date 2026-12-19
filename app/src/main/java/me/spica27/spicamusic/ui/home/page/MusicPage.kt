@@ -133,8 +133,10 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
-import me.spica27.spicamusic.addons.library.AlbumsStyledRow
-import me.spica27.spicamusic.addons.library.ArtistsStyledRow
+import me.spica27.spicamusic.addons.library.AlbumsStyledCard
+import me.spica27.spicamusic.addons.library.ArtistsStyledCard
+import me.spica27.spicamusic.addons.library.GridMorphHost
+import me.spica27.spicamusic.addons.library.gridMorph
 import me.spica27.spicamusic.addons.library.rememberArtistsStyle
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.addons.library.SongsCover
@@ -620,9 +622,17 @@ fun MusicPage(
                     MusicBrowserTab.Artists -> filteredArtists.size
                 }
 
+            // Add-on hook (grid morph): the styled Albums / Artists tabs use their own column count and gap.
+            val styledGrid =
+                when (browseTab) {
+                    MusicBrowserTab.Albums -> albumsStyle
+                    MusicBrowserTab.Artists -> artistsStyle
+                    else -> null
+                }
+            GridMorphHost(enabled = albumsStyle != null) {
             LazyVerticalGrid(
                 state = gridState,
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(styledGrid?.columns ?: 2),
                 // Add-on hook (Music scrollbar): a thin thumb on the right edge.
                 modifier =
                     Modifier.fillMaxSize().then(inputModifier).addonScrollbar(
@@ -637,7 +647,7 @@ fun MusicPage(
                         top = if (topBarHost.active) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + topBarHost.contentTop else 0.dp,
                         bottom = bottomContentPadding + Spacing.Large,
                     ),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
+                horizontalArrangement = Arrangement.spacedBy(styledGrid?.gapX ?: Spacing.Medium),
                 overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
                 userScrollEnabled = isTarget,
             ) {
@@ -862,30 +872,32 @@ fun MusicPage(
                                 )
                             }
                         } else if (albumsStyle != null) {
-                            // Add-on style (Library > Album): whole rows, so padding and gaps are exact.
-                            val albumRows = filteredAlbums.chunked(albumsStyle.columns)
+                            // Add-on style (Library > Album): one cell per album, so a new grid count morphs.
                             itemsIndexed(
-                                items = albumRows,
-                                key = { i, group -> sortRowKey("albumrow:${albumsStyle.columns}:${group.first().id}", i, showingSearch) },
-                                span = { _, _ -> GridItemSpan(maxLineSpan) },
-                                contentType = { _, _ -> "albumrow" },
-                            ) { row, group ->
-                                AlbumsStyledRow(
-                                    albums = group,
+                                items = filteredAlbums,
+                                key = { i, album -> sortRowKey("album:${album.id}", i, showingSearch) },
+                                contentType = { _, _ -> "albumcell" },
+                            ) { index, album ->
+                                AlbumsStyledCard(
+                                    album = album,
                                     style = albumsStyle,
-                                    onClick = { album ->
+                                    onClick = {
                                         if (showingSearch) dismissKeyboard()
                                         backStack.add(AlbumDetailRoute(album))
                                     },
                                     modifier =
                                         Modifier
-                                            .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
-                                                placementSpec = itemPlacementSpec,
+                                                placementSpec = null,
                                                 fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
-                                            ).entrance(
-                                                order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                            ).gridMorph(
+                                                column = index % albumsStyle.columns,
+                                                columns = albumsStyle.columns,
+                                                bleed = LayoutTokens.MusicHeaderHorizontalPadding - albumsStyle.padding,
+                                            ).padding(bottom = albumsStyle.gapY)
+                                            .entrance(
+                                                order = minOf(index / albumsStyle.columns, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
                                                 replayKey = itemEntranceReplayKey,
                                             ),
@@ -948,30 +960,32 @@ fun MusicPage(
                                 )
                             }
                         } else if (artistsStyle != null) {
-                            // Add-on style (Library > Artist): whole rows of 3 or 4 covers.
-                            val artistRows = filteredArtists.chunked(artistsStyle.columns)
+                            // Add-on style (Library > Artist): one cell per artist, so a new grid count morphs.
                             itemsIndexed(
-                                items = artistRows,
-                                key = { i, group -> sortRowKey("artistrow:${artistsStyle.columns}:${group.first().artistId}", i, showingSearch) },
-                                span = { _, _ -> GridItemSpan(maxLineSpan) },
-                                contentType = { _, _ -> "artistrow" },
-                            ) { row, group ->
-                                ArtistsStyledRow(
-                                    artists = group,
+                                items = filteredArtists,
+                                key = { i, artist -> sortRowKey("artist:${artist.artistId}", i, showingSearch) },
+                                contentType = { _, _ -> "artistcell" },
+                            ) { index, artist ->
+                                ArtistsStyledCard(
+                                    artist = artist,
                                     style = artistsStyle,
-                                    onClick = { artist ->
+                                    onClick = {
                                         if (showingSearch) dismissKeyboard()
                                         backStack.add(ArtistDetailRoute(artist))
                                     },
                                     modifier =
                                         Modifier
-                                            .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
                                             .animateItem(
                                                 fadeInSpec = itemFadeInSpec,
-                                                placementSpec = itemPlacementSpec,
+                                                placementSpec = null,
                                                 fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
-                                            ).entrance(
-                                                order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                            ).gridMorph(
+                                                column = index % artistsStyle.columns,
+                                                columns = artistsStyle.columns,
+                                                bleed = LayoutTokens.MusicHeaderHorizontalPadding - artistsStyle.padding,
+                                            ).padding(bottom = artistsStyle.gapY)
+                                            .entrance(
+                                                order = minOf(index / artistsStyle.columns, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
                                                 replayKey = itemEntranceReplayKey,
                                             ),
@@ -1007,6 +1021,7 @@ fun MusicPage(
                     }
                 }
             }
+            } // GridMorphHost
         }
     }
 }

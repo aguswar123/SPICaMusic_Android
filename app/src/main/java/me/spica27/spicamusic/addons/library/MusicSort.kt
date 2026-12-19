@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SortByAlpha
@@ -43,6 +44,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.mainscreen.MainScreenUiAddon
@@ -240,8 +242,8 @@ internal fun rememberAddonMusicSort(
 }
 
 /**
- * The sort menu, in the style of the original sort dialog: order, then the sort fields of the
- * tab. A choice is applied at once and the menu stays open, so order and field can be changed
+ * The sort menu, in the style of the original sort dialog: order, the sort fields of the tab
+ * and (Albums, Artists) the grid count. Changing the grid count morphs the grid. A choice is applied at once and the menu stays open, so order and field can be changed
  * together. It reads the settings itself, so it always shows the current choice.
  */
 @Composable
@@ -262,6 +264,12 @@ internal fun AddonSortMenuContent(tab: Int) {
         scope.launch { prefs.setString(key, "${field.id}:${if (descending) Desc else Asc}") }
     }
 
+    // Album grid count (2 or 3 per row) and artist grid count (3 or 4 per row).
+    val albumGridFlow = remember(prefs) { prefs.getFloat(AlbumOpt.Columns.key, AlbumOpt.Columns.default) }
+    val albumGrid by albumGridFlow.collectWarm("lib_" + AlbumOpt.Columns.key.name, AlbumOpt.Columns.default)
+    val artistGridFlow = remember(prefs) { prefs.getFloat(ArtistOpt.Columns.key, ArtistOpt.Columns.default) }
+    val artistGrid by artistGridFlow.collectWarm("lib_" + ArtistOpt.Columns.key.name, ArtistOpt.Columns.default)
+
     PopupMenuContainer(modifier = Modifier.width(236.dp)) {
         Column(
             modifier =
@@ -280,6 +288,22 @@ internal fun AddonSortMenuContent(tab: Int) {
             TabFields[index].forEach { field ->
                 SortMenuRow(field.icon, stringResource(field.label), field == current.field) {
                     choose(field, current.descending)
+                }
+            }
+            if (index == 1) {
+                SortMenuHeading(stringResource(R.string.albums_grid_menu_title))
+                for (n in 2..3) {
+                    SortMenuRow(Icons.Default.GridView, stringResource(R.string.albums_columns_n, n), (albumGrid >= 3f) == (n == 3)) {
+                        scope.launch { prefs.setFloat(AlbumOpt.Columns.key, n.toFloat()) }
+                    }
+                }
+            }
+            if (index == 2) {
+                SortMenuHeading(stringResource(R.string.albums_grid_menu_title))
+                for (n in 3..4) {
+                    SortMenuRow(Icons.Default.GridView, stringResource(R.string.albums_columns_n, n), (artistGrid >= 4f) == (n == 4)) {
+                        scope.launch { prefs.setFloat(ArtistOpt.Columns.key, n.toFloat()) }
+                    }
                 }
             }
         }
