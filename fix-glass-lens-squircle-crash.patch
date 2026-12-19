@@ -1,0 +1,69 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BarShape.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BarShape.kt
+index 3389731..6f017e6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BarShape.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BarShape.kt
+@@ -39,3 +39,13 @@ internal fun cornerShape(
+         CornerSquircle -> SquircleShape(radius, smooth)
+         else -> RoundedRectangle(radius, RoundedCornerStyle.Continuous)
+     }
++
++/**
++ * Glass lens effects only accept rounded rectangles, so the custom squircle
++ * falls back to the continuous corner while glass is drawn.
++ */
++internal fun glassSafeShape(
++    style: String,
++    radius: Dp,
++    smooth: Float,
++): Shape = cornerShape(if (style == CornerSquircle) CornerContinuous else style, radius, smooth)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index 5966de4..147e7e2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -162,9 +162,11 @@ private fun AddonBottomBar() {
+     val smooth = v.getValue(BarOpt.Squircle) / 100f
+     val cornerStyle = rememberCornerStyle()
+     val pillShape = cornerShape(cornerStyle, radius.dp, smooth)
++    val glassPillShape = glassSafeShape(cornerStyle, radius.dp, smooth)
+     val cellH = h - 8.dp
+     val cellW = h * 1.1f
+     val cellShape = cornerShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
++    val glassCellShape = glassSafeShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
+     val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
+     val dim = colors.onSurfaceVariant
+ 
+@@ -248,8 +250,8 @@ private fun AddonBottomBar() {
+                 width = cellW * 3 + 12.dp,
+                 barHeight = h,
+                 iconSize = iconSize,
+-                barShape = pillShape,
+-                indicatorShape = cellShape,
++                barShape = glassPillShape,
++                indicatorShape = glassCellShape,
+             )
+         } else Row(
+             Modifier
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index a62eef5..c64d1a9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -129,7 +129,6 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+     val playing by player.isPlaying.collectAsStateWithLifecycle()
+     val colors = MaterialTheme.colorScheme
+     val cornerStyle = rememberCornerStyle()
+-    val shape = cornerShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
+     val outline = dp(MiniOpt.Outline)
+     val title = v.getValue(MiniOpt.Title)
+     val icon = dp(MiniOpt.Icon)
+@@ -139,6 +138,11 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+     val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
+     val glass = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+     val look = if (glass) rememberGlassLook() else null
++    val shape = if (glass) {
++        glassSafeShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
++    } else {
++        cornerShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
++    }
+ 
+     // The full player grows out of these parts.
+     val mochy = LocalMochyPlayer.current
