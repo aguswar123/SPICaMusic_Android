@@ -36,6 +36,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import me.spica27.spicamusic.storage.api.ArtistSeparatorConfig
+import me.spica27.spicamusic.storage.api.ArtistSeparatorPreferences
 import me.spica27.spicamusic.storage.api.IMusicScanService
 import me.spica27.spicamusic.storage.api.IScanFolderRepository
 import me.spica27.spicamusic.storage.api.IScanRulesRepository
@@ -66,6 +68,7 @@ class MusicScanService(
     private val scanFolderRepository: IScanFolderRepository,
     private val scanRulesRepository: IScanRulesRepository,
     private val accessGate: LibraryAccessGate,
+    private val separatorPrefs: ArtistSeparatorPreferences? = null,
 ) : IMusicScanService {
     private val songDao = database.songDao()
     private val libraryDao = database.libraryDao()
@@ -169,6 +172,13 @@ class MusicScanService(
             Timber.tag(TAG).w(e, "读取扫描规则失败，使用默认规则")
             ScanRules.DEFAULT
         }
+
+    /** Index rules: the built-in switch plus the Artist Separator add-on settings (if active). */
+    private suspend fun policyFor(rules: ScanRules): IndexPolicy =
+        IndexPolicy(
+            rules.splitArtistNames,
+            runCatching { separatorPrefs?.current() }.getOrNull() ?: ArtistSeparatorConfig.OFF,
+        )
 
     override fun getScanProgress(): Flow<ScanProgress?> = _scanProgress.asStateFlow()
 
@@ -355,7 +365,7 @@ class MusicScanService(
     override suspend fun ensureLibraryUpToDate() {
         accessGate.withAccess {
             val state = libraryDao.state()
-            val policy = IndexPolicy(loadRules().splitArtistNames)
+            val policy = policyFor(loadRules())
             when {
                 state?.pendingRebuild == true || songDao.hasStaleTags(SongRowBuilder.TAG_VERSION) -> {
                     // 没有权限时不动数据，授权后由授权流程触发扫描
@@ -453,7 +463,7 @@ class MusicScanService(
         val rules = loadRules()
         val matcher = ScanRuleMatcher(rules)
         val ignorePrefixes = loadIgnorePrefixes()
-        val policy = IndexPolicy(rules.splitArtistNames)
+        val policy = policyFor(rules)
         val state = libraryDao.state()
         val rebuilding = state?.pendingRebuild == true
         val carriedImported = if (rebuilding) libraryDao.carriedImportedIds().toHashSet() else emptySet()
@@ -497,7 +507,7 @@ class MusicScanService(
         val rules = loadRules()
         val matcher = ScanRuleMatcher(rules)
         val ignorePrefixes = loadIgnorePrefixes()
-        val policy = IndexPolicy(rules.splitArtistNames)
+        val policy = policyFor(rules)
         val state = libraryDao.state()
         val carriedImported =
             if (state?.pendingRebuild == true) libraryDao.carriedImportedIds().toHashSet() else emptySet()

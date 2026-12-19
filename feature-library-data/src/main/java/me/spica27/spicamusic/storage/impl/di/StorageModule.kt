@@ -6,6 +6,7 @@ import me.spica27.spicamusic.storage.api.IAlbumRepository
 import me.spica27.spicamusic.storage.api.IArtistRepository
 import me.spica27.spicamusic.storage.api.ILyricRepository
 import me.spica27.spicamusic.storage.api.ILyricSourceReader
+import me.spica27.spicamusic.storage.api.ArtistSeparatorPreferences
 import me.spica27.spicamusic.storage.api.IMusicScanService
 import me.spica27.spicamusic.storage.api.IPlayHistoryRepository
 import me.spica27.spicamusic.storage.api.IPlaylistRepository
@@ -85,5 +86,6 @@ val storageModule =
 
         // 扫描服务
         single { LibraryAccessGate() }
-        single<IMusicScanService> { MusicScanService(get(), get(), get(), get(), get()) }
+        single { ArtistSeparatorPreferences(get()) }
+        single<IMusicScanService> { MusicScanService(get(), get(), get(), get(), get(), get<ArtistSeparatorPreferences>()) }
     }

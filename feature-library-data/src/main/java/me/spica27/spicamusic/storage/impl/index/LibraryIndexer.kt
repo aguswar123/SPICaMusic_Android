@@ -2,12 +2,18 @@ package me.spica27.spicamusic.storage.impl.index
 
 import me.spica27.spicamusic.common.entity.ArtistKind
 import me.spica27.spicamusic.common.entity.ArtistRole
+import me.spica27.spicamusic.storage.api.ArtistSeparatorConfig
 
 /** 解释规则。指纹不同于 LibraryState.indexPolicy 时重建关系。 */
 data class IndexPolicy(
     val splitArtists: Boolean,
+    /** Artist Separator add-on rules. Not active by default, so the fingerprint stays as before. */
+    val separator: ArtistSeparatorConfig = ArtistSeparatorConfig.OFF,
 ) {
-    val fingerprint: String get() = "v$INDEX_VERSION;split=${if (splitArtists) 1 else 0}"
+    val fingerprint: String
+        get() =
+            "v$INDEX_VERSION;split=${if (splitArtists) 1 else 0}" +
+                if (separator.active) ";${separator.fingerprint}" else ""
 
     companion object {
         /** 名称规范化、拆分或分组规则变化时 +1；只需重建关系，不重读文件 */
@@ -116,7 +122,7 @@ class LibraryIndexer(
         fun resolve(values: List<String>): List<Name> {
             val raw = values.map(String::trim).filter(String::isNotEmpty)
             // 整串就是群星写法（如 "V/A"）时不拆分
-            val parts = if (raw.size == 1 && isVarious(raw.single())) raw else ArtistSplitter.split(raw, policy.splitArtists)
+            val parts = if (raw.size == 1 && isVarious(raw.single())) raw else ArtistSplitter.split(raw, policy.splitArtists, policy.separator)
             val names = LinkedHashMap<String, Name>()
             for (part in parts) {
                 val key = if (isVarious(part)) VARIOUS_KEY else text.key(part)

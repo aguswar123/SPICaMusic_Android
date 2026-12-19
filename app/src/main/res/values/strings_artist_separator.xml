@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="artsep_title">Artist Separator</string>
+  <string name="artsep_desc">Split combined artist names like “88rising, Joji” into separate artists.</string>
+  <string name="artsep_entry_on">On · tap to manage</string>
+  <string name="artsep_entry_off">Off · tap to set up</string>
+  <string name="artsep_enable">Use these rules</string>
+  <string name="artsep_master_off">Add-ons are switched off in Settings, so this has no effect yet.</string>
+  <string name="artsep_sep_title">Separators</string>
+  <string name="artsep_sep_hint">Names are split at these.</string>
+  <string name="artsep_sep_comma">Comma ,</string>
+  <string name="artsep_sep_slash">Slash /</string>
+  <string name="artsep_sep_semicolon">Semicolon ;</string>
+  <string name="artsep_sep_amp">Ampersand &amp;</string>
+  <string name="artsep_sep_x">“ x ”</string>
+  <string name="artsep_sep_feat">feat. / ft.</string>
+  <string name="artsep_review_title">Review names</string>
+  <string name="artsep_review_hint">Everything is split by default. Switch a name off to keep it whole.</string>
+  <string name="artsep_tab_split">To split (%1$d)</string>
+  <string name="artsep_tab_kept">Kept whole (%1$d)</string>
+  <string name="artsep_split_all">Split all</string>
+  <string name="artsep_keep_all">Keep all whole</string>
+  <string name="artsep_loading">Loading names…</string>
+  <string name="artsep_empty_split">No combined names found.</string>
+  <string name="artsep_empty_kept">Nothing kept whole yet.</string>
+  <string name="artsep_warn">Looks like one artist name. Switch off to keep it whole.</string>
+  <string name="artsep_note">Changes apply right away, no rescan. While this add-on is on, it replaces the built-in “Split artist names” rule. Song rows still show the original tag text.</string>
+  <plurals name="artsep_songs">
+    <item quantity="one">%d song</item>
+    <item quantity="other">%d songs</item>
+  </plurals>
+</resources>

@@ -58,6 +58,15 @@ interface LibraryDao {
     )
     suspend fun indexRows(): List<IndexRow>
 
+    /** How many songs share each raw artist tag value (used by the Artist Separator add-on screen). */
+    data class ArtistTagCount(
+        val artistTags: String,
+        val songs: Int,
+    )
+
+    @Query("SELECT artistTags, COUNT(*) AS songs FROM Song GROUP BY artistTags")
+    suspend fun artistTagCounts(): List<ArtistTagCount>
+
     // ===== 艺人 / 专辑 =====
 
     @Query("SELECT * FROM Artist")
