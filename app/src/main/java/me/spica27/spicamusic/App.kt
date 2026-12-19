@@ -5,6 +5,7 @@ import com.lastwave.app.data.local.EqualizerPreferences
 import com.lastwave.app.playback.LoudnessPrefs
 import me.spica27.spicamusic.addons.audio.lastWaveEqModule
 import me.spica27.spicamusic.addons.audio.startAudioAddons
+import me.spica27.spicamusic.addons.core.LegacySettingsCleanup
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.android.ext.android.get
 import android.app.Application
@@ -107,6 +108,9 @@ class App : Application() {
 
         // Thumbnails add-on (does nothing while the add-on is off)
         ThumbRuntime.start(this)
+
+        // Removes saved values of settings that were deleted (squircle corners)
+        appScope.launch { LegacySettingsCleanup.run(get<PreferencesManager>()) }
 
         // Koin 启动后：加载并应用持久化音效设置
         audioEffectsApplier.start(appScope)

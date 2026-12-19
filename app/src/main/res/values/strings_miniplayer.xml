@@ -4,11 +4,9 @@
     <string name="mini_side">Side margin</string>
     <string name="mini_bottom">Bottom margin</string>
     <string name="mini_radius">Corner radius</string>
-    <string name="mini_squircle">Bar squircle</string>
     <string name="mini_padding">Inner padding</string>
     <string name="mini_art">Artwork size</string>
     <string name="mini_art_radius">Artwork corners</string>
-    <string name="mini_art_squircle">Artwork squircle</string>
     <string name="mini_title">Title size</string>
     <string name="mini_icon">Button size</string>
     <string name="mini_outline">Outline weight</string>

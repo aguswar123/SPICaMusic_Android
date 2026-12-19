@@ -124,6 +124,13 @@ class PreferencesManager(
             }
         }
 
+    /** Deletes stored values by key name (used to clean up settings that were removed from the app). */
+    suspend fun removeKeys(names: Set<String>) {
+        context.dataStore.edit { preferences ->
+            preferences.asMap().keys.filter { it.name in names }.forEach { preferences.remove(it) }
+        }
+    }
+
     suspend fun setFloatList(
         key: Preferences.Key<String>,
         value: List<Float>,
