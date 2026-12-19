@@ -7,10 +7,6 @@
   <string name="thumbs_entry_off">Off</string>
   <string name="thumbs_g_song">Song list thumbnail</string>
   <string name="thumbs_h_song">Song rows (small square cover)</string>
-  <string name="thumbs_g_album2">Album 2 row thumbnail</string>
-  <string name="thumbs_h_album2">Albums tab, 2 per row</string>
-  <string name="thumbs_g_album3">Album 3 row thumbnail</string>
-  <string name="thumbs_h_album3">Albums tab, 3 per row</string>
   <string name="thumbs_g_artist3">Artist 3 row thumbnail</string>
   <string name="thumbs_g_artist4">Artist 4 row thumbnail</string>
   <string name="thumbs_h_soon">Next update</string>

@@ -70,6 +70,8 @@ object ThumbRuntime {
     fun start(context: Context) {
         appContext = context.applicationContext
         scope.launch {
+            // The old "Album 3 row" group was merged into Album: remove its saved files.
+            ThumbStore.clearRetired()
             val koin = GlobalContext.get()
             val prefs = koin.get<PreferencesManager>()
             val manager = AddonManager(AddonPreferences(prefs))
@@ -108,7 +110,7 @@ internal object ThumbSource {
                     .map { it.artwork() }
                     .filter { !it.isEmpty }
                     .distinctBy { it.mediaStoreId to it.size }
-            ThumbGroup.Album2, ThumbGroup.Album3 ->
+            ThumbGroup.Album ->
                 koin
                     .get<IAlbumRepository>()
                     .getAllAlbumsFlow()

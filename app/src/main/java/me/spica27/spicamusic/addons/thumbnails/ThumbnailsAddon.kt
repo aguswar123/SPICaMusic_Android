@@ -17,8 +17,9 @@ object ThumbnailsAddon : Addon {
 
 /**
  * One kind of list that shows small covers. Each group has its own saved size (Small,
- * Medium, Large = [sizes]) because a 3 per row cell is smaller than a 2 per row cell.
- * [soon] groups are listed in the screen but not used yet.
+ * Medium, Large = [sizes]). Albums and Artists each use one group for both of their grid
+ * counts, so changing the count never loads another image. [soon] groups are listed in the
+ * screen but not used yet.
  */
 enum class ThumbGroup(
     val id: String,
@@ -28,8 +29,9 @@ enum class ThumbGroup(
     val soon: Boolean = false,
 ) {
     Song("song", R.string.thumbs_g_song, R.string.thumbs_h_song, intArrayOf(128, 192, 256)),
-    Album2("album2", R.string.thumbs_g_album2, R.string.thumbs_h_album2, intArrayOf(320, 448, 576)),
-    Album3("album3", R.string.thumbs_g_album3, R.string.thumbs_h_album3, intArrayOf(192, 288, 384)),
+    // The id stays "album2" (it was the 2 per row group), so thumbnails and the size choice that
+    // were saved before are kept. Sizes fit the bigger 2 per row cell; 3 per row uses the same file.
+    Album("album2", R.string.thumbs_g_album, R.string.thumbs_h_album, intArrayOf(320, 448, 576)),
     Artist("artist", R.string.thumbs_g_artist, R.string.thumbs_h_artist, intArrayOf(192, 288, 384)),
     ;
 

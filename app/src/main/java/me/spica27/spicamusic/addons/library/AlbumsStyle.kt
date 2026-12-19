@@ -179,7 +179,7 @@ private fun AlbumsStyledCard(
         AudioCover(
             artwork = album.artwork(),
             modifier = Modifier.fillMaxSize(),
-            thumb = if (style.columns >= 3) ThumbGroup.Album3 else ThumbGroup.Album2,
+            thumb = ThumbGroup.Album,
         )
         Box(
             Modifier

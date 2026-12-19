@@ -95,6 +95,13 @@ internal object ThumbStore {
         cache.evictAll()
     }
 
+    /** Saved files of groups that no longer exist (the old Album 3 row group). */
+    fun clearRetired() {
+        root().listFiles()?.forEach { d ->
+            if (d.name.startsWith("album3_")) d.deleteRecursively()
+        }
+    }
+
     /** null = every group. */
     fun clear(group: ThumbGroup?) {
         root().listFiles()?.forEach { d ->

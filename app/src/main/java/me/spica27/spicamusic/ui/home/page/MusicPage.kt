@@ -1448,7 +1448,7 @@ private fun MusicAlbumCard(
     ) {
         AudioCover(
             artwork = album.artwork(),
-            thumb = ThumbGroup.Album2,
+            thumb = ThumbGroup.Album,
             modifier =
                 Modifier
                     .fillMaxWidth()
