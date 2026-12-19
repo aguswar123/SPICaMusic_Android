@@ -1,0 +1,56 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+index 74e9d1a..ae2a01f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.alpha
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.isSpecified
+ import androidx.compose.ui.graphics.ColorFilter
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.graphicsLayer
+@@ -75,6 +76,8 @@ class LiquidTabsLook(
+     val innerShadowRadius: Dp = 24f.dp,
+     val innerShadowAlpha: Float = 0f,
+     val surfaceAlpha: Float = 0.4f,
++    // App surface color (same as the liquid button). Unspecified keeps the old fixed white / black.
++    val surfaceColor: Color = Color.Unspecified,
+     // Bubble (own look)
+     val bubbleLensHeight: Dp = 10f.dp,
+     val bubbleLensAmount: Dp = 14f.dp,
+@@ -110,7 +113,8 @@ fun LiquidBottomTabs(
+         accentColor ?: if (isLightTheme) Color(0xFF0088FF)
+         else Color(0xFF0091FF)
+     val containerColor =
+-        if (isLightTheme) Color(0xFFFAFAFA).copy(look.surfaceAlpha)
++        if (look.surfaceColor.isSpecified) look.surfaceColor.copy(alpha = look.surfaceColor.alpha * look.surfaceAlpha)
++        else if (isLightTheme) Color(0xFFFAFAFA).copy(look.surfaceAlpha)
+         else Color(0xFF121212).copy(look.surfaceAlpha)
+ 
+     val tabsBackdrop = rememberLayerBackdrop()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index 4228c68..42f340a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -97,6 +97,7 @@ internal fun LiquidTabsBar(
+             innerShadowRadius = gv(GlassOpt.InnerShadowRadius).dp,
+             innerShadowAlpha = if (gv(GlassOpt.InnerShadowOn) >= 0.5f) gv(GlassOpt.InnerShadowAlpha) / 15f else 0f,
+             surfaceAlpha = gv(GlassOpt.SurfaceAlpha) / 100f,
++            surfaceColor = MaterialTheme.colorScheme.surface,
+             bubbleLensHeight = v.getValue(GlassOpt.TabsBubbleLensHeight).dp,
+             bubbleLensAmount = v.getValue(GlassOpt.TabsBubbleLensAmount).dp,
+             bubbleTint = v.getValue(GlassOpt.TabsBubbleTint) / 100f,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index d771ca5..916f584 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -176,7 +176,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+                         shadow = { look.shadow() },
+                         innerShadow = { look.innerShadow() },
+                         onDrawSurface = {
+-                            if (look.surfaceAlpha > 0f) drawRect(colors.surfaceContainerHigh.copy(alpha = look.surfaceAlpha))
++                            if (look.surfaceAlpha > 0f) drawRect(colors.surface.copy(alpha = colors.surface.alpha * look.surfaceAlpha))
+                         },
+                     )
+                 } else {

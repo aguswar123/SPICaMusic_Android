@@ -1,0 +1,71 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+index 208aa76..74e9d1a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+@@ -68,6 +68,9 @@ class LiquidTabsLook(
+     val lensAmount: Dp = 24f.dp,
+     val chromatic: Boolean = false,
+     val highlightAlpha: Float = 1f,
++    // Full Glass look highlight (width, blur, angle, falloff, style). Used when [useBarHighlight] is true.
++    val barHighlight: Highlight? = null,
++    val useBarHighlight: Boolean = false,
+     val shadowAlpha: Float = 1f,
+     val innerShadowRadius: Dp = 24f.dp,
+     val innerShadowAlpha: Float = 0f,
+@@ -221,7 +224,9 @@ fun LiquidBottomTabs(
+                             chromaticAberration = look.chromatic
+                         )
+                     },
+-                    highlight = { Highlight.Default.copy(alpha = look.highlightAlpha) },
++                    highlight = {
++                        if (look.useBarHighlight) look.barHighlight else Highlight.Default.copy(alpha = look.highlightAlpha)
++                    },
+                     shadow = { Shadow(alpha = look.shadowAlpha) },
+                     innerShadow = {
+                         InnerShadow(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index b228415..4228c68 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.mainscreen
+ 
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import me.spica27.spicamusic.ui.navigation.HomeRoute
++import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Row
+@@ -80,6 +81,7 @@ internal fun LiquidTabsBar(
+     val g = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
+     fun gv(o: GlassOpt) = g.getValue(o)
+     val glowOn = v.getValue(GlassOpt.TabsGlowOn) >= 0.5f
++    val glassLook = rememberGlassLook()
+     val look =
+         LiquidTabsLook(
+             blur = gv(GlassOpt.BlurRadius).dp,
+@@ -88,6 +90,9 @@ internal fun LiquidTabsBar(
+             lensAmount = gv(GlassOpt.RefractionAmount).dp,
+             chromatic = gv(GlassOpt.Chromatic) >= 0.5f,
+             highlightAlpha = if (gv(GlassOpt.HighlightOn) >= 0.5f) gv(GlassOpt.HighlightAlpha) / 100f else 0f,
++            // Width, blur, angle, falloff and style come from the same Glass look as the mini player.
++            barHighlight = glassLook.highlight(),
++            useBarHighlight = true,
+             shadowAlpha = if (gv(GlassOpt.ShadowOn) >= 0.5f) gv(GlassOpt.ShadowAlpha) / 10f else 0f,
+             innerShadowRadius = gv(GlassOpt.InnerShadowRadius).dp,
+             innerShadowAlpha = if (gv(GlassOpt.InnerShadowOn) >= 0.5f) gv(GlassOpt.InnerShadowAlpha) / 15f else 0f,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index 90c1cfc..d771ca5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -183,8 +183,9 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+                     Modifier.clip(shape).background(colors.surfaceContainerHigh)
+                 },
+             ).then(
+-                // 0.dp would still draw a hairline, so skip the border completely.
+-                if (outline > 0.dp) {
++                // 0.dp would still draw a hairline, so skip the border completely. With liquid glass v2
++                // on, the glass draws its own edge highlight, so the plain border would double it.
++                if (outline > 0.dp && !glass) {
+                     Modifier.border(outline, colors.onSurface.copy(alpha = v.getValue(MiniOpt.OutlineAlpha) / 100f), shape)
+                 } else {
+                     Modifier
