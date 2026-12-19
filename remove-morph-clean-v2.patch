@@ -1,0 +1,2422 @@
+diff --git a/NOTICE.md b/NOTICE.md
+index 8910329..ef04a2e 100644
+--- a/NOTICE.md
++++ b/NOTICE.md
+@@ -28,13 +28,6 @@ As a whole it is distributed under the GNU General Public License v3.0 only
+ - Transport glyphs and their animations, and the player open / close motion and
+   layout, in `app/src/main/java/me/spica27/spicamusic/addons/player/`, modified in 2026.
+ 
+-## Glass menu (Morph)
+-
+-- Source: https://github.com/rit3zh/expo-glass-custom-menu
+-- Used in `app/src/main/java/me/spica27/spicamusic/addons/morph/engine/`.
+-  The Android module was copied with only the Expo and React Native glue removed.
+-- License: MIT. The notice is in `app/src/main/assets/license/mit-expo-glass-menu.txt`.
+-
+ ## Shapes (continuous rounded corners)
+ 
+ - Source: https://github.com/Kyant0/Shapes
+diff --git a/app/src/main/assets/license/mit-expo-glass-menu.txt b/app/src/main/assets/license/mit-expo-glass-menu.txt
+deleted file mode 100644
+index e3500cc..0000000
+--- a/app/src/main/assets/license/mit-expo-glass-menu.txt
++++ /dev/null
+@@ -1,23 +0,0 @@
+-expo-glass-custom-menu (rit3zh) - Android glass menu module, used in addons/morph/engine
+-
+-The MIT License (MIT)
+-
+-Copyright (c) 2015-present 650 Industries, Inc. (aka Expo)
+-
+-Permission is hereby granted, free of charge, to any person obtaining a copy
+-of this software and associated documentation files (the "Software"), to deal
+-in the Software without restriction, including without limitation the rights
+-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+-copies of the Software, and to permit persons to whom the Software is
+-furnished to do so, subject to the following conditions:
+-
+-The above copyright notice and this permission notice shall be included in all
+-copies or substantial portions of the Software.
+-
+-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+-SOFTWARE.
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index c2c8b69..c348691 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,6 +1,5 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
+-import me.spica27.spicamusic.addons.morph.liquid.LiquidMorphHost
+ import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
+ import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
+ import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
+@@ -190,7 +189,7 @@ fun AddonAppChrome(
+     // The top bar is only on the main screen for now.
+     val topShown = shown && route is HomeRoute
+ 
+-    LiquidMorphHost(modifier) {
++    Box(modifier) {
+         // The full player is opaque from edge to edge. While it is up, the pages and bars under it
+         // are not drawn, so their blur and glass cost no GPU time. They stay composed and current.
+         Box(Modifier.fillMaxSize().drawWithContent { if (!mochy.coversScreen) drawContent() }) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index cb873da..2b8c58e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -70,7 +70,6 @@ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.core.Addon
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import me.spica27.spicamusic.ui.about.AboutRow
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+@@ -181,11 +180,11 @@ private fun AddonBottomBar() {
+     val dotsItems =
+         remember(settingsLabel, playlistLabel, showPlaylistMenu) {
+             listOfNotNull(
+-                if (showPlaylistMenu) GlassMenuItemRecord(id = "playlist", title = playlistLabel) else null,
+-                GlassMenuItemRecord(id = "settings", title = settingsLabel),
++                if (showPlaylistMenu) BarMenuItem(id = "playlist", title = playlistLabel) else null,
++                BarMenuItem(id = "settings", title = settingsLabel),
+             )
+         }
+-    val noItems = remember { emptyList<GlassMenuItemRecord>() }
++    val noItems = remember { emptyList<BarMenuItem>() }
+ 
+     Row(
+         Modifier
+@@ -314,6 +313,13 @@ private fun LiquidBarCircle(
+     }
+ }
+ 
++/** One row of a dropdown menu of the bar. */
++private class BarMenuItem(
++    val id: String,
++    val title: String,
++    val checked: Boolean? = null,
++)
++
+ @Composable
+ private fun BarCircle(
+     size: Dp,
+@@ -321,7 +327,7 @@ private fun BarCircle(
+     @DrawableRes icon: Int,
+     label: String,
+     iconSize: Dp,
+-    items: List<GlassMenuItemRecord>,
++    items: List<BarMenuItem>,
+     onSelect: (String) -> Unit,
+     onClick: (() -> Unit)?,
+ ) {
+@@ -392,7 +398,7 @@ private fun LibraryCell(
+     selectedBg: Color,
+     iconSize: Dp,
+     dim: Color,
+-    items: List<GlassMenuItemRecord>,
++    items: List<BarMenuItem>,
+     onSelect: (String) -> Unit,
+ ) {
+     val label = stringResource(R.string.bbar_library)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+index b4a7733..b65f43f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+@@ -30,10 +30,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.addons.morph.MorphOriginChips
+-import me.spica27.spicamusic.addons.morph.MorphOriginKey
+-import me.spica27.spicamusic.addons.morph.MorphOriginTrigger
+-import me.spica27.spicamusic.addons.morph.MorphTryStage
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+ import org.koin.compose.koinInject
+@@ -56,7 +52,6 @@ internal enum class GlassCard(
+     Toggle(R.string.lg_toggle_title, stringPreferencesKey("liquid_toggle_accent")),
+     Slider(R.string.lg_slider_title, stringPreferencesKey("liquid_slider_accent")),
+     Tabs(R.string.lg_tabs_title, stringPreferencesKey("liquid_tabs_accent")),
+-    Morph(R.string.lm_title),
+ }
+ 
+ internal const val GlassAccentIos = "ios"
+@@ -78,9 +73,6 @@ internal enum class GlassGroup(
+     ToggleGroup(GlassCard.Toggle),
+     SliderGroup(GlassCard.Slider),
+     TabsGroup(GlassCard.Tabs),
+-    MorphGeneral(GlassCard.Morph, R.string.lm_group_general),
+-    MorphOpen(GlassCard.Morph, R.string.lm_group_open),
+-    MorphClose(GlassCard.Morph, R.string.lm_group_close),
+ }
+ 
+ internal enum class GlassOpt(
+@@ -165,17 +157,6 @@ internal enum class GlassOpt(
+     TabsGlowOn("tabs_glow_on", GlassGroup.TabsGroup, R.string.lg_tabs_glow_on, 0f, 1f, 1f),
+     TabsGlowStrength("tabs_glow_strength", GlassGroup.TabsGroup, R.string.lg_tabs_glow_strength, 0f, 300f, 100f, "%"),
+     TabsGlowSize("tabs_glow_size", GlassGroup.TabsGroup, R.string.lg_tabs_glow_size, 50f, 300f, 150f, "%"),
+-
+-    // Liquid Morph. Defaults equal the original Morph defaults (1x speed, shrink .25 / .21 s, absorb .35 s / .8).
+-    MorphSpeed("morph_speed", GlassGroup.MorphGeneral, R.string.lm_speed, 25f, 300f, 100f, "%"),
+-    MorphJelly("morph_jelly", GlassGroup.MorphGeneral, R.string.lm_jelly, 0f, 200f, 100f, "%"),
+-    MorphPlate("morph_plate", GlassGroup.MorphGeneral, R.string.lm_plate, 0f, 200f, 100f, "%"),
+-    MorphShrinkScale("morph_shrink_scale", GlassGroup.MorphOpen, R.string.lm_shrink_scale, 5f, 100f, 25f, "%"),
+-    MorphShrinkDuration("morph_shrink_duration", GlassGroup.MorphOpen, R.string.lm_shrink_duration, 20f, 1000f, 210f, "ms"),
+-    // 0 = automatic (the original default: critically damped on close, .75 on open).
+-    MorphShrinkDamping("morph_shrink_damping", GlassGroup.MorphOpen, R.string.lm_shrink_damping, 0f, 100f, 0f, "%"),
+-    MorphAbsorbDuration("morph_absorb_duration", GlassGroup.MorphClose, R.string.lm_absorb_duration, 20f, 1000f, 350f, "ms"),
+-    MorphAbsorbDamping("morph_absorb_damping", GlassGroup.MorphClose, R.string.lm_absorb_damping, 10f, 100f, 80f, "%"),
+     ;
+ 
+     val key = stringPreferencesKey("liquid_glass_$id")
+@@ -233,10 +214,6 @@ internal fun GlassCardSection(
+                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                 )
+             }
+-            if (card == GlassCard.Morph) {
+-                MorphTryStage()
+-                MorphOriginChips()
+-            }
+             if (accentKey != null) {
+                 Text(stringResource(R.string.lg_accent), Modifier.padding(top = 8.dp))
+                 Row(
+@@ -276,7 +253,6 @@ internal fun GlassCardSection(
+                         GlassOpt.entries.filter { it.group.card == card }.forEach { prefs.setFloat(it.key, it.default) }
+                         if (card == GlassCard.Glass) prefs.setString(GlassHighlightStyleKey, GlassHighlightDefault)
+                         if (accentKey != null) prefs.setString(accentKey, GlassAccentIos)
+-                        if (card == GlassCard.Morph) prefs.setString(MorphOriginKey, MorphOriginTrigger)
+                     }
+                 },
+             ) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt
+index e0cf438..05a2d3a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt
+@@ -1,7 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
+ import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.filled.Animation
+ import androidx.compose.material.icons.filled.LensBlur
+ import androidx.compose.material.icons.filled.SmartButton
+ import androidx.compose.material.icons.filled.Tab
+@@ -30,7 +29,6 @@ private fun GlassCard.icon() =
+         GlassCard.Toggle -> Icons.Default.ToggleOn
+         GlassCard.Slider -> Icons.Default.Tune
+         GlassCard.Tabs -> Icons.Default.Tab
+-        GlassCard.Morph -> Icons.Default.Animation
+     }
+ 
+ /** Section shown in the Main screen UI menu. Opens the Liquid glass v2 list. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index 42f340a..c850eb5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -50,7 +50,6 @@ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.liquidglass.components.LiquidBottomTab
+ import me.spica27.spicamusic.addons.liquidglass.components.LiquidBottomTabs
+ import me.spica27.spicamusic.addons.liquidglass.components.LiquidTabsLook
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import org.koin.compose.koinInject
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
+deleted file mode 100644
+index 32ffe72..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
++++ /dev/null
+@@ -1,127 +0,0 @@
+-package me.spica27.spicamusic.addons.morph
+-
+-import androidx.compose.foundation.horizontalScroll
+-import androidx.compose.foundation.layout.Arrangement
+-import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.rememberScrollState
+-import androidx.compose.material3.FilterChip
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.Text
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.Immutable
+-import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.remember
+-import androidx.compose.runtime.rememberCoroutineScope
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.unit.dp
+-import androidx.datastore.preferences.core.stringPreferencesKey
+-import kotlinx.coroutines.launch
+-import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.addons.core.collectWarm
+-import me.spica27.spicamusic.addons.mainscreen.GlassGroup
+-import me.spica27.spicamusic.addons.mainscreen.GlassOpt
+-import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+-import me.spica27.spicamusic.addons.morph.engine.motion.GlassMorphTuning
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassAbsorbRecord
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassShrinkRecord
+-import me.spica27.spicamusic.core.preferences.PreferencesManager
+-import org.koin.compose.koinInject
+-
+-/*
+- * Liquid Morph settings. The options are GlassOpt entries (Liquid glass v2 -> Liquid Morph).
+- * The values are stored as percent or milliseconds and turned into the original Morph units here.
+- */
+-
+-/** The menu grows out of the whole button (the original "trigger"). */
+-internal const val MorphOriginTrigger = "trigger"
+-
+-/** The menu grows out of the finger (the original "press"). */
+-internal const val MorphOriginPress = "press"
+-
+-/** The menu grows out of the icon inside the button (the "through" rectangle of the original). */
+-internal const val MorphOriginIcon = "icon"
+-
+-internal val MorphOriginKey = stringPreferencesKey("liquid_morph_origin")
+-
+-@Immutable
+-internal class MorphSettings(
+-    val origin: String,
+-    /** 1 = the original speed. Multiplies the time given to GlassMotion. */
+-    val speed: Float,
+-    /** 1 = the original jelly. */
+-    val jelly: Float,
+-    /** Strength of the press highlight plate, 1 = original. */
+-    val plate: Float,
+-    val tuning: GlassMorphTuning,
+-) {
+-    /** The original flag of GlassMotion.initialize(fromPress). */
+-    val followsPress: Boolean get() = origin == MorphOriginPress
+-}
+-
+-private val MorphOpts: List<GlassOpt> =
+-    GlassOpt.entries.filter { it.group == GlassGroup.MorphGeneral || it.group == GlassGroup.MorphOpen || it.group == GlassGroup.MorphClose }
+-
+-/** Current Liquid Morph settings. Cheap to call: values are cached and the tuning is rebuilt only on change. */
+-@Composable
+-internal fun rememberMorphSettings(): MorphSettings {
+-    val prefs = koinInject<PreferencesManager>()
+-    val v = rememberGlassValues(MorphOpts)
+-    val origin by remember { prefs.getString(MorphOriginKey, MorphOriginTrigger) }
+-        .collectWarm(MorphOriginKey.name, MorphOriginTrigger)
+-    fun value(opt: GlassOpt) = v[opt] ?: opt.default
+-    val shrinkScale = value(GlassOpt.MorphShrinkScale)
+-    val shrinkDuration = value(GlassOpt.MorphShrinkDuration)
+-    val shrinkDamping = value(GlassOpt.MorphShrinkDamping)
+-    val absorbDuration = value(GlassOpt.MorphAbsorbDuration)
+-    val absorbDamping = value(GlassOpt.MorphAbsorbDamping)
+-    val tuning = remember(shrinkScale, shrinkDuration, shrinkDamping, absorbDuration, absorbDamping) {
+-        GlassMorphTuning(
+-            GlassShrinkRecord(
+-                duration = shrinkDuration / 1000f,
+-                damping = if (shrinkDamping <= 0f) null else shrinkDamping / 100f,
+-                scale = shrinkScale / 100f,
+-            ),
+-            GlassAbsorbRecord(
+-                duration = absorbDuration / 1000f,
+-                damping = absorbDamping / 100f,
+-            ),
+-        )
+-    }
+-    val speed = value(GlassOpt.MorphSpeed) / 100f
+-    val jelly = value(GlassOpt.MorphJelly) / 100f
+-    val plate = value(GlassOpt.MorphPlate) / 100f
+-    return remember(origin, speed, jelly, plate, tuning) { MorphSettings(origin, speed, jelly, plate, tuning) }
+-}
+-
+-/** The origin choice, shown at the top of the Liquid Morph settings page. */
+-@Composable
+-internal fun MorphOriginChips() {
+-    val prefs = koinInject<PreferencesManager>()
+-    val scope = rememberCoroutineScope()
+-    val origin by remember { prefs.getString(MorphOriginKey, MorphOriginTrigger) }
+-        .collectWarm(MorphOriginKey.name, MorphOriginTrigger)
+-    Text(stringResource(R.string.lm_origin), Modifier.padding(top = 8.dp))
+-    Row(
+-        Modifier.horizontalScroll(rememberScrollState()),
+-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+-    ) {
+-        listOf(
+-            MorphOriginTrigger to R.string.lm_origin_trigger,
+-            MorphOriginPress to R.string.lm_origin_press,
+-            MorphOriginIcon to R.string.lm_origin_icon,
+-        ).forEach { (id, res) ->
+-            FilterChip(
+-                selected = origin == id,
+-                onClick = { scope.launch { prefs.setString(MorphOriginKey, id) } },
+-                label = { Text(stringResource(res)) },
+-            )
+-        }
+-    }
+-    Text(
+-        text = stringResource(R.string.lm_origin_hint),
+-        style = MaterialTheme.typography.bodySmall,
+-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+-    )
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphTryStage.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphTryStage.kt
+deleted file mode 100644
+index 47a9f88..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphTryStage.kt
++++ /dev/null
+@@ -1,121 +0,0 @@
+-package me.spica27.spicamusic.addons.morph
+-
+-import androidx.compose.foundation.background
+-import androidx.compose.foundation.layout.Box
+-import androidx.compose.foundation.layout.fillMaxWidth
+-import androidx.compose.foundation.layout.height
+-import androidx.compose.foundation.layout.padding
+-import androidx.compose.foundation.layout.size
+-import androidx.compose.foundation.layout.widthIn
+-import androidx.compose.foundation.shape.RoundedCornerShape
+-import androidx.compose.material.icons.Icons
+-import androidx.compose.material.icons.filled.MoreVert
+-import androidx.compose.material3.Icon
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.Text
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.mutableStateOf
+-import androidx.compose.runtime.remember
+-import androidx.compose.runtime.setValue
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.clip
+-import androidx.compose.ui.draw.drawBehind
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.graphics.Brush
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.unit.dp
+-import com.kyant.backdrop.backdrops.layerBackdrop
+-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+-import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+-import me.spica27.spicamusic.addons.morph.liquid.LiquidMorphButton
+-
+-private const val PlusPath = "M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z"
+-private const val PlayPath = "M8 5v14l11-7z"
+-
+-/**
+- * A small colorful stage with two Morph buttons, at the top of the Liquid Morph settings page.
+- * The stage is opaque, so the glass of the resting button and of the open menu see the same pixels.
+- */
+-@Composable
+-internal fun MorphTryStage() {
+-    val stage = rememberLayerBackdrop()
+-    var selected by remember { mutableStateOf<String?>(null) }
+-    val items = listOf(
+-        GlassMenuItemRecord(
+-            id = "actions",
+-            actions = listOf(
+-                GlassMenuItemRecord(id = "play", title = stringResource(R.string.lm_try_play), iconPath = PlayPath),
+-                GlassMenuItemRecord(id = "queue", title = stringResource(R.string.lm_try_queue), iconPath = PlusPath),
+-                GlassMenuItemRecord(id = "share", title = stringResource(R.string.lm_try_share)),
+-            ),
+-        ),
+-        GlassMenuItemRecord(id = "sep0", separator = true),
+-        GlassMenuItemRecord(id = "heading", title = stringResource(R.string.lm_try_heading), heading = true),
+-        GlassMenuItemRecord(id = "title", title = stringResource(R.string.lm_try_title_row), checked = true, keepOpen = true),
+-        GlassMenuItemRecord(id = "artist", title = stringResource(R.string.lm_try_artist), checked = false, keepOpen = true),
+-        GlassMenuItemRecord(id = "album", title = stringResource(R.string.lm_try_album), checked = false, keepOpen = true),
+-        GlassMenuItemRecord(id = "sep1", separator = true),
+-        GlassMenuItemRecord(
+-            id = "more",
+-            title = stringResource(R.string.lm_try_more),
+-            subtitle = stringResource(R.string.lm_try_more_sub),
+-            chevron = true,
+-        ),
+-        GlassMenuItemRecord(id = "delete", title = stringResource(R.string.lm_try_delete), destructive = true),
+-    )
+-    Text(
+-        text = stringResource(R.string.lm_try_hint),
+-        style = MaterialTheme.typography.bodySmall,
+-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+-        modifier = Modifier.padding(top = 8.dp),
+-    )
+-    Box(
+-        Modifier
+-            .padding(top = 8.dp)
+-            .fillMaxWidth()
+-            .height(220.dp)
+-            .clip(RoundedCornerShape(28.dp)),
+-    ) {
+-        Box(
+-            Modifier
+-                .matchParentSize()
+-                .layerBackdrop(stage)
+-                .background(
+-                    Brush.linearGradient(
+-                        listOf(Color(0xFF3F6FE0), Color(0xFF9B59E6), Color(0xFFFF8A65)),
+-                    ),
+-                )
+-                .drawBehind {
+-                    drawCircle(Color(0x55FFFFFF), radius = size.minDimension * .28f, center = Offset(size.width * .2f, size.height * .3f))
+-                    drawCircle(Color(0x33000000), radius = size.minDimension * .34f, center = Offset(size.width * .78f, size.height * .72f))
+-                },
+-        )
+-        LiquidMorphButton(
+-            items = items,
+-            onSelect = { selected = it.title },
+-            backdrop = stage,
+-            modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(56.dp),
+-        ) {
+-            Icon(Icons.Default.MoreVert, contentDescription = null, tint = Color.White)
+-        }
+-        LiquidMorphButton(
+-            items = items,
+-            onSelect = { selected = it.title },
+-            backdrop = stage,
+-            modifier = Modifier.align(Alignment.BottomStart).padding(16.dp).height(52.dp).widthIn(min = 160.dp),
+-        ) {
+-            Text(stringResource(R.string.lm_try_button), color = Color.White, modifier = Modifier.padding(horizontal = 20.dp))
+-        }
+-    }
+-    selected?.let {
+-        Text(
+-            text = stringResource(R.string.lm_try_selected, it),
+-            style = MaterialTheme.typography.bodySmall,
+-            modifier = Modifier.padding(top = 6.dp),
+-        )
+-    }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/content/GlassMenuContent.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/content/GlassMenuContent.kt
+deleted file mode 100644
+index 676e318..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/content/GlassMenuContent.kt
++++ /dev/null
+@@ -1,315 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.content
+-
+-import android.content.Context
+-import android.graphics.Canvas
+-import android.graphics.Color
+-import android.graphics.Matrix
+-import android.graphics.Paint
+-import android.graphics.Path
+-import android.graphics.RadialGradient
+-import android.graphics.RectF
+-import android.graphics.Shader
+-import android.graphics.Typeface
+-import android.text.TextPaint
+-import android.text.TextUtils
+-import androidx.core.graphics.PathParser
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+-import kotlin.math.ceil
+-import kotlin.math.max
+-import kotlin.math.min
+-
+-private object Metrics {
+-  const val MinimumWidth = 250f
+-  const val ContentInsetY = 10f
+-  const val PlateInsetX = 8f
+-  const val RowHeight = 42f
+-  const val SubtitleExtra = 16f
+-  const val SeparatorBlock = 21f
+-  const val SeparatorInset = 24f
+-  const val HeadingHeight = 30f
+-  const val CheckCenter = 28f
+-  const val LeadingWithCheck = 44f
+-  const val IconCenterWithCheck = 55f
+-  const val TextAfterIconWithCheck = 80f
+-  const val LeadingPlain = 28f
+-  const val IconCenterPlain = 40f
+-  const val TextAfterIconPlain = 64f
+-  const val TrailingInset = 24f
+-  const val TitleSize = 17f
+-  const val SubtitleSize = 13f
+-  const val IconSize = 19.5f
+-  // Additions for the chevron and the action header (the original had neither).
+-  const val ChevronCenter = 24f
+-  const val ChevronReserve = 20f
+-  const val ActionsHeight = 72f
+-  const val ActionsInsetX = 4f
+-  const val ActionMinCell = 76f
+-  const val ActionIconSize = 22f
+-}
+-/**
+- * Menu rows, drawn with plain Canvas calls like the original. Differences: the text uses the
+- * app's default font, icons come only from [GlassMenuItemRecord.iconPath] (SVG path data, 24 grid),
+- * and the check mark is built in. The chevron and the action header row are new.
+- */
+-internal class GlassMenuContent(
+-  private val context: Context,
+-  private val density: Float,
+-) {
+-  private val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+-  private val subtitlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG)
+-  private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+-    style = Paint.Style.STROKE
+-    strokeCap = Paint.Cap.ROUND
+-    strokeJoin = Paint.Join.ROUND
+-  }
+-  private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+-  private val iconMatrix = Matrix()
+-  private val iconPath = Path()
+-  private val checkPath = Path().apply { moveTo(4.5f, 12.8f); lineTo(9.8f, 18.5f); lineTo(19.5f, 5.5f) }
+-  private val chevronPath = Path().apply { moveTo(9f, 5f); lineTo(16f, 12f); lineTo(9f, 19f) }
+-  private var reservesCheck = false
+-
+-  var rows: List<GlassRow> = emptyList()
+-    private set
+-  var width = 0f
+-    private set
+-  var height = 0f
+-    private set
+-  var dark = true
+-
+-  fun setItems(items: List<GlassMenuItemRecord>, requestedWidth: Float?, maximumWidth: Float) {
+-    val typeface = Typeface.DEFAULT
+-    val fontScale = min(context.resources.configuration.fontScale, 1.35f)
+-    titlePaint.typeface = typeface
+-    subtitlePaint.typeface = typeface
+-    titlePaint.textSize = Metrics.TitleSize * density * fontScale * FontFit
+-    subtitlePaint.textSize = Metrics.SubtitleSize * density * fontScale * FontFit
+-    titlePaint.letterSpacing = TitleTracking
+-    subtitlePaint.letterSpacing = 0f
+-    reservesCheck = items.any { it.checked != null }
+-    val built = items.mapIndexed { index, item -> GlassRow(item, index) }
+-
+-    var widest = Metrics.MinimumWidth * density
+-    for (row in built) {
+-      if (row.isSeparator) continue
+-      if (row.isActions) {
+-        widest = max(widest, (row.item.actions?.size ?: 1) * Metrics.ActionMinCell * density + 2f * Metrics.PlateInsetX * density)
+-        continue
+-      }
+-      val paint = titlePaint
+-      val text = paint.measureText(row.item.title)
+-      val needed = leading(row.item) * density + text + trailing(row.item) * density
+-      widest = max(widest, needed)
+-    }
+-    width = min(requestedWidth?.times(density) ?: ceil(widest), maximumWidth)
+-
+-    var y = Metrics.ContentInsetY * density
+-    val rowScale = max(fontScale, 1f)
+-    for (row in built) {
+-      val rowHeight = when {
+-        row.isSeparator -> Metrics.SeparatorBlock
+-        row.isActions -> Metrics.ActionsHeight * rowScale
+-        row.isHeading -> Metrics.HeadingHeight * rowScale
+-        row.item.subtitle != null -> (Metrics.RowHeight + Metrics.SubtitleExtra) * rowScale
+-        else -> Metrics.RowHeight * rowScale
+-      } * density
+-      row.rect.set(Metrics.PlateInsetX * density, y, width - Metrics.PlateInsetX * density, y + rowHeight)
+-      y += rowHeight
+-      if (row.isActions) {
+-        layoutActions(row)
+-      } else if (!row.isSeparator) {
+-        val available = width - leading(row.item) * density - trailing(row.item) * density
+-        row.title = TextUtils.ellipsize(row.item.title, titlePaint, available, TextUtils.TruncateAt.END)
+-        row.subtitle = row.item.subtitle?.let { TextUtils.ellipsize(it, subtitlePaint, available, TextUtils.TruncateAt.END) }
+-      }
+-    }
+-    height = y + Metrics.ContentInsetY * density
+-    rows = built
+-  }
+-
+-  private fun leading(item: GlassMenuItemRecord): Float = when {
+-    item.heading -> if (reservesCheck) Metrics.LeadingWithCheck else Metrics.LeadingPlain
+-    reservesCheck -> if (hasIcon(item)) Metrics.TextAfterIconWithCheck else Metrics.LeadingWithCheck
+-    else -> if (hasIcon(item)) Metrics.TextAfterIconPlain else Metrics.LeadingPlain
+-  }
+-
+-  private fun trailing(item: GlassMenuItemRecord): Float =
+-    Metrics.TrailingInset + if (item.chevron) Metrics.ChevronReserve else 0f
+-
+-  private fun hasIcon(item: GlassMenuItemRecord) = item.iconPath != null
+-
+-  /** Splits the header row into equal cells, one per action. */
+-  private fun layoutActions(row: GlassRow) {
+-    row.actionRects.clear()
+-    val actions = row.item.actions ?: return
+-    if (actions.isEmpty()) return
+-    val inset = Metrics.ActionsInsetX * density
+-    val cell = (row.rect.width() - 2f * inset) / actions.size
+-    for (i in actions.indices) {
+-      val left = row.rect.left + inset + cell * i
+-      row.actionRects.add(RectF(left, row.rect.top, left + cell, row.rect.bottom))
+-    }
+-  }
+-
+-  /** The action under a point in menu coordinates (scroll already added), or null. */
+-  fun actionAt(x: Float, y: Float): GlassMenuItemRecord? {
+-    for (row in rows) {
+-      if (!row.isActions) continue
+-      val actions = row.item.actions ?: continue
+-      for (i in row.actionRects.indices) {
+-        val action = actions[i]
+-        if (!action.disabled && row.actionRects[i].contains(x, y)) return action
+-      }
+-    }
+-    return null
+-  }
+-
+-  fun rowAt(x: Float, y: Float): GlassRow? =
+-    rows.firstOrNull { it.selectable && y >= it.rect.top && y < it.rect.bottom && x >= 0f && x <= width }
+-
+-  fun nearestRow(x: Float, y: Float, slack: Float): GlassRow? {
+-    if (x < -slack || x > width + slack || y < -slack || y > height + slack) return null
+-    var best: GlassRow? = null
+-    var distance = Float.MAX_VALUE
+-    for (row in rows) {
+-      if (!row.selectable) continue
+-      val gap = when {
+-        y < row.rect.top -> row.rect.top - y
+-        y > row.rect.bottom -> y - row.rect.bottom
+-        else -> 0f
+-      }
+-      if (gap < distance) {
+-        distance = gap
+-        best = row
+-      }
+-    }
+-    return best
+-  }
+-
+-  fun drawPlate(canvas: Canvas, plate: RectF, alpha: Float, lightX: Float, strength: Float, shine: Float) {
+-    if (alpha <= .001f) return
+-    val base = if (dark) PlateDark else PlateLight
+-    val edge = (base * alpha * strength).coerceIn(0f, 1f)
+-    val center = ((base + (if (dark) PlateShine else 0f) * shine) * alpha * strength).coerceIn(0f, 1f)
+-    val tone = if (dark) 235 else 60
+-    fun shade(opacity: Float) = Color.argb((opacity * 255f).toInt(), tone, tone, if (dark) 245 else 67)
+-    val radius = plate.height() / 2f
+-    fillPaint.color = Color.BLACK
+-    fillPaint.shader = RadialGradient(
+-      lightX.coerceIn(plate.left, plate.right), plate.centerY(), plate.width() * .62f,
+-      shade(center), shade(edge), Shader.TileMode.CLAMP,
+-    )
+-    canvas.drawRoundRect(plate, radius, radius, fillPaint)
+-    fillPaint.shader = null
+-  }
+-
+-  fun draw(canvas: Canvas, scroll: Float) {
+-    val foreground = if (dark) Color.argb(245, 255, 255, 255) else Color.argb(235, 0, 0, 0)
+-    val muted = if (dark) Color.argb(153, 235, 235, 245) else Color.argb(153, 60, 60, 67)
+-    val destructive = if (dark) Color.rgb(255, 82, 84) else Color.rgb(220, 30, 48)
+-    canvas.save()
+-    canvas.translate(0f, -scroll)
+-    for (row in rows) {
+-      if (row.isSeparator) {
+-        fillPaint.color = if (dark) Color.argb(17, 255, 255, 255) else Color.argb(26, 0, 0, 0)
+-        val y = row.rect.centerY()
+-        val half = density / 2f
+-        canvas.drawRect(Metrics.SeparatorInset * density, y - half, width - Metrics.SeparatorInset * density, y + half, fillPaint)
+-        continue
+-      }
+-      if (row.isActions) {
+-        drawActions(canvas, row, foreground, destructive)
+-        continue
+-      }
+-      val alpha = if (row.item.disabled) .38f else 1f
+-      val base = if (row.item.destructive) destructive else foreground
+-      val color = withAlpha(base, alpha)
+-      val left = leading(row.item) * density
+-      if (row.isHeading) {
+-        subtitlePaint.color = muted
+-        val baseline = row.rect.bottom - 8f * density
+-        canvas.drawText(row.title, 0, row.title.length, left, baseline, subtitlePaint)
+-        continue
+-      }
+-      val centerY = row.rect.centerY()
+-      if (row.item.checked == true) {
+-        drawIcon(canvas, checkPath, null, Metrics.CheckCenter * density, centerY, 13.5f, color, 1.9f)
+-      }
+-      if (hasIcon(row.item)) {
+-        val center = (if (reservesCheck) Metrics.IconCenterWithCheck else Metrics.IconCenterPlain) * density
+-        drawIcon(canvas, null, row.item.iconPath, center, centerY, Metrics.IconSize, color, 1.45f)
+-      }
+-      if (row.item.chevron) {
+-        drawIcon(canvas, chevronPath, null, width - Metrics.ChevronCenter * density, centerY, 11f, withAlpha(muted, alpha), 1.9f)
+-      }
+-      titlePaint.color = color
+-      val metrics = titlePaint.fontMetrics
+-      val subtitle = row.subtitle
+-      if (subtitle == null) {
+-        val baseline = centerY - (metrics.ascent + metrics.descent) / 2f
+-        canvas.drawText(row.title, 0, row.title.length, left, baseline, titlePaint)
+-      } else {
+-        canvas.drawText(row.title, 0, row.title.length, left, centerY - 2f * density, titlePaint)
+-        subtitlePaint.color = withAlpha(muted, alpha)
+-        canvas.drawText(subtitle, 0, subtitle.length, left, centerY + 16f * density, subtitlePaint)
+-      }
+-    }
+-    canvas.restore()
+-  }
+-
+-  private fun withAlpha(color: Int, alpha: Float): Int =
+-    Color.argb((Color.alpha(color) * alpha).toInt(), Color.red(color), Color.green(color), Color.blue(color))
+-
+-  private fun drawActions(canvas: Canvas, row: GlassRow, foreground: Int, destructive: Int) {
+-    val actions = row.item.actions ?: return
+-    for (i in actions.indices) {
+-      val action = actions[i]
+-      val cell = row.actionRects.getOrNull(i) ?: continue
+-      val alpha = if (action.disabled) .38f else 1f
+-      val color = withAlpha(if (action.destructive) destructive else foreground, alpha)
+-      val label = TextUtils.ellipsize(action.title, subtitlePaint, cell.width() - 8f * density, TextUtils.TruncateAt.END)
+-      subtitlePaint.color = color
+-      val labelWidth = subtitlePaint.measureText(label, 0, label.length)
+-      val metrics = subtitlePaint.fontMetrics
+-      if (hasIcon(action)) {
+-        drawIcon(canvas, null, action.iconPath, cell.centerX(), cell.centerY() - 10f * density, Metrics.ActionIconSize, color, 1.45f)
+-        canvas.drawText(label, 0, label.length, cell.centerX() - labelWidth / 2f, cell.centerY() + 22f * density, subtitlePaint)
+-      } else {
+-        val baseline = cell.centerY() - (metrics.ascent + metrics.descent) / 2f
+-        canvas.drawText(label, 0, label.length, cell.centerX() - labelWidth / 2f, baseline, subtitlePaint)
+-      }
+-    }
+-  }
+-
+-  /** Draws [stroke] as a line icon, or [customPath] (SVG path data) filled. Both use a 24 unit grid. */
+-  private fun drawIcon(
+-    canvas: Canvas, stroke: Path?, customPath: String?, centerX: Float, centerY: Float,
+-    size: Float, color: Int, weight: Float,
+-  ) {
+-    val pixels = size * density
+-    val scale = pixels / 24f
+-    iconMatrix.setScale(scale, scale)
+-    iconMatrix.postTranslate(centerX - pixels / 2f, centerY - pixels / 2f)
+-    iconPath.reset()
+-    if (customPath != null) {
+-      val parsed = runCatching { PathParser.createPathFromPathData(customPath) }.getOrNull() ?: return
+-      parsed.transform(iconMatrix, iconPath)
+-      fillPaint.color = color
+-      canvas.drawPath(iconPath, fillPaint)
+-      return
+-    }
+-    val shape = stroke ?: return
+-    shape.transform(iconMatrix, iconPath)
+-    strokePaint.color = color
+-    strokePaint.strokeWidth = weight * density
+-    canvas.drawPath(iconPath, strokePaint)
+-  }
+-
+-  private companion object {
+-    const val FontFit = .978f
+-    const val TitleTracking = -.012f
+-    const val PlateDark = .155f
+-    const val PlateShine = .03f
+-    const val PlateLight = .09f
+-  }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/content/GlassRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/content/GlassRow.kt
+deleted file mode 100644
+index 4ca7196..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/content/GlassRow.kt
++++ /dev/null
+@@ -1,16 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.content
+-
+-import android.graphics.RectF
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+-
+-internal class GlassRow(val item: GlassMenuItemRecord, val index: Int) {
+-  val rect = RectF()
+-  var title: CharSequence = ""
+-  var subtitle: CharSequence? = null
+-  /** Cells of an action header row, filled by the layout. Empty for other rows. */
+-  val actionRects = ArrayList<RectF>()
+-  val isSeparator get() = item.separator
+-  val isHeading get() = item.heading
+-  val isActions get() = item.actions != null
+-  val selectable get() = !item.separator && !item.heading && !item.disabled && item.actions == null
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassJelly.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassJelly.kt
+deleted file mode 100644
+index f2a96e4..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassJelly.kt
++++ /dev/null
+@@ -1,118 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.motion
+-
+-import android.graphics.RectF
+-import kotlin.math.abs
+-import kotlin.math.atan2
+-import kotlin.math.cos
+-import kotlin.math.min
+-import kotlin.math.sin
+-import kotlin.math.tanh
+-
+-internal class GlassJelly {
+-  private val press = GlassSpring(.002f, .02f)
+-  private val glow = GlassSpring(.002f, .02f)
+-  private val dragX = GlassSpring(.3f, 6f)
+-  private val dragY = GlassSpring(.3f, 6f)
+-  private val lightX = GlassSpring(.3f, 6f)
+-  private val lightY = GlassSpring(.3f, 6f)
+-  private var startX = 0f
+-  private var startY = 0f
+-
+-  val glowValue get() = glow.value.coerceIn(0f, 1f)
+-  val lightPositionX get() = lightX.value
+-  val lightPositionY get() = lightY.value
+-  val isSettled
+-    get() = press.isSettled && glow.isSettled && dragX.isSettled && dragY.isSettled &&
+-      lightX.isSettled && lightY.isSettled
+-
+-  fun down(x: Float, y: Float) {
+-    startX = x
+-    startY = y
+-    if (glow.value < .02f) {
+-      lightX.reset(x)
+-      lightY.reset(y)
+-    } else {
+-      lightX.target(x, LightFollow)
+-      lightY.target(y, LightFollow)
+-    }
+-    press.target(1f, JellySpring)
+-    glow.target(1f, GlowIn)
+-  }
+-
+-  fun move(x: Float, y: Float) {
+-    dragX.target(x - startX, DragFollow)
+-    dragY.target(y - startY, DragFollow)
+-    lightX.target(x, LightFollow)
+-    lightY.target(y, LightFollow)
+-  }
+-
+-  fun release() {
+-    press.target(0f, JellySpring)
+-    glow.target(0f, GlowOut)
+-    dragX.target(0f, JellySpring)
+-    dragY.target(0f, JellySpring)
+-  }
+-
+-  fun advance(seconds: Float) {
+-    press.advance(seconds)
+-    glow.advance(seconds)
+-    dragX.advance(seconds)
+-    dragY.advance(seconds)
+-    lightX.advance(seconds)
+-    lightY.advance(seconds)
+-  }
+-
+-  fun deformMenu(out: RectF, awayX: Float, awayY: Float, density: Float, amount: Float) {
+-    val reach = MenuReach * density
+-    val dx = dragX.value
+-    val dy = dragY.value
+-    val pullX = tanh(dx * awayX / reach)
+-    val pullY = tanh(dy * awayY / reach)
+-    val width = out.width() + (MenuStretch * pullX - MenuSquash * pullY) * density * amount
+-    val height = out.height() + (MenuStretch * pullY - MenuSquash * pullX) * density * amount
+-    val centerX = out.centerX() + MenuShift * tanh(dx / reach) * density * amount
+-    val centerY = out.centerY() + MenuShift * tanh(dy / reach) * density * amount
+-    out.set(centerX - width / 2f, centerY - height / 2f, centerX + width / 2f, centerY + height / 2f)
+-  }
+-
+-  fun swell(height: Float, density: Float, amount: Float): Float =
+-    1f + press.value * ControlLift * density * amount / height.coerceAtLeast(1f)
+-
+-  fun deformControl(out: RectF, density: Float, amount: Float) {
+-    val width = out.width().coerceAtLeast(1f)
+-    val height = out.height().coerceAtLeast(1f)
+-    val longest = maxOf(width, height)
+-    val shortest = min(width, height)
+-    val dx = dragX.value
+-    val dy = dragY.value
+-    val scale = swell(height, density, amount)
+-    val angle = atan2(dy, dx)
+-    val stretch = ControlLift * density * amount / height
+-    val scaleX = scale + stretch * abs(cos(angle) * dx / longest) * min(width / height, 1f)
+-    val scaleY = scale + stretch * abs(sin(angle) * dy / longest) * min(height / width, 1f)
+-    val centerX = out.centerX() + shortest * tanh(DragLean * dx / shortest) * amount
+-    val centerY = out.centerY() + shortest * tanh(DragLean * dy / shortest) * amount
+-    val halfWidth = width * scaleX / 2f
+-    val halfHeight = height * scaleY / 2f
+-    out.set(centerX - halfWidth, centerY - halfHeight, centerX + halfWidth, centerY + halfHeight)
+-  }
+-
+-  fun releaseDrag() {
+-    dragX.target(0f, JellySpring)
+-    dragY.target(0f, JellySpring)
+-  }
+-
+-  private companion object {
+-    const val MenuReach = 260f
+-    const val MenuStretch = 16f
+-    const val MenuSquash = 21f
+-    const val MenuShift = 21f
+-    const val ControlLift = 4f
+-    const val DragLean = .05f
+-    val JellySpring = GlassSpringSpec(.5f, .45f)
+-    val DragFollow = GlassSpringSpec(.65f, .18f)
+-    val LightFollow = GlassSpringSpec(.8f, .16f)
+-    val GlowIn = GlassSpringSpec(1f, .1f)
+-    val GlowOut = GlassSpringSpec(1f, .5f)
+-  }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMorphFrame.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMorphFrame.kt
+deleted file mode 100644
+index 3363cc5..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMorphFrame.kt
++++ /dev/null
+@@ -1,22 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.motion
+-
+-import android.graphics.RectF
+-
+-internal class GlassMorphFrame {
+-  val bounds = RectF()
+-  var radiusX = 0f
+-  var radiusY = 0f
+-  var contentProgress = 0f
+-  var rowsOpacity = 0f
+-  val sourceLobe = RectF()
+-  var sourceRadius = 0f
+-  var smoothing = 0f
+-  var sourceOpacity = 1f
+-  var sourceBlur = 0f
+-  var sourceZoom = 1f
+-  var contentBlur = 0f
+-  var contentZoom = 1f
+-  var portalBlur = 0f
+-  var lensHeight = 0f
+-  var lensAmount = 0f
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMorphTuning.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMorphTuning.kt
+deleted file mode 100644
+index 039260b..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMorphTuning.kt
++++ /dev/null
+@@ -1,30 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.motion
+-
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassAbsorbRecord
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassShrinkRecord
+-import kotlin.math.max
+-
+-internal class GlassMorphTuning(shrink: GlassShrinkRecord?, absorb: GlassAbsorbRecord?) {
+-  private val shrinkDuration = max(shrink?.duration ?: DefaultShrinkDuration, MinimumDuration)
+-  private val shrinkDamping = shrink?.damping?.coerceIn(MinimumDamping, 1f)
+-
+-  val shrinkScale = (shrink?.scale ?: DefaultShrinkScale).coerceIn(.05f, 1f)
+-  val collapse = GlassSpringSpec(shrinkDamping ?: 1f, shrinkDuration)
+-  val eject = GlassSpringSpec(shrinkDamping ?: DefaultEjectDamping, shrinkDuration * EjectRatio)
+-  val absorb = GlassSpringSpec(
+-    absorb?.damping?.coerceIn(MinimumDamping, 1f) ?: DefaultAbsorbDamping,
+-    max(absorb?.duration ?: DefaultAbsorbDuration, MinimumDuration),
+-  )
+-  val neckHold = max(shrinkDuration / DefaultShrinkDuration, 1f)
+-
+-  private companion object {
+-    const val DefaultShrinkDuration = .21f
+-    const val DefaultShrinkScale = .25f
+-    const val DefaultEjectDamping = .75f
+-    const val DefaultAbsorbDuration = .35f
+-    const val DefaultAbsorbDamping = .8f
+-    const val EjectRatio = .32f / .21f
+-    const val MinimumDuration = .02f
+-    const val MinimumDamping = .1f
+-  }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMotion.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMotion.kt
+deleted file mode 100644
+index c592f8f..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassMotion.kt
++++ /dev/null
+@@ -1,377 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.motion
+-
+-import android.graphics.RectF
+-import kotlin.math.abs
+-import kotlin.math.ceil
+-import kotlin.math.floor
+-import kotlin.math.max
+-import kotlin.math.min
+-
+-internal class GlassMotion {
+-  val frame = GlassMorphFrame()
+-  var initialized = false
+-    private set
+-  var expanded = false
+-    private set
+-
+-  private val source = RectF()
+-  private val through = RectF()
+-  private val destination = RectF()
+-  private var destinationRadius = 0f
+-  private var zoomReferenceHeight = 0f
+-  private var density = 1f
+-  private var followsPress = false
+-  private var tuning = GlassMorphTuning(null, null)
+-  private var elapsed = 0f
+-  private var correctionApplied = false
+-  private var smoothingReleased = false
+-  private var lensReleased = false
+-  private var closingKickReleased = false
+-  private var sourceKickReleased = false
+-  private var portalBlurReleased = false
+-
+-  private val x = GlassSpring()
+-  private val y = GlassSpring()
+-  private val width = GlassSpring()
+-  private val height = GlassSpring()
+-  private val radiusX = GlassSpring()
+-  private val radiusY = GlassSpring()
+-  private val sourceX = GlassSpring()
+-  private val sourceY = GlassSpring()
+-  private val sourceWidth = GlassSpring()
+-  private val sourceHeight = GlassSpring()
+-  private val sourceScale = GlassSpring(0.0005f, 0.01f)
+-  private val incomingScale = GlassSpring(0.0005f, 0.01f)
+-  private val kick = GlassSpring()
+-  private val sourceKick = GlassSpring()
+-  private val content = GlassSpring(0.001f, 0.01f)
+-  private val rowsReveal = GlassSpring(0.001f, 0.01f)
+-  private val sourceContent = GlassSpring(0.001f, 0.01f)
+-  private val lens = GlassSpring(0.001f, 0.01f)
+-  private val portalBlur = GlassSpring(0.001f, 0.01f)
+-  private val smoothing = GlassSpring(0.05f, 1f)
+-  private val channels = listOf(
+-    x, y, width, height, radiusX, radiusY,
+-    sourceX, sourceY, sourceWidth, sourceHeight, sourceScale, incomingScale,
+-    kick, sourceKick, content, rowsReveal, sourceContent, lens, portalBlur, smoothing,
+-  )
+-
+-  fun initialize(
+-    sourceRect: RectF,
+-    target: RectF,
+-    targetRadius: Float,
+-    pixelDensity: Float,
+-    throughRect: RectF,
+-    fromPress: Boolean,
+-    morphTuning: GlassMorphTuning,
+-  ) {
+-    followsPress = fromPress
+-    tuning = morphTuning
+-    source.set(sourceRect)
+-    through.set(throughRect)
+-    destination.set(target)
+-    destinationRadius = min(targetRadius, min(target.width(), target.height()) / 2f)
+-    zoomReferenceHeight = target.height()
+-    density = pixelDensity
+-    val diameter = initialIncomingDiameter()
+-    x.reset(pressedCenterX())
+-    y.reset(pressedCenterY())
+-    width.reset(target.width())
+-    height.reset(target.width())
+-    radiusX.reset(target.width() / 2f)
+-    radiusY.reset(target.width() / 2f)
+-    incomingScale.reset(diameter / target.width())
+-    sourceX.reset(source.centerX())
+-    sourceY.reset(source.centerY())
+-    sourceWidth.reset(source.width())
+-    sourceHeight.reset(source.height())
+-    sourceScale.reset(1f)
+-    kick.reset(0f)
+-    sourceKick.reset(0f)
+-    content.reset(0f)
+-    rowsReveal.reset(0f)
+-    sourceContent.reset(1f)
+-    lens.reset(1f)
+-    portalBlur.reset(0f)
+-    smoothing.reset(0f)
+-    expanded = false
+-    elapsed = 0f
+-    correctionApplied = false
+-    smoothingReleased = false
+-    lensReleased = false
+-    closingKickReleased = false
+-    sourceKickReleased = false
+-    portalBlurReleased = false
+-    initialized = true
+-    publish()
+-  }
+-
+-  fun updateSource(sourceRect: RectF, throughRect: RectF) {
+-    if (!initialized) return
+-    source.set(sourceRect)
+-    through.set(throughRect)
+-    if (!expanded) configureCollapse()
+-  }
+-
+-  fun updateTarget(target: RectF, targetRadius: Float) {
+-    if (!initialized) return
+-    destination.set(target)
+-    destinationRadius = min(targetRadius, min(target.width(), target.height()) / 2f)
+-    if (expanded) configureExpansionGeometry() else configureCollapse()
+-    publish()
+-  }
+-
+-  fun retarget(nextExpanded: Boolean) {
+-    if (!initialized) return
+-    expanded = nextExpanded
+-    zoomReferenceHeight = destination.height()
+-    elapsed = 0f
+-    correctionApplied = false
+-    smoothingReleased = false
+-    lensReleased = false
+-    closingKickReleased = false
+-    sourceKickReleased = nextExpanded
+-    portalBlurReleased = false
+-    portalBlur.target(1f, BlurInSpring)
+-    lens.target(1f, LensOnSpring)
+-    if (nextExpanded) {
+-      configureExpansionGeometry()
+-      incomingScale.target(1f, EjectSpring)
+-      sourceKick.target(0f, KickSpring)
+-      sourceContent.target(0f, tuning.eject)
+-      content.target(1f, EjectSpring)
+-      rowsReveal.target(1f, RowsRevealSpring)
+-      smoothing.target(20f * density, CollapseSpring)
+-    } else {
+-      configureCollapse()
+-    }
+-    publish()
+-  }
+-
+-  private fun configureExpansionGeometry() {
+-    val side = min(source.width(), source.height())
+-    val inset = side / 8f
+-    sourceX.target(alignedCenter(boundedCenter(through.centerX() * .75f + destination.centerX() * .25f, destination.left, destination.right, inset), side), tuning.eject)
+-    sourceY.target(alignedCenter(boundedCenter(through.centerY() * .75f + destination.centerY() * .25f, destination.top, destination.bottom, inset), side), tuning.eject)
+-    sourceWidth.target(side, tuning.collapse)
+-    sourceHeight.target(side, tuning.collapse)
+-    sourceScale.target(tuning.shrinkScale, tuning.eject)
+-    x.target(destination.centerX(), EjectSpring)
+-    y.target(destination.centerY(), EjectSpring)
+-    width.target(destination.width(), EjectSpring)
+-    height.target(destination.height(), EjectSpring)
+-    radiusX.target(if (correctionApplied) destinationRadius else destination.width(), EjectSpring)
+-    radiusY.target(if (correctionApplied) destinationRadius else destination.width(), EjectSpring)
+-    kick.target(if (correctionApplied) 0f else kickAmount(-80f), KickSpring)
+-  }
+-
+-  fun advanceBy(seconds: Float): Boolean {
+-    if (!initialized) return true
+-    var remaining = if (seconds.isFinite()) max(seconds, 0f) else 0f
+-    while (remaining > 0f) {
+-      applyTimelineActions()
+-      var next = Float.POSITIVE_INFINITY
+-      if (expanded && !correctionApplied) next = min(next, CorrectionDelay)
+-      if (!lensReleased || !portalBlurReleased) next = min(next, opticalReleaseDelay())
+-      if (!smoothingReleased) next = min(next, if (expanded) SmoothingReleaseDelay * tuning.neckHold else AbsorbSmoothingReleaseDelay)
+-      if (!expanded && !closingKickReleased) next = min(next, AbsorbEjecteeUnkickDelay)
+-      if (!expanded && !sourceKickReleased) next = min(next, AbsorbSourceUnkickDelay)
+-      val step = min(remaining, max(next - elapsed, 0f))
+-      if (step <= 0f) {
+-        applyTimelineActions()
+-        continue
+-      }
+-      channels.forEach { it.advance(step) }
+-      elapsed += step
+-      remaining -= step
+-    }
+-    applyTimelineActions()
+-    publish()
+-    if (!expanded && visuallyCollapsed()) {
+-      channels.forEach { it.finish() }
+-      publish()
+-      return true
+-    }
+-    return (!expanded || smoothingReleased) && channels.all { it.isSettled }
+-  }
+-
+-  private fun applyTimelineActions() {
+-    val now = elapsed + 0.000001f
+-    if (!portalBlurReleased && now >= opticalReleaseDelay()) {
+-      portalBlurReleased = true
+-      portalBlur.target(0f, BlurOutSpring)
+-    }
+-    if (!lensReleased && now >= opticalReleaseDelay()) {
+-      lensReleased = true
+-      lens.target(0f, if (expanded) EjectLensOffSpring else AbsorbLensOffSpring)
+-    }
+-    if (!expanded) {
+-      if (!closingKickReleased && now >= AbsorbEjecteeUnkickDelay) {
+-        closingKickReleased = true
+-        kick.target(0f, KickSpring)
+-      }
+-      if (!sourceKickReleased && now >= AbsorbSourceUnkickDelay) {
+-        sourceKickReleased = true
+-        sourceKick.target(0f, KickSpring)
+-      }
+-      if (!smoothingReleased && now >= AbsorbSmoothingReleaseDelay) {
+-        smoothingReleased = true
+-        smoothing.target(0f, SmoothingReleaseSpring)
+-      }
+-      return
+-    }
+-    if (!correctionApplied && now >= CorrectionDelay) {
+-      correctionApplied = true
+-      radiusX.target(destinationRadius, CorrectionSpring)
+-      radiusY.target(destinationRadius, CorrectionSpring)
+-      kick.target(0f, KickSpring)
+-    }
+-    if (!smoothingReleased && now >= SmoothingReleaseDelay * tuning.neckHold) {
+-      smoothingReleased = true
+-      smoothing.target(0f, SmoothingReleaseSpring)
+-    }
+-  }
+-
+-  private fun configureCollapse() {
+-    val diameter = initialIncomingDiameter()
+-    x.target(if (followsPress) pressedCenterX() else source.centerX(), tuning.absorb)
+-    y.target(if (followsPress) pressedCenterY() else source.centerY(), tuning.absorb)
+-    width.target(destination.width() * ClosePinch, tuning.absorb)
+-    height.target(destination.width(), tuning.absorb)
+-    incomingScale.target(diameter / destination.width(), tuning.absorb)
+-    radiusX.target(destination.width() / 2f, tuning.absorb)
+-    radiusY.target(destination.width() / 2f, tuning.absorb)
+-    sourceX.target(source.centerX(), tuning.absorb)
+-    sourceY.target(source.centerY(), tuning.absorb)
+-    sourceWidth.target(source.width(), tuning.absorb)
+-    sourceHeight.target(source.height(), tuning.absorb)
+-    sourceScale.target(1f, tuning.absorb)
+-    kick.target(if (closingKickReleased) 0f else kickAmount(-80f), KickSpring)
+-    sourceKick.target(if (sourceKickReleased) 0f else kickAmount(40f), KickSpring)
+-    content.target(0f, AbsorbContentSpring)
+-    rowsReveal.target(0f, AbsorbContentSpring)
+-    sourceContent.target(1f, tuning.absorb)
+-    smoothing.target(
+-      if (smoothingReleased) 0f else 20f * density,
+-      if (smoothingReleased) SmoothingReleaseSpring else AbsorbSmoothingSpring,
+-    )
+-  }
+-
+-  private fun visuallyCollapsed(): Boolean {
+-    val shell = frame.sourceLobe
+-    val epsilon = density * 0.5f
+-    if (abs(shell.left - source.left) > epsilon || abs(shell.top - source.top) > epsilon ||
+-      abs(shell.right - source.right) > epsilon || abs(shell.bottom - source.bottom) > epsilon
+-    ) return false
+-    val incoming = frame.bounds
+-    return incoming.left >= source.left - epsilon && incoming.top >= source.top - epsilon &&
+-      incoming.right <= source.right + epsilon && incoming.bottom <= source.bottom + epsilon &&
+-      frame.contentProgress < 0.02f && frame.sourceOpacity > 0.98f &&
+-      abs(kick.value) < epsilon && abs(sourceKick.value) < epsilon &&
+-      frame.smoothing < epsilon && lens.value < 0.02f
+-  }
+-
+-  private fun pressedCenterX(): Float =
+-    alignedCenter(boundedCenter(through.centerX(), source.left, source.right, through.width() / 2f), destination.width())
+-
+-  private fun pressedCenterY(): Float =
+-    alignedCenter(boundedCenter(through.centerY(), source.top, source.bottom, through.height() / 2f), destination.width())
+-
+-  private fun initialIncomingDiameter(): Float =
+-    max(destination.width() * 0.5f * through.height() / max(destination.width(), destination.height()), 1f)
+-
+-  private fun boundedCenter(value: Float, start: Float, end: Float, inset: Float): Float {
+-    val minimum = start + inset
+-    val maximum = end - inset
+-    return if (minimum <= maximum) value.coerceIn(minimum, maximum) else start + (end - start) / 2f
+-  }
+-
+-  private fun alignedCenter(center: Float, side: Float): Float {
+-    val points = (center - side / 2f) / density
+-    val aligned = (if (points < 0f) ceil(points - 0.5f) else floor(points + 0.5f)) * density
+-    return aligned + side / 2f
+-  }
+-
+-  private fun kickAmount(points: Float): Float {
+-    val heightPoints = destination.height() / density
+-    val heightFactor = ((heightPoints - 60f) / 140f).coerceIn(0.5f, 1f)
+-    val anchorY = ((through.centerY() - destination.top) / destination.height()).coerceIn(0f, 1f)
+-    return points * density * heightFactor * (2f * anchorY - 1f)
+-  }
+-
+-  private fun publish() {
+-    val scaleIn = max(incomingScale.value, 0.001f)
+-    val w = max(width.value * scaleIn, 1f)
+-    val h = max(height.value * scaleIn, 1f)
+-    val restingScale = initialIncomingDiameter() / max(destination.width(), 1f)
+-    val growth = if (followsPress) {
+-      ((scaleIn - restingScale) / max(1f - restingScale, 0.001f)).coerceIn(0f, MaxGrowth)
+-    } else 1f
+-    val originX = pressedCenterX()
+-    val originY = pressedCenterY()
+-    val cx = originX + (x.value - originX) * growth
+-    val cy = originY + (y.value + kick.value * scaleIn - originY) * growth
+-    frame.bounds.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f)
+-    val scale = max(sourceScale.value, 0.01f)
+-    val sw = max(sourceWidth.value * scale, 1f)
+-    val sh = max(sourceHeight.value * scale, 1f)
+-    val scy = sourceY.value + sourceKick.value * scale
+-    frame.sourceLobe.set(sourceX.value - sw / 2f, scy - sh / 2f, sourceX.value + sw / 2f, scy + sh / 2f)
+-    val contentValue = content.value.coerceIn(0f, 1f)
+-    val sourceValue = sourceContent.value.coerceIn(0f, 1f)
+-    val lensValue = lens.value.coerceIn(0f, 1f)
+-    val lensDimension = min(w, h)
+-    val lensHeight = 75f * density * lensValue * min(lensDimension / (250f * density), 1f)
+-    val zoom = 1f + (portalZoomScale() - 1f) * portalBlur.value
+-    frame.radiusX = max(radiusX.value * scaleIn, 0f)
+-    frame.radiusY = max(radiusY.value * scaleIn, 0f)
+-    frame.contentProgress = contentValue
+-    frame.sourceRadius = min(sw, sh) / 2f
+-    frame.smoothing = max(smoothing.value, 0f)
+-    frame.sourceOpacity = sourceValue
+-    frame.sourceBlur = 4f * density * (1f - sourceValue)
+-    frame.sourceZoom = zoom
+-    val reveal = rowsReveal.value.coerceIn(0f, 1f)
+-    frame.rowsOpacity = reveal
+-    frame.contentBlur = RowsBlur * density * (1f - reveal)
+-    frame.contentZoom = zoom
+-    frame.portalBlur = PortalBlur * density * max(portalBlur.value, 0f)
+-    frame.lensHeight = lensHeight
+-    frame.lensAmount = min(-lensHeight, -0.001f * density)
+-  }
+-
+-  private fun opticalReleaseDelay(): Float = if (expanded) EjectOpticalReleaseDelay else AbsorbOpticalReleaseDelay
+-
+-  private fun portalZoomScale(): Float {
+-    val heightFactor = ((zoomReferenceHeight / density - 215f) / 305f).coerceIn(0f, 1f)
+-    return 1.65f + (1.2f - 1.65f) * heightFactor
+-  }
+-
+-  private companion object {
+-    const val GeometrySpeed = 0.7f
+-    const val MaxGrowth = 1.2f
+-    const val ClosePinch = .84f
+-    const val RowsBlur = 18f
+-    const val PortalBlur = 6f
+-    const val CorrectionDelay = 0.1f * GeometrySpeed
+-    const val SmoothingReleaseDelay = 0.3f * GeometrySpeed
+-    const val EjectOpticalReleaseDelay = 0.12f * GeometrySpeed
+-    const val AbsorbOpticalReleaseDelay = 0.1f * GeometrySpeed
+-    const val AbsorbEjecteeUnkickDelay = 0.1f * GeometrySpeed
+-    const val AbsorbSourceUnkickDelay = 0.15f * GeometrySpeed
+-    const val AbsorbSmoothingReleaseDelay = 0.1f * GeometrySpeed
+-    val CollapseSpring = GlassSpringSpec(1f, 0.3f * GeometrySpeed)
+-    val EjectSpring = GlassSpringSpec(0.75f, 0.32f)
+-    val CorrectionSpring = EjectSpring
+-    val KickSpring = GlassSpringSpec(1f, 0.2f * GeometrySpeed)
+-    val BlurInSpring = GlassSpringSpec(1f, 0.3f * GeometrySpeed)
+-    val BlurOutSpring = GlassSpringSpec(0.8f, 0.45f * GeometrySpeed)
+-    val LensOnSpring = GlassSpringSpec(1f, 0.2f * GeometrySpeed)
+-    val EjectLensOffSpring = GlassSpringSpec(1f, 0.6f * GeometrySpeed)
+-    val AbsorbLensOffSpring = GlassSpringSpec(1f, 0.4f * GeometrySpeed)
+-    val AbsorbContentSpring = GlassSpringSpec(1f, 0.15f)
+-    val RowsRevealSpring = GlassSpringSpec(1f, 0.3f)
+-    val AbsorbSmoothingSpring = GlassSpringSpec(1f, 0.1f * GeometrySpeed)
+-    val SmoothingReleaseSpring = GlassSpringSpec(1f, 0.6f * GeometrySpeed)
+-  }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassSpring.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassSpring.kt
+deleted file mode 100644
+index 0c7f5c6..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/motion/GlassSpring.kt
++++ /dev/null
+@@ -1,70 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.motion
+-
+-import kotlin.math.PI
+-import kotlin.math.abs
+-import kotlin.math.cos
+-import kotlin.math.exp
+-import kotlin.math.sin
+-import kotlin.math.sqrt
+-
+-internal class GlassSpringSpec(val dampingRatio: Float, val response: Float) {
+-  val omega = (2.0 * PI / response).toFloat()
+-  val alpha = dampingRatio * omega
+-  val frequency = if (dampingRatio >= 0.9999f) 0f else omega * sqrt(1f - dampingRatio * dampingRatio)
+-}
+-internal class GlassSpring(
+-  private val valueTolerance: Float = 0.2f,
+-  private val velocityTolerance: Float = 3f,
+-) {
+-  var value = 0f
+-    private set
+-  private var velocity = 0f
+-  private var destination = 0f
+-  private var spec = GlassSpringSpec(1f, 0.3f)
+-  val isSettled: Boolean
+-    get() = abs(value - destination) < valueTolerance && abs(velocity) < velocityTolerance
+-
+-  fun reset(next: Float) {
+-    value = next
+-    destination = next
+-    velocity = 0f
+-  }
+-
+-  fun target(next: Float, nextSpec: GlassSpringSpec) {
+-    destination = next
+-    spec = nextSpec
+-  }
+-
+-  fun finish() {
+-    value = destination
+-    velocity = 0f
+-  }
+-
+-  fun advance(seconds: Float) {
+-    val omega = spec.omega
+-    val displacement = value - destination
+-    val alpha = spec.alpha
+-    val decay = exp(-alpha * seconds)
+-    if (spec.dampingRatio >= 0.9999f) {
+-      val coefficient = velocity + omega * displacement
+-      val nextDisplacement = decay * (displacement + coefficient * seconds)
+-      velocity = decay * (velocity - omega * coefficient * seconds)
+-      value = destination + nextDisplacement
+-    } else {
+-      val frequency = spec.frequency
+-      val cosine = cos(frequency * seconds)
+-      val sine = sin(frequency * seconds)
+-      val coefficient = (velocity + alpha * displacement) / frequency
+-      val nextDisplacement = decay * (displacement * cosine + coefficient * sine)
+-      velocity = decay * (
+-        -alpha * (displacement * cosine + coefficient * sine) +
+-          frequency * (-displacement * sine + coefficient * cosine)
+-        )
+-      value = destination + nextDisplacement
+-    }
+-    if (isSettled) {
+-      value = destination
+-      velocity = 0f
+-    }
+-  }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassAbsorbRecord.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassAbsorbRecord.kt
+deleted file mode 100644
+index 56f1cce..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassAbsorbRecord.kt
++++ /dev/null
+@@ -1,7 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.records
+-
+-/** Plain version of the original Expo record. Same fields. Null means the default. */
+-class GlassAbsorbRecord(
+-  val duration: Float? = null,
+-  val damping: Float? = null,
+-)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassMenuItemRecord.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassMenuItemRecord.kt
+deleted file mode 100644
+index 7514ade..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassMenuItemRecord.kt
++++ /dev/null
+@@ -1,20 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.records
+-
+-class GlassMenuItemRecord(
+-  val id: String = "",
+-  val title: String = "",
+-  val subtitle: String? = null,
+-  val icon: String? = null,
+-  val iconPath: String? = null,
+-  val iconSlot: Int? = null,
+-  val checked: Boolean? = null,
+-  val destructive: Boolean = false,
+-  val disabled: Boolean = false,
+-  val keepOpen: Boolean = false,
+-  val separator: Boolean = false,
+-  val heading: Boolean = false,
+-  /** Shows a ">" at the right side of the row. */
+-  val chevron: Boolean = false,
+-  /** A header row: these buttons (icon above label) are shown side by side. Other fields of this item are ignored. */
+-  val actions: List<GlassMenuItemRecord>? = null,
+-)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassShrinkRecord.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassShrinkRecord.kt
+deleted file mode 100644
+index faaf877..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/engine/records/GlassShrinkRecord.kt
++++ /dev/null
+@@ -1,8 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.engine.records
+-
+-/** Plain version of the original Expo record. Same fields. Null means the default. */
+-class GlassShrinkRecord(
+-  val duration: Float? = null,
+-  val damping: Float? = null,
+-  val scale: Float? = null,
+-)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphButton.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphButton.kt
+deleted file mode 100644
+index 27a96a8..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphButton.kt
++++ /dev/null
+@@ -1,142 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.liquid
+-
+-import androidx.compose.foundation.layout.Box
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.remember
+-import androidx.compose.runtime.rememberCoroutineScope
+-import androidx.compose.runtime.rememberUpdatedState
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.geometry.Rect
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.Shape
+-import androidx.compose.ui.graphics.graphicsLayer
+-import androidx.compose.ui.input.pointer.PointerEventPass
+-import androidx.compose.ui.input.pointer.pointerInput
+-import androidx.compose.ui.layout.LayoutCoordinates
+-import androidx.compose.ui.layout.onGloballyPositioned
+-import androidx.compose.ui.layout.positionInRoot
+-import androidx.compose.ui.unit.toSize
+-import androidx.compose.foundation.gestures.awaitEachGesture
+-import androidx.compose.foundation.gestures.awaitFirstDown
+-import com.kyant.backdrop.Backdrop
+-import com.kyant.shapes.Capsule
+-import kotlinx.coroutines.Job
+-import kotlinx.coroutines.delay
+-import kotlinx.coroutines.launch
+-import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+-import me.spica27.spicamusic.addons.morph.rememberMorphSettings
+-
+-/** Where the button is and where the finger went down last. Plain fields: no recomposition. */
+-private class MorphButtonRefs {
+-    var button: LayoutCoordinates? = null
+-    var icon: LayoutCoordinates? = null
+-    var pressX = 0f
+-    var pressY = 0f
+-    var pressTime = 0L
+-    var warmJob: Job? = null
+-}
+-
+-private const val PressMemoryMillis = 1000L
+-private const val WarmMillis = 900L
+-
+-private fun LayoutCoordinates?.rootRect(): Rect? =
+-    this?.takeIf { it.isAttached }?.let { Rect(it.positionInRoot(), it.size.toSize()) }
+-
+-/**
+- * A Liquid button that opens a Morph menu. It looks like [LiquidButton] (same glass, same options)
+- * and the menu grows out of it, the finger or the icon (Liquid glass v2 -> Liquid Morph).
+- * [backdrop] is the glass backdrop under the button, like for [LiquidButton].
+- *
+- * Without a Morph host above (LocalLiquidMorph is null) it is only a normal glass button.
+- */
+-@Composable
+-internal fun LiquidMorphButton(
+-    items: List<GlassMenuItemRecord>,
+-    onSelect: (GlassMenuItemRecord) -> Unit,
+-    backdrop: Backdrop,
+-    modifier: Modifier = Modifier,
+-    shape: () -> Shape = { Capsule() },
+-    tint: Color = Color.Unspecified,
+-    surfaceColor: Color = Color.Unspecified,
+-    alignment: String = "auto",
+-    menuWidth: Float? = null,
+-    content: @Composable () -> Unit,
+-) {
+-    val host = LocalLiquidMorph.current
+-    val settings = rememberMorphSettings()
+-    val owner = remember { Any() }
+-    val refs = remember { MorphButtonRefs() }
+-    val scope = rememberCoroutineScope()
+-    val latestItems by rememberUpdatedState(items)
+-    val latestSelect by rememberUpdatedState(onSelect)
+-    val latestSettings by rememberUpdatedState(settings)
+-    val latestContent by rememberUpdatedState(content)
+-    val latestShape by rememberUpdatedState(shape)
+-
+-    LiquidButton(
+-        onClick = {
+-            if (host != null && refs.button?.isAttached == true) {
+-                host.open(
+-                    MorphRequest(
+-                        owner = owner,
+-                        items = latestItems,
+-                        settings = latestSettings,
+-                        alignment = alignment,
+-                        menuWidth = menuWidth,
+-                        shape = { latestShape() },
+-                        tint = tint,
+-                        surfaceColor = surfaceColor,
+-                        anchor = { refs.button.rootRect() },
+-                        icon = { refs.icon.rootRect() },
+-                        press = {
+-                            val button = refs.button
+-                            val age = System.currentTimeMillis() - refs.pressTime
+-                            if (button == null || !button.isAttached || age > PressMemoryMillis) {
+-                                null
+-                            } else {
+-                                button.positionInRoot() + Offset(refs.pressX, refs.pressY)
+-                            }
+-                        },
+-                        lobeContent = { latestContent() },
+-                        onSelect = { latestSelect(it) },
+-                    ),
+-                )
+-            }
+-        },
+-        backdrop = backdrop,
+-        modifier = modifier
+-            .onGloballyPositioned { refs.button = it }
+-            .graphicsLayer {
+-                // The open menu draws the same glass in its own layer, so this one steps aside.
+-                alpha = if (host != null && host.activeOwner === owner) 0f else 1f
+-            }
+-            .pointerInput(host) {
+-                awaitEachGesture {
+-                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+-                    refs.pressX = down.position.x
+-                    refs.pressY = down.position.y
+-                    refs.pressTime = System.currentTimeMillis()
+-                    if (host != null) {
+-                        // Start recording the app now, so the glass of the menu has it on the first frame.
+-                        refs.warmJob?.cancel()
+-                        host.warm = true
+-                        refs.warmJob = scope.launch {
+-                            delay(WarmMillis)
+-                            if (host.session == null) host.warm = false
+-                        }
+-                    }
+-                    do {
+-                        val event = awaitPointerEvent(PointerEventPass.Initial)
+-                    } while (event.changes.any { it.pressed })
+-                }
+-            },
+-        shape = shape,
+-        tint = tint,
+-        surfaceColor = surfaceColor,
+-    ) {
+-        Box(Modifier.onGloballyPositioned { refs.icon = it }) { content() }
+-    }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt
+deleted file mode 100644
+index 0c6d8e4..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphHost.kt
++++ /dev/null
+@@ -1,267 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.liquid
+-
+-import androidx.activity.compose.BackHandler
+-import androidx.compose.foundation.layout.Box
+-import androidx.compose.foundation.layout.WindowInsets
+-import androidx.compose.foundation.layout.fillMaxSize
+-import androidx.compose.foundation.layout.requiredSize
+-import androidx.compose.foundation.layout.systemBars
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.CompositionLocalProvider
+-import androidx.compose.runtime.LaunchedEffect
+-import androidx.compose.runtime.SideEffect
+-import androidx.compose.runtime.key
+-import androidx.compose.runtime.remember
+-import androidx.compose.runtime.withFrameNanos
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.drawBehind
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.graphics.BlendMode
+-import androidx.compose.ui.graphics.BlurEffect
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.TileMode
+-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+-import androidx.compose.ui.graphics.graphicsLayer
+-import androidx.compose.ui.graphics.isSpecified
+-import androidx.compose.ui.graphics.luminance
+-import androidx.compose.ui.graphics.nativeCanvas
+-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+-import androidx.compose.ui.input.pointer.changedToUp
+-import androidx.compose.ui.input.pointer.pointerInput
+-import androidx.compose.ui.layout.layout
+-import androidx.compose.ui.layout.onGloballyPositioned
+-import androidx.compose.ui.layout.positionInRoot
+-import androidx.compose.ui.platform.LocalContext
+-import androidx.compose.ui.platform.LocalDensity
+-import androidx.compose.ui.platform.LocalHapticFeedback
+-import androidx.compose.foundation.gestures.awaitEachGesture
+-import androidx.compose.foundation.gestures.awaitFirstDown
+-import androidx.compose.ui.unit.Constraints
+-import androidx.compose.ui.unit.IntOffset
+-import com.kyant.backdrop.Backdrop
+-import com.kyant.backdrop.backdrops.layerBackdrop
+-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+-import com.kyant.backdrop.drawBackdrop
+-import com.kyant.shapes.RoundedCornerStyle
+-import com.kyant.shapes.RoundedRectangle
+-import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+-import me.spica27.spicamusic.addons.mainscreen.GlassOpt
+-import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+-import kotlin.math.max
+-import kotlin.math.roundToInt
+-
+-private const val MaxFrameSeconds = 1f / 20f
+-
+-/** Extra surface tint of the open menu (the rows need a calmer background than a small button). */
+-private const val MenuSurfaceExtra = 0.45f
+-
+-/**
+- * Liquid Morph host. It wraps the whole app: every Morph button opens its menu in the layer drawn
+- * on top of everything. The app is recorded into its own backdrop only while a menu is opening or
+- * open, and the menu glass is drawn from that backdrop with the Backdrop library.
+- */
+-@Composable
+-internal fun LiquidMorphHost(
+-    modifier: Modifier,
+-    content: @Composable () -> Unit,
+-) {
+-    val state = remember { LiquidMorphState() }
+-    val hostBackdrop = rememberLayerBackdrop()
+-    val density = LocalDensity.current
+-    val context = LocalContext.current
+-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+-    val systemBars = WindowInsets.systemBars
+-    val top = systemBars.getTop(density).toFloat()
+-    val bottom = systemBars.getBottom(density).toFloat()
+-    SideEffect {
+-        state.density = density.density
+-        state.context = context
+-        state.dark = dark
+-        state.insetTop = top
+-        state.insetBottom = bottom
+-    }
+-    val recording = state.session != null || state.warm
+-    Box(
+-        modifier.onGloballyPositioned {
+-            state.hostOrigin = it.positionInRoot()
+-            state.hostWidth = it.size.width
+-            state.hostHeight = it.size.height
+-        },
+-    ) {
+-        Box(
+-            Modifier
+-                .fillMaxSize()
+-                .then(if (recording) Modifier.layerBackdrop(hostBackdrop) else Modifier),
+-        ) {
+-            CompositionLocalProvider(LocalLiquidMorph provides state) { content() }
+-        }
+-        val session = state.session
+-        if (session != null) {
+-            key(session) { MorphSessionLayer(state, session, hostBackdrop) }
+-        }
+-    }
+-}
+-
+-@Composable
+-private fun MorphSessionLayer(
+-    state: LiquidMorphState,
+-    session: MorphSession,
+-    hostBackdrop: Backdrop,
+-) {
+-    val look = rememberGlassLook()
+-    val density = LocalDensity.current
+-    val haptics = LocalHapticFeedback.current
+-    val surface = MaterialTheme.colorScheme.surface
+-    val request = session.request
+-    val tintStrength =
+-        (rememberGlassValues(listOf(GlassOpt.ButtonTint))[GlassOpt.ButtonTint] ?: GlassOpt.ButtonTint.default) / 100f
+-    val buttonSurface = if (request.surfaceColor.isSpecified) request.surfaceColor else surface
+-
+-    SideEffect { session.haptic = { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) } }
+-    BackHandler(enabled = session.expanded) { session.requestClose() }
+-    LaunchedEffect(session) {
+-        var last = withFrameNanos { it }
+-        while (true) {
+-            val now = withFrameNanos { it }
+-            val seconds = ((now - last) / 1_000_000_000f).coerceIn(0f, MaxFrameSeconds)
+-            last = now
+-            if (session.tick(seconds * session.speed)) {
+-                state.finish(session)
+-                break
+-            }
+-        }
+-    }
+-
+-    Box(Modifier.fillMaxSize().morphTouch(session)) {
+-        // The menu shell. It is fully visible from the first frame, a small blob inside the button.
+-        Box(
+-            Modifier
+-                .placedAt(session) { session.shown }
+-                .drawBackdrop(
+-                    backdrop = hostBackdrop,
+-                    shape = {
+-                        session.frameTick
+-                        RoundedRectangle(with(density) { session.shellRadius().toDp() }, RoundedCornerStyle.Continuous)
+-                    },
+-                    effects = { look.applyEffects(this) },
+-                    highlight = { look.highlight() },
+-                    shadow = { look.shadow() },
+-                    innerShadow = { look.innerShadow() },
+-                    onDrawSurface = {
+-                        if (look.surfaceAlpha > 0f) {
+-                            drawRect(surface.copy(alpha = surface.alpha * look.surfaceAlpha))
+-                        }
+-                        session.frameTick
+-                        val extra = MenuSurfaceExtra * session.frame.contentProgress.coerceIn(0f, 1f)
+-                        if (extra > 0f) drawRect(surface.copy(alpha = extra))
+-                    },
+-                ),
+-        ) {
+-            Box(
+-                Modifier
+-                    .fillMaxSize()
+-                    .graphicsLayer {
+-                        session.frameTick
+-                        val frame = session.frame
+-                        alpha = frame.rowsOpacity.coerceIn(0f, 1f)
+-                        val blur = frame.contentBlur
+-                        renderEffect = if (blur > .01f) BlurEffect(blur, blur, TileMode.Decal) else null
+-                    }
+-                    .drawBehind {
+-                        session.frameTick
+-                        drawIntoCanvas { session.drawMenu(it.nativeCanvas) }
+-                    },
+-            )
+-        }
+-
+-        // The button lobe: the same glass as the resting button, shrinking into the menu.
+-        Box(
+-            Modifier
+-                .placedAt(session) { session.lobe }
+-                .graphicsLayer {
+-                    session.frameTick
+-                    alpha = session.frame.sourceOpacity.coerceIn(0f, 1f)
+-                }
+-                .drawBackdrop(
+-                    backdrop = hostBackdrop,
+-                    shape = request.shape,
+-                    effects = { look.applyEffects(this) },
+-                    highlight = { look.highlight() },
+-                    shadow = { look.shadow() },
+-                    innerShadow = { look.innerShadow() },
+-                    onDrawSurface = {
+-                        if (request.tint.isSpecified) {
+-                            drawRect(request.tint, blendMode = BlendMode.Hue)
+-                            drawRect(request.tint.copy(alpha = tintStrength))
+-                        }
+-                        if (look.surfaceAlpha > 0f) {
+-                            drawRect(buttonSurface.copy(alpha = buttonSurface.alpha * look.surfaceAlpha))
+-                        }
+-                    },
+-                ),
+-            contentAlignment = Alignment.Center,
+-        ) {
+-            Box(
+-                Modifier
+-                    .requiredSize(
+-                        with(density) { session.anchorWidth.toDp() },
+-                        with(density) { session.anchorHeight.toDp() },
+-                    )
+-                    .graphicsLayer {
+-                        session.frameTick
+-                        val frame = session.frame
+-                        val zoom = frame.sourceZoom
+-                        scaleX = session.lobe.width() / session.anchorWidth * zoom
+-                        scaleY = session.lobe.height() / session.anchorHeight * zoom
+-                        val blur = frame.sourceBlur
+-                        renderEffect = if (blur > .01f) BlurEffect(blur, blur, TileMode.Decal) else null
+-                    },
+-                contentAlignment = Alignment.Center,
+-            ) {
+-                request.lobeContent()
+-            }
+-        }
+-    }
+-}
+-
+-/** Places a child at the rectangle [rect], read while laying out, so the motion never recomposes. */
+-private fun Modifier.placedAt(
+-    session: MorphSession,
+-    rect: () -> android.graphics.RectF,
+-): Modifier =
+-    layout { measurable, constraints ->
+-        session.frameTick
+-        val r = rect()
+-        val w = max(r.width().roundToInt(), 1)
+-        val h = max(r.height().roundToInt(), 1)
+-        val placeable = measurable.measure(Constraints.fixed(w, h))
+-        layout(constraints.maxWidth, constraints.maxHeight) {
+-            placeable.place(IntOffset(r.left.roundToInt(), r.top.roundToInt()))
+-        }
+-    }
+-
+-/** While the menu is up it takes every touch: scroll, press plate, jelly, select, dismiss. */
+-private fun Modifier.morphTouch(session: MorphSession): Modifier =
+-    pointerInput(session) {
+-        awaitEachGesture {
+-            val down = awaitFirstDown(requireUnconsumed = false)
+-            down.consume()
+-            session.onDown(down.position.x, down.position.y)
+-            while (true) {
+-                val event = awaitPointerEvent()
+-                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+-                change.consume()
+-                if (change.changedToUp()) {
+-                    session.onUp(change.position.x, change.position.y)
+-                    break
+-                } else if (!change.pressed) {
+-                    session.onCancel()
+-                    break
+-                } else {
+-                    session.onMove(change.position.x, change.position.y)
+-                }
+-            }
+-        }
+-    }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphState.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphState.kt
+deleted file mode 100644
+index 7b491ed..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/LiquidMorphState.kt
++++ /dev/null
+@@ -1,117 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.liquid
+-
+-import android.content.Context
+-import android.graphics.RectF
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.Stable
+-import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.mutableStateOf
+-import androidx.compose.runtime.setValue
+-import androidx.compose.runtime.staticCompositionLocalOf
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.geometry.Rect
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.Shape
+-import me.spica27.spicamusic.addons.morph.MorphOriginIcon
+-import me.spica27.spicamusic.addons.morph.MorphOriginPress
+-import me.spica27.spicamusic.addons.morph.MorphSettings
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+-import kotlin.math.min
+-
+-/** One menu a button wants to open. All rectangles are in root pixels. */
+-internal class MorphRequest(
+-    /** The button. It hides its resting glass while its menu is open. */
+-    val owner: Any,
+-    val items: List<GlassMenuItemRecord>,
+-    val settings: MorphSettings,
+-    /** "auto", "start", "end" or "center". */
+-    val alignment: String,
+-    /** Menu width in dp, null = fit the rows. */
+-    val menuWidth: Float?,
+-    val shape: () -> Shape,
+-    val tint: Color,
+-    val surfaceColor: Color,
+-    val anchor: () -> Rect?,
+-    val icon: () -> Rect?,
+-    /** Where the finger went down, in root pixels. Null when that was too long ago. */
+-    val press: () -> Offset?,
+-    /** The button content, drawn again inside the open menu layer, scaled with the button lobe. */
+-    val lobeContent: @Composable () -> Unit,
+-    val onSelect: (GlassMenuItemRecord) -> Unit,
+-)
+-
+-internal val LocalLiquidMorph = staticCompositionLocalOf<LiquidMorphState?> { null }
+-
+-/** Shared by the host layer (at the top of the app) and every Morph button. */
+-@Stable
+-internal class LiquidMorphState {
+-    var session by mutableStateOf<MorphSession?>(null)
+-        private set
+-
+-    /** True a moment before a menu opens, so the app is already recorded when the glass needs it. */
+-    var warm by mutableStateOf(false)
+-
+-    val activeOwner: Any? get() = session?.request?.owner
+-
+-    var hostOrigin = Offset.Zero
+-    var hostWidth = 0
+-    var hostHeight = 0
+-    var insetTop = 0f
+-    var insetBottom = 0f
+-    var density = 1f
+-    var dark = true
+-    var context: Context? = null
+-
+-    fun open(request: MorphRequest): Boolean {
+-        if (session != null) return false
+-        val ctx = context ?: return false
+-        if (hostWidth <= 0 || hostHeight <= 0 || request.items.isEmpty()) return false
+-        val anchor = localAnchor(request) ?: return false
+-        val through: RectF? =
+-            when (request.settings.origin) {
+-                MorphOriginPress -> pressRect(request, anchor)
+-                MorphOriginIcon -> request.icon()?.let { toLocal(it) }
+-                else -> null
+-            }
+-        session =
+-            MorphSession(
+-                request = request,
+-                context = ctx,
+-                density = density,
+-                windowWidth = hostWidth.toFloat(),
+-                windowHeight = hostHeight.toFloat(),
+-                insetTop = insetTop,
+-                insetBottom = insetBottom,
+-                anchor = anchor,
+-                through = through,
+-                dark = dark,
+-                anchorNow = { localAnchor(request) },
+-            )
+-        warm = false
+-        return true
+-    }
+-
+-    fun finish(finished: MorphSession) {
+-        if (session === finished) session = null
+-    }
+-
+-    private fun toLocal(rect: Rect) =
+-        RectF(rect.left - hostOrigin.x, rect.top - hostOrigin.y, rect.right - hostOrigin.x, rect.bottom - hostOrigin.y)
+-
+-    private fun localAnchor(request: MorphRequest): RectF? = request.anchor()?.let { toLocal(it) }
+-
+-    private fun pressRect(request: MorphRequest, anchor: RectF): RectF? {
+-        val press = request.press() ?: return null
+-        val half = min(anchor.height() / 2f, PressRadius * density)
+-        val centerX = clampCenter(press.x - hostOrigin.x, anchor.left + half, anchor.right - half)
+-        val centerY = clampCenter(press.y - hostOrigin.y, anchor.top + half, anchor.bottom - half)
+-        return RectF(centerX - half, centerY - half, centerX + half, centerY + half)
+-    }
+-
+-    private fun clampCenter(value: Float, low: Float, high: Float): Float =
+-        if (low <= high) value.coerceIn(low, high) else (low + high) / 2f
+-
+-    private companion object {
+-        const val PressRadius = 22f
+-    }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/MorphSession.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/MorphSession.kt
+deleted file mode 100644
+index 2d28795..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morph/liquid/MorphSession.kt
++++ /dev/null
+@@ -1,280 +0,0 @@
+-package me.spica27.spicamusic.addons.morph.liquid
+-
+-import android.content.Context
+-import android.graphics.Canvas
+-import android.graphics.RectF
+-import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.mutableLongStateOf
+-import androidx.compose.runtime.mutableStateOf
+-import androidx.compose.runtime.setValue
+-import me.spica27.spicamusic.addons.morph.engine.content.GlassMenuContent
+-import me.spica27.spicamusic.addons.morph.engine.content.GlassRow
+-import me.spica27.spicamusic.addons.morph.engine.motion.GlassJelly
+-import me.spica27.spicamusic.addons.morph.engine.motion.GlassMotion
+-import me.spica27.spicamusic.addons.morph.engine.motion.GlassSpring
+-import me.spica27.spicamusic.addons.morph.engine.motion.GlassSpringSpec
+-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
+-import kotlin.math.abs
+-import kotlin.math.max
+-import kotlin.math.min
+-
+-/**
+- * One open Morph menu. This is the original GlassMenuSession without the window overlay and the
+- * shader: the same layout, motion, scrolling, press plate and selection. The Compose layer reads
+- * [shown], [lobe] and [frame] every frame and draws the glass with the Backdrop library.
+- * All coordinates are pixels inside the host layer.
+- */
+-internal class MorphSession(
+-    val request: MorphRequest,
+-    context: Context,
+-    private val density: Float,
+-    windowWidth: Float,
+-    windowHeight: Float,
+-    insetTop: Float,
+-    insetBottom: Float,
+-    anchor: RectF,
+-    through: RectF?,
+-    val dark: Boolean,
+-    private val anchorNow: () -> RectF?,
+-) {
+-    private val settings = request.settings
+-    private val motion = GlassMotion()
+-    private val content = GlassMenuContent(context, density)
+-    val target = RectF()
+-    private val source = RectF(anchor)
+-    private val throughRect = RectF()
+-
+-    /** The menu shell, with the jelly stretch. */
+-    val shown = RectF()
+-
+-    /** The part of the button that is still outside the menu. */
+-    val lobe = RectF()
+-    val anchorWidth = max(anchor.width(), 1f)
+-    val anchorHeight = max(anchor.height(), 1f)
+-
+-    private val plateTop = GlassSpring(.25f, 8f)
+-    private val plateHeight = GlassSpring(.25f, 8f)
+-    private val plateAlpha = GlassSpring(.004f, .05f)
+-    private val jelly = GlassJelly()
+-    private val plateRect = RectF()
+-    private var plateVisible = false
+-    private var activeRow: GlassRow? = null
+-
+-    private var scroll = 0f
+-    private var maximumScroll = 0f
+-    private var touchStartX = 0f
+-    private var touchStartY = 0f
+-    private var touchStartScroll = 0f
+-    private var scrolling = false
+-    private var touchInside = false
+-    private var animating = true
+-    private var dismissOnUp = false
+-    private val availableWidth: Float
+-    private val maximumHeight: Float
+-    private val opensAbove: Boolean
+-    private val opensFromRight: Boolean
+-
+-    /** Changes every frame. Read it in a layout, graphicsLayer or draw block to follow the motion. */
+-    var frameTick by mutableLongStateOf(0L)
+-        private set
+-    var expanded by mutableStateOf(true)
+-        private set
+-
+-    /** Called when the highlighted row changes. */
+-    var haptic: (() -> Unit)? = null
+-
+-    val frame get() = motion.frame
+-    val speed: Float get() = settings.speed
+-
+-    init {
+-        val margin = 16f * density
+-        availableWidth = windowWidth - margin * 2f
+-        content.dark = dark
+-        content.setItems(request.items, request.menuWidth, availableWidth)
+-        throughRect.set(through ?: source)
+-
+-        val top = insetTop
+-        val bottom = windowHeight - insetBottom
+-        maximumHeight = bottom - top - margin
+-        val height = min(content.height, maximumHeight)
+-        maximumScroll = max(content.height - height, 0f)
+-        val width = content.width
+-        val alignment = request.alignment
+-        opensFromRight = alignment == "end" || alignment == "auto" && throughRect.centerX() > windowWidth / 2f
+-        val left = when {
+-            alignment == "center" -> throughRect.centerX() - width / 2f
+-            opensFromRight -> source.right - width
+-            else -> source.left
+-        }.coerceIn(margin, max(windowWidth - width - margin, margin))
+-        val roomBelow = bottom - source.top
+-        val roomAbove = source.bottom - top
+-        opensAbove = roomBelow < height && roomAbove > roomBelow
+-        val menuTop = (if (opensAbove) source.bottom - height else source.top)
+-            .coerceIn(top, max(bottom - height, top))
+-        target.set(left, menuTop, left + width, menuTop + height)
+-
+-        motion.initialize(
+-            source, target, CornerRadius * density, density, throughRect, settings.followsPress, settings.tuning,
+-        )
+-        motion.retarget(true)
+-        plateAlpha.reset(0f)
+-        plateTop.reset(0f)
+-        plateHeight.reset(0f)
+-        refresh()
+-    }
+-
+-    /** Corner radius of the menu shell in pixels. */
+-    fun shellRadius(): Float = min(frame.radiusX, frame.radiusY)
+-
+-    fun requestClose() {
+-        if (expanded) close()
+-    }
+-
+-    private fun close() {
+-        expanded = false
+-        animating = true
+-        plateVisible = false
+-        plateAlpha.target(0f, PlateFade)
+-        jelly.release()
+-        anchorNow()?.let { source.set(it) }
+-        motion.updateSource(source, if (throughRect.isEmpty) source else throughRect)
+-        motion.retarget(false)
+-    }
+-
+-    /** Advances everything. Returns true when the menu is closed and the animation is finished. */
+-    fun tick(seconds: Float): Boolean {
+-        val settled = if (animating) motion.advanceBy(seconds) else true
+-        if (settled) animating = false
+-        plateTop.advance(seconds)
+-        plateHeight.advance(seconds)
+-        plateAlpha.advance(seconds)
+-        jelly.advance(seconds)
+-        refresh()
+-        frameTick++
+-        return settled && !expanded
+-    }
+-
+-    private fun refresh() {
+-        shown.set(motion.frame.bounds)
+-        jelly.deformMenu(
+-            shown, if (opensFromRight) -1f else 1f, if (opensAbove) -1f else 1f, density, settings.jelly,
+-        )
+-        lobe.set(motion.frame.sourceLobe)
+-    }
+-
+-    /**
+-     * Draws the plate and the rows into [canvas], sized like [shown]. The content is laid out in
+-     * the size of the final menu and scaled to the shell, like the original.
+-     */
+-    fun drawMenu(canvas: Canvas) {
+-        val frame = motion.frame
+-        val width = shown.width()
+-        val height = shown.height()
+-        val scaleX = width / max(target.width(), 1f)
+-        val scaleY = height / max(target.height(), 1f)
+-        val zoom = frame.contentZoom
+-        canvas.save()
+-        canvas.translate(width * .5f * (1f - zoom), height * .5f * (1f - zoom))
+-        canvas.scale(scaleX * zoom, scaleY * zoom)
+-        if (plateAlpha.value > .001f) {
+-            updatePlateRect()
+-            content.drawPlate(
+-                canvas, plateRect, plateAlpha.value, jelly.lightPositionX - target.left, settings.plate, 1f,
+-            )
+-        }
+-        content.draw(canvas, scroll)
+-        canvas.restore()
+-    }
+-
+-    private fun updatePlateRect() {
+-        val top = plateTop.value - scroll
+-        plateRect.set(PlateInset * density, top, target.width() - PlateInset * density, top + plateHeight.value)
+-    }
+-
+-    fun onDown(x: Float, y: Float) {
+-        if (!expanded) return
+-        touchInside = target.contains(x, y)
+-        dismissOnUp = !touchInside
+-        touchStartX = x
+-        touchStartY = y
+-        touchStartScroll = scroll
+-        scrolling = false
+-        if (touchInside) {
+-            jelly.down(x, y)
+-            highlight(rowFor(x, y), immediate = true)
+-        }
+-    }
+-
+-    fun onMove(x: Float, y: Float) {
+-        if (!expanded || !touchInside) return
+-        val dy = y - touchStartY
+-        if (maximumScroll > 0f && (scrolling || abs(dy) > 10f * density)) {
+-            if (!scrolling) {
+-                highlight(null, immediate = false)
+-                jelly.releaseDrag()
+-            }
+-            scrolling = true
+-            scroll = (touchStartScroll - dy).coerceIn(0f, maximumScroll)
+-            return
+-        }
+-        jelly.move(x, y)
+-        highlight(rowFor(x, y), immediate = false)
+-    }
+-
+-    fun onUp(x: Float, y: Float) {
+-        if (!expanded) return
+-        jelly.release()
+-        val localX = x - target.left
+-        val localY = y - target.top + scroll
+-        val action = content.actionAt(localX, localY)
+-        val row = content.rowAt(localX, localY)
+-        when {
+-            dismissOnUp -> requestClose()
+-            action != null && !scrolling -> selectItem(action)
+-            row != null && !scrolling -> selectItem(row.item)
+-            else -> highlight(null, immediate = false)
+-        }
+-    }
+-
+-    fun onCancel() {
+-        jelly.release()
+-        highlight(null, immediate = false)
+-    }
+-
+-    private fun rowFor(x: Float, y: Float): GlassRow? =
+-        content.nearestRow(x - target.left, y - target.top + scroll, ScrubSlack * density)
+-
+-    private fun highlight(row: GlassRow?, immediate: Boolean) {
+-        if (row === activeRow) return
+-        val hadRow = activeRow != null
+-        activeRow = row
+-        if (row == null) {
+-            plateVisible = false
+-            plateAlpha.target(0f, PlateFade)
+-        } else {
+-            if (!plateVisible && !hadRow) {
+-                plateTop.reset(row.rect.top)
+-                plateHeight.reset(row.rect.height())
+-            } else {
+-                plateTop.target(row.rect.top, PlateSlide)
+-                plateHeight.target(row.rect.height(), PlateSlide)
+-                haptic?.invoke()
+-            }
+-            plateVisible = true
+-            if (immediate) plateAlpha.reset(1f) else plateAlpha.target(1f, PlateFade)
+-        }
+-    }
+-
+-    private fun selectItem(item: GlassMenuItemRecord) {
+-        request.onSelect(item)
+-        if (item.keepOpen) highlight(null, immediate = false) else requestClose()
+-    }
+-
+-    private companion object {
+-        const val CornerRadius = 34f
+-        const val PlateInset = 8f
+-        const val ScrubSlack = 24f
+-        val PlateSlide = GlassSpringSpec(.85f, .13f)
+-        val PlateFade = GlassSpringSpec(1f, .14f)
+-    }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 89167ee..d0000b8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -424,7 +424,7 @@ fun MusicPage(
+     val originalSongs = remember(allSongs, songSortMode) { allSongs.sortedWith(songSortMode.comparator) }
+     val originalAlbums = remember(albums, albumSortMode) { albums.sortedWith(albumSortMode.comparator) }
+     val originalArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
+-    // Add-on hook (Main screen UI + Morph): its own sort orders. Null keeps the original ones.
++    // Add-on hook (Main screen UI): its own sort orders. Null keeps the original ones.
+     val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
+     val songsStyle = rememberSongsStyle()
+     val albumsStyle = rememberAlbumsStyle()
+diff --git a/app/src/main/res/values/strings_morph.xml b/app/src/main/res/values/strings_morph.xml
+deleted file mode 100644
+index 566377b..0000000
+--- a/app/src/main/res/values/strings_morph.xml
++++ /dev/null
+@@ -1,20 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<resources>
+-  <string name="lm_title">Liquid Morph</string>
+-  <string name="lm_group_general">Motion</string>
+-  <string name="lm_group_open">Opening (button shrinks)</string>
+-  <string name="lm_group_close">Closing (menu is absorbed)</string>
+-  <string name="lm_speed">Speed</string>
+-  <string name="lm_jelly">Jelly (press and drag stretch)</string>
+-  <string name="lm_plate">Press highlight strength</string>
+-  <string name="lm_shrink_scale">Button shrink size</string>
+-  <string name="lm_shrink_duration">Opening time</string>
+-  <string name="lm_shrink_damping">Opening damping (0 = automatic)</string>
+-  <string name="lm_absorb_duration">Closing time</string>
+-  <string name="lm_absorb_damping">Closing damping</string>
+-  <string name="lm_origin">Menu grows out of</string>
+-  <string name="lm_origin_trigger">Button</string>
+-  <string name="lm_origin_press">Finger</string>
+-  <string name="lm_origin_icon">Icon</string>
+-  <string name="lm_origin_hint">The glass look (blur, lens, highlight, shadow) comes from the Liquid glass v2 look page.</string>
+-</resources>
+diff --git a/app/src/main/res/values/strings_morph_try.xml b/app/src/main/res/values/strings_morph_try.xml
+deleted file mode 100644
+index 5cd8278..0000000
+--- a/app/src/main/res/values/strings_morph_try.xml
++++ /dev/null
+@@ -1,16 +0,0 @@
+-<?xml version="1.0" encoding="utf-8"?>
+-<resources>
+-  <string name="lm_try_hint">Try it here: tap a button. The menu grows out of the button, the finger or the icon, as chosen below.</string>
+-  <string name="lm_try_button">Open menu</string>
+-  <string name="lm_try_selected">Selected: %1$s</string>
+-  <string name="lm_try_heading">Sort by</string>
+-  <string name="lm_try_title_row">Title</string>
+-  <string name="lm_try_artist">Artist</string>
+-  <string name="lm_try_album">Album</string>
+-  <string name="lm_try_more">More options</string>
+-  <string name="lm_try_more_sub">Opens a sub menu</string>
+-  <string name="lm_try_delete">Delete</string>
+-  <string name="lm_try_play">Play</string>
+-  <string name="lm_try_queue">Queue</string>
+-  <string name="lm_try_share">Share</string>
+-</resources>
