@@ -28,13 +28,6 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - Transport glyphs and their animations, and the player open / close motion and
   layout, in `app/src/main/java/me/spica27/spicamusic/addons/player/`, modified in 2026.
 
-## Glass menu (Morph)
-
-- Source: https://github.com/rit3zh/expo-glass-custom-menu
-- Used in `app/src/main/java/me/spica27/spicamusic/addons/morph/engine/`.
-  The Android module was copied with only the Expo and React Native glue removed.
-- License: MIT. The notice is in `app/src/main/assets/license/mit-expo-glass-menu.txt`.
-
 ## Shapes (continuous rounded corners)
 
 - Source: https://github.com/Kyant0/Shapes

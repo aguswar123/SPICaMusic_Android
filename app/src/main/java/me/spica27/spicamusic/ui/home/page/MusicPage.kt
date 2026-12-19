@@ -424,7 +424,7 @@ fun MusicPage(
     val originalSongs = remember(allSongs, songSortMode) { allSongs.sortedWith(songSortMode.comparator) }
     val originalAlbums = remember(albums, albumSortMode) { albums.sortedWith(albumSortMode.comparator) }
     val originalArtists = remember(artists, artistSortMode) { artists.sortedWith(artistSortMode.comparator) }
-    // Add-on hook (Main screen UI + Morph): its own sort orders. Null keeps the original ones.
+    // Add-on hook (Main screen UI): its own sort orders. Null keeps the original ones.
     val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
     val songsStyle = rememberSongsStyle()
     val albumsStyle = rememberAlbumsStyle()

@@ -70,7 +70,6 @@ import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.core.rememberAddonManager
-import me.spica27.spicamusic.addons.morph.engine.records.GlassMenuItemRecord
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutSectionCard
@@ -181,11 +180,11 @@ private fun AddonBottomBar() {
     val dotsItems =
         remember(settingsLabel, playlistLabel, showPlaylistMenu) {
             listOfNotNull(
-                if (showPlaylistMenu) GlassMenuItemRecord(id = "playlist", title = playlistLabel) else null,
-                GlassMenuItemRecord(id = "settings", title = settingsLabel),
+                if (showPlaylistMenu) BarMenuItem(id = "playlist", title = playlistLabel) else null,
+                BarMenuItem(id = "settings", title = settingsLabel),
             )
         }
-    val noItems = remember { emptyList<GlassMenuItemRecord>() }
+    val noItems = remember { emptyList<BarMenuItem>() }
 
     Row(
         Modifier
@@ -314,6 +313,13 @@ private fun LiquidBarCircle(
     }
 }
 
+/** One row of a dropdown menu of the bar. */
+private class BarMenuItem(
+    val id: String,
+    val title: String,
+    val checked: Boolean? = null,
+)
+
 @Composable
 private fun BarCircle(
     size: Dp,
@@ -321,7 +327,7 @@ private fun BarCircle(
     @DrawableRes icon: Int,
     label: String,
     iconSize: Dp,
-    items: List<GlassMenuItemRecord>,
+    items: List<BarMenuItem>,
     onSelect: (String) -> Unit,
     onClick: (() -> Unit)?,
 ) {
@@ -392,7 +398,7 @@ private fun LibraryCell(
     selectedBg: Color,
     iconSize: Dp,
     dim: Color,
-    items: List<GlassMenuItemRecord>,
+    items: List<BarMenuItem>,
     onSelect: (String) -> Unit,
 ) {
     val label = stringResource(R.string.bbar_library)

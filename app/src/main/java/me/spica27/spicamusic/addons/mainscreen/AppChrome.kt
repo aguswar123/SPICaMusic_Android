@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.mainscreen
 
-import me.spica27.spicamusic.addons.morph.liquid.LiquidMorphHost
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
 import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
 import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
@@ -190,7 +189,7 @@ fun AddonAppChrome(
     // The top bar is only on the main screen for now.
     val topShown = shown && route is HomeRoute
 
-    LiquidMorphHost(modifier) {
+    Box(modifier) {
         // The full player is opaque from edge to edge. While it is up, the pages and bars under it
         // are not drawn, so their blur and glass cost no GPU time. They stay composed and current.
         Box(Modifier.fillMaxSize().drawWithContent { if (!mochy.coversScreen) drawContent() }) {

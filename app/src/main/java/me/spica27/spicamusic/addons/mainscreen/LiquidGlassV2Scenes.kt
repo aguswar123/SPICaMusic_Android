@@ -1,7 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.LensBlur
 import androidx.compose.material.icons.filled.SmartButton
 import androidx.compose.material.icons.filled.Tab
@@ -30,7 +29,6 @@ private fun GlassCard.icon() =
         GlassCard.Toggle -> Icons.Default.ToggleOn
         GlassCard.Slider -> Icons.Default.Tune
         GlassCard.Tabs -> Icons.Default.Tab
-        GlassCard.Morph -> Icons.Default.Animation
     }
 
 /** Section shown in the Main screen UI menu. Opens the Liquid glass v2 list. */

@@ -30,10 +30,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.addons.morph.MorphOriginChips
-import me.spica27.spicamusic.addons.morph.MorphOriginKey
-import me.spica27.spicamusic.addons.morph.MorphOriginTrigger
-import me.spica27.spicamusic.addons.morph.MorphTryStage
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import org.koin.compose.koinInject
@@ -56,7 +52,6 @@ internal enum class GlassCard(
     Toggle(R.string.lg_toggle_title, stringPreferencesKey("liquid_toggle_accent")),
     Slider(R.string.lg_slider_title, stringPreferencesKey("liquid_slider_accent")),
     Tabs(R.string.lg_tabs_title, stringPreferencesKey("liquid_tabs_accent")),
-    Morph(R.string.lm_title),
 }
 
 internal const val GlassAccentIos = "ios"
@@ -78,9 +73,6 @@ internal enum class GlassGroup(
     ToggleGroup(GlassCard.Toggle),
     SliderGroup(GlassCard.Slider),
     TabsGroup(GlassCard.Tabs),
-    MorphGeneral(GlassCard.Morph, R.string.lm_group_general),
-    MorphOpen(GlassCard.Morph, R.string.lm_group_open),
-    MorphClose(GlassCard.Morph, R.string.lm_group_close),
 }
 
 internal enum class GlassOpt(
@@ -165,17 +157,6 @@ internal enum class GlassOpt(
     TabsGlowOn("tabs_glow_on", GlassGroup.TabsGroup, R.string.lg_tabs_glow_on, 0f, 1f, 1f),
     TabsGlowStrength("tabs_glow_strength", GlassGroup.TabsGroup, R.string.lg_tabs_glow_strength, 0f, 300f, 100f, "%"),
     TabsGlowSize("tabs_glow_size", GlassGroup.TabsGroup, R.string.lg_tabs_glow_size, 50f, 300f, 150f, "%"),
-
-    // Liquid Morph. Defaults equal the original Morph defaults (1x speed, shrink .25 / .21 s, absorb .35 s / .8).
-    MorphSpeed("morph_speed", GlassGroup.MorphGeneral, R.string.lm_speed, 25f, 300f, 100f, "%"),
-    MorphJelly("morph_jelly", GlassGroup.MorphGeneral, R.string.lm_jelly, 0f, 200f, 100f, "%"),
-    MorphPlate("morph_plate", GlassGroup.MorphGeneral, R.string.lm_plate, 0f, 200f, 100f, "%"),
-    MorphShrinkScale("morph_shrink_scale", GlassGroup.MorphOpen, R.string.lm_shrink_scale, 5f, 100f, 25f, "%"),
-    MorphShrinkDuration("morph_shrink_duration", GlassGroup.MorphOpen, R.string.lm_shrink_duration, 20f, 1000f, 210f, "ms"),
-    // 0 = automatic (the original default: critically damped on close, .75 on open).
-    MorphShrinkDamping("morph_shrink_damping", GlassGroup.MorphOpen, R.string.lm_shrink_damping, 0f, 100f, 0f, "%"),
-    MorphAbsorbDuration("morph_absorb_duration", GlassGroup.MorphClose, R.string.lm_absorb_duration, 20f, 1000f, 350f, "ms"),
-    MorphAbsorbDamping("morph_absorb_damping", GlassGroup.MorphClose, R.string.lm_absorb_damping, 10f, 100f, 80f, "%"),
     ;
 
     val key = stringPreferencesKey("liquid_glass_$id")
@@ -233,10 +214,6 @@ internal fun GlassCardSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (card == GlassCard.Morph) {
-                MorphTryStage()
-                MorphOriginChips()
-            }
             if (accentKey != null) {
                 Text(stringResource(R.string.lg_accent), Modifier.padding(top = 8.dp))
                 Row(
@@ -276,7 +253,6 @@ internal fun GlassCardSection(
                         GlassOpt.entries.filter { it.group.card == card }.forEach { prefs.setFloat(it.key, it.default) }
                         if (card == GlassCard.Glass) prefs.setString(GlassHighlightStyleKey, GlassHighlightDefault)
                         if (accentKey != null) prefs.setString(accentKey, GlassAccentIos)
-                        if (card == GlassCard.Morph) prefs.setString(MorphOriginKey, MorphOriginTrigger)
                     }
                 },
             ) {
