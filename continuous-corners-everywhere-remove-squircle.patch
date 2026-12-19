@@ -1,0 +1,313 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BarShape.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BarShape.kt
+index 6f017e6..483f7b5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BarShape.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BarShape.kt
+@@ -1,51 +1,9 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
+-import me.spica27.spicamusic.addons.core.collectWarm
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.getValue
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.unit.Dp
+-import androidx.datastore.preferences.core.stringPreferencesKey
+ import com.kyant.shapes.RoundedCornerStyle
+ import com.kyant.shapes.RoundedRectangle
+-import me.spica27.spicamusic.core.preferences.PreferencesManager
+-import org.koin.compose.koinInject
+ 
+-/** Corner style shared by the mini player and the bottom bar. */
+-internal val CornerStyleKey = stringPreferencesKey("bottom_bar_corner_style")
+-
+-internal const val CornerContinuous = "continuous"
+-internal const val CornerCircular = "circular"
+-internal const val CornerSquircle = "squircle"
+-
+-@Composable
+-internal fun rememberCornerStyle(): String {
+-    val prefs = koinInject<PreferencesManager>()
+-    val style by prefs.getString(CornerStyleKey, CornerContinuous).collectWarm(CornerStyleKey.name, CornerContinuous)
+-    return style
+-}
+-
+-/**
+- * Continuous = Shapes library (G2 curve), Circular = normal rounded corners,
+- * Squircle = the older [SquircleShape] (uses [smooth]).
+- */
+-internal fun cornerShape(
+-    style: String,
+-    radius: Dp,
+-    smooth: Float,
+-): Shape =
+-    when (style) {
+-        CornerCircular -> RoundedRectangle(radius, RoundedCornerStyle.Circular)
+-        CornerSquircle -> SquircleShape(radius, smooth)
+-        else -> RoundedRectangle(radius, RoundedCornerStyle.Continuous)
+-    }
+-
+-/**
+- * Glass lens effects only accept rounded rectangles, so the custom squircle
+- * falls back to the continuous corner while glass is drawn.
+- */
+-internal fun glassSafeShape(
+-    style: String,
+-    radius: Dp,
+-    smooth: Float,
+-): Shape = cornerShape(if (style == CornerSquircle) CornerContinuous else style, radius, smooth)
++/** The one corner style of the mini player, bottom bar, top bar and player: Continuous (smooth, G2 curve). */
++internal fun continuousShape(radius: Dp): Shape = RoundedRectangle(radius, RoundedCornerStyle.Continuous)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index 147e7e2..cb873da 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -100,7 +100,6 @@ private enum class BarOpt(
+     Gap("gap", R.string.bbar_gap, 0f, 32f, 10f, "dp"),
+     LeftGap("left_gap", R.string.bbar_left_gap, 0f, 32f, 10f, "dp"),
+     Radius("radius", R.string.bbar_radius, 0f, 32f, 32f, "dp"),
+-    Squircle("squircle", R.string.bbar_squircle, 0f, 100f, 0f, "%"),
+     ;
+ 
+     val key = stringPreferencesKey("bottom_bar_$id")
+@@ -159,14 +158,10 @@ private fun AddonBottomBar() {
+     val h = v.getValue(BarOpt.Height).dp
+     val iconSize = v.getValue(BarOpt.Icon).dp
+     val radius = minOf(v.getValue(BarOpt.Radius), v.getValue(BarOpt.Height) / 2f)
+-    val smooth = v.getValue(BarOpt.Squircle) / 100f
+-    val cornerStyle = rememberCornerStyle()
+-    val pillShape = cornerShape(cornerStyle, radius.dp, smooth)
+-    val glassPillShape = glassSafeShape(cornerStyle, radius.dp, smooth)
++    val pillShape = continuousShape(radius.dp)
+     val cellH = h - 8.dp
+     val cellW = h * 1.1f
+-    val cellShape = cornerShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
+-    val glassCellShape = glassSafeShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
++    val cellShape = continuousShape(minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp)
+     val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
+     val dim = colors.onSurfaceVariant
+ 
+@@ -250,8 +245,8 @@ private fun AddonBottomBar() {
+                 width = cellW * 3 + 12.dp,
+                 barHeight = h,
+                 iconSize = iconSize,
+-                barShape = glassPillShape,
+-                indicatorShape = glassCellShape,
++                barShape = pillShape,
++                indicatorShape = cellShape,
+             )
+         } else Row(
+             Modifier
+@@ -452,24 +447,6 @@ internal fun BottomBarSettingsCard() {
+             },
+         )
+         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+-            val cornerStyle = rememberCornerStyle()
+-            Text(stringResource(R.string.bbar_corner_style))
+-            Row(
+-                Modifier.horizontalScroll(rememberScrollState()),
+-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+-            ) {
+-                listOf(
+-                    CornerContinuous to R.string.bbar_style_continuous,
+-                    CornerCircular to R.string.bbar_style_circular,
+-                    CornerSquircle to R.string.bbar_style_squircle,
+-                ).forEach { (id, res) ->
+-                    FilterChip(
+-                        selected = cornerStyle == id,
+-                        onClick = { scope.launch { prefs.setString(CornerStyleKey, id) } },
+-                        label = { Text(stringResource(res)) },
+-                    )
+-                }
+-            }
+             BarOpt.entries.forEach { opt ->
+                 key(opt) {
+                     var drag by remember { mutableStateOf<Float?>(null) }
+@@ -495,7 +472,6 @@ internal fun BottomBarSettingsCard() {
+                 onClick = {
+                     scope.launch {
+                         BarOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
+-                        prefs.setString(CornerStyleKey, CornerContinuous)
+                     }
+                 },
+             ) { Text(stringResource(R.string.bbar_reset)) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index c64d1a9..fa290fd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -53,11 +53,9 @@ private enum class MiniOpt(
+     Side("side", R.string.mini_side, 0f, 32f, 16f, "dp"),
+     Bottom("bottom", R.string.mini_bottom, 0f, 80f, 20f, "dp"),
+     Radius("radius", R.string.mini_radius, 0f, 100f, 30f, "dp"),
+-    Squircle("squircle", R.string.mini_squircle, 0f, 100f, 60f, "%"),
+     Padding("padding", R.string.mini_padding, 6f, 24f, 16f, "dp"),
+     Art("art", R.string.mini_art, 32f, 64f, 42f, "dp"),
+     ArtRadius("art_radius", R.string.mini_art_radius, 0f, 32f, 10f, "dp"),
+-    ArtSquircle("art_squircle", R.string.mini_art_squircle, 0f, 100f, 60f, "%"),
+     Title("title", R.string.mini_title, 13f, 22f, 16f, "sp"),
+     Icon("icon", R.string.mini_icon, 18f, 34f, 24f, "dp"),
+     NextSize("next_size", R.string.mini_next_size, 50f, 150f, 100f, "%"),
+@@ -80,42 +78,6 @@ private fun miniValues(): Map<MiniOpt, Float> {
+     }
+ }
+ 
+-/** Rounded rectangle with superellipse corners. smooth = 0 gives normal round corners. */
+-internal data class SquircleShape(val radius: Dp, val smooth: Float) : Shape {
+-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+-        val w = size.width
+-        val h = size.height
+-        val r = with(density) { radius.toPx() }
+-        val ry = minOf(r * (1f + 0.6f * smooth), w / 2f, h / 2f)
+-        // Past half the height, the ends stretch sideways.
+-        val rx = minOf(w / 2f, ry + maxOf(0f, r - h / 2f))
+-        val e = 2f / (2f + 2f * smooth)
+-        val path = Path()
+-        for (corner in 0..3) {
+-            for (i in 0..24) {
+-                val t = i * (PI.toFloat() / 48f)
+-                val c = cos(t).coerceAtLeast(0f).pow(e)
+-                val s = sin(t).coerceAtLeast(0f).pow(e)
+-                val x = when (corner) {
+-                    0 -> w - rx + rx * s
+-                    1 -> w - rx + rx * c
+-                    2 -> rx - rx * s
+-                    else -> rx - rx * c
+-                }
+-                val y = when (corner) {
+-                    0 -> ry - ry * c
+-                    1 -> h - ry + ry * s
+-                    2 -> h - ry + ry * c
+-                    else -> ry - ry * s
+-                }
+-                if (corner == 0 && i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+-            }
+-        }
+-        path.close()
+-        return Outline.Generic(path)
+-    }
+-}
+-
+ /** Tap or pull up opens the Mochy style player, a sideways swipe skips. */
+ @Composable
+ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+@@ -128,7 +90,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+     val item by player.currentMediaItem.collectAsStateWithLifecycle()
+     val playing by player.isPlaying.collectAsStateWithLifecycle()
+     val colors = MaterialTheme.colorScheme
+-    val cornerStyle = rememberCornerStyle()
++    val shape = continuousShape(dp(MiniOpt.Radius))
+     val outline = dp(MiniOpt.Outline)
+     val title = v.getValue(MiniOpt.Title)
+     val icon = dp(MiniOpt.Icon)
+@@ -138,11 +100,6 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+     val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
+     val glass = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+     val look = if (glass) rememberGlassLook() else null
+-    val shape = if (glass) {
+-        glassSafeShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
+-    } else {
+-        cornerShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
+-    }
+ 
+     // The full player grows out of these parts.
+     val mochy = LocalMochyPlayer.current
+@@ -205,7 +162,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+                 Modifier
+                     .size(dp(MiniOpt.Art))
+                     .reportBounds { mochy?.art = it }
+-                    .clip(SquircleShape(dp(MiniOpt.ArtRadius), v.getValue(MiniOpt.ArtSquircle) / 100f)),
++                    .clip(continuousShape(dp(MiniOpt.ArtRadius))),
+         )
+         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+             Text(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+index c4e3e5a..3aef1ed 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+@@ -12,7 +12,6 @@ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.gestures.detectTapGestures
+ import androidx.compose.foundation.gestures.detectVerticalDragGestures
+ import androidx.compose.foundation.layout.*
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.VolumeDown
+ import androidx.compose.material.icons.automirrored.filled.VolumeUp
+@@ -35,7 +34,10 @@ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.Outline
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.TransformOrigin
++import androidx.compose.ui.graphics.drawOutline
+ import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.graphics.drawscope.translate
++import me.spica27.spicamusic.addons.mainscreen.continuousShape
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.lerp
+ import androidx.compose.ui.graphics.vector.ImageVector
+@@ -260,7 +262,7 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
+                         Modifier
+                             .at { lerp(miniArt, fullArt, p()) }
+                             .graphicsLayer {
+-                                shape = RoundedCornerShape(lerp(state.artRadius, artRadius, p()))
++                                shape = continuousShape(lerp(state.artRadius, artRadius, p()).toDp())
+                                 clip = true
+                             }.drawWithContent {
+                                 drawContent()
+@@ -268,13 +270,15 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
+                                 val line = layout[PlayerOpt.ArtLine] * u * p()
+                                 if (line > 0f) {
+                                     val radius = (lerp(state.artRadius, artRadius, p()) - line / 2f).coerceAtLeast(0f)
+-                                    drawRoundRect(
+-                                        color = Color.White.copy(alpha = layout[PlayerOpt.ArtLineAlpha] / 100f),
+-                                        topLeft = Offset(line / 2f, line / 2f),
+-                                        size = Size(size.width - line, size.height - line),
+-                                        cornerRadius = CornerRadius(radius),
+-                                        style = Stroke(line),
+-                                    )
++                                    val ring = continuousShape(radius.toDp())
++                                        .createOutline(Size(size.width - line, size.height - line), layoutDirection, this)
++                                    translate(line / 2f, line / 2f) {
++                                        drawOutline(
++                                            outline = ring,
++                                            color = Color.White.copy(alpha = layout[PlayerOpt.ArtLineAlpha] / 100f),
++                                            style = Stroke(line),
++                                        )
++                                    }
+                                 }
+                             },
+                 )
+@@ -460,7 +464,7 @@ private fun FullControls(
+         Box(
+             Modifier
+                 .at { Rect(left, top, left + size, top + size) }
+-                .clip(RoundedCornerShape(dpOf(radius)))
++                .clip(continuousShape(dpOf(radius)))
+                 .background(Color.White.copy(alpha = 0.12f))
+                 .clickable(onClick = onClick),
+             contentAlignment = Alignment.Center,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+index 9e23652..11dbc1a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
+ import android.os.Build
+ import androidx.compose.foundation.layout.Box
+ import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
++import me.spica27.spicamusic.addons.mainscreen.continuousShape
+ import me.spica27.spicamusic.addons.mainscreen.GlassOpt
+ import me.spica27.spicamusic.addons.mainscreen.LocalGlassBackdrop
+ import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.statusBarsPadding
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.Sort
+ import androidx.compose.material.icons.filled.Add
+@@ -243,7 +243,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+ 
+     val h = v.getValue(TopOpt.Height).dp
+     val top = v.getValue(TopOpt.TopGap).dp
+-    val shape = RoundedCornerShape((10f + (v.getValue(TopOpt.Height) / 2f - 10f) * v.getValue(TopOpt.Round) / 100f).dp)
++    val shape = continuousShape((10f + (v.getValue(TopOpt.Height) / 2f - 10f) * v.getValue(TopOpt.Round) / 100f).dp)
+     val dur = v.getValue(TopOpt.Time).toInt()
+     val iconSize = v.getValue(TopOpt.Icon).dp
+ 
