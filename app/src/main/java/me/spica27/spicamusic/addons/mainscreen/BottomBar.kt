@@ -100,7 +100,6 @@ private enum class BarOpt(
     Gap("gap", R.string.bbar_gap, 0f, 32f, 10f, "dp"),
     LeftGap("left_gap", R.string.bbar_left_gap, 0f, 32f, 10f, "dp"),
     Radius("radius", R.string.bbar_radius, 0f, 32f, 32f, "dp"),
-    Squircle("squircle", R.string.bbar_squircle, 0f, 100f, 0f, "%"),
     ;
 
     val key = stringPreferencesKey("bottom_bar_$id")
@@ -159,14 +158,10 @@ private fun AddonBottomBar() {
     val h = v.getValue(BarOpt.Height).dp
     val iconSize = v.getValue(BarOpt.Icon).dp
     val radius = minOf(v.getValue(BarOpt.Radius), v.getValue(BarOpt.Height) / 2f)
-    val smooth = v.getValue(BarOpt.Squircle) / 100f
-    val cornerStyle = rememberCornerStyle()
-    val pillShape = cornerShape(cornerStyle, radius.dp, smooth)
-    val glassPillShape = glassSafeShape(cornerStyle, radius.dp, smooth)
+    val pillShape = continuousShape(radius.dp)
     val cellH = h - 8.dp
     val cellW = h * 1.1f
-    val cellShape = cornerShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
-    val glassCellShape = glassSafeShape(cornerStyle, minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp, smooth)
+    val cellShape = continuousShape(minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp)
     val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
     val dim = colors.onSurfaceVariant
 
@@ -250,8 +245,8 @@ private fun AddonBottomBar() {
                 width = cellW * 3 + 12.dp,
                 barHeight = h,
                 iconSize = iconSize,
-                barShape = glassPillShape,
-                indicatorShape = glassCellShape,
+                barShape = pillShape,
+                indicatorShape = cellShape,
             )
         } else Row(
             Modifier
@@ -452,24 +447,6 @@ internal fun BottomBarSettingsCard() {
             },
         )
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-            val cornerStyle = rememberCornerStyle()
-            Text(stringResource(R.string.bbar_corner_style))
-            Row(
-                Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf(
-                    CornerContinuous to R.string.bbar_style_continuous,
-                    CornerCircular to R.string.bbar_style_circular,
-                    CornerSquircle to R.string.bbar_style_squircle,
-                ).forEach { (id, res) ->
-                    FilterChip(
-                        selected = cornerStyle == id,
-                        onClick = { scope.launch { prefs.setString(CornerStyleKey, id) } },
-                        label = { Text(stringResource(res)) },
-                    )
-                }
-            }
             BarOpt.entries.forEach { opt ->
                 key(opt) {
                     var drag by remember { mutableStateOf<Float?>(null) }
@@ -495,7 +472,6 @@ internal fun BottomBarSettingsCard() {
                 onClick = {
                     scope.launch {
                         BarOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
-                        prefs.setString(CornerStyleKey, CornerContinuous)
                     }
                 },
             ) { Text(stringResource(R.string.bbar_reset)) }

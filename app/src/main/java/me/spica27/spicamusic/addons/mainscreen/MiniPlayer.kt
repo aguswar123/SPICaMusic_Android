@@ -53,11 +53,9 @@ private enum class MiniOpt(
     Side("side", R.string.mini_side, 0f, 32f, 16f, "dp"),
     Bottom("bottom", R.string.mini_bottom, 0f, 80f, 20f, "dp"),
     Radius("radius", R.string.mini_radius, 0f, 100f, 30f, "dp"),
-    Squircle("squircle", R.string.mini_squircle, 0f, 100f, 60f, "%"),
     Padding("padding", R.string.mini_padding, 6f, 24f, 16f, "dp"),
     Art("art", R.string.mini_art, 32f, 64f, 42f, "dp"),
     ArtRadius("art_radius", R.string.mini_art_radius, 0f, 32f, 10f, "dp"),
-    ArtSquircle("art_squircle", R.string.mini_art_squircle, 0f, 100f, 60f, "%"),
     Title("title", R.string.mini_title, 13f, 22f, 16f, "sp"),
     Icon("icon", R.string.mini_icon, 18f, 34f, 24f, "dp"),
     NextSize("next_size", R.string.mini_next_size, 50f, 150f, 100f, "%"),
@@ -80,42 +78,6 @@ private fun miniValues(): Map<MiniOpt, Float> {
     }
 }
 
-/** Rounded rectangle with superellipse corners. smooth = 0 gives normal round corners. */
-internal data class SquircleShape(val radius: Dp, val smooth: Float) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val w = size.width
-        val h = size.height
-        val r = with(density) { radius.toPx() }
-        val ry = minOf(r * (1f + 0.6f * smooth), w / 2f, h / 2f)
-        // Past half the height, the ends stretch sideways.
-        val rx = minOf(w / 2f, ry + maxOf(0f, r - h / 2f))
-        val e = 2f / (2f + 2f * smooth)
-        val path = Path()
-        for (corner in 0..3) {
-            for (i in 0..24) {
-                val t = i * (PI.toFloat() / 48f)
-                val c = cos(t).coerceAtLeast(0f).pow(e)
-                val s = sin(t).coerceAtLeast(0f).pow(e)
-                val x = when (corner) {
-                    0 -> w - rx + rx * s
-                    1 -> w - rx + rx * c
-                    2 -> rx - rx * s
-                    else -> rx - rx * c
-                }
-                val y = when (corner) {
-                    0 -> ry - ry * c
-                    1 -> h - ry + ry * s
-                    2 -> h - ry + ry * c
-                    else -> ry - ry * s
-                }
-                if (corner == 0 && i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
-        }
-        path.close()
-        return Outline.Generic(path)
-    }
-}
-
 /** Tap or pull up opens the Mochy style player, a sideways swipe skips. */
 @Composable
 internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
@@ -128,7 +90,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val playing by player.isPlaying.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
-    val cornerStyle = rememberCornerStyle()
+    val shape = continuousShape(dp(MiniOpt.Radius))
     val outline = dp(MiniOpt.Outline)
     val title = v.getValue(MiniOpt.Title)
     val icon = dp(MiniOpt.Icon)
@@ -138,11 +100,6 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     val lgOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
     val glass = lgOn && glassBackdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     val look = if (glass) rememberGlassLook() else null
-    val shape = if (glass) {
-        glassSafeShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
-    } else {
-        cornerShape(cornerStyle, dp(MiniOpt.Radius), v.getValue(MiniOpt.Squircle) / 100f)
-    }
 
     // The full player grows out of these parts.
     val mochy = LocalMochyPlayer.current
@@ -205,7 +162,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                 Modifier
                     .size(dp(MiniOpt.Art))
                     .reportBounds { mochy?.art = it }
-                    .clip(SquircleShape(dp(MiniOpt.ArtRadius), v.getValue(MiniOpt.ArtSquircle) / 100f)),
+                    .clip(continuousShape(dp(MiniOpt.ArtRadius))),
         )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(

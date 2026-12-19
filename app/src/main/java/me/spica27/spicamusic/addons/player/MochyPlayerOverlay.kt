@@ -12,7 +12,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -35,7 +34,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -260,7 +262,7 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                         Modifier
                             .at { lerp(miniArt, fullArt, p()) }
                             .graphicsLayer {
-                                shape = RoundedCornerShape(lerp(state.artRadius, artRadius, p()))
+                                shape = continuousShape(lerp(state.artRadius, artRadius, p()).toDp())
                                 clip = true
                             }.drawWithContent {
                                 drawContent()
@@ -268,13 +270,15 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                                 val line = layout[PlayerOpt.ArtLine] * u * p()
                                 if (line > 0f) {
                                     val radius = (lerp(state.artRadius, artRadius, p()) - line / 2f).coerceAtLeast(0f)
-                                    drawRoundRect(
-                                        color = Color.White.copy(alpha = layout[PlayerOpt.ArtLineAlpha] / 100f),
-                                        topLeft = Offset(line / 2f, line / 2f),
-                                        size = Size(size.width - line, size.height - line),
-                                        cornerRadius = CornerRadius(radius),
-                                        style = Stroke(line),
-                                    )
+                                    val ring = continuousShape(radius.toDp())
+                                        .createOutline(Size(size.width - line, size.height - line), layoutDirection, this)
+                                    translate(line / 2f, line / 2f) {
+                                        drawOutline(
+                                            outline = ring,
+                                            color = Color.White.copy(alpha = layout[PlayerOpt.ArtLineAlpha] / 100f),
+                                            style = Stroke(line),
+                                        )
+                                    }
                                 }
                             },
                 )
@@ -460,7 +464,7 @@ private fun FullControls(
         Box(
             Modifier
                 .at { Rect(left, top, left + size, top + size) }
-                .clip(RoundedCornerShape(dpOf(radius)))
+                .clip(continuousShape(dpOf(radius)))
                 .background(Color.White.copy(alpha = 0.12f))
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,

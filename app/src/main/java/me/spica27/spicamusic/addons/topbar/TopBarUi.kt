@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import android.os.Build
 import androidx.compose.foundation.layout.Box
 import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
+import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import me.spica27.spicamusic.addons.mainscreen.GlassOpt
 import me.spica27.spicamusic.addons.mainscreen.LocalGlassBackdrop
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
@@ -38,7 +39,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
@@ -243,7 +243,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
 
     val h = v.getValue(TopOpt.Height).dp
     val top = v.getValue(TopOpt.TopGap).dp
-    val shape = RoundedCornerShape((10f + (v.getValue(TopOpt.Height) / 2f - 10f) * v.getValue(TopOpt.Round) / 100f).dp)
+    val shape = continuousShape((10f + (v.getValue(TopOpt.Height) / 2f - 10f) * v.getValue(TopOpt.Round) / 100f).dp)
     val dur = v.getValue(TopOpt.Time).toInt()
     val iconSize = v.getValue(TopOpt.Icon).dp
 
