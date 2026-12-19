@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="lm_try_hint">Try it here: tap a button. The menu grows out of the button, the finger or the icon, as chosen below.</string>
+  <string name="lm_try_button">Open menu</string>
+  <string name="lm_try_selected">Selected: %1$s</string>
+  <string name="lm_try_heading">Sort by</string>
+  <string name="lm_try_title_row">Title</string>
+  <string name="lm_try_artist">Artist</string>
+  <string name="lm_try_album">Album</string>
+  <string name="lm_try_more">More options</string>
+  <string name="lm_try_more_sub">Opens a sub menu</string>
+  <string name="lm_try_delete">Delete</string>
+  <string name="lm_try_play">Play</string>
+  <string name="lm_try_queue">Queue</string>
+  <string name="lm_try_share">Share</string>
+</resources>

@@ -33,6 +33,7 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.morph.MorphOriginChips
 import me.spica27.spicamusic.addons.morph.MorphOriginKey
 import me.spica27.spicamusic.addons.morph.MorphOriginTrigger
+import me.spica27.spicamusic.addons.morph.MorphTryStage
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import org.koin.compose.koinInject
@@ -232,7 +233,10 @@ internal fun GlassCardSection(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            if (card == GlassCard.Morph) MorphOriginChips()
+            if (card == GlassCard.Morph) {
+                MorphTryStage()
+                MorphOriginChips()
+            }
             if (accentKey != null) {
                 Text(stringResource(R.string.lg_accent), Modifier.padding(top = 8.dp))
                 Row(
