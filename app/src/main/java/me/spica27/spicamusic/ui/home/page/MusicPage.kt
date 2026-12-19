@@ -153,6 +153,7 @@ import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.PopupAnchor
 import me.spica27.spicamusic.ui.navigation.ScannerRoute
 import me.spica27.spicamusic.ui.navigation.SongMenuRoute
+import me.spica27.spicamusic.ui.navigation.AddonSortMenuRoute
 import me.spica27.spicamusic.ui.navigation.SortMenuDialogRoute
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.theme.ENTRANCE_GATE_MILLIS
@@ -472,6 +473,12 @@ fun MusicPage(
     fun openSortMenu(anchor: PopupAnchor) {
         if (isSearchMode) return
         dismissKeyboard.invoke()
+        // Add-on hook (Music sort): its own menu with order, fields and grid count.
+        val addonMenu = addonSort?.menu
+        if (addonMenu != null) {
+            backStack.add(AddonSortMenuRoute(content = addonMenu, anchor = anchor))
+            return
+        }
         val route =
             when (browseTab) {
                 MusicBrowserTab.Songs ->

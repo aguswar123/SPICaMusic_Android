@@ -151,6 +151,10 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                             onSelect = key.onSelect,
                         )
                     }
+                is AddonSortMenuRoute ->
+                    NavEntry(key, metadata = dialogMetadataWith(key.anchor)) {
+                        key.content()
+                    }
                 is TextInputDialogRoute ->
                     NavEntry(key, metadata = dialogMetadata) {
                         TextInputDialogContent(

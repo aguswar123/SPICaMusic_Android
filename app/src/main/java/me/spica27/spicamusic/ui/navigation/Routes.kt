@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.navigation
 
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
@@ -200,6 +201,13 @@ class SortMenuDialogRoute(
     val options: List<SortMenuOption>,
     val selectedId: String,
     val onSelect: (String) -> Unit,
+    override val anchor: PopupAnchor? = null,
+) : DialogRoute,
+    AnchoredPopupRoute
+
+/** Add-on hook (Music sort): a popup menu whose content is built by the add-on. */
+class AddonSortMenuRoute(
+    val content: @Composable () -> Unit,
     override val anchor: PopupAnchor? = null,
 ) : DialogRoute,
     AnchoredPopupRoute
