@@ -1,0 +1,245 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+index b65f43f..c48aa15 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+@@ -30,6 +30,9 @@ import androidx.datastore.preferences.core.stringPreferencesKey
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.morph.MorphOriginChips
++import me.spica27.spicamusic.addons.morph.MorphOriginKey
++import me.spica27.spicamusic.addons.morph.MorphOriginTrigger
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+ import org.koin.compose.koinInject
+@@ -52,6 +55,7 @@ internal enum class GlassCard(
+     Toggle(R.string.lg_toggle_title, stringPreferencesKey("liquid_toggle_accent")),
+     Slider(R.string.lg_slider_title, stringPreferencesKey("liquid_slider_accent")),
+     Tabs(R.string.lg_tabs_title, stringPreferencesKey("liquid_tabs_accent")),
++    Morph(R.string.lm_title),
+ }
+ 
+ internal const val GlassAccentIos = "ios"
+@@ -73,6 +77,9 @@ internal enum class GlassGroup(
+     ToggleGroup(GlassCard.Toggle),
+     SliderGroup(GlassCard.Slider),
+     TabsGroup(GlassCard.Tabs),
++    MorphGeneral(GlassCard.Morph, R.string.lm_group_general),
++    MorphOpen(GlassCard.Morph, R.string.lm_group_open),
++    MorphClose(GlassCard.Morph, R.string.lm_group_close),
+ }
+ 
+ internal enum class GlassOpt(
+@@ -157,6 +164,17 @@ internal enum class GlassOpt(
+     TabsGlowOn("tabs_glow_on", GlassGroup.TabsGroup, R.string.lg_tabs_glow_on, 0f, 1f, 1f),
+     TabsGlowStrength("tabs_glow_strength", GlassGroup.TabsGroup, R.string.lg_tabs_glow_strength, 0f, 300f, 100f, "%"),
+     TabsGlowSize("tabs_glow_size", GlassGroup.TabsGroup, R.string.lg_tabs_glow_size, 50f, 300f, 150f, "%"),
++
++    // Liquid Morph. Defaults equal the original Morph defaults (1x speed, shrink .25 / .21 s, absorb .35 s / .8).
++    MorphSpeed("morph_speed", GlassGroup.MorphGeneral, R.string.lm_speed, 25f, 300f, 100f, "%"),
++    MorphJelly("morph_jelly", GlassGroup.MorphGeneral, R.string.lm_jelly, 0f, 200f, 100f, "%"),
++    MorphPlate("morph_plate", GlassGroup.MorphGeneral, R.string.lm_plate, 0f, 200f, 100f, "%"),
++    MorphShrinkScale("morph_shrink_scale", GlassGroup.MorphOpen, R.string.lm_shrink_scale, 5f, 100f, 25f, "%"),
++    MorphShrinkDuration("morph_shrink_duration", GlassGroup.MorphOpen, R.string.lm_shrink_duration, 20f, 1000f, 210f, "ms"),
++    // 0 = automatic (the original default: critically damped on close, .75 on open).
++    MorphShrinkDamping("morph_shrink_damping", GlassGroup.MorphOpen, R.string.lm_shrink_damping, 0f, 100f, 0f, "%"),
++    MorphAbsorbDuration("morph_absorb_duration", GlassGroup.MorphClose, R.string.lm_absorb_duration, 20f, 1000f, 350f, "ms"),
++    MorphAbsorbDamping("morph_absorb_damping", GlassGroup.MorphClose, R.string.lm_absorb_damping, 10f, 100f, 80f, "%"),
+     ;
+ 
+     val key = stringPreferencesKey("liquid_glass_$id")
+@@ -214,6 +232,7 @@ internal fun GlassCardSection(
+                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                 )
+             }
++            if (card == GlassCard.Morph) MorphOriginChips()
+             if (accentKey != null) {
+                 Text(stringResource(R.string.lg_accent), Modifier.padding(top = 8.dp))
+                 Row(
+@@ -253,6 +272,7 @@ internal fun GlassCardSection(
+                         GlassOpt.entries.filter { it.group.card == card }.forEach { prefs.setFloat(it.key, it.default) }
+                         if (card == GlassCard.Glass) prefs.setString(GlassHighlightStyleKey, GlassHighlightDefault)
+                         if (accentKey != null) prefs.setString(accentKey, GlassAccentIos)
++                        if (card == GlassCard.Morph) prefs.setString(MorphOriginKey, MorphOriginTrigger)
+                     }
+                 },
+             ) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt
+index 05a2d3a..e0cf438 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassV2Scenes.kt
+@@ -1,6 +1,7 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
+ import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Animation
+ import androidx.compose.material.icons.filled.LensBlur
+ import androidx.compose.material.icons.filled.SmartButton
+ import androidx.compose.material.icons.filled.Tab
+@@ -29,6 +30,7 @@ private fun GlassCard.icon() =
+         GlassCard.Toggle -> Icons.Default.ToggleOn
+         GlassCard.Slider -> Icons.Default.Tune
+         GlassCard.Tabs -> Icons.Default.Tab
++        GlassCard.Morph -> Icons.Default.Animation
+     }
+ 
+ /** Section shown in the Main screen UI menu. Opens the Liquid glass v2 list. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
+new file mode 100644
+index 0000000..32ffe72
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morph/MorphSettings.kt
+@@ -0,0 +1,127 @@
++package me.spica27.spicamusic.addons.morph
++
++import androidx.compose.foundation.horizontalScroll
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.rememberScrollState
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.datastore.preferences.core.stringPreferencesKey
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.collectWarm
++import me.spica27.spicamusic.addons.mainscreen.GlassGroup
++import me.spica27.spicamusic.addons.mainscreen.GlassOpt
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
++import me.spica27.spicamusic.addons.morph.engine.motion.GlassMorphTuning
++import me.spica27.spicamusic.addons.morph.engine.records.GlassAbsorbRecord
++import me.spica27.spicamusic.addons.morph.engine.records.GlassShrinkRecord
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import org.koin.compose.koinInject
++
++/*
++ * Liquid Morph settings. The options are GlassOpt entries (Liquid glass v2 -> Liquid Morph).
++ * The values are stored as percent or milliseconds and turned into the original Morph units here.
++ */
++
++/** The menu grows out of the whole button (the original "trigger"). */
++internal const val MorphOriginTrigger = "trigger"
++
++/** The menu grows out of the finger (the original "press"). */
++internal const val MorphOriginPress = "press"
++
++/** The menu grows out of the icon inside the button (the "through" rectangle of the original). */
++internal const val MorphOriginIcon = "icon"
++
++internal val MorphOriginKey = stringPreferencesKey("liquid_morph_origin")
++
++@Immutable
++internal class MorphSettings(
++    val origin: String,
++    /** 1 = the original speed. Multiplies the time given to GlassMotion. */
++    val speed: Float,
++    /** 1 = the original jelly. */
++    val jelly: Float,
++    /** Strength of the press highlight plate, 1 = original. */
++    val plate: Float,
++    val tuning: GlassMorphTuning,
++) {
++    /** The original flag of GlassMotion.initialize(fromPress). */
++    val followsPress: Boolean get() = origin == MorphOriginPress
++}
++
++private val MorphOpts: List<GlassOpt> =
++    GlassOpt.entries.filter { it.group == GlassGroup.MorphGeneral || it.group == GlassGroup.MorphOpen || it.group == GlassGroup.MorphClose }
++
++/** Current Liquid Morph settings. Cheap to call: values are cached and the tuning is rebuilt only on change. */
++@Composable
++internal fun rememberMorphSettings(): MorphSettings {
++    val prefs = koinInject<PreferencesManager>()
++    val v = rememberGlassValues(MorphOpts)
++    val origin by remember { prefs.getString(MorphOriginKey, MorphOriginTrigger) }
++        .collectWarm(MorphOriginKey.name, MorphOriginTrigger)
++    fun value(opt: GlassOpt) = v[opt] ?: opt.default
++    val shrinkScale = value(GlassOpt.MorphShrinkScale)
++    val shrinkDuration = value(GlassOpt.MorphShrinkDuration)
++    val shrinkDamping = value(GlassOpt.MorphShrinkDamping)
++    val absorbDuration = value(GlassOpt.MorphAbsorbDuration)
++    val absorbDamping = value(GlassOpt.MorphAbsorbDamping)
++    val tuning = remember(shrinkScale, shrinkDuration, shrinkDamping, absorbDuration, absorbDamping) {
++        GlassMorphTuning(
++            GlassShrinkRecord(
++                duration = shrinkDuration / 1000f,
++                damping = if (shrinkDamping <= 0f) null else shrinkDamping / 100f,
++                scale = shrinkScale / 100f,
++            ),
++            GlassAbsorbRecord(
++                duration = absorbDuration / 1000f,
++                damping = absorbDamping / 100f,
++            ),
++        )
++    }
++    val speed = value(GlassOpt.MorphSpeed) / 100f
++    val jelly = value(GlassOpt.MorphJelly) / 100f
++    val plate = value(GlassOpt.MorphPlate) / 100f
++    return remember(origin, speed, jelly, plate, tuning) { MorphSettings(origin, speed, jelly, plate, tuning) }
++}
++
++/** The origin choice, shown at the top of the Liquid Morph settings page. */
++@Composable
++internal fun MorphOriginChips() {
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    val origin by remember { prefs.getString(MorphOriginKey, MorphOriginTrigger) }
++        .collectWarm(MorphOriginKey.name, MorphOriginTrigger)
++    Text(stringResource(R.string.lm_origin), Modifier.padding(top = 8.dp))
++    Row(
++        Modifier.horizontalScroll(rememberScrollState()),
++        horizontalArrangement = Arrangement.spacedBy(6.dp),
++    ) {
++        listOf(
++            MorphOriginTrigger to R.string.lm_origin_trigger,
++            MorphOriginPress to R.string.lm_origin_press,
++            MorphOriginIcon to R.string.lm_origin_icon,
++        ).forEach { (id, res) ->
++            FilterChip(
++                selected = origin == id,
++                onClick = { scope.launch { prefs.setString(MorphOriginKey, id) } },
++                label = { Text(stringResource(res)) },
++            )
++        }
++    }
++    Text(
++        text = stringResource(R.string.lm_origin_hint),
++        style = MaterialTheme.typography.bodySmall,
++        color = MaterialTheme.colorScheme.onSurfaceVariant,
++    )
++}
+diff --git a/app/src/main/res/values/strings_morph.xml b/app/src/main/res/values/strings_morph.xml
+new file mode 100644
+index 0000000..566377b
+--- /dev/null
++++ b/app/src/main/res/values/strings_morph.xml
+@@ -0,0 +1,20 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="lm_title">Liquid Morph</string>
++  <string name="lm_group_general">Motion</string>
++  <string name="lm_group_open">Opening (button shrinks)</string>
++  <string name="lm_group_close">Closing (menu is absorbed)</string>
++  <string name="lm_speed">Speed</string>
++  <string name="lm_jelly">Jelly (press and drag stretch)</string>
++  <string name="lm_plate">Press highlight strength</string>
++  <string name="lm_shrink_scale">Button shrink size</string>
++  <string name="lm_shrink_duration">Opening time</string>
++  <string name="lm_shrink_damping">Opening damping (0 = automatic)</string>
++  <string name="lm_absorb_duration">Closing time</string>
++  <string name="lm_absorb_damping">Closing damping</string>
++  <string name="lm_origin">Menu grows out of</string>
++  <string name="lm_origin_trigger">Button</string>
++  <string name="lm_origin_press">Finger</string>
++  <string name="lm_origin_icon">Icon</string>
++  <string name="lm_origin_hint">The glass look (blur, lens, highlight, shadow) comes from the Liquid glass v2 look page.</string>
++</resources>
