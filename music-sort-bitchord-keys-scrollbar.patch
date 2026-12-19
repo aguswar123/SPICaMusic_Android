@@ -1,0 +1,361 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/MusicScrollbar.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/MusicScrollbar.kt
+new file mode 100644
+index 0000000..42f8538
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/MusicScrollbar.kt
+@@ -0,0 +1,85 @@
++package me.spica27.spicamusic.addons.library
++
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.lazy.grid.LazyGridState
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.snapshotFlow
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.collectLatest
++import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
++
++private val ThumbWidth = 3.dp
++private val ThumbEdgeGap = 3.dp
++private val ThumbMinLength = 32.dp
++private const val ShowMillis = 120
++private const val HideDelayMillis = 700L
++private const val HideMillis = 350
++
++/**
++ * A bare scrollbar on the right edge of a lazy grid: a thin thumb that shows while the list
++ * scrolls and fades out afterwards. It cannot be dragged. Only drawn when Main screen UI is
++ * on, otherwise the grid stays as it was. [topInset] / [bottomInset] keep the thumb inside the
++ * part of the list that is not covered by bars.
++ *
++ * The scroll position is read only while drawing, so scrolling does not recompose the page.
++ */
++@Composable
++internal fun Modifier.addonScrollbar(
++    state: LazyGridState,
++    topInset: Dp = 0.dp,
++    bottomInset: Dp = 0.dp,
++): Modifier {
++    val active = rememberMainScreenUiActive() == true
++    val alpha = remember { Animatable(0f) }
++    val color = MaterialTheme.colorScheme.onSurface
++    LaunchedEffect(state, active) {
++        if (!active) return@LaunchedEffect
++        snapshotFlow { state.isScrollInProgress }.collectLatest { scrolling ->
++            if (scrolling) {
++                alpha.animateTo(1f, tween(ShowMillis))
++            } else {
++                delay(HideDelayMillis)
++                alpha.animateTo(0f, tween(HideMillis))
++            }
++        }
++    }
++    if (!active) return this
++    return this.drawWithContent {
++        drawContent()
++        val a = alpha.value
++        if (a <= 0f) return@drawWithContent
++        val info = state.layoutInfo
++        val total = info.totalItemsCount
++        val visible = info.visibleItemsInfo
++        if (total <= 0 || visible.isEmpty() || visible.size >= total) return@drawWithContent
++        val first = visible.first()
++        val firstHeight = first.size.height
++        val partial = if (firstHeight > 0) (state.firstVisibleItemScrollOffset.toFloat() / firstHeight).coerceIn(0f, 1f) else 0f
++
++        val top = topInset.toPx()
++        val track = size.height - top - bottomInset.toPx()
++        if (track <= 0f) return@drawWithContent
++        val minLength = ThumbMinLength.toPx()
++        val length = (track * visible.size / total).coerceIn(minLength, track)
++        val position = (state.firstVisibleItemIndex + partial) / (total - visible.size).coerceAtLeast(1)
++        val offset = top + (track - length) * position.coerceIn(0f, 1f)
++        val width = ThumbWidth.toPx()
++        drawRoundRect(
++            color = color.copy(alpha = 0.45f * a),
++            topLeft = Offset(size.width - width - ThumbEdgeGap.toPx(), offset),
++            size = Size(width, length),
++            cornerRadius = CornerRadius(width / 2f),
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/MusicSort.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/MusicSort.kt
+index 2eedbe8..e087a53 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/MusicSort.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/MusicSort.kt
+@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.CalendarToday
+ import androidx.compose.material.icons.filled.Check
+ import androidx.compose.material.icons.filled.Event
+ import androidx.compose.material.icons.filled.FormatListNumbered
+-import androidx.compose.material.icons.filled.GridView
+ import androidx.compose.material.icons.filled.Person
+ import androidx.compose.material.icons.filled.Schedule
+ import androidx.compose.material.icons.filled.SortByAlpha
+@@ -44,9 +43,7 @@ import kotlinx.coroutines.flow.first
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.addons.core.collectWarm
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
+-import me.spica27.spicamusic.addons.debug.DebugLog
+ import me.spica27.spicamusic.addons.icons.Icon
+ import me.spica27.spicamusic.addons.mainscreen.MainScreenUiAddon
+ import me.spica27.spicamusic.common.entity.Album
+@@ -107,14 +104,15 @@ private fun parseChoice(
+ 
+ /**
+  * Sorted lists of the Music page and the content of its sort menu ([menu], shown by an
+- * AddonSortMenuRoute).
++ * AddonSortMenuRoute). The menu calls its `onChanged` argument when the person picks another
++ * order, so the page can go back to the top of the list.
+  */
+ internal class AddonMusicSort(
+     val songs: List<Song>,
+     val albums: List<Album>,
+     val artists: List<Artist>,
+     val isDefault: Boolean,
+-    val menu: @Composable () -> Unit,
++    val menu: @Composable (onChanged: () -> Unit) -> Unit,
+ )
+ 
+ // Last known values. A returning Music page must use the right order on its first frame,
+@@ -231,7 +229,7 @@ internal fun rememberAddonMusicSort(
+ 
+     val index = tab.coerceIn(0, 2)
+     val current = choices[index]
+-    val menu: @Composable () -> Unit = { AddonSortMenuContent(index) }
++    val menu: @Composable (onChanged: () -> Unit) -> Unit = { onChanged -> AddonSortMenuContent(index, onChanged) }
+ 
+     return AddonMusicSort(
+         songs = sortedSongs,
+@@ -243,12 +241,16 @@ internal fun rememberAddonMusicSort(
+ }
+ 
+ /**
+- * The sort menu: order, sort fields of the tab and (Albums, Artists) the grid count. A choice
+- * is applied at once and the menu stays open, so order and field can be changed together.
+- * It reads the settings itself, so it always shows the current choice.
++ * The sort menu, in the style of the original sort dialog: order, then the sort fields of the
++ * tab. A choice is applied at once and the menu stays open, so order and field can be changed
++ * together. It reads the settings itself, so it always shows the current choice.
++ * [onChanged] runs before a new choice is saved (the page uses it to go back to the top).
+  */
+ @Composable
+-internal fun AddonSortMenuContent(tab: Int) {
++internal fun AddonSortMenuContent(
++    tab: Int,
++    onChanged: () -> Unit,
++) {
+     val prefs = koinInject<PreferencesManager>()
+     val scope = rememberCoroutineScope()
+     val index = tab.coerceIn(0, 2)
+@@ -261,15 +263,11 @@ internal fun AddonSortMenuContent(tab: Int) {
+         field: SortField,
+         descending: Boolean,
+     ) {
++        if (field == current.field && descending == current.descending) return
++        onChanged()
+         scope.launch { prefs.setString(key, "${field.id}:${if (descending) Desc else Asc}") }
+     }
+ 
+-    // Album grid count (2 or 3 per row) and artist grid count (3 or 4 per row).
+-    val albumGridFlow = remember(prefs) { prefs.getFloat(AlbumOpt.Columns.key, AlbumOpt.Columns.default) }
+-    val albumGrid by albumGridFlow.collectWarm("lib_" + AlbumOpt.Columns.key.name, AlbumOpt.Columns.default)
+-    val artistGridFlow = remember(prefs) { prefs.getFloat(ArtistOpt.Columns.key, ArtistOpt.Columns.default) }
+-    val artistGrid by artistGridFlow.collectWarm("lib_" + ArtistOpt.Columns.key.name, ArtistOpt.Columns.default)
+-
+     PopupMenuContainer(modifier = Modifier.width(236.dp)) {
+         Column(
+             modifier =
+@@ -277,7 +275,7 @@ internal fun AddonSortMenuContent(tab: Int) {
+                     .verticalScroll(rememberScrollState())
+                     .padding(vertical = Spacing.Medium),
+         ) {
+-            SortMenuHeading(stringResource(R.string.msort_menu_order))
++            SortMenuHeading(stringResource(R.string.music_sort_cd))
+             SortMenuRow(Icons.Default.ArrowUpward, stringResource(R.string.msort_ascending), !current.descending) {
+                 choose(current.field, false)
+             }
+@@ -290,22 +288,6 @@ internal fun AddonSortMenuContent(tab: Int) {
+                     choose(field, current.descending)
+                 }
+             }
+-            if (index == 1) {
+-                SortMenuHeading(stringResource(R.string.albums_grid_menu_title))
+-                for (n in 2..3) {
+-                    SortMenuRow(Icons.Default.GridView, stringResource(R.string.albums_columns_n, n), (albumGrid >= 3f) == (n == 3)) {
+-                        scope.launch { prefs.setFloat(AlbumOpt.Columns.key, n.toFloat()) }
+-                    }
+-                }
+-            }
+-            if (index == 2) {
+-                SortMenuHeading(stringResource(R.string.albums_grid_menu_title))
+-                for (n in 3..4) {
+-                    SortMenuRow(Icons.Default.GridView, stringResource(R.string.albums_columns_n, n), (artistGrid >= 4f) == (n == 4)) {
+-                        scope.launch { prefs.setFloat(ArtistOpt.Columns.key, n.toFloat()) }
+-                    }
+-                }
+-            }
+         }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 995c3eb..1014f8a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -141,6 +141,7 @@ import me.spica27.spicamusic.addons.library.SongsCover
+ import me.spica27.spicamusic.addons.library.SongsGap
+ import me.spica27.spicamusic.addons.library.SongsMoreButton
+ import me.spica27.spicamusic.addons.library.SongsStyle
++import me.spica27.spicamusic.addons.library.addonScrollbar
+ import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
+ import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
+ import me.spica27.spicamusic.addons.library.rememberSongsStyle
+@@ -473,10 +474,13 @@ fun MusicPage(
+     fun openSortMenu(anchor: PopupAnchor) {
+         if (isSearchMode) return
+         dismissKeyboard.invoke()
+-        // Add-on hook (Music sort): its own menu with order, fields and grid count.
++        // A new order starts at the top of the list. Rows are keyed by position (see sortRowKey),
++        // so the list does not chase a row to its new place.
++        val scrollToTop = { browseGridState.requestScrollToItem(if (browseGridState.firstVisibleItemIndex > 0) 1 else 0) }
++        // Add-on hook (Music sort): its own menu with order and sort fields.
+         val addonMenu = addonSort?.menu
+         if (addonMenu != null) {
+-            backStack.add(AddonSortMenuRoute(content = addonMenu, anchor = anchor))
++            backStack.add(AddonSortMenuRoute(content = { addonMenu(scrollToTop) }, anchor = anchor))
+             return
+         }
+         val route =
+@@ -486,7 +490,10 @@ fun MusicPage(
+                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
+                         options = SongSortMode.entries.map { it.option },
+                         selectedId = songSortMode.option.id,
+-                        onSelect = homeViewModel::setMusicSongSortId,
++                        onSelect = { id ->
++                            scrollToTop()
++                            homeViewModel.setMusicSongSortId(id)
++                        },
+                         anchor = anchor,
+                     )
+ 
+@@ -495,7 +502,10 @@ fun MusicPage(
+                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
+                         options = AlbumSortMode.entries.map { it.option },
+                         selectedId = albumSortMode.option.id,
+-                        onSelect = homeViewModel::setMusicAlbumSortId,
++                        onSelect = { id ->
++                            scrollToTop()
++                            homeViewModel.setMusicAlbumSortId(id)
++                        },
+                         anchor = anchor,
+                     )
+ 
+@@ -504,7 +514,10 @@ fun MusicPage(
+                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
+                         options = ArtistSortMode.entries.map { it.option },
+                         selectedId = artistSortMode.option.id,
+-                        onSelect = homeViewModel::setMusicArtistSortId,
++                        onSelect = { id ->
++                            scrollToTop()
++                            homeViewModel.setMusicArtistSortId(id)
++                        },
+                         anchor = anchor,
+                     )
+             }
+@@ -622,7 +635,13 @@ fun MusicPage(
+             LazyVerticalGrid(
+                 state = gridState,
+                 columns = GridCells.Fixed(2),
+-                modifier = Modifier.fillMaxSize().then(inputModifier),
++                // Add-on hook (Music scrollbar): a thin thumb on the right edge.
++                modifier =
++                    Modifier.fillMaxSize().then(inputModifier).addonScrollbar(
++                        state = gridState,
++                        topInset = if (topBarHost.active) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + topBarHost.contentTop else 0.dp,
++                        bottomInset = bottomContentPadding,
++                    ),
+                 contentPadding =
+                     PaddingValues(
+                         start = LayoutTokens.MusicHeaderHorizontalPadding,
+@@ -795,7 +814,7 @@ fun MusicPage(
+                         } else {
+                             itemsIndexed(
+                                 items = filteredSongs,
+-                                key = { _, song -> "song:${song.mediaStoreId}" },
++                                key = { i, song -> sortRowKey("song:${song.mediaStoreId}", i, showingSearch) },
+                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                 contentType = { _, _ -> "song" },
+                             ) { index, song ->
+@@ -859,7 +878,7 @@ fun MusicPage(
+                             val albumRows = filteredAlbums.chunked(albumsStyle.columns)
+                             itemsIndexed(
+                                 items = albumRows,
+-                                key = { _, group -> "albumrow:${albumsStyle.columns}:${group.first().id}" },
++                                key = { i, group -> sortRowKey("albumrow:${albumsStyle.columns}:${group.first().id}", i, showingSearch) },
+                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                 contentType = { _, _ -> "albumrow" },
+                             ) { row, group ->
+@@ -887,7 +906,7 @@ fun MusicPage(
+                         } else {
+                             itemsIndexed(
+                                 items = filteredAlbums,
+-                                key = { _, album -> "album:${album.id}" },
++                                key = { i, album -> sortRowKey("album:${album.id}", i, showingSearch) },
+                                 contentType = { _, _ -> "album" },
+                             ) { index, album ->
+                                 // 同排两张卡共用一个槽位
+@@ -945,7 +964,7 @@ fun MusicPage(
+                             val artistRows = filteredArtists.chunked(artistsStyle.columns)
+                             itemsIndexed(
+                                 items = artistRows,
+-                                key = { _, group -> "artistrow:${artistsStyle.columns}:${group.first().artistId}" },
++                                key = { i, group -> sortRowKey("artistrow:${artistsStyle.columns}:${group.first().artistId}", i, showingSearch) },
+                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                 contentType = { _, _ -> "artistrow" },
+                             ) { row, group ->
+@@ -973,7 +992,7 @@ fun MusicPage(
+                         } else {
+                             itemsIndexed(
+                                 items = filteredArtists,
+-                                key = { _, artist -> "artist:${artist.artistId}" },
++                                key = { i, artist -> sortRowKey("artist:${artist.artistId}", i, showingSearch) },
+                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
+                                 contentType = { _, _ -> "artist" },
+                             ) { index, artist ->
+@@ -1679,3 +1698,15 @@ private fun List<Artist>.filterArtistsBy(query: String): List<Artist> {
+         artist.name.contains(normalized, ignoreCase = true)
+     }
+ }
++
++/**
++ * Key of a row of the Music lists. While browsing, the position is part of the key (like the
++ * BitChord local music list): after a new sort order every key is new, so the list keeps its
++ * place instead of following one row to wherever the order moved it. While searching the key
++ * stays the same, so results keep their move animation.
++ */
++private fun sortRowKey(
++    base: String,
++    index: Int,
++    searching: Boolean,
++): String = if (searching) base else "$base:$index"
+diff --git a/app/src/main/res/values/strings_music_sort_menu.xml b/app/src/main/res/values/strings_music_sort_menu.xml
+index 5ec9793..a3df4a5 100644
+--- a/app/src/main/res/values/strings_music_sort_menu.xml
++++ b/app/src/main/res/values/strings_music_sort_menu.xml
+@@ -1,5 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-  <string name="msort_menu_order">Order</string>
+   <string name="msort_menu_sort_by">Sort by</string>
+ </resources>
