@@ -135,8 +135,7 @@ import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.library.AlbumsStyledCard
 import me.spica27.spicamusic.addons.library.ArtistsStyledCard
-import me.spica27.spicamusic.addons.library.GridMorphHost
-import me.spica27.spicamusic.addons.library.gridMorph
+import me.spica27.spicamusic.addons.library.gridCell
 import me.spica27.spicamusic.addons.library.rememberArtistsStyle
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.addons.library.SongsCover
@@ -622,14 +621,13 @@ fun MusicPage(
                     MusicBrowserTab.Artists -> filteredArtists.size
                 }
 
-            // Add-on hook (grid morph): the styled Albums / Artists tabs use their own column count and gap.
+            // Add-on hook (styled grid): the Albums / Artists tabs use their own column count and gap.
             val styledGrid =
                 when (browseTab) {
                     MusicBrowserTab.Albums -> albumsStyle
                     MusicBrowserTab.Artists -> artistsStyle
                     else -> null
                 }
-            GridMorphHost(enabled = albumsStyle != null) {
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(styledGrid?.columns ?: 2),
@@ -872,7 +870,7 @@ fun MusicPage(
                                 )
                             }
                         } else if (albumsStyle != null) {
-                            // Add-on style (Library > Album): one cell per album, so a new grid count morphs.
+                            // Add-on style (Library > Album): one cell per album, so a new grid count keeps every card.
                             itemsIndexed(
                                 items = filteredAlbums,
                                 key = { i, album -> sortRowKey("album:${album.id}", i, showingSearch) },
@@ -891,7 +889,7 @@ fun MusicPage(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = null,
                                                 fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
-                                            ).gridMorph(
+                                            ).gridCell(
                                                 column = index % albumsStyle.columns,
                                                 columns = albumsStyle.columns,
                                                 bleed = LayoutTokens.MusicHeaderHorizontalPadding - albumsStyle.padding,
@@ -960,7 +958,7 @@ fun MusicPage(
                                 )
                             }
                         } else if (artistsStyle != null) {
-                            // Add-on style (Library > Artist): one cell per artist, so a new grid count morphs.
+                            // Add-on style (Library > Artist): one cell per artist, so a new grid count keeps every card.
                             itemsIndexed(
                                 items = filteredArtists,
                                 key = { i, artist -> sortRowKey("artist:${artist.artistId}", i, showingSearch) },
@@ -979,7 +977,7 @@ fun MusicPage(
                                                 fadeInSpec = itemFadeInSpec,
                                                 placementSpec = null,
                                                 fadeOutSpec = if (stillPages) null else ItemFadeOutSpec,
-                                            ).gridMorph(
+                                            ).gridCell(
                                                 column = index % artistsStyle.columns,
                                                 columns = artistsStyle.columns,
                                                 bleed = LayoutTokens.MusicHeaderHorizontalPadding - artistsStyle.padding,
@@ -1021,7 +1019,6 @@ fun MusicPage(
                     }
                 }
             }
-            } // GridMorphHost
         }
     }
 }
