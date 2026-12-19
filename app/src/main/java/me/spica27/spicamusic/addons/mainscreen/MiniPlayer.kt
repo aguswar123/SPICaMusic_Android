@@ -176,7 +176,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                         shadow = { look.shadow() },
                         innerShadow = { look.innerShadow() },
                         onDrawSurface = {
-                            if (look.surfaceAlpha > 0f) drawRect(colors.surfaceContainerHigh.copy(alpha = look.surfaceAlpha))
+                            if (look.surfaceAlpha > 0f) drawRect(colors.surface.copy(alpha = colors.surface.alpha * look.surfaceAlpha))
                         },
                     )
                 } else {

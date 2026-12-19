@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -75,6 +76,8 @@ class LiquidTabsLook(
     val innerShadowRadius: Dp = 24f.dp,
     val innerShadowAlpha: Float = 0f,
     val surfaceAlpha: Float = 0.4f,
+    // App surface color (same as the liquid button). Unspecified keeps the old fixed white / black.
+    val surfaceColor: Color = Color.Unspecified,
     // Bubble (own look)
     val bubbleLensHeight: Dp = 10f.dp,
     val bubbleLensAmount: Dp = 14f.dp,
@@ -110,7 +113,8 @@ fun LiquidBottomTabs(
         accentColor ?: if (isLightTheme) Color(0xFF0088FF)
         else Color(0xFF0091FF)
     val containerColor =
-        if (isLightTheme) Color(0xFFFAFAFA).copy(look.surfaceAlpha)
+        if (look.surfaceColor.isSpecified) look.surfaceColor.copy(alpha = look.surfaceColor.alpha * look.surfaceAlpha)
+        else if (isLightTheme) Color(0xFFFAFAFA).copy(look.surfaceAlpha)
         else Color(0xFF121212).copy(look.surfaceAlpha)
 
     val tabsBackdrop = rememberLayerBackdrop()

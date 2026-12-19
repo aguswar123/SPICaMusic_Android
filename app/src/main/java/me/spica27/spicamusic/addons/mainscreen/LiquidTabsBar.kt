@@ -97,6 +97,7 @@ internal fun LiquidTabsBar(
             innerShadowRadius = gv(GlassOpt.InnerShadowRadius).dp,
             innerShadowAlpha = if (gv(GlassOpt.InnerShadowOn) >= 0.5f) gv(GlassOpt.InnerShadowAlpha) / 15f else 0f,
             surfaceAlpha = gv(GlassOpt.SurfaceAlpha) / 100f,
+            surfaceColor = MaterialTheme.colorScheme.surface,
             bubbleLensHeight = v.getValue(GlassOpt.TabsBubbleLensHeight).dp,
             bubbleLensAmount = v.getValue(GlassOpt.TabsBubbleLensAmount).dp,
             bubbleTint = v.getValue(GlassOpt.TabsBubbleTint) / 100f,
