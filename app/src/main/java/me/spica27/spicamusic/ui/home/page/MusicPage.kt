@@ -141,6 +141,7 @@ import me.spica27.spicamusic.addons.library.SongsCover
 import me.spica27.spicamusic.addons.library.SongsGap
 import me.spica27.spicamusic.addons.library.SongsMoreButton
 import me.spica27.spicamusic.addons.library.SongsStyle
+import me.spica27.spicamusic.addons.library.addonScrollbar
 import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
 import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
 import me.spica27.spicamusic.addons.library.rememberSongsStyle
@@ -473,10 +474,13 @@ fun MusicPage(
     fun openSortMenu(anchor: PopupAnchor) {
         if (isSearchMode) return
         dismissKeyboard.invoke()
-        // Add-on hook (Music sort): its own menu with order, fields and grid count.
+        // A new order starts at the top of the list. Rows are keyed by position (see sortRowKey),
+        // so the list does not chase a row to its new place.
+        val scrollToTop = { browseGridState.requestScrollToItem(if (browseGridState.firstVisibleItemIndex > 0) 1 else 0) }
+        // Add-on hook (Music sort): its own menu with order and sort fields.
         val addonMenu = addonSort?.menu
         if (addonMenu != null) {
-            backStack.add(AddonSortMenuRoute(content = addonMenu, anchor = anchor))
+            backStack.add(AddonSortMenuRoute(content = { addonMenu(scrollToTop) }, anchor = anchor))
             return
         }
         val route =
@@ -486,7 +490,10 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = SongSortMode.entries.map { it.option },
                         selectedId = songSortMode.option.id,
-                        onSelect = homeViewModel::setMusicSongSortId,
+                        onSelect = { id ->
+                            scrollToTop()
+                            homeViewModel.setMusicSongSortId(id)
+                        },
                         anchor = anchor,
                     )
 
@@ -495,7 +502,10 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = AlbumSortMode.entries.map { it.option },
                         selectedId = albumSortMode.option.id,
-                        onSelect = homeViewModel::setMusicAlbumSortId,
+                        onSelect = { id ->
+                            scrollToTop()
+                            homeViewModel.setMusicAlbumSortId(id)
+                        },
                         anchor = anchor,
                     )
 
@@ -504,7 +514,10 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = ArtistSortMode.entries.map { it.option },
                         selectedId = artistSortMode.option.id,
-                        onSelect = homeViewModel::setMusicArtistSortId,
+                        onSelect = { id ->
+                            scrollToTop()
+                            homeViewModel.setMusicArtistSortId(id)
+                        },
                         anchor = anchor,
                     )
             }
@@ -622,7 +635,13 @@ fun MusicPage(
             LazyVerticalGrid(
                 state = gridState,
                 columns = GridCells.Fixed(2),
-                modifier = Modifier.fillMaxSize().then(inputModifier),
+                // Add-on hook (Music scrollbar): a thin thumb on the right edge.
+                modifier =
+                    Modifier.fillMaxSize().then(inputModifier).addonScrollbar(
+                        state = gridState,
+                        topInset = if (topBarHost.active) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + topBarHost.contentTop else 0.dp,
+                        bottomInset = bottomContentPadding,
+                    ),
                 contentPadding =
                     PaddingValues(
                         start = LayoutTokens.MusicHeaderHorizontalPadding,
@@ -795,7 +814,7 @@ fun MusicPage(
                         } else {
                             itemsIndexed(
                                 items = filteredSongs,
-                                key = { _, song -> "song:${song.mediaStoreId}" },
+                                key = { i, song -> sortRowKey("song:${song.mediaStoreId}", i, showingSearch) },
                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
                                 contentType = { _, _ -> "song" },
                             ) { index, song ->
@@ -859,7 +878,7 @@ fun MusicPage(
                             val albumRows = filteredAlbums.chunked(albumsStyle.columns)
                             itemsIndexed(
                                 items = albumRows,
-                                key = { _, group -> "albumrow:${albumsStyle.columns}:${group.first().id}" },
+                                key = { i, group -> sortRowKey("albumrow:${albumsStyle.columns}:${group.first().id}", i, showingSearch) },
                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
                                 contentType = { _, _ -> "albumrow" },
                             ) { row, group ->
@@ -887,7 +906,7 @@ fun MusicPage(
                         } else {
                             itemsIndexed(
                                 items = filteredAlbums,
-                                key = { _, album -> "album:${album.id}" },
+                                key = { i, album -> sortRowKey("album:${album.id}", i, showingSearch) },
                                 contentType = { _, _ -> "album" },
                             ) { index, album ->
                                 // 同排两张卡共用一个槽位
@@ -945,7 +964,7 @@ fun MusicPage(
                             val artistRows = filteredArtists.chunked(artistsStyle.columns)
                             itemsIndexed(
                                 items = artistRows,
-                                key = { _, group -> "artistrow:${artistsStyle.columns}:${group.first().artistId}" },
+                                key = { i, group -> sortRowKey("artistrow:${artistsStyle.columns}:${group.first().artistId}", i, showingSearch) },
                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
                                 contentType = { _, _ -> "artistrow" },
                             ) { row, group ->
@@ -973,7 +992,7 @@ fun MusicPage(
                         } else {
                             itemsIndexed(
                                 items = filteredArtists,
-                                key = { _, artist -> "artist:${artist.artistId}" },
+                                key = { i, artist -> sortRowKey("artist:${artist.artistId}", i, showingSearch) },
                                 span = { _, _ -> GridItemSpan(maxLineSpan) },
                                 contentType = { _, _ -> "artist" },
                             ) { index, artist ->
@@ -1679,3 +1698,15 @@ private fun List<Artist>.filterArtistsBy(query: String): List<Artist> {
         artist.name.contains(normalized, ignoreCase = true)
     }
 }
+
+/**
+ * Key of a row of the Music lists. While browsing, the position is part of the key (like the
+ * BitChord local music list): after a new sort order every key is new, so the list keeps its
+ * place instead of following one row to wherever the order moved it. While searching the key
+ * stays the same, so results keep their move animation.
+ */
+private fun sortRowKey(
+    base: String,
+    index: Int,
+    searching: Boolean,
+): String = if (searching) base else "$base:$index"

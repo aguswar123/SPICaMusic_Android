@@ -19,7 +19,6 @@ import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.FormatListNumbered
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SortByAlpha
@@ -44,9 +43,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
-import me.spica27.spicamusic.addons.debug.DebugLog
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.mainscreen.MainScreenUiAddon
 import me.spica27.spicamusic.common.entity.Album
@@ -107,14 +104,15 @@ private fun parseChoice(
 
 /**
  * Sorted lists of the Music page and the content of its sort menu ([menu], shown by an
- * AddonSortMenuRoute).
+ * AddonSortMenuRoute). The menu calls its `onChanged` argument when the person picks another
+ * order, so the page can go back to the top of the list.
  */
 internal class AddonMusicSort(
     val songs: List<Song>,
     val albums: List<Album>,
     val artists: List<Artist>,
     val isDefault: Boolean,
-    val menu: @Composable () -> Unit,
+    val menu: @Composable (onChanged: () -> Unit) -> Unit,
 )
 
 // Last known values. A returning Music page must use the right order on its first frame,
@@ -231,7 +229,7 @@ internal fun rememberAddonMusicSort(
 
     val index = tab.coerceIn(0, 2)
     val current = choices[index]
-    val menu: @Composable () -> Unit = { AddonSortMenuContent(index) }
+    val menu: @Composable (onChanged: () -> Unit) -> Unit = { onChanged -> AddonSortMenuContent(index, onChanged) }
 
     return AddonMusicSort(
         songs = sortedSongs,
@@ -243,12 +241,16 @@ internal fun rememberAddonMusicSort(
 }
 
 /**
- * The sort menu: order, sort fields of the tab and (Albums, Artists) the grid count. A choice
- * is applied at once and the menu stays open, so order and field can be changed together.
- * It reads the settings itself, so it always shows the current choice.
+ * The sort menu, in the style of the original sort dialog: order, then the sort fields of the
+ * tab. A choice is applied at once and the menu stays open, so order and field can be changed
+ * together. It reads the settings itself, so it always shows the current choice.
+ * [onChanged] runs before a new choice is saved (the page uses it to go back to the top).
  */
 @Composable
-internal fun AddonSortMenuContent(tab: Int) {
+internal fun AddonSortMenuContent(
+    tab: Int,
+    onChanged: () -> Unit,
+) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     val index = tab.coerceIn(0, 2)
@@ -261,14 +263,10 @@ internal fun AddonSortMenuContent(tab: Int) {
         field: SortField,
         descending: Boolean,
     ) {
+        if (field == current.field && descending == current.descending) return
+        onChanged()
         scope.launch { prefs.setString(key, "${field.id}:${if (descending) Desc else Asc}") }
     }
-
-    // Album grid count (2 or 3 per row) and artist grid count (3 or 4 per row).
-    val albumGridFlow = remember(prefs) { prefs.getFloat(AlbumOpt.Columns.key, AlbumOpt.Columns.default) }
-    val albumGrid by albumGridFlow.collectWarm("lib_" + AlbumOpt.Columns.key.name, AlbumOpt.Columns.default)
-    val artistGridFlow = remember(prefs) { prefs.getFloat(ArtistOpt.Columns.key, ArtistOpt.Columns.default) }
-    val artistGrid by artistGridFlow.collectWarm("lib_" + ArtistOpt.Columns.key.name, ArtistOpt.Columns.default)
 
     PopupMenuContainer(modifier = Modifier.width(236.dp)) {
         Column(
@@ -277,7 +275,7 @@ internal fun AddonSortMenuContent(tab: Int) {
                     .verticalScroll(rememberScrollState())
                     .padding(vertical = Spacing.Medium),
         ) {
-            SortMenuHeading(stringResource(R.string.msort_menu_order))
+            SortMenuHeading(stringResource(R.string.music_sort_cd))
             SortMenuRow(Icons.Default.ArrowUpward, stringResource(R.string.msort_ascending), !current.descending) {
                 choose(current.field, false)
             }
@@ -288,22 +286,6 @@ internal fun AddonSortMenuContent(tab: Int) {
             TabFields[index].forEach { field ->
                 SortMenuRow(field.icon, stringResource(field.label), field == current.field) {
                     choose(field, current.descending)
-                }
-            }
-            if (index == 1) {
-                SortMenuHeading(stringResource(R.string.albums_grid_menu_title))
-                for (n in 2..3) {
-                    SortMenuRow(Icons.Default.GridView, stringResource(R.string.albums_columns_n, n), (albumGrid >= 3f) == (n == 3)) {
-                        scope.launch { prefs.setFloat(AlbumOpt.Columns.key, n.toFloat()) }
-                    }
-                }
-            }
-            if (index == 2) {
-                SortMenuHeading(stringResource(R.string.albums_grid_menu_title))
-                for (n in 3..4) {
-                    SortMenuRow(Icons.Default.GridView, stringResource(R.string.albums_columns_n, n), (artistGrid >= 4f) == (n == 4)) {
-                        scope.launch { prefs.setFloat(ArtistOpt.Columns.key, n.toFloat()) }
-                    }
                 }
             }
         }

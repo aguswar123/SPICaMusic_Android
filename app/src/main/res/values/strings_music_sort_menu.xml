@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="msort_menu_order">Order</string>
   <string name="msort_menu_sort_by">Sort by</string>
 </resources>
