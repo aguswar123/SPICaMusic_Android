@@ -104,15 +104,14 @@ private fun parseChoice(
 
 /**
  * Sorted lists of the Music page and the content of its sort menu ([menu], shown by an
- * AddonSortMenuRoute). The menu calls its `onChanged` argument when the person picks another
- * order, so the page can go back to the top of the list.
+ * AddonSortMenuRoute).
  */
 internal class AddonMusicSort(
     val songs: List<Song>,
     val albums: List<Album>,
     val artists: List<Artist>,
     val isDefault: Boolean,
-    val menu: @Composable (onChanged: () -> Unit) -> Unit,
+    val menu: @Composable () -> Unit,
 )
 
 // Last known values. A returning Music page must use the right order on its first frame,
@@ -229,7 +228,7 @@ internal fun rememberAddonMusicSort(
 
     val index = tab.coerceIn(0, 2)
     val current = choices[index]
-    val menu: @Composable (onChanged: () -> Unit) -> Unit = { onChanged -> AddonSortMenuContent(index, onChanged) }
+    val menu: @Composable () -> Unit = { AddonSortMenuContent(index) }
 
     return AddonMusicSort(
         songs = sortedSongs,
@@ -244,13 +243,9 @@ internal fun rememberAddonMusicSort(
  * The sort menu, in the style of the original sort dialog: order, then the sort fields of the
  * tab. A choice is applied at once and the menu stays open, so order and field can be changed
  * together. It reads the settings itself, so it always shows the current choice.
- * [onChanged] runs before a new choice is saved (the page uses it to go back to the top).
  */
 @Composable
-internal fun AddonSortMenuContent(
-    tab: Int,
-    onChanged: () -> Unit,
-) {
+internal fun AddonSortMenuContent(tab: Int) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     val index = tab.coerceIn(0, 2)
@@ -264,7 +259,6 @@ internal fun AddonSortMenuContent(
         descending: Boolean,
     ) {
         if (field == current.field && descending == current.descending) return
-        onChanged()
         scope.launch { prefs.setString(key, "${field.id}:${if (descending) Desc else Asc}") }
     }
 

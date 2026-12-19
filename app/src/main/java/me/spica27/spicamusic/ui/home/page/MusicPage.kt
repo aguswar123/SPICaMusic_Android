@@ -474,13 +474,10 @@ fun MusicPage(
     fun openSortMenu(anchor: PopupAnchor) {
         if (isSearchMode) return
         dismissKeyboard.invoke()
-        // A new order starts at the top of the list. Rows are keyed by position (see sortRowKey),
-        // so the list does not chase a row to its new place.
-        val scrollToTop = { browseGridState.requestScrollToItem(if (browseGridState.firstVisibleItemIndex > 0) 1 else 0) }
         // Add-on hook (Music sort): its own menu with order and sort fields.
         val addonMenu = addonSort?.menu
         if (addonMenu != null) {
-            backStack.add(AddonSortMenuRoute(content = { addonMenu(scrollToTop) }, anchor = anchor))
+            backStack.add(AddonSortMenuRoute(content = addonMenu, anchor = anchor))
             return
         }
         val route =
@@ -490,10 +487,7 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = SongSortMode.entries.map { it.option },
                         selectedId = songSortMode.option.id,
-                        onSelect = { id ->
-                            scrollToTop()
-                            homeViewModel.setMusicSongSortId(id)
-                        },
+                        onSelect = homeViewModel::setMusicSongSortId,
                         anchor = anchor,
                     )
 
@@ -502,10 +496,7 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = AlbumSortMode.entries.map { it.option },
                         selectedId = albumSortMode.option.id,
-                        onSelect = { id ->
-                            scrollToTop()
-                            homeViewModel.setMusicAlbumSortId(id)
-                        },
+                        onSelect = homeViewModel::setMusicAlbumSortId,
                         anchor = anchor,
                     )
 
@@ -514,10 +505,7 @@ fun MusicPage(
                         anchorIcon = Icons.AutoMirrored.Filled.Sort,
                         options = ArtistSortMode.entries.map { it.option },
                         selectedId = artistSortMode.option.id,
-                        onSelect = { id ->
-                            scrollToTop()
-                            homeViewModel.setMusicArtistSortId(id)
-                        },
+                        onSelect = homeViewModel::setMusicArtistSortId,
                         anchor = anchor,
                     )
             }
@@ -1701,8 +1689,8 @@ private fun List<Artist>.filterArtistsBy(query: String): List<Artist> {
 
 /**
  * Key of a row of the Music lists. While browsing, the position is part of the key (like the
- * BitChord local music list): after a new sort order every key is new, so the list keeps its
- * place instead of following one row to wherever the order moved it. While searching the key
+ * BitChord local music list): after a new sort order every key is new, so the list stays where
+ * it is (no scroll to the top) instead of following one row to wherever the order moved it. While searching the key
  * stays the same, so results keep their move animation.
  */
 private fun sortRowKey(
