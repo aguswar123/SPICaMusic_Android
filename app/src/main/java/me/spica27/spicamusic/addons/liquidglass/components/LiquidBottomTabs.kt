@@ -68,6 +68,9 @@ class LiquidTabsLook(
     val lensAmount: Dp = 24f.dp,
     val chromatic: Boolean = false,
     val highlightAlpha: Float = 1f,
+    // Full Glass look highlight (width, blur, angle, falloff, style). Used when [useBarHighlight] is true.
+    val barHighlight: Highlight? = null,
+    val useBarHighlight: Boolean = false,
     val shadowAlpha: Float = 1f,
     val innerShadowRadius: Dp = 24f.dp,
     val innerShadowAlpha: Float = 0f,
@@ -221,7 +224,9 @@ fun LiquidBottomTabs(
                             chromaticAberration = look.chromatic
                         )
                     },
-                    highlight = { Highlight.Default.copy(alpha = look.highlightAlpha) },
+                    highlight = {
+                        if (look.useBarHighlight) look.barHighlight else Highlight.Default.copy(alpha = look.highlightAlpha)
+                    },
                     shadow = { Shadow(alpha = look.shadowAlpha) },
                     innerShadow = {
                         InnerShadow(

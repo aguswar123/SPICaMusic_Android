@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.mainscreen
 
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.HomeRoute
+import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -80,6 +81,7 @@ internal fun LiquidTabsBar(
     val g = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
     fun gv(o: GlassOpt) = g.getValue(o)
     val glowOn = v.getValue(GlassOpt.TabsGlowOn) >= 0.5f
+    val glassLook = rememberGlassLook()
     val look =
         LiquidTabsLook(
             blur = gv(GlassOpt.BlurRadius).dp,
@@ -88,6 +90,9 @@ internal fun LiquidTabsBar(
             lensAmount = gv(GlassOpt.RefractionAmount).dp,
             chromatic = gv(GlassOpt.Chromatic) >= 0.5f,
             highlightAlpha = if (gv(GlassOpt.HighlightOn) >= 0.5f) gv(GlassOpt.HighlightAlpha) / 100f else 0f,
+            // Width, blur, angle, falloff and style come from the same Glass look as the mini player.
+            barHighlight = glassLook.highlight(),
+            useBarHighlight = true,
             shadowAlpha = if (gv(GlassOpt.ShadowOn) >= 0.5f) gv(GlassOpt.ShadowAlpha) / 10f else 0f,
             innerShadowRadius = gv(GlassOpt.InnerShadowRadius).dp,
             innerShadowAlpha = if (gv(GlassOpt.InnerShadowOn) >= 0.5f) gv(GlassOpt.InnerShadowAlpha) / 15f else 0f,

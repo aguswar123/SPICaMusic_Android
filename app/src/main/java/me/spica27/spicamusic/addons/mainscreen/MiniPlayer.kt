@@ -183,8 +183,9 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                     Modifier.clip(shape).background(colors.surfaceContainerHigh)
                 },
             ).then(
-                // 0.dp would still draw a hairline, so skip the border completely.
-                if (outline > 0.dp) {
+                // 0.dp would still draw a hairline, so skip the border completely. With liquid glass v2
+                // on, the glass draws its own edge highlight, so the plain border would double it.
+                if (outline > 0.dp && !glass) {
                     Modifier.border(outline, colors.onSurface.copy(alpha = v.getValue(MiniOpt.OutlineAlpha) / 100f), shape)
                 } else {
                     Modifier
