@@ -1,11 +1,19 @@
 package me.spica27.spicamusic.addons.lgui
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.lgui.ios27.Ios27Frame
+import me.spica27.spicamusic.addons.lgui.ios27.appIsDark
 import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
@@ -60,10 +68,12 @@ fun LguiScreen() {
     }
 }
 
-/** One part page. [page] is the name of a [LguiPart]. Placeholder until its step is done. */
+/** One part page. [page] is the name of a [LguiPart]. A live preview once its step is done. */
 @Composable
 fun LguiPageScreen(page: String) {
     val part = LguiPart.entries.firstOrNull { it.name == page } ?: LguiPart.Button
+    val appDark = appIsDark()
+    var dark by rememberSaveable { mutableStateOf(appDark) }
     AboutScaffold(title = stringResource(part.title)) {
         item(key = "about") {
             AboutSectionCard(title = stringResource(R.string.lgui_page_about)) {
@@ -73,11 +83,35 @@ fun LguiPageScreen(page: String) {
                     icon = part.icon,
                 )
                 AboutItemDivider()
-                AboutRow(
-                    title = stringResource(R.string.lgui_not_added),
-                    subtitle = stringResource(R.string.lgui_planned_step, part.step),
-                    icon = Icons.Default.Info,
-                )
+                if (part.ready) {
+                    AboutRow(
+                        title = stringResource(R.string.lgui_ready),
+                        subtitle = stringResource(R.string.lgui_ready_desc),
+                        icon = Icons.Default.Info,
+                    )
+                } else {
+                    AboutRow(
+                        title = stringResource(R.string.lgui_not_added),
+                        subtitle = stringResource(R.string.lgui_planned_step, part.step),
+                        icon = Icons.Default.Info,
+                    )
+                }
+            }
+        }
+        if (part.ready) {
+            item(key = "mode") {
+                AboutSectionCard(title = stringResource(R.string.lgui_preview_header)) {
+                    AboutRow(
+                        title = stringResource(R.string.lgui_preview_dark),
+                        subtitle = stringResource(R.string.lgui_preview_dark_desc),
+                        icon = Icons.Default.DarkMode,
+                        onClick = { dark = !dark },
+                        trailingContent = { Switch(checked = dark, onCheckedChange = { dark = it }) },
+                    )
+                }
+            }
+            item(key = "preview") {
+                Ios27Frame(dark = dark) { LguiPreviewContent(part) }
             }
         }
     }

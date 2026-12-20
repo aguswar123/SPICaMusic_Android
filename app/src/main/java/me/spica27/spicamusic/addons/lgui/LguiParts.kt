@@ -28,6 +28,9 @@ import me.spica27.spicamusic.R
  * only a design reference. [step] is the patch step in which a part gets its real page.
  */
 
+/** Steps up to this number are built. A part with a lower or equal step has a live page. */
+internal const val LguiDoneStep = 2
+
 internal enum class LguiGroup(
     @StringRes val title: Int,
 ) {
@@ -68,4 +71,7 @@ internal enum class LguiPart(
     IconTile(LguiGroup.Pages, R.string.lgui_icon_tile, R.string.lgui_icon_tile_desc, Icons.Default.GridView, 2),
     InteractiveRows(LguiGroup.Pages, R.string.lgui_interactive_rows, R.string.lgui_interactive_rows_desc, Icons.Default.Tune, 3),
     ListeningMode(LguiGroup.Pages, R.string.lgui_listening_mode, R.string.lgui_listening_mode_desc, Icons.Default.Headphones, 3),
+    ;
+
+    val ready: Boolean get() = step <= LguiDoneStep
 }
