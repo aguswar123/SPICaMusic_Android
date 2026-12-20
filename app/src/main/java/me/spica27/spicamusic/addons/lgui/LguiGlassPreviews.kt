@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,12 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.lgui.glass.LguiGlassButton
 import me.spica27.spicamusic.addons.lgui.glass.LguiGlassButtonGroup
 import me.spica27.spicamusic.addons.lgui.glass.LguiGlassIconButton
+import me.spica27.spicamusic.addons.lgui.glass.LguiGooGroup
 import me.spica27.spicamusic.addons.lgui.glass.LguiGroupItem
 
 /** Live preview of a glass part. Runs inside a glass stage (a colorful picture). */
@@ -47,7 +51,10 @@ internal fun BoxScope.LguiGlassPreview(
     ) {
         when (part) {
             LguiPart.Button -> ButtonPreview(backdrop)
-            LguiPart.ButtonGroup -> ButtonGroupPreview(backdrop)
+            LguiPart.ButtonGroup -> {
+                GooPreview(backdrop)
+                ButtonGroupPreview(backdrop)
+            }
             else -> Unit
         }
     }
@@ -124,4 +131,56 @@ private fun ButtonGroupPreview(backdrop: Backdrop) {
         color = Color.White,
         style = MaterialTheme.typography.bodySmall,
     )
+}
+
+@Composable
+private fun GooPreview(backdrop: Backdrop) {
+    Text(
+        text = stringResource(R.string.lgui_goo_title),
+        color = Color.White,
+        style = MaterialTheme.typography.titleSmall,
+    )
+    GooIconRow(backdrop, R.string.lgui_goo_joined, 2.dp)
+    GooIconRow(backdrop, R.string.lgui_goo_press, 14.dp)
+    GooIconRow(backdrop, R.string.lgui_goo_drag, 28.dp)
+    Text(
+        text = stringResource(R.string.lgui_goo_text_row),
+        color = Color.White,
+        style = MaterialTheme.typography.bodySmall,
+    )
+    LguiGooGroup(backdrop = backdrop, spacing = 14.dp) {
+        GooButton(onClick = {}) {
+            Icon(Icons.Default.PlayArrow, null, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(22.dp))
+            Text(stringResource(R.string.lgui_gg_play), color = MaterialTheme.colorScheme.onSurface)
+        }
+        GooButton(onClick = {}) {
+            Text(stringResource(R.string.lgui_gg_shuffle), color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+    Text(
+        text = stringResource(R.string.lgui_goo_old),
+        color = Color.White,
+        style = MaterialTheme.typography.titleSmall,
+    )
+}
+
+@Composable
+private fun GooIconRow(
+    backdrop: Backdrop,
+    label: Int,
+    spacing: Dp,
+) {
+    val tint = MaterialTheme.colorScheme.onSurface
+    Text(stringResource(label), color = Color.White, style = MaterialTheme.typography.bodySmall)
+    LguiGooGroup(backdrop = backdrop, spacing = spacing) {
+        GooButton(onClick = {}, modifier = Modifier.size(48.dp), contentPadding = 0.dp) {
+            Icon(Icons.Default.Favorite, null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        GooButton(onClick = {}, modifier = Modifier.size(48.dp), contentPadding = 0.dp) {
+            Icon(Icons.Default.Add, null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+        GooButton(onClick = {}, modifier = Modifier.size(48.dp), contentPadding = 0.dp) {
+            Icon(Icons.Default.Share, null, tint = tint, modifier = Modifier.size(22.dp))
+        }
+    }
 }

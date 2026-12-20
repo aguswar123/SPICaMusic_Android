@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lgui_goo_title">Goo: buttons stick together</string>
+    <string name="lgui_goo_joined">Gap 2dp: always joined</string>
+    <string name="lgui_goo_press">Gap 14dp: joins while pressed</string>
+    <string name="lgui_goo_drag">Gap 28dp: drag a button towards the next one</string>
+    <string name="lgui_goo_text_row">Text buttons, gap 14dp: press one</string>
+    <string name="lgui_goo_old">Cross-fade merge (patch 4)</string>
+</resources>
