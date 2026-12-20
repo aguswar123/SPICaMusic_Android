@@ -1,0 +1,192 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarAddon.kt
+index f96aa68..85c3115 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarAddon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarAddon.kt
+@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.staticCompositionLocalOf
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
++import androidx.datastore.preferences.core.booleanPreferencesKey
+ import androidx.datastore.preferences.core.stringPreferencesKey
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.flow.map
+@@ -46,6 +47,7 @@ internal enum class TopOpt(
+ ) {
+     Height("height", R.string.tbar_height, 40f, 64f, 48f, "dp"),
+     Icon("icon", R.string.tbar_icon, 16f, 30f, 24f, "dp"),
++    TextSize("text_size", R.string.tbar_text_size, 60f, 300f, 100f, "%"),
+     Side("side", R.string.tbar_side, 6f, 28f, 16f, "dp"),
+     TopGap("top_gap", R.string.tbar_top_gap, 0f, 24f, 8f, "dp"),
+     Gap("gap", R.string.tbar_gap, 4f, 20f, 8f, "dp"),
+@@ -60,6 +62,7 @@ internal const val AnimFade = "fade"
+ internal const val AnimSlide = "slide"
+ internal const val AnimPop = "pop"
+ internal val TopAnimKey = stringPreferencesKey("top_bar_anim")
++internal val TopUpperKey = booleanPreferencesKey("top_bar_upper")
+ 
+ // Last known sizes, so the space under the bar does not jump when a page comes back.
+ private val lastTopValues = HashMap<TopOpt, Float>()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarSettings.kt
+index b8adbad..f0b219d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarSettings.kt
+@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.material.icons.Icons
+@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+@@ -42,6 +44,7 @@ internal fun TopBarSettingsCard() {
+     val on by manager.addonSwitch(TopBarAddon).collectAsStateWithLifecycle(initialValue = true)
+     val v = rememberTopValues()
+     val style by prefs.getString(TopAnimKey, AnimSlide).collectAsStateWithLifecycle(initialValue = AnimSlide)
++    val upper by prefs.getBoolean(TopUpperKey, false).collectAsStateWithLifecycle(initialValue = false)
+ 
+     AboutSectionCard(title = stringResource(R.string.tbar_group)) {
+         AboutRow(
+@@ -75,6 +78,14 @@ internal fun TopBarSettingsCard() {
+                     )
+                 }
+             }
++            Row(
++                Modifier.fillMaxWidth().padding(vertical = 4.dp),
++                verticalAlignment = Alignment.CenterVertically,
++                horizontalArrangement = Arrangement.SpaceBetween,
++            ) {
++                Text(stringResource(R.string.tbar_upper))
++                Switch(checked = upper, onCheckedChange = { scope.launch { prefs.setBoolean(TopUpperKey, it) } })
++            }
+             Text(stringResource(R.string.tbar_anim))
+             Row(
+                 Modifier.horizontalScroll(rememberScrollState()),
+@@ -97,6 +108,7 @@ internal fun TopBarSettingsCard() {
+                     scope.launch {
+                         TopOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
+                         prefs.setString(TopAnimKey, AnimSlide)
++                        prefs.setBoolean(TopUpperKey, false)
+                     }
+                 },
+             ) { Text(stringResource(R.string.tbar_reset)) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+index 11dbc1a..12de0d9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+@@ -71,8 +71,15 @@ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.text.AnnotatedString
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.input.OffsetMapping
++import androidx.compose.ui.text.input.TransformedText
++import androidx.compose.ui.text.input.VisualTransformation
+ import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.TextUnit
+ import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.isSpecified
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+@@ -222,6 +229,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+     val prefs = koinInject<PreferencesManager>()
+     val v = rememberTopValues()
+     val style by prefs.getString(TopAnimKey, AnimSlide).collectWarm(TopAnimKey.name, AnimSlide)
++    val upper by prefs.getBoolean(TopUpperKey, false).collectWarm(TopUpperKey.name, false)
+     val home: HomeViewModel = koinActivityViewModel()
+     val player = LocalPlayerViewModel.current
+     val backStack = LocalBackStack.current
+@@ -246,6 +254,14 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+     val shape = continuousShape((10f + (v.getValue(TopOpt.Height) / 2f - 10f) * v.getValue(TopOpt.Round) / 100f).dp)
+     val dur = v.getValue(TopOpt.Time).toInt()
+     val iconSize = v.getValue(TopOpt.Icon).dp
++    // Middle text: the original title style, scaled by the "Text size" setting (100 % = unchanged).
++    val textScale = v.getValue(TopOpt.TextSize) / 100f
++    val baseStyle = MaterialTheme.typography.titleMedium
++    val midStyle =
++        baseStyle.copy(
++            fontSize = scaleText(baseStyle.fontSize, textScale),
++            lineHeight = scaleText(baseStyle.lineHeight, textScale),
++        )
+ 
+     val leftKey = when (page) { HomePage.Finder -> "play"; HomePage.Music -> "sort"; HomePage.Library -> "add" }
+     val searching = page == HomePage.Music && ctrl.searching
+@@ -309,11 +325,11 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+             Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
+                 TopSwap(middle, style, dur, td.dir) { m ->
+                     if (m.search) {
+-                        TopSearchField(ctrl.query, { ctrl.query = it }, hint)
++                        TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper)
+                     } else {
+                         Text(
+-                            text = m.text,
+-                            style = MaterialTheme.typography.titleMedium,
++                            text = if (upper) m.text.uppercase() else m.text,
++                            style = midStyle,
+                             fontWeight = FontWeight.Bold,
+                             color = colors.onSurface,
+                             maxLines = 1,
+@@ -336,19 +352,26 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+     }
+ }
+ 
++private fun scaleText(
++    size: TextUnit,
++    scale: Float,
++): TextUnit = if (size.isSpecified) TextUnit(size.value * scale, size.type) else size
++
+ /** Plain text field in the middle of the bar: no background, only text. */
+ @Composable
+ private fun TopSearchField(
+     value: String,
+     onValueChange: (String) -> Unit,
+     hint: String,
++    baseStyle: TextStyle,
++    upper: Boolean,
+ ) {
+     val colors = MaterialTheme.colorScheme
+     val focus = remember { FocusRequester() }
+     val keyboard = LocalSoftwareKeyboardController.current
+     LaunchedEffect(Unit) { focus.requestFocus() }
+     val textStyle =
+-        MaterialTheme.typography.titleMedium.copy(
++        baseStyle.copy(
+             color = colors.onSurface,
+             fontWeight = FontWeight.Bold,
+             textAlign = TextAlign.Center,
+@@ -359,6 +382,15 @@ private fun TopSearchField(
+         singleLine = true,
+         textStyle = textStyle,
+         cursorBrush = SolidColor(colors.primary),
++        visualTransformation =
++            if (upper) {
++                // Same length per letter, so the cursor stays where it is.
++                VisualTransformation {
++                    TransformedText(AnnotatedString(it.text.map { c -> c.uppercaseChar() }.joinToString("")), OffsetMapping.Identity)
++                }
++            } else {
++                VisualTransformation.None
++            },
+         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+         modifier = Modifier.fillMaxWidth().focusRequester(focus),
+diff --git a/app/src/main/res/values/strings_top_bar_text.xml b/app/src/main/res/values/strings_top_bar_text.xml
+new file mode 100644
+index 0000000..c8c52e1
+--- /dev/null
++++ b/app/src/main/res/values/strings_top_bar_text.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="tbar_text_size">Text size</string>
++    <string name="tbar_upper">Uppercase text</string>
++</resources>
