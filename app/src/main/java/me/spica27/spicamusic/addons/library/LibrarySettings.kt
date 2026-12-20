@@ -73,6 +73,7 @@ internal enum class SongsOpt(
     TextFromAlbum("text_from_album", R.string.songs_opt_text_from_album, -8f, 32f, 12f, 1f, "dp"),
     TextGap("text_gap", R.string.songs_opt_text_gap, -12f, 16f, 0f, 1f, "dp"),
     Spacing("spacing", R.string.songs_opt_spacing, 0f, 32f, 16f, 1f, "dp"),
+    TextShiftY("text_shift_y", R.string.songs_opt_text_shift_y, -12f, 12f, 0f, 0.5f, "dp"),
 
     DurationWidth("duration_width", R.string.songs_opt_duration_width, 32f, 72f, 56f, 1f, "dp", SongsGroup.Duration),
     DurationSize("duration_size", R.string.songs_opt_duration_size, 9f, 16f, 12f, 1f, "sp", SongsGroup.Duration),
@@ -84,6 +85,7 @@ internal enum class SongsOpt(
 
     DotSize("dot_size", R.string.songs_opt_dot_size, 1f, 8f, 4f, 0.5f, "dp", SongsGroup.Dots),
     DotSpace("dot_space", R.string.songs_opt_dot_space, 0f, 12f, 2f, 0.5f, "dp", SongsGroup.Dots),
+    DotShift("dot_shift", R.string.songs_opt_dot_shift, -8f, 32f, 6f, 0.5f, "dp", SongsGroup.Dots),
 
     LineThickness("line_thickness", R.string.songs_opt_line_thickness, 0.5f, 3f, 0.5f, 0.5f, "dp", SongsGroup.Dividers),
     LineAlpha("line_alpha", R.string.songs_opt_line_alpha, 5f, 60f, 16f, 1f, "%", SongsGroup.Dividers),

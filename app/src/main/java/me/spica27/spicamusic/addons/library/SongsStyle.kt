@@ -13,6 +13,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -84,6 +86,10 @@ internal class SongsStyle(
     // Three dots
     val dotSize: Dp = 4.dp,
     val dotSpace: Dp = 2.dp,
+    /** Moves the dots left, away from the right edge (and the divider end). */
+    val dotShift: Dp = 6.dp,
+    /** Moves title and artist up (negative) or down (positive). */
+    val textShiftY: Dp = 0.dp,
     // Dividers
     val lineThickness: Dp = 0.5.dp,
     val lineAlpha: Float = 0.16f,
@@ -107,7 +113,7 @@ internal class SongsStyle(
     }
 
     /** Padding can't be negative, so a negative value shifts the text with offset instead. */
-    fun columnModifier(): Modifier = Modifier.offset(x = textShift)
+    fun columnModifier(): Modifier = Modifier.offset(x = textShift, y = textShiftY)
 
     /** Hairline at the bottom of the row (between two songs), drawn with the row. */
     fun dividerModifier(): Modifier =
@@ -143,13 +149,19 @@ internal class SongsStyle(
     }
 }
 
-/** Keeps the original line height ratio of the theme style, so the default size changes nothing. */
-private fun TextStyle.scaledTo(sizeSp: Float): TextStyle =
-    if (fontSize.isSpecified && lineHeight.isSpecified && fontSize.value > 0f) {
-        copy(fontSize = sizeSp.sp, lineHeight = (lineHeight.value * sizeSp / fontSize.value).sp)
+/**
+ * Keeps the original line height ratio of the theme style, so the default size changes nothing.
+ * The line is centered and the empty space above/below the text is trimmed, so title and artist
+ * sit in the middle of the row even with fonts that have uneven top/bottom space.
+ */
+private fun TextStyle.scaledTo(sizeSp: Float): TextStyle {
+    val centered = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
+    return if (fontSize.isSpecified && lineHeight.isSpecified && fontSize.value > 0f) {
+        copy(fontSize = sizeSp.sp, lineHeight = (lineHeight.value * sizeSp / fontSize.value).sp, lineHeightStyle = centered)
     } else {
-        copy(fontSize = sizeSp.sp)
+        copy(fontSize = sizeSp.sp, lineHeightStyle = centered)
     }
+}
 
 @Composable
 internal fun SongsGap(width: Dp) {
@@ -187,15 +199,20 @@ internal fun SongsDuration(
     style: SongsStyle,
     song: Song,
 ) {
-    Text(
-        text = song.getFormattedDuration(),
-        style = MaterialTheme.typography.bodySmall.scaledTo(style.durationSize),
-        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.durationAlpha),
-        maxLines = 1,
-        softWrap = false,
-        modifier = Modifier.width(style.durationWidth),
-    )
-    Spacer(Modifier.width(style.durationGap))
+    // The time is centered between the left padding and the album (width + gap).
+    Box(
+        modifier = Modifier.width(style.durationWidth + style.durationGap),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = song.getFormattedDuration(),
+            style = MaterialTheme.typography.bodySmall.scaledTo(style.durationSize),
+            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.durationAlpha),
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
 }
 
 /** One row mode: "Title   Artist" on one line. The artist is cut first, never the title. */
@@ -259,7 +276,7 @@ internal fun SongsMoreButton(
     val shift = maxOf(0.dp, (48.dp - dotsWidth) / 2)
     IconButton(
         onClick = onClick,
-        modifier = Modifier.offset(x = minOf(shift, style.padding)).semantics { contentDescription = description },
+        modifier = Modifier.offset(x = minOf(shift, style.padding) - style.dotShift).semantics { contentDescription = description },
     ) {
         if (style.dotsHorizontal) {
             Row(horizontalArrangement = Arrangement.spacedBy(style.dotSpace)) {
@@ -306,6 +323,8 @@ internal fun rememberSongsStyle(): SongsStyle? {
                 artistAlpha = v.getValue(SongsOpt.ArtistAlpha) / 100f,
                 dotSize = v.getValue(SongsOpt.DotSize).dp,
                 dotSpace = v.getValue(SongsOpt.DotSpace).dp,
+                dotShift = v.getValue(SongsOpt.DotShift).dp,
+                textShiftY = v.getValue(SongsOpt.TextShiftY).dp,
                 lineThickness = v.getValue(SongsOpt.LineThickness).dp,
                 lineAlpha = v.getValue(SongsOpt.LineAlpha) / 100f,
                 lineInset = v.getValue(SongsOpt.LineInset).dp,

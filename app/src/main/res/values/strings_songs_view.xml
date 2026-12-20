@@ -28,6 +28,8 @@
   <string name="songs_opt_artist_alpha">Artist opacity</string>
   <string name="songs_opt_dot_size">Dot weight (size)</string>
   <string name="songs_opt_dot_space">Space between dots</string>
+  <string name="songs_opt_dot_shift">Dots shift from right edge</string>
+  <string name="songs_opt_text_shift_y">Title/artist vertical shift</string>
   <string name="songs_opt_line_thickness">Divider thickness</string>
   <string name="songs_opt_line_alpha">Divider opacity</string>
   <string name="songs_opt_line_inset">Divider inset (left/right)</string>
