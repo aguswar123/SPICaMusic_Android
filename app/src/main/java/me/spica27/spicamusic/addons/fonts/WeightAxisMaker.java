@@ -25,12 +25,14 @@ import java.util.TreeMap;
  * <p>Plain Java without Android classes, so it can be tested on a computer.
  */
 public final class WeightAxisMaker {
-    public static final int MIN_WEIGHT = 300;
+    public static final int MIN_WEIGHT = 100;
     public static final int MAX_WEIGHT = 900;
 
-    // Outline move per side, in em, at the end of the axis. Bold: stems get 2 x 0.030 em thicker.
-    private static final double BOLD_EM = 0.030;
-    private static final double LIGHT_EM = -0.010;
+    // Outline move per side, in em, at the end of the axis (limits). Bold: stems get thicker by 2 x this.
+    private static final double BOLD_MIN_EM = 0.020;
+    private static final double BOLD_MAX_EM = 0.035;
+    private static final double BOLD_DEFAULT_EM = 0.030;
+    private static final double LIGHT_MAX_EM = 0.035;
     // A corner is never pushed further than this many times the move (very sharp corners).
     private static final double MITER_LIMIT = 2.0;
 
@@ -117,7 +119,8 @@ public final class WeightAxisMaker {
             int wc = 400;
             Table os2 = tables.get(tag("OS/2"));
             if (os2 != null && os2.length >= 6) wc = u16(os2.offset + 4);
-            defaultWeight = Math.max(MIN_WEIGHT, Math.min(MAX_WEIGHT - 100, wc));
+            // The font's own weight is the default of the axis. Keep room on both sides.
+            defaultWeight = Math.max(MIN_WEIGHT + 100, Math.min(MAX_WEIGHT - 100, wc));
 
             Table locaT = tables.get(tag("loca"));
             loca = new int[numGlyphs + 1];
@@ -125,8 +128,11 @@ public final class WeightAxisMaker {
                 loca[g] = locaFormat == 0 ? u16(locaT.offset + 2 * g) * 2 : (int) u32(locaT.offset + 4 * g);
             }
 
-            double eBold = BOLD_EM * upem;
-            double eLight = defaultWeight > MIN_WEIGHT ? LIGHT_EM * upem : 0;
+            // Measure how thick the strokes are, so thin weights never eat the thinnest lines.
+            double stem = measureStem();
+            double thin = measureThinnest(stem);
+            double eBold = (stem > 0 ? Math.max(BOLD_MIN_EM * upem, Math.min(BOLD_MAX_EM * upem, 0.33 * stem)) : BOLD_DEFAULT_EM * upem);
+            double eLight = thin > 0 ? -Math.min(LIGHT_MAX_EM * upem, 0.35 * thin) : -0.010 * upem;
 
             byte[][] glyphData = new byte[numGlyphs][];
             for (int g = 0; g < numGlyphs; g++) glyphData[g] = glyphVariations(g, eBold, eLight);
@@ -213,6 +219,128 @@ public final class WeightAxisMaker {
             }
             r.points = np;
             return r;
+        }
+
+        /** Glyph index of a character, or 0. Reads the cmap (formats 4 and 12). */
+        int glyphFor(int cp) {
+            Table t = tables.get(tag("cmap"));
+            if (t == null) return 0;
+            int n = u16(t.offset + 2);
+            int best = -1;
+            int bestRank = -1;
+            for (int i = 0; i < n; i++) {
+                int rec = t.offset + 4 + 8 * i;
+                int pid = u16(rec);
+                int eid = u16(rec + 2);
+                int rank = (pid == 3 && eid == 10) ? 4 : (pid == 3 && eid == 1) ? 3 : (pid == 0) ? 2 : -1;
+                if (rank > bestRank) {
+                    bestRank = rank;
+                    best = t.offset + (int) u32(rec + 4);
+                }
+            }
+            if (best < 0) return 0;
+            int format = u16(best);
+            if (format == 4) {
+                int segX2 = u16(best + 6);
+                int endPos = best + 14;
+                int startPos = endPos + segX2 + 2;
+                int deltaPos = startPos + segX2;
+                int rangePos = deltaPos + segX2;
+                for (int i = 0; i < segX2 / 2; i++) {
+                    if (u16(endPos + 2 * i) >= cp) {
+                        int start = u16(startPos + 2 * i);
+                        if (start > cp) return 0;
+                        int delta = u16(deltaPos + 2 * i);
+                        int ro = u16(rangePos + 2 * i);
+                        if (ro == 0) return (cp + delta) & 0xFFFF;
+                        int g = u16(rangePos + 2 * i + ro + 2 * (cp - start));
+                        return g == 0 ? 0 : (g + delta) & 0xFFFF;
+                    }
+                }
+                return 0;
+            }
+            if (format == 12) {
+                long groups = u32(best + 12);
+                for (long i = 0; i < groups; i++) {
+                    int gp = best + 16 + 12 * (int) i;
+                    long a = u32(gp);
+                    long b = u32(gp + 4);
+                    if (cp >= a && cp <= b) return (int) (u32(gp + 8) + (cp - a));
+                }
+            }
+            return 0;
+        }
+
+        /** Widths of the filled parts where a horizontal (alongX = true) line crosses the outline. */
+        List<Double> crossings(Glyph gl, boolean horizontalLine, double pos) {
+            List<Double> hits = new ArrayList<>();
+            int start = 0;
+            for (int c = 0; c < gl.ends.length; c++) {
+                int end = gl.ends[c];
+                for (int i = start; i <= end; i++) {
+                    int j = i == end ? start : i + 1;
+                    double a1 = horizontalLine ? gl.y[i] : gl.x[i];
+                    double a2 = horizontalLine ? gl.y[j] : gl.x[j];
+                    if ((a1 <= pos) == (a2 <= pos)) continue;
+                    double b1 = horizontalLine ? gl.x[i] : gl.y[i];
+                    double b2 = horizontalLine ? gl.x[j] : gl.y[j];
+                    hits.add(b1 + (pos - a1) * (b2 - b1) / (a2 - a1));
+                }
+                start = end + 1;
+            }
+            java.util.Collections.sort(hits);
+            List<Double> widths = new ArrayList<>();
+            if (hits.size() % 2 != 0) return widths;
+            for (int i = 0; i + 1 < hits.size(); i += 2) {
+                double w = hits.get(i + 1) - hits.get(i);
+                if (w > 0) widths.add(w);
+            }
+            return widths;
+        }
+
+        double minOf(List<Double> l) {
+            double m = 0;
+            for (double v : l) if (m == 0 || v < m) m = v;
+            return m;
+        }
+
+        /** Thickness of a vertical stem (the letter l or I), in font units, or 0 when unknown. */
+        double measureStem() {
+            for (int cp : new int[] {0x6C, 0x49}) {
+                int g = glyphFor(cp);
+                if (g <= 0 || g >= numGlyphs) continue;
+                Glyph gl = readGlyph(g);
+                if (gl.composite || gl.points == 0) continue;
+                int minY = Integer.MAX_VALUE;
+                int maxY = Integer.MIN_VALUE;
+                for (int v : gl.y) {
+                    minY = Math.min(minY, v);
+                    maxY = Math.max(maxY, v);
+                }
+                double w = minOf(crossings(gl, true, (minY + maxY) / 2.0 + 0.5));
+                if (w > upem * 0.01 && w < upem * 0.3) return w;
+            }
+            return 0;
+        }
+
+        /** The thinnest regular stroke: the stem, or the top and bottom of the letter o (thin in serif fonts). */
+        double measureThinnest(double stem) {
+            double thin = stem;
+            int g = glyphFor(0x6F);
+            if (g > 0 && g < numGlyphs) {
+                Glyph gl = readGlyph(g);
+                if (!gl.composite && gl.points > 0) {
+                    int minX = Integer.MAX_VALUE;
+                    int maxX = Integer.MIN_VALUE;
+                    for (int v : gl.x) {
+                        minX = Math.min(minX, v);
+                        maxX = Math.max(maxX, v);
+                    }
+                    double w = minOf(crossings(gl, false, (minX + maxX) / 2.0 + 0.5));
+                    if (w > upem * 0.004 && w < upem * 0.3 && (thin == 0 || w < thin)) thin = w;
+                }
+            }
+            return thin;
         }
 
         int advance(int g) {

@@ -25,6 +25,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -35,6 +36,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
@@ -140,12 +143,10 @@ fun FontsScreen() {
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                         FontPicker(selected = def, fonts = fonts) { id -> scope.launch { prefs.setString(FontsKeys.font(role), id) } }
-                        FontSlider(
-                            label = stringResource(R.string.fonts_weight),
-                            saved = if (def.variable) cfg.weight.coerceIn(def.wMin, def.wMax) else cfg.weight,
+                        WeightSteps(
+                            saved = cfg.weight,
                             min = if (def.variable) def.wMin else 100f,
                             max = if (def.variable) def.wMax else 900f,
-                            unit = "",
                         ) { value -> scope.launch { prefs.setFloat(FontsKeys.weight(role), value) } }
                         if (!def.isSystem && !def.variable) {
                             Text(
@@ -296,6 +297,55 @@ private fun FontPicker(
                 )
             }
         }
+    }
+}
+
+private val WeightNames =
+    listOf(
+        R.string.fonts_w_100,
+        R.string.fonts_w_200,
+        R.string.fonts_w_300,
+        R.string.fonts_w_400,
+        R.string.fonts_w_500,
+        R.string.fonts_w_600,
+        R.string.fonts_w_700,
+        R.string.fonts_w_800,
+        R.string.fonts_w_900,
+    )
+
+/**
+ * The weight as named steps: Thin, Extra light, Light, Regular, Medium, Semi bold, Bold, Extra bold,
+ * Black (100 to 900). Only the steps the font really has are shown. Saved when the finger is lifted.
+ */
+@Composable
+private fun WeightSteps(
+    saved: Float,
+    min: Float,
+    max: Float,
+    onCommit: (Float) -> Unit,
+) {
+    val first = ceil(min / 100f).toInt().coerceIn(1, 9)
+    val last = floor(max / 100f).toInt().coerceIn(first, 9)
+    val savedStep = (saved / 100f).roundToInt().coerceIn(first, last)
+    var shown by remember(savedStep, first, last) { mutableIntStateOf(savedStep) }
+    var changed by remember(savedStep, first, last) { mutableStateOf(false) }
+    Text("${stringResource(R.string.fonts_weight)}: ${stringResource(WeightNames[shown - 1])} (${shown * 100})")
+    if (last > first) {
+        Slider(
+            value = shown.toFloat(),
+            onValueChange = {
+                shown = it.roundToInt().coerceIn(first, last)
+                changed = true
+            },
+            valueRange = first.toFloat()..last.toFloat(),
+            steps = last - first - 1,
+            onValueChangeFinished = {
+                if (changed) {
+                    changed = false
+                    onCommit(shown * 100f)
+                }
+            },
+        )
     }
 }
 
