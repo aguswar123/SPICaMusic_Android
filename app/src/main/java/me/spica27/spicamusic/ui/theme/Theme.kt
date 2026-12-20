@@ -20,6 +20,7 @@ import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import com.materialkolor.ktx.animateColorScheme
 import com.materialkolor.rememberDynamicColorScheme
+import me.spica27.spicamusic.addons.fonts.ProvideFonts
 import me.spica27.spicamusic.common.entity.ThemeColorStyle
 import me.spica27.spicamusic.ui.widget.rememberClickHighlightIndication
 
@@ -104,6 +105,8 @@ fun SPICaMusicTheme(
         }
 
     MaterialTheme(colorScheme = colorScheme) {
+        // Add-on hook: fonts per text role (no change while the Fonts add-on is off).
+        ProvideFonts {
         Box(
             modifier =
                 Modifier.background(
@@ -111,6 +114,7 @@ fun SPICaMusicTheme(
                 ),
         ) {
             ProvideAppInteractionIndication(content = content)
+        }
         }
     }
 }

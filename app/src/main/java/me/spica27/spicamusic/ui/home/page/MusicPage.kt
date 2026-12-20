@@ -1427,8 +1427,8 @@ internal fun MusicSongRow(
             Text(
                 text = song.displayName,
                 style = style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge,
-                // Add-on style: normal weight title.
-                fontWeight = if (style != null) FontWeight.Normal else FontWeight.SemiBold,
+                // Add-on style: the weight comes from the style (normal, or the Fonts add-on).
+                fontWeight = if (style != null) null else FontWeight.SemiBold,
                 color = titleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

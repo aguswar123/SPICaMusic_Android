@@ -53,3 +53,14 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - libsoxr (LGPL-2.1-or-later): https://github.com/chirlu/soxr
 
 Third-party libraries keep their own licenses.
+
+## Fonts (Fonts add-on)
+
+Bundled in `app/src/main/res/font/`. The font files were copied from the AETHER project
+(https://github.com/GHOSTxASR/AETHER), which bundles them under their own licenses.
+All four are licensed under the SIL Open Font License 1.1. Full texts: `third_party/fonts/`.
+
+- EB Garamond - Copyright 2017 The EB Garamond Project Authors
+- Montserrat - Copyright 2024 The Montserrat.Git Project Authors
+- JetBrains Mono - Copyright 2020 The JetBrains Mono Project Authors
+- Pinyon Script - Copyright 2024 The Pinyon Project Authors

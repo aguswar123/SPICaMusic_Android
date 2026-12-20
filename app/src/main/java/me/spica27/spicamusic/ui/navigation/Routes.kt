@@ -101,6 +101,9 @@ data object ArtistsViewRoute : ScreenRoute
 data object ThumbnailsRoute : ScreenRoute
 
 @Serializable
+data object FontsRoute : ScreenRoute
+
+@Serializable
 data object ArtistSeparatorRoute : ScreenRoute
 
 @Serializable

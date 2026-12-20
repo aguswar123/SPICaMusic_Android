@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -28,6 +29,9 @@ import androidx.compose.ui.res.stringResource
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.fonts.FontRole
+import me.spica27.spicamusic.addons.fonts.LocalFontRoles
+import me.spica27.spicamusic.addons.fonts.RoleStyle
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Song
@@ -95,6 +99,9 @@ internal class SongsStyle(
     val lineAlpha: Float = 0.16f,
     val lineInset: Dp = 16.dp,
     val lineColor: Color = Color.White,
+    // Fonts add-on: font, weight and size of the song title and the artist (null = original)
+    val titleFont: RoleStyle? = null,
+    val artistFont: RoleStyle? = null,
 ) {
     val verticalPadding: Dp get() = spacing / 2
     val albumGap: Dp get() = max(0f, textFromAlbum).dp
@@ -133,9 +140,12 @@ internal class SongsStyle(
             }
         }
 
-    fun titleStyle(base: TextStyle): TextStyle = base.scaledTo(titleSize)
+    // The title is normal weight in this row (the original row sets it itself); the Fonts add-on can change it.
+    fun titleStyle(base: TextStyle): TextStyle =
+        base.scaledTo(titleSize * (titleFont?.scale ?: 1f)).withSongFont(titleFont, FontWeight.Normal)
 
-    fun artistStyle(base: TextStyle): TextStyle = base.scaledTo(artistSize)
+    fun artistStyle(base: TextStyle): TextStyle =
+        base.scaledTo(artistSize * (artistFont?.scale ?: 1f)).withSongFont(artistFont, null)
 
     fun artistModifier(): Modifier {
         val gap = textGap
@@ -148,6 +158,22 @@ internal class SongsStyle(
         }
     }
 }
+
+/** Applies the Fonts add-on font of this row (family, weight, no fake bold on top of a real weight). */
+private fun TextStyle.withSongFont(
+    font: RoleStyle?,
+    defaultWeight: FontWeight?,
+): TextStyle =
+    if (font == null) {
+        if (defaultWeight != null) copy(fontWeight = defaultWeight) else this
+    } else {
+        copy(
+            fontFamily = font.family,
+            fontWeight = font.weight,
+            fontSynthesis = font.synthesis,
+            letterSpacing = if (font.script) 0.sp else letterSpacing,
+        )
+    }
 
 /**
  * Keeps the original line height ratio of the theme style, so the default size changes nothing.
@@ -296,7 +322,8 @@ internal fun rememberSongsStyle(): SongsStyle? {
     val active = rememberMainScreenUiActive() == true
     val v = rememberSongsValues()
     val lineColor = MaterialTheme.colorScheme.onSurface
-    return remember(active, v, lineColor) {
+    val fontRoles = LocalFontRoles.current
+    return remember(active, v, lineColor, fontRoles) {
         if (!active) {
             null
         } else {
@@ -329,6 +356,8 @@ internal fun rememberSongsStyle(): SongsStyle? {
                 lineAlpha = v.getValue(SongsOpt.LineAlpha) / 100f,
                 lineInset = v.getValue(SongsOpt.LineInset).dp,
                 lineColor = lineColor,
+                titleFont = fontRoles?.get(FontRole.SongTitle),
+                artistFont = fontRoles?.get(FontRole.SongArtist),
             )
         }
     }

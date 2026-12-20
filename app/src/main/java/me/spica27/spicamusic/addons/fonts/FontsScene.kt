@@ -1,0 +1,325 @@
+package me.spica27.spicamusic.addons.fonts
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.core.preferences.PreferencesManager
+import me.spica27.spicamusic.ui.about.AboutItemDivider
+import me.spica27.spicamusic.ui.about.AboutRow
+import me.spica27.spicamusic.ui.about.AboutScaffold
+import me.spica27.spicamusic.ui.about.AboutSectionCard
+import me.spica27.spicamusic.ui.navigation.FontsRoute
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import org.koin.compose.koinInject
+
+/** Row shown in the Add-ons list. Opens the Fonts screen. */
+@Composable
+fun FontsEntryRow() {
+    val manager = rememberAddonManager()
+    val backStack = LocalBackStack.current
+    val on by manager.addonSwitch(FontsAddon).collectAsStateWithLifecycle(initialValue = false)
+    AboutRow(
+        title = stringResource(R.string.fonts_title),
+        subtitle = stringResource(if (on) R.string.fonts_entry_on else R.string.fonts_entry_off),
+        icon = Icons.Default.TextFields,
+        onClick = { backStack.add(FontsRoute) },
+    )
+}
+
+@Composable
+fun FontsScreen() {
+    val context = LocalContext.current
+    val manager = rememberAddonManager()
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
+    val on by manager.addonSwitch(FontsAddon).collectAsStateWithLifecycle(initialValue = false)
+    val flow = remember(prefs, manager) { fontsSnapshotFlow(prefs, manager) }
+    val snapshot by flow.collectAsStateWithLifecycle(initialValue = FontsRuntime.last)
+    val s = snapshot
+    var error by remember { mutableStateOf<Int?>(null) }
+    var renaming by remember { mutableStateOf<UserFont?>(null) }
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) scope.launch { error = UserFonts.add(context, prefs, uri) }
+        }
+    val baseTypography = remember { Typography() }
+
+    AboutScaffold(title = stringResource(R.string.fonts_title)) {
+        item(key = "switch") {
+            AboutSectionCard(title = stringResource(R.string.fonts_title)) {
+                AboutRow(
+                    title = stringResource(R.string.fonts_switch),
+                    subtitle = stringResource(R.string.fonts_desc),
+                    icon = Icons.Default.TextFields,
+                    onClick = { scope.launch { manager.setEnabled(FontsAddon, !on) } },
+                    trailingContent = {
+                        Switch(checked = on, onCheckedChange = { scope.launch { manager.setEnabled(FontsAddon, it) } })
+                    },
+                )
+            }
+        }
+        if (s == null) return@AboutScaffold
+        item(key = "size_all") {
+            AboutSectionCard(title = stringResource(R.string.fonts_size_all_title), subtitle = stringResource(R.string.fonts_size_all_hint)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    FontSlider(
+                        label = stringResource(R.string.fonts_size_all),
+                        saved = s.sizeAll,
+                        min = 50f,
+                        max = 150f,
+                        unit = "%",
+                    ) { value -> scope.launch { prefs.setFloat(FontsKeys.sizeAll, value) } }
+                }
+            }
+        }
+        item(key = "presets") {
+            AboutSectionCard(title = stringResource(R.string.fonts_presets)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Button(
+                        onClick = { scope.launch { applyPreset(prefs, system = false) } },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.fonts_preset_aether)) }
+                    OutlinedButton(
+                        onClick = { scope.launch { applyPreset(prefs, system = true) } },
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.fonts_preset_system)) }
+                }
+            }
+        }
+
+        val fonts = allFonts(context, s.user)
+        val roleStyles = buildRoleStyles(context, s)
+        FontRole.entries.forEach { role ->
+            item(key = "role_${role.id}") {
+                val cfg = s.roles.getValue(role)
+                val def = fonts.firstOrNull { it.id == cfg.fontId } ?: fonts.firstOrNull { it.id == role.defFont } ?: SystemFont
+                AboutSectionCard(title = stringResource(role.title), subtitle = stringResource(role.applies)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        Text(
+                            text = stringResource(role.sample),
+                            style = sampleBase(role, baseTypography).withRole(roleStyles.getValue(role)),
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                        FontPicker(selected = def, fonts = fonts) { id -> scope.launch { prefs.setString(FontsKeys.font(role), id) } }
+                        FontSlider(
+                            label = stringResource(R.string.fonts_weight),
+                            saved = if (def.variable) cfg.weight.coerceIn(def.wMin, def.wMax) else cfg.weight,
+                            min = if (def.variable) def.wMin else 100f,
+                            max = if (def.variable) def.wMax else 900f,
+                            unit = "",
+                        ) { value -> scope.launch { prefs.setFloat(FontsKeys.weight(role), value) } }
+                        if (!def.isSystem && !def.variable) {
+                            Text(
+                                text = stringResource(R.string.fonts_single_weight_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        FontSlider(
+                            label = stringResource(R.string.fonts_size),
+                            saved = cfg.size,
+                            min = 50f,
+                            max = 150f,
+                            unit = "%",
+                        ) { value -> scope.launch { prefs.setFloat(FontsKeys.size(role), value) } }
+                    }
+                }
+            }
+        }
+
+        item(key = "fonts") {
+            val roleNames = FontRole.entries.associateWith { stringResource(it.title) }
+            AboutSectionCard(title = stringResource(R.string.fonts_list_title), subtitle = stringResource(R.string.fonts_list_hint)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+                        Text(stringResource(R.string.fonts_add))
+                    }
+                    error?.let {
+                        Text(
+                            text = stringResource(it),
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    fonts.forEach { font ->
+                        val users = FontRole.entries.filter { s.roles.getValue(it).fontId == font.id }
+                        val kind =
+                            when {
+                                font.isSystem -> stringResource(R.string.fonts_kind_system)
+                                font.variable -> stringResource(R.string.fonts_kind_variable, font.wMin.roundToInt(), font.wMax.roundToInt())
+                                else -> stringResource(R.string.fonts_kind_single)
+                            }
+                        Column {
+                            Text(
+                                text = "Aa  ${font.name}",
+                                style = TextStyle(fontFamily = familyOf(font, 400), fontSize = MaterialTheme.typography.titleLarge.fontSize),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = if (font.descRes != null) stringResource(font.descRes) else stringResource(R.string.fonts_desc_user),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = kind,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text =
+                                    stringResource(
+                                        R.string.fonts_used_for,
+                                        if (users.isEmpty()) stringResource(R.string.fonts_not_used) else users.joinToString(", ") { roleNames.getValue(it) },
+                                    ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                            val user = s.user.firstOrNull { it.id == font.id }
+                            if (user != null) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    TextButton(onClick = { renaming = user }) { Text(stringResource(R.string.fonts_rename)) }
+                                    TextButton(onClick = { scope.launch { UserFonts.remove(context, prefs, user) } }) {
+                                        Text(stringResource(R.string.fonts_remove))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    renaming?.let { font ->
+        var name by remember(font.id) { mutableStateOf(font.name) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            title = { Text(stringResource(R.string.fonts_rename)) },
+            text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch { UserFonts.rename(prefs, font, name) }
+                        renaming = null
+                    },
+                ) { Text(stringResource(R.string.fonts_save)) }
+            },
+            dismissButton = { TextButton(onClick = { renaming = null }) { Text(stringResource(R.string.fonts_cancel)) } },
+        )
+    }
+}
+
+private suspend fun applyPreset(
+    prefs: PreferencesManager,
+    system: Boolean,
+) {
+    FontRole.entries.forEach { role ->
+        prefs.setString(FontsKeys.font(role), if (system) FontIds.System else role.defFont)
+        prefs.setFloat(FontsKeys.weight(role), role.defWeight)
+        prefs.setFloat(FontsKeys.size(role), 100f)
+    }
+}
+
+/** A text style of the original theme that is about as big as the role usually is. */
+private fun sampleBase(
+    role: FontRole,
+    t: Typography,
+): TextStyle =
+    when (role) {
+        FontRole.Page -> t.displaySmall
+        FontRole.Head -> t.headlineSmall
+        FontRole.Title -> t.titleMedium
+        FontRole.Body -> t.bodyLarge
+        FontRole.Small -> t.bodySmall
+        FontRole.Label -> t.labelLarge
+        FontRole.SongTitle -> t.bodyLarge
+        FontRole.SongArtist -> t.bodySmall
+    }
+
+@Composable
+private fun FontPicker(
+    selected: FontDef,
+    fonts: List<FontDef>,
+    onPick: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) { Text(selected.name) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            fonts.forEach { font ->
+                DropdownMenuItem(
+                    text = { Text(font.name) },
+                    onClick = {
+                        open = false
+                        onPick(font.id)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/** Smooth slider (whole numbers). The value is saved when the finger is lifted. */
+@Composable
+private fun FontSlider(
+    label: String,
+    saved: Float,
+    min: Float,
+    max: Float,
+    unit: String,
+    onCommit: (Float) -> Unit,
+) {
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val value = (drag ?: saved).coerceIn(min, max)
+    Text("$label: ${value.roundToInt()}${if (unit.isEmpty()) "" else " $unit"}")
+    Slider(
+        value = value,
+        onValueChange = { drag = it.roundToInt().toFloat() },
+        valueRange = min..max,
+        onValueChangeFinished = {
+            val end = drag
+            if (end != null) {
+                onCommit(end)
+                drag = null
+            }
+        },
+    )
+}

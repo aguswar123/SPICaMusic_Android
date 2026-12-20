@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="fonts_title">Fonts</string>
+  <string name="fonts_desc">Choose a font, weight and size for each kind of text in the app. Off = the original app font.</string>
+  <string name="fonts_switch">Enable Fonts</string>
+  <string name="fonts_entry_on">On. Fonts follow your choices.</string>
+  <string name="fonts_entry_off">Off. The app uses its original font.</string>
+
+  <string name="fonts_size_all_title">Text size</string>
+  <string name="fonts_size_all_hint">One size for all text. Each text kind below has its own size on top of this.</string>
+  <string name="fonts_size_all">All text</string>
+  <string name="fonts_presets">Presets</string>
+  <string name="fonts_preset_aether">Aether (default)</string>
+  <string name="fonts_preset_system">System default</string>
+
+  <string name="fonts_weight">Weight</string>
+  <string name="fonts_size">Size</string>
+  <string name="fonts_single_weight_hint">This font has only one weight. From 600 the system makes it bold, which jumps instead of changing smoothly.</string>
+
+  <string name="fonts_role_page">Page names</string>
+  <string name="fonts_role_page_for">Largest titles: display and big headline styles</string>
+  <string name="fonts_role_head">Headings</string>
+  <string name="fonts_role_head_for">Section headings and large titles</string>
+  <string name="fonts_role_title">Titles</string>
+  <string name="fonts_role_title_for">Settings rows, menus and cards</string>
+  <string name="fonts_role_body">Body text</string>
+  <string name="fonts_role_body_for">Descriptions and longer text</string>
+  <string name="fonts_role_small">Details</string>
+  <string name="fonts_role_small_for">Hints, captions, small notes and durations</string>
+  <string name="fonts_role_label">Labels</string>
+  <string name="fonts_role_label_for">Buttons, tabs and chips</string>
+  <string name="fonts_role_song_title">Song title</string>
+  <string name="fonts_role_song_title_for">Songs list rows (needs Main screen UI)</string>
+  <string name="fonts_role_song_artist">Song artist</string>
+  <string name="fonts_role_song_artist_for">Songs list rows (needs Main screen UI)</string>
+
+  <string name="fonts_sample_page">Listen</string>
+  <string name="fonts_sample_head">Recently played</string>
+  <string name="fonts_sample_title">Playback settings</string>
+  <string name="fonts_sample_body">Choose how the player sounds and looks.</string>
+  <string name="fonts_sample_small">Changes apply right away.</string>
+  <string name="fonts_sample_label">Listen · Discover · Library</string>
+  <string name="fonts_sample_song_title">Dunia Yang Nanti</string>
+  <string name="fonts_sample_song_artist">Raim Laode</string>
+
+  <string name="fonts_list_title">Fonts</string>
+  <string name="fonts_list_hint">Built-in fonts and fonts you add. An added font can be picked for any text kind.</string>
+  <string name="fonts_add">Add font file (.ttf or .otf)</string>
+  <string name="fonts_rename">Rename</string>
+  <string name="fonts_remove">Remove</string>
+  <string name="fonts_save">Save</string>
+  <string name="fonts_cancel">Cancel</string>
+  <string name="fonts_used_for">Used for: %1$s</string>
+  <string name="fonts_not_used">not used</string>
+  <string name="fonts_kind_system">The system font</string>
+  <string name="fonts_kind_variable">Variable font, smooth weight %1$d to %2$d</string>
+  <string name="fonts_kind_single">Single weight font</string>
+
+  <string name="fonts_desc_system">The original font of the app.</string>
+  <string name="fonts_desc_pinyon">Copperplate handwriting. Aether uses it only for page names.</string>
+  <string name="fonts_desc_garamond">Book serif for headings, reading text and artist names.</string>
+  <string name="fonts_desc_montserrat">Wide sans for names of things such as songs, settings and menus.</string>
+  <string name="fonts_desc_mono">Monospace. For code and tiny text.</string>
+  <string name="fonts_desc_user">Added by you.</string>
+
+  <string name="fonts_error_type">Pick a .ttf or .otf font file.</string>
+  <string name="fonts_error_file">This file is not a usable font.</string>
+  <string name="fonts_error_read">The font file could not be read.</string>
+</resources>

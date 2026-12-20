@@ -10,6 +10,7 @@ import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
 import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
 import me.spica27.spicamusic.addons.library.ArtistsSettingsScreen
 import me.spica27.spicamusic.addons.library.LibraryScreen
+import me.spica27.spicamusic.addons.fonts.FontsScreen
 import me.spica27.spicamusic.addons.thumbnails.ThumbnailsScreen
 import me.spica27.spicamusic.addons.debug.DebugHistoryScreen
 import me.spica27.spicamusic.addons.library.SongsSettingsScreen
@@ -100,6 +101,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is AlbumsViewRoute -> NavEntry(key) { AlbumsSettingsScreen() }
                 is ArtistsViewRoute -> NavEntry(key) { ArtistsSettingsScreen() }
                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
+                is FontsRoute -> NavEntry(key) { FontsScreen() }
                 is ArtistSeparatorRoute -> NavEntry(key) { ArtistSeparatorScreen() }
                 is DebugHistoryRoute -> NavEntry(key) { DebugHistoryScreen() }
                 is AnimationRoute -> NavEntry(key) { AnimationScreen() }
