@@ -19,8 +19,6 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
@@ -231,31 +229,5 @@ fun ColorDodgeText(
                 fontSize = size,
                 lineHeight = (size.value * 0.95f).sp,
             ),
-    )
-}
-
-/**
- * Text in the Color Dodge look. It keeps the text's own [color], font and size. Only the blend
- * mode and opacity come from the settings; the settings gradient color is never used here.
- */
-@Composable
-fun ColorDodgeMidText(
-    text: String,
-    style: TextStyle,
-    color: Color,
-    settings: ColorDodgeSettings,
-    modifier: Modifier = Modifier,
-) {
-    BasicText(
-        text = text,
-        modifier = modifier.colorDodgeBlend(settings.blend.mode, settings.opacity),
-        style =
-            style.copy(
-                color = color,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-            ),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
     )
 }

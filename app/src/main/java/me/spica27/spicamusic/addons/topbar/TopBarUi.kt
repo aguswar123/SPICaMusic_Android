@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.topbar
 
-import me.spica27.spicamusic.addons.colordodge.ColorDodgeMidText
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
 import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
 import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeTop
@@ -331,11 +330,10 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
                 TopSwap(middle, style, dur, td.dir) { m ->
                     if (m.search) {
                         TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper, if (cd.on) cd.settings else null)
-                    } else if (cd.on) {
-                        ColorDodgeMidText(if (upper) m.text.uppercase() else m.text, midStyle, colors.onSurface, cd.settings)
                     } else {
                         Text(
                             text = if (upper) m.text.uppercase() else m.text,
+                            modifier = if (cd.on) Modifier.colorDodgeBlend(cd.settings.blend.mode, cd.settings.opacity) else Modifier,
                             style = midStyle,
                             fontWeight = FontWeight.Bold,
                             color = colors.onSurface,
