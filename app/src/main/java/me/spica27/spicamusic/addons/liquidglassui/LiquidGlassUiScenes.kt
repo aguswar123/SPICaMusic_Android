@@ -4,13 +4,15 @@ import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.BubbleChart
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
+import me.spica27.spicamusic.ui.navigation.LiquidGlassUiGooRoute
 import me.spica27.spicamusic.ui.navigation.LiquidGlassUiRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 
@@ -38,17 +40,20 @@ internal fun LiquidGlassUiSettingsCard() {
     }
 }
 
-/** The Liquid glass UI list. Empty for now: previews are added in later steps. */
+/** The Liquid glass UI list: one row per preview. */
 @Composable
 fun LiquidGlassUiScreen() {
+    val backStack = LocalBackStack.current
     AboutScaffold(title = stringResource(R.string.lgu_title)) {
         item(key = "status") {
             AboutSectionCard(title = stringResource(R.string.lgu_list_header)) {
                 AboutRow(
-                    title = stringResource(R.string.lgu_empty_title),
-                    subtitle = stringResource(R.string.lgu_empty_desc),
-                    icon = Icons.Default.Info,
+                    title = stringResource(R.string.lgu_goo_title),
+                    subtitle = stringResource(R.string.lgu_goo_desc),
+                    icon = Icons.Default.BubbleChart,
+                    onClick = { backStack.add(LiquidGlassUiGooRoute) },
                 )
+                AboutItemDivider()
                 AboutRow(
                     title =
                         stringResource(
