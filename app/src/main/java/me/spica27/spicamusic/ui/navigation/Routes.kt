@@ -107,6 +107,9 @@ data object FontsRoute : ScreenRoute
 data object ArtistSeparatorRoute : ScreenRoute
 
 @Serializable
+data object ColorDodgeRoute : ScreenRoute
+
+@Serializable
 data object DebugHistoryRoute : ScreenRoute
 
 @Serializable

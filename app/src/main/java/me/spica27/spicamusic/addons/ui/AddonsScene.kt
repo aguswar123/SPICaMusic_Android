@@ -11,6 +11,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorEntryRow
+import me.spica27.spicamusic.addons.colordodge.ColorDodgeEntryRow
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.core.AddonManager
 import me.spica27.spicamusic.addons.core.AddonRegistry
@@ -50,6 +51,8 @@ fun AddonsScreen() {
                 FontsEntryRow()
                 AboutItemDivider()
                 ArtistSeparatorEntryRow()
+                AboutItemDivider()
+                ColorDodgeEntryRow()
                 AboutItemDivider()
                 DebugEntryRow()
                 addons.forEach { addon ->

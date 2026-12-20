@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="cdodge_title">Color Dodge</string>
+  <string name="cdodge_desc">Gradient text that blends with what is behind it. Try the look here. Nothing in the app uses it yet.</string>
+  <string name="cdodge_entry_on">On · tap to open the playground</string>
+  <string name="cdodge_entry_off">Off · tap to open the playground</string>
+  <string name="cdodge_enable">Enable Color Dodge</string>
+  <string name="cdodge_master_off">Add-ons are switched off in Settings, so this has no effect yet.</string>
+
+  <string name="cdodge_preview">Preview</string>
+  <string name="cdodge_preview_hint">Changes show right away and are saved.</string>
+  <string name="cdodge_text">Text</string>
+  <string name="cdodge_blend">Blend mode</string>
+  <string name="cdodge_blend_hint">Color dodge brightens whatever is behind the text.</string>
+  <string name="cdodge_blend_normal">Normal</string>
+  <string name="cdodge_blend_screen">Screen</string>
+  <string name="cdodge_blend_overlay">Overlay</string>
+  <string name="cdodge_blend_soft_light">Soft light</string>
+  <string name="cdodge_blend_color_dodge">Color dodge</string>
+  <string name="cdodge_blend_plus">Plus lighter</string>
+
+  <string name="cdodge_font">Font</string>
+  <string name="cdodge_font_serif">Serif</string>
+  <string name="cdodge_font_sans">Sans</string>
+  <string name="cdodge_font_script">Script</string>
+
+  <string name="cdodge_fill">Gradient fill</string>
+  <string name="cdodge_fill_peach">Peach</string>
+  <string name="cdodge_fill_pink">Pink</string>
+  <string name="cdodge_fill_white">White</string>
+
+  <string name="cdodge_opacity">Opacity</string>
+  <string name="cdodge_opacity_value">Opacity: %1$d%%</string>
+
+  <string name="cdodge_backdrop">Backdrop</string>
+  <string name="cdodge_backdrop_hint">Pick a colour or use your own image.</string>
+  <string name="cdodge_bg_red">Red</string>
+  <string name="cdodge_bg_purple">Purple</string>
+  <string name="cdodge_bg_dark">Dark</string>
+  <string name="cdodge_upload">Upload image</string>
+  <string name="cdodge_remove_image">Remove image</string>
+
+  <string name="cdodge_note_title">Reset</string>
+  <string name="cdodge_note">Your uploaded image is only used for this preview and is not saved.</string>
+  <string name="cdodge_reset">Reset to defaults</string>
+</resources>
