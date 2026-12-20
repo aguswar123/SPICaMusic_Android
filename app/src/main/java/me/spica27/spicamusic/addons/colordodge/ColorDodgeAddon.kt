@@ -50,7 +50,7 @@ enum class CdBlend(
     Normal("normal", R.string.cdodge_blend_normal, BlendMode.SrcOver),
     Screen("screen", R.string.cdodge_blend_screen, BlendMode.Screen),
     Overlay("overlay", R.string.cdodge_blend_overlay, BlendMode.Overlay),
-    SoftLight("soft_light", R.string.cdodge_blend_soft_light, BlendMode.SoftLight),
+    SoftLight("soft_light", R.string.cdodge_blend_soft_light, BlendMode.Softlight),
     ColorDodge("color_dodge", R.string.cdodge_blend_color_dodge, BlendMode.ColorDodge),
     Plus("plus", R.string.cdodge_blend_plus, BlendMode.Plus),
 }
