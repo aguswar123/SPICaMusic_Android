@@ -12,6 +12,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.lgui.glass.LguiGlassStage
 import me.spica27.spicamusic.addons.lgui.ios27.Ios27Frame
 import me.spica27.spicamusic.addons.lgui.ios27.appIsDark
 import me.spica27.spicamusic.ui.about.AboutItemDivider
@@ -99,19 +100,25 @@ fun LguiPageScreen(page: String) {
             }
         }
         if (part.ready) {
-            item(key = "mode") {
-                AboutSectionCard(title = stringResource(R.string.lgui_preview_header)) {
-                    AboutRow(
-                        title = stringResource(R.string.lgui_preview_dark),
-                        subtitle = stringResource(R.string.lgui_preview_dark_desc),
-                        icon = Icons.Default.DarkMode,
-                        onClick = { dark = !dark },
-                        trailingContent = { Switch(checked = dark, onCheckedChange = { dark = it }) },
-                    )
+            if (!part.glass) {
+                item(key = "mode") {
+                    AboutSectionCard(title = stringResource(R.string.lgui_preview_header)) {
+                        AboutRow(
+                            title = stringResource(R.string.lgui_preview_dark),
+                            subtitle = stringResource(R.string.lgui_preview_dark_desc),
+                            icon = Icons.Default.DarkMode,
+                            onClick = { dark = !dark },
+                            trailingContent = { Switch(checked = dark, onCheckedChange = { dark = it }) },
+                        )
+                    }
                 }
             }
             item(key = "preview") {
-                Ios27Frame(dark = dark) { LguiPreviewContent(part) }
+                if (part.glass) {
+                    LguiGlassStage { backdrop -> LguiGlassPreview(part, backdrop) }
+                } else {
+                    Ios27Frame(dark = dark) { LguiPreviewContent(part) }
+                }
             }
         }
     }

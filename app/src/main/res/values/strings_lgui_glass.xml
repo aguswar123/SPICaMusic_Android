@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lgui_gb_default">Default</string>
+    <string name="lgui_gb_tinted">Tinted</string>
+    <string name="lgui_gb_with_icon">Button</string>
+    <string name="lgui_gb_disabled">Disabled</string>
+    <string name="lgui_gb_icon_search">Search</string>
+    <string name="lgui_gb_hint">Press, hold and drag a button to feel the stretch. Style: Liquid glass v2 > Button.</string>
+
+    <string name="lgui_gg_play">Play</string>
+    <string name="lgui_gg_shuffle">Shuffle</string>
+    <string name="lgui_gg_more">More</string>
+    <string name="lgui_gg_like">Like</string>
+    <string name="lgui_gg_add">Add</string>
+    <string name="lgui_gg_share">Share</string>
+    <string name="lgui_gg_merge">Merge buttons</string>
+    <string name="lgui_gg_split">Split buttons</string>
+    <string name="lgui_gg_hint">Merge closes the gaps and melts each group into one glass shape. This is an approximation of the reference effect.</string>
+</resources>
