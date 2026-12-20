@@ -1,0 +1,44 @@
+// Original LiquidGlassUI components (goo, morph menu, popup), vendored.
+// melox-tabbar is NOT used: TabBarFusion.kt and GlassTabBar.kt were left out.
+plugins {
+  alias(libs.plugins.android.library)
+  alias(libs.plugins.compose.compiler)
+}
+
+android {
+  namespace = 'dev.liquidglass.ios27.mechanisms'
+  compileSdk = 37
+
+  defaultConfig {
+    minSdk = 29
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+  }
+
+  buildFeatures {
+    compose = true
+  }
+
+  lint {
+    abortOnError = false
+  }
+}
+
+dependencies {
+  api project(':liquidglass')
+  api platform(libs.androidx.compose.bom)
+  api "androidx.compose.ui:ui"
+  api "androidx.compose.ui:ui-graphics"
+  api "androidx.compose.foundation:foundation"
+  api "androidx.compose.animation:animation"
+  api libs.material3
+  implementation libs.androidx.core.ktx
+  implementation libs.androidx.activity.compose
+  implementation libs.androidx.lifecycle.runtime.compose
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
+  // Only for com.google.android.material.color.utilities (GlassTheme.kt).
+  implementation "com.google.android.material:material:1.10.0"
+}

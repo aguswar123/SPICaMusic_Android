@@ -136,6 +136,9 @@ data class LiquidGlassV2PageRoute(
 ) : ScreenRoute
 
 @Serializable
+data object LiquidGlassUiRoute : ScreenRoute
+
+@Serializable
 data object AppLicenseRoute : ScreenRoute
 
 @Serializable

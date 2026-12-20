@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.mainscreen
 import me.spica27.spicamusic.addons.topbar.TopBarHost
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.animation.AnimationEntryCard
+import me.spica27.spicamusic.addons.liquidglassui.LiquidGlassUiSettingsCard
 import me.spica27.spicamusic.addons.animation.KeepAliveTabs
 import me.spica27.spicamusic.addons.library.rememberLibraryStylesReady
 import androidx.compose.foundation.background
@@ -137,6 +138,7 @@ fun MainScreenUiScreen() {
         item(key = "bottom_bar") { BottomBarSettingsCard() }
         item(key = "haze_bars") { HazeBarsSettingsCard() }
         item(key = "liquid_glass") { LiquidGlassSettingsCard() }
+        item(key = "liquid_glass_ui") { LiquidGlassUiSettingsCard() }
     }
 }
 

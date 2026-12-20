@@ -1,0 +1,38 @@
+// Original LiquidGlassUI core (Apache-2.0), vendored. Also holds the vendored
+// com.kyant.backdrop / com.kyant.shapes sources that the app uses (one copy only).
+plugins {
+  alias(libs.plugins.android.library)
+  alias(libs.plugins.compose.compiler)
+}
+
+android {
+  namespace = 'dev.liquidglass.ios27'
+  compileSdk = 37
+
+  defaultConfig {
+    // The library itself wants Android 13 (33). The app keeps minSdk 29 and
+    // only shows these components on Android 13+.
+    minSdk = 29
+  }
+
+  compileOptions {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+  }
+
+  buildFeatures {
+    compose = true
+  }
+
+  lint {
+    abortOnError = false
+  }
+}
+
+dependencies {
+  api platform(libs.androidx.compose.bom)
+  api "androidx.compose.foundation:foundation"
+  api "androidx.compose.material:material"
+  implementation libs.androidx.core.ktx
+  implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0"
+}

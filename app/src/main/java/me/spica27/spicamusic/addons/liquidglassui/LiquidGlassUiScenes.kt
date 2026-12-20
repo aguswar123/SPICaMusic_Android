@@ -1,0 +1,62 @@
+package me.spica27.spicamusic.addons.liquidglassui
+
+import android.os.Build
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.ui.about.AboutRow
+import me.spica27.spicamusic.ui.about.AboutScaffold
+import me.spica27.spicamusic.ui.about.AboutSectionCard
+import me.spica27.spicamusic.ui.navigation.LiquidGlassUiRoute
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
+
+/*
+ * Liquid glass UI: the original LiquidGlassUI engine (modules :liquidglass and
+ * :liquidglass-ios27), used only for goo buttons and morph menus. It has its own
+ * glass and runs beside Liquid glass v2. Menu: Main screen UI -> Liquid glass UI.
+ */
+
+/** The library needs Android 13 (API 33). */
+val liquidGlassUiSupported: Boolean
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+
+/** Section shown in the Main screen UI menu. Opens the Liquid glass UI list. */
+@Composable
+internal fun LiquidGlassUiSettingsCard() {
+    val backStack = LocalBackStack.current
+    AboutSectionCard(title = stringResource(R.string.lgu_section)) {
+        AboutRow(
+            title = stringResource(R.string.lgu_title),
+            subtitle = stringResource(R.string.lgu_entry_desc),
+            icon = Icons.Default.AutoAwesome,
+            onClick = { backStack.add(LiquidGlassUiRoute) },
+        )
+    }
+}
+
+/** The Liquid glass UI list. Empty for now: previews are added in later steps. */
+@Composable
+fun LiquidGlassUiScreen() {
+    AboutScaffold(title = stringResource(R.string.lgu_title)) {
+        item(key = "status") {
+            AboutSectionCard(title = stringResource(R.string.lgu_list_header)) {
+                AboutRow(
+                    title = stringResource(R.string.lgu_empty_title),
+                    subtitle = stringResource(R.string.lgu_empty_desc),
+                    icon = Icons.Default.Info,
+                )
+                AboutRow(
+                    title =
+                        stringResource(
+                            if (liquidGlassUiSupported) R.string.lgu_android_ok else R.string.lgu_android_too_old,
+                        ),
+                    icon = Icons.Default.CheckCircle,
+                )
+            }
+        }
+    }
+}
