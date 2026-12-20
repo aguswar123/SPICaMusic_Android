@@ -1,5 +1,9 @@
 package me.spica27.spicamusic.addons.topbar
 
+import me.spica27.spicamusic.addons.colordodge.ColorDodgeMidText
+import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
+import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
+import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeTop
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import androidx.compose.animation.AnimatedContent
@@ -230,6 +234,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
     val v = rememberTopValues()
     val style by prefs.getString(TopAnimKey, AnimSlide).collectWarm(TopAnimKey.name, AnimSlide)
     val upper by prefs.getBoolean(TopUpperKey, false).collectWarm(TopUpperKey.name, false)
+    val cd = rememberColorDodgeTop()
     val home: HomeViewModel = koinActivityViewModel()
     val player = LocalPlayerViewModel.current
     val backStack = LocalBackStack.current
@@ -325,7 +330,9 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
             Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
                 TopSwap(middle, style, dur, td.dir) { m ->
                     if (m.search) {
-                        TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper)
+                        TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper, if (cd.on) cd.settings else null)
+                    } else if (cd.on) {
+                        ColorDodgeMidText(if (upper) m.text.uppercase() else m.text, midStyle, cd.settings)
                     } else {
                         Text(
                             text = if (upper) m.text.uppercase() else m.text,
@@ -365,6 +372,7 @@ private fun TopSearchField(
     hint: String,
     baseStyle: TextStyle,
     upper: Boolean,
+    cd: ColorDodgeSettings?,
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
@@ -380,7 +388,7 @@ private fun TopSearchField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = textStyle,
+        textStyle = if (cd != null) textStyle.copy(brush = cd.fill.brush(), textAlign = TextAlign.Center) else textStyle,
         cursorBrush = SolidColor(colors.primary),
         visualTransformation =
             if (upper) {
@@ -393,7 +401,11 @@ private fun TopSearchField(
             },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .focusRequester(focus)
+                .then(if (cd != null) Modifier.colorDodgeBlend(cd.blend.mode, cd.opacity) else Modifier),
         decorationBox = { inner ->
             Box(contentAlignment = Alignment.Center) {
                 if (value.isEmpty()) {

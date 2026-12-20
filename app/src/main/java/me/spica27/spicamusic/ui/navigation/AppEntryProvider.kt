@@ -6,7 +6,9 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.DialogSceneStrategy
 import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorScreen
+import me.spica27.spicamusic.addons.colordodge.ColorDodgeHubScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeScreen
+import me.spica27.spicamusic.addons.colordodge.ColorDodgeSupportScreen
 import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
 import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
 import me.spica27.spicamusic.addons.library.ArtistsSettingsScreen
@@ -104,7 +106,9 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
                 is FontsRoute -> NavEntry(key) { FontsScreen() }
                 is ArtistSeparatorRoute -> NavEntry(key) { ArtistSeparatorScreen() }
-                is ColorDodgeRoute -> NavEntry(key) { ColorDodgeScreen() }
+                is ColorDodgeRoute -> NavEntry(key) { ColorDodgeHubScreen() }
+                is ColorDodgeSettingsRoute -> NavEntry(key) { ColorDodgeScreen() }
+                is ColorDodgeSupportRoute -> NavEntry(key) { ColorDodgeSupportScreen() }
                 is DebugHistoryRoute -> NavEntry(key) { DebugHistoryScreen() }
                 is AnimationRoute -> NavEntry(key) { AnimationScreen() }
                 is TabsAnimationRoute -> NavEntry(key) { TabsAnimationScreen() }

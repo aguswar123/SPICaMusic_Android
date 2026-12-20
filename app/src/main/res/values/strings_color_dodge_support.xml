@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="cdodge_hub_pages">Pages</string>
+  <string name="cdodge_settings">Settings</string>
+  <string name="cdodge_settings_desc">Text, blend mode, font, gradient fill, opacity and backdrop.</string>
+  <string name="cdodge_support">Support</string>
+  <string name="cdodge_support_desc">Where the Color Dodge look is used in the app.</string>
+  <string name="cdodge_support_topbar">Top bar</string>
+  <string name="cdodge_support_topbar_desc">The middle text of the top bar uses your Color Dodge look. Font, size and uppercase stay as set in the top bar.</string>
+  <string name="cdodge_support_needs_on">Turn on add-ons and Color Dodge first. Then this switch takes effect.</string>
+</resources>

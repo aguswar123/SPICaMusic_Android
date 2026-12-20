@@ -110,6 +110,12 @@ data object ArtistSeparatorRoute : ScreenRoute
 data object ColorDodgeRoute : ScreenRoute
 
 @Serializable
+data object ColorDodgeSettingsRoute : ScreenRoute
+
+@Serializable
+data object ColorDodgeSupportRoute : ScreenRoute
+
+@Serializable
 data object DebugHistoryRoute : ScreenRoute
 
 @Serializable

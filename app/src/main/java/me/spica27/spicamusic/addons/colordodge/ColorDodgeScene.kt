@@ -104,7 +104,7 @@ fun ColorDodgeScreen() {
             opacity = drag ?: saved.opacity,
         )
 
-    AboutScaffold(title = stringResource(R.string.cdodge_title)) {
+    AboutScaffold(title = stringResource(R.string.cdodge_settings)) {
         item(key = "switch") {
             AboutSectionCard(
                 title = stringResource(R.string.cdodge_title),

@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
@@ -229,5 +231,27 @@ fun ColorDodgeText(
                 fontSize = size,
                 lineHeight = (size.value * 0.95f).sp,
             ),
+    )
+}
+
+/** Middle text of the top bar in the Color Dodge look. Uses the bar's own font style and size. */
+@Composable
+fun ColorDodgeMidText(
+    text: String,
+    style: TextStyle,
+    settings: ColorDodgeSettings,
+    modifier: Modifier = Modifier,
+) {
+    BasicText(
+        text = text,
+        modifier = modifier.colorDodgeBlend(settings.blend.mode, settings.opacity),
+        style =
+            style.copy(
+                brush = settings.fill.brush(),
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center,
+            ),
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
