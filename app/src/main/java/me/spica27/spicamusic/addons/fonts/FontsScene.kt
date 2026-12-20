@@ -24,6 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -184,6 +185,7 @@ fun FontsScreen() {
                         val kind =
                             when {
                                 font.isSystem -> stringResource(R.string.fonts_kind_system)
+                                font.synth -> stringResource(R.string.fonts_kind_synth, font.wMin.roundToInt(), font.wMax.roundToInt())
                                 font.variable -> stringResource(R.string.fonts_kind_variable, font.wMin.roundToInt(), font.wMax.roundToInt())
                                 else -> stringResource(R.string.fonts_kind_single)
                             }
@@ -307,18 +309,23 @@ private fun FontSlider(
     unit: String,
     onCommit: (Float) -> Unit,
 ) {
-    var drag by remember { mutableStateOf<Float?>(null) }
-    val value = (drag ?: saved).coerceIn(min, max)
+    // The shown value stays where the finger left it until the saved value arrives. (Clearing it at
+    // once made the slider jump back for a moment, because saving a font change redraws the whole app.)
+    var shown by remember(saved) { mutableFloatStateOf(saved) }
+    var changed by remember(saved) { mutableStateOf(false) }
+    val value = shown.coerceIn(min, max)
     Text("$label: ${value.roundToInt()}${if (unit.isEmpty()) "" else " $unit"}")
     Slider(
         value = value,
-        onValueChange = { drag = it.roundToInt().toFloat() },
+        onValueChange = {
+            shown = it.roundToInt().toFloat()
+            changed = true
+        },
         valueRange = min..max,
         onValueChangeFinished = {
-            val end = drag
-            if (end != null) {
-                onCommit(end)
-                drag = null
+            if (changed) {
+                changed = false
+                onCommit(shown)
             }
         },
     )

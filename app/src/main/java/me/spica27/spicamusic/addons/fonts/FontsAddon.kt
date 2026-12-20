@@ -98,6 +98,8 @@ internal class FontDef(
     val wMax: Float,
     val isSystem: Boolean = false,
     @StringRes val descRes: Int? = null,
+    /** True when the weight axis was made by the app from a single weight font (an approximation). */
+    val synth: Boolean = false,
 ) {
     val variable: Boolean get() = wMax > wMin
     val builtin: Boolean get() = descRes != null
@@ -108,7 +110,7 @@ internal val SystemFont =
 
 private val BuiltinFonts: List<FontDef> =
     listOf(
-        FontDef(FontIds.Pinyon, "Pinyon Script", R.font.fnt_pinyon_script, null, 400f, 400f, descRes = R.string.fonts_desc_pinyon),
+        FontDef(FontIds.Pinyon, "Pinyon Script", R.font.fnt_pinyon_script, null, WeightAxisMaker.MIN_WEIGHT.toFloat(), WeightAxisMaker.MAX_WEIGHT.toFloat(), descRes = R.string.fonts_desc_pinyon, synth = true),
         FontDef(FontIds.Garamond, "EB Garamond", R.font.fnt_eb_garamond, null, 400f, 800f, descRes = R.string.fonts_desc_garamond),
         FontDef(FontIds.Montserrat, "Montserrat", R.font.fnt_montserrat, null, 100f, 900f, descRes = R.string.fonts_desc_montserrat),
         FontDef(FontIds.Mono, "JetBrains Mono", R.font.fnt_jetbrains_mono, null, 100f, 800f, descRes = R.string.fonts_desc_mono),
@@ -124,7 +126,7 @@ internal fun allFonts(
     val added =
         user.mapNotNull {
             val file = File(dir, it.file)
-            if (file.exists()) FontDef(it.id, it.name, null, file, it.wMin, it.wMax) else null
+            if (file.exists()) FontDef(it.id, it.name, null, file, it.wMin, it.wMax, synth = it.synth) else null
         }
     return BuiltinFonts.dropLast(1) + added + SystemFont
 }

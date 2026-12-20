@@ -64,3 +64,6 @@ All four are licensed under the SIL Open Font License 1.1. Full texts: `third_pa
 - Montserrat - Copyright 2024 The Montserrat.Git Project Authors
 - JetBrains Mono - Copyright 2020 The JetBrains Mono Project Authors
 - Pinyon Script - Copyright 2024 The Pinyon Project Authors
+
+The bundled Pinyon Script file has a weight axis added to it (the original outlines are unchanged). The OFL allows modified
+versions. The same method is used for fonts you add that have a single weight.

@@ -27,6 +27,8 @@ internal data class UserFont(
     val file: String,
     val wMin: Float,
     val wMax: Float,
+    /** True when the weight axis was made by the app (see [WeightAxisMaker]). */
+    val synth: Boolean = false,
 )
 
 /** Fonts added by the user. Files live in `files/fonts`, the list in the preferences. */
@@ -41,11 +43,11 @@ internal object UserFonts {
     private fun parse(text: String): List<UserFont> =
         text.lines().mapNotNull { line ->
             val p = line.split('\t')
-            if (p.size < 5) null else UserFont(p[0], p[1], p[2], p[3].toFloatOrNull() ?: 0f, p[4].toFloatOrNull() ?: 0f)
+            if (p.size < 5) null else UserFont(p[0], p[1], p[2], p[3].toFloatOrNull() ?: 0f, p[4].toFloatOrNull() ?: 0f, p.getOrNull(5) == "1")
         }
 
     private fun serialize(list: List<UserFont>): String =
-        list.joinToString("\n") { listOf(it.id, it.name, it.file, it.wMin, it.wMax).joinToString("\t") }
+        list.joinToString("\n") { listOf(it.id, it.name, it.file, it.wMin, it.wMax, if (it.synth) "1" else "0").joinToString("\t") }
 
     private fun cleanName(raw: String): String =
         raw.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim().take(40).ifBlank { "Font" }
@@ -73,8 +75,27 @@ internal object UserFonts {
                     target.delete()
                     return@withContext R.string.fonts_error_file
                 }
-                val axis = readWeightAxis(target)
-                val font = UserFont(id, cleanName(display.substringBeforeLast('.')), target.name, axis?.first ?: 0f, axis?.second ?: 0f)
+                var axis = readWeightAxis(target)
+                var file = target
+                var synth = false
+                if (axis == null) {
+                    // One weight only: make a smooth weight axis (an approximation, TrueType outlines only).
+                    val made = runCatching { WeightAxisMaker.make(target.readBytes()) }.getOrNull()
+                    if (made != null) {
+                        val smooth = File(dir(context), "$id-smooth.ttf")
+                        smooth.writeBytes(made)
+                        val smoothAxis = readWeightAxis(smooth)
+                        if (looksLikeFont(smooth) && smoothAxis != null) {
+                            target.delete()
+                            file = smooth
+                            axis = smoothAxis
+                            synth = true
+                        } else {
+                            smooth.delete()
+                        }
+                    }
+                }
+                val font = UserFont(id, cleanName(display.substringBeforeLast('.')), file.name, axis?.first ?: 0f, axis?.second ?: 0f, synth)
                 val current = parse(prefs.getString(ListKey, "").first())
                 prefs.setString(ListKey, serialize(current + font))
                 null

@@ -15,7 +15,7 @@
 
   <string name="fonts_weight">Weight</string>
   <string name="fonts_size">Size</string>
-  <string name="fonts_single_weight_hint">This font has only one weight. From 600 the system makes it bold, which jumps instead of changing smoothly.</string>
+  <string name="fonts_single_weight_hint">This font has only one weight and the app cannot make more (it needs TrueType outlines). From 600 the system makes it bold, which jumps instead of changing smoothly.</string>
 
   <string name="fonts_role_page">Page names</string>
   <string name="fonts_role_page_for">Largest titles: display and big headline styles</string>
@@ -55,6 +55,7 @@
   <string name="fonts_kind_system">The system font</string>
   <string name="fonts_kind_variable">Variable font, smooth weight %1$d to %2$d</string>
   <string name="fonts_kind_single">Single weight font</string>
+  <string name="fonts_kind_synth">Smooth weight %1$d to %2$d (made by the app from one weight, an approximation)</string>
 
   <string name="fonts_desc_system">The original font of the app.</string>
   <string name="fonts_desc_pinyon">Copperplate handwriting. Aether uses it only for page names.</string>

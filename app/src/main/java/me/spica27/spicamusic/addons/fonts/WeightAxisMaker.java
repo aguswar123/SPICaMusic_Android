@@ -1,0 +1,539 @@
+package me.spica27.spicamusic.addons.fonts;
+
+import java.io.ByteArrayOutputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Turns a normal (single weight) TrueType font into a variable font with a weight axis, so any
+ * weight between {@link #MIN_WEIGHT} and {@link #MAX_WEIGHT} can be drawn smoothly.
+ *
+ * <p>The original outlines stay as they are (they are the font's own weight). Two extra "masters"
+ * are written as glyph variations (the gvar table): a bolder one (every outline moved outward) and
+ * a lighter one (moved inward). The idea is the same as FreeType's outline emboldening, but it is
+ * stored in the font, so the weight can change smoothly and the system draws it like any variable
+ * font. Spacing changes with the weight, so the gaps between letters stay the same.
+ *
+ * <p>This is an approximation. A designed bold is always better. It works with TrueType outlines
+ * (.ttf with a glyf table). Fonts with CFF outlines (some .otf) and fonts that are already
+ * variable are not changed: {@link #make} returns null for them.
+ *
+ * <p>Plain Java without Android classes, so it can be tested on a computer.
+ */
+public final class WeightAxisMaker {
+    public static final int MIN_WEIGHT = 300;
+    public static final int MAX_WEIGHT = 900;
+
+    // Outline move per side, in em, at the end of the axis. Bold: stems get 2 x 0.030 em thicker.
+    private static final double BOLD_EM = 0.030;
+    private static final double LIGHT_EM = -0.010;
+    // A corner is never pushed further than this many times the move (very sharp corners).
+    private static final double MITER_LIMIT = 2.0;
+
+    private WeightAxisMaker() {}
+
+    /** The variable font bytes, or null when this font cannot be changed. */
+    public static byte[] make(byte[] font) {
+        try {
+            return new Maker(font).build();
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static int tag(String s) {
+        return (s.charAt(0) << 24) | (s.charAt(1) << 16) | (s.charAt(2) << 8) | s.charAt(3);
+    }
+
+    private static final class Table {
+        final int offset;
+        final int length;
+
+        Table(int offset, int length) {
+            this.offset = offset;
+            this.length = length;
+        }
+    }
+
+    private static final class Maker {
+        final byte[] f;
+        final Map<Integer, Table> tables = new TreeMap<>(Integer::compareUnsigned);
+        int numGlyphs;
+        int upem;
+        int locaFormat;
+        int numHMetrics;
+        int defaultWeight;
+        int[] loca;
+        int glyfOffset;
+        int hmtxOffset;
+
+        Maker(byte[] font) {
+            this.f = font;
+        }
+
+        int u8(int p) {
+            return f[p] & 0xFF;
+        }
+
+        int u16(int p) {
+            return ((f[p] & 0xFF) << 8) | (f[p + 1] & 0xFF);
+        }
+
+        int s16(int p) {
+            return (short) u16(p);
+        }
+
+        long u32(int p) {
+            return ((long) u16(p) << 16) | u16(p + 2);
+        }
+
+        byte[] build() {
+            if (f.length < 12) return null;
+            int sfnt = (int) u32(0);
+            // 0x00010000 = TrueType, 'true' = old Apple TrueType. 'OTTO' (CFF) and 'ttcf' are not supported.
+            if (sfnt != 0x00010000 && sfnt != tag("true")) return null;
+            int n = u16(4);
+            for (int i = 0; i < n; i++) {
+                int p = 12 + 16 * i;
+                tables.put((int) u32(p), new Table((int) u32(p + 8), (int) u32(p + 12)));
+            }
+            for (String need : new String[] {"glyf", "loca", "head", "maxp", "hhea", "hmtx"}) {
+                if (!tables.containsKey(tag(need))) return null;
+            }
+            if (tables.containsKey(tag("fvar")) || tables.containsKey(tag("gvar")) || tables.containsKey(tag("CFF "))) return null;
+
+            int head = tables.get(tag("head")).offset;
+            upem = u16(head + 18);
+            locaFormat = s16(head + 50);
+            numGlyphs = u16(tables.get(tag("maxp")).offset + 4);
+            numHMetrics = u16(tables.get(tag("hhea")).offset + 34);
+            hmtxOffset = tables.get(tag("hmtx")).offset;
+            glyfOffset = tables.get(tag("glyf")).offset;
+            if (upem < 16 || numGlyphs < 1 || numHMetrics < 1) return null;
+            int wc = 400;
+            Table os2 = tables.get(tag("OS/2"));
+            if (os2 != null && os2.length >= 6) wc = u16(os2.offset + 4);
+            defaultWeight = Math.max(MIN_WEIGHT, Math.min(MAX_WEIGHT - 100, wc));
+
+            Table locaT = tables.get(tag("loca"));
+            loca = new int[numGlyphs + 1];
+            for (int g = 0; g <= numGlyphs; g++) {
+                loca[g] = locaFormat == 0 ? u16(locaT.offset + 2 * g) * 2 : (int) u32(locaT.offset + 4 * g);
+            }
+
+            double eBold = BOLD_EM * upem;
+            double eLight = defaultWeight > MIN_WEIGHT ? LIGHT_EM * upem : 0;
+
+            byte[][] glyphData = new byte[numGlyphs][];
+            for (int g = 0; g < numGlyphs; g++) glyphData[g] = glyphVariations(g, eBold, eLight);
+
+            byte[] gvar = buildGvar(glyphData, eLight != 0);
+            byte[] fvar = buildFvar();
+            return assemble(fvar, gvar);
+        }
+
+        /** Points of a simple glyph (x, y), contour end indexes, or the component count of a composite. */
+        final class Glyph {
+            int[] x = new int[0];
+            int[] y = new int[0];
+            int[] ends = new int[0];
+            int points; // outline points, or components for a composite
+            boolean composite;
+        }
+
+        Glyph readGlyph(int g) {
+            Glyph r = new Glyph();
+            int start = loca[g];
+            int end = loca[g + 1];
+            if (end <= start) return r;
+            int p = glyfOffset + start;
+            int nC = s16(p);
+            p += 10;
+            if (nC < 0) {
+                r.composite = true;
+                int flags;
+                do {
+                    flags = u16(p);
+                    p += 4;
+                    p += (flags & 0x0001) != 0 ? 4 : 2;
+                    if ((flags & 0x0008) != 0) p += 2;
+                    else if ((flags & 0x0040) != 0) p += 4;
+                    else if ((flags & 0x0080) != 0) p += 8;
+                    r.points++;
+                } while ((flags & 0x0020) != 0);
+                return r;
+            }
+            if (nC == 0) return r;
+            r.ends = new int[nC];
+            for (int i = 0; i < nC; i++) {
+                r.ends[i] = u16(p);
+                p += 2;
+            }
+            int np = r.ends[nC - 1] + 1;
+            int instr = u16(p);
+            p += 2 + instr;
+            int[] flags = new int[np];
+            for (int i = 0; i < np; ) {
+                int fl = u8(p++);
+                flags[i++] = fl;
+                if ((fl & 0x08) != 0) {
+                    int rep = u8(p++);
+                    while (rep-- > 0 && i < np) flags[i++] = fl;
+                }
+            }
+            r.x = new int[np];
+            r.y = new int[np];
+            int v = 0;
+            for (int i = 0; i < np; i++) {
+                int fl = flags[i];
+                if ((fl & 0x02) != 0) {
+                    int d = u8(p++);
+                    v += (fl & 0x10) != 0 ? d : -d;
+                } else if ((fl & 0x10) == 0) {
+                    v += s16(p);
+                    p += 2;
+                }
+                r.x[i] = v;
+            }
+            v = 0;
+            for (int i = 0; i < np; i++) {
+                int fl = flags[i];
+                if ((fl & 0x04) != 0) {
+                    int d = u8(p++);
+                    v += (fl & 0x20) != 0 ? d : -d;
+                } else if ((fl & 0x20) == 0) {
+                    v += s16(p);
+                    p += 2;
+                }
+                r.y[i] = v;
+            }
+            r.points = np;
+            return r;
+        }
+
+        int advance(int g) {
+            int i = Math.min(g, numHMetrics - 1);
+            return u16(hmtxOffset + 4 * i);
+        }
+
+        /** The serialized glyph variation data of one glyph, or null when it has none. */
+        byte[] glyphVariations(int g, double eBold, double eLight) {
+            Glyph gl = readGlyph(g);
+            int adv = advance(g);
+            int[][] bold = deltas(gl, adv, eBold);
+            int[][] light = eLight != 0 ? deltas(gl, adv, eLight) : null;
+            List<int[][]> tuples = new ArrayList<>();
+            List<Integer> peaks = new ArrayList<>();
+            if (!allZero(bold)) {
+                tuples.add(bold);
+                peaks.add(0);
+            }
+            if (light != null && !allZero(light)) {
+                tuples.add(light);
+                peaks.add(1);
+            }
+            if (tuples.isEmpty()) return null;
+
+            List<byte[]> datas = new ArrayList<>();
+            for (int[][] t : tuples) {
+                ByteArrayOutputStream o = new ByteArrayOutputStream();
+                packDeltas(o, t[0]);
+                packDeltas(o, t[1]);
+                datas.add(o.toByteArray());
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            int headerSize = 4 + 4 * tuples.size();
+            w16(out, 0x8000 | tuples.size()); // shared point numbers follow the headers
+            w16(out, headerSize);
+            for (int i = 0; i < tuples.size(); i++) {
+                w16(out, datas.get(i).length);
+                w16(out, peaks.get(i)); // shared tuple index, no flags: uses the shared point numbers
+            }
+            out.write(0); // shared point numbers: 0 = all points
+            for (byte[] d : datas) out.write(d, 0, d.length);
+            if (out.size() % 2 != 0) out.write(0);
+            return out.toByteArray();
+        }
+
+        boolean allZero(int[][] d) {
+            for (int[] a : d) for (int v : a) if (v != 0) return false;
+            return true;
+        }
+
+        /** Per point (x, y) delta for the outline moved by [e] per side, plus the 4 phantom points. */
+        int[][] deltas(Glyph gl, int advance, double e) {
+            int n = gl.points;
+            double[] dx = new double[n + 4];
+            double[] dy = new double[n + 4];
+            if (!gl.composite && n > 0) {
+                // Which side is "out": the biggest contour is an outer one.
+                double bestArea = 0;
+                int start = 0;
+                for (int c = 0; c < gl.ends.length; c++) {
+                    double a = area(gl, start, gl.ends[c]);
+                    if (Math.abs(a) > Math.abs(bestArea)) bestArea = a;
+                    start = gl.ends[c] + 1;
+                }
+                // Clockwise outer contour (TrueType): the fill is on the right, out is the left side.
+                double side = bestArea < 0 ? 1.0 : -1.0;
+                start = 0;
+                for (int c = 0; c < gl.ends.length; c++) {
+                    int end = gl.ends[c];
+                    moveContour(gl, start, end, e, side, dx, dy);
+                    start = end + 1;
+                }
+                // Keep the left side bearing: all points move right by e (e is negative for lighter).
+                for (int i = 0; i < n; i++) dx[i] += e;
+            }
+            // Phantom points: 0 left, 1 right (advance), 2 top, 3 bottom.
+            if (advance > 0) dx[n + 1] = 2 * e; // no change for zero width marks
+            int[][] r = new int[2][n + 4];
+            for (int i = 0; i < n + 4; i++) {
+                r[0][i] = (int) Math.round(dx[i]);
+                r[1][i] = (int) Math.round(dy[i]);
+            }
+            return r;
+        }
+
+        double area(Glyph gl, int s, int e) {
+            double a = 0;
+            for (int i = s; i <= e; i++) {
+                int j = i == e ? s : i + 1;
+                a += (double) gl.x[i] * gl.y[j] - (double) gl.x[j] * gl.y[i];
+            }
+            return a / 2;
+        }
+
+        void moveContour(Glyph gl, int s, int e, double amount, double side, double[] dx, double[] dy) {
+            int cnt = e - s + 1;
+            if (cnt < 3) return;
+            for (int k = 0; k < cnt; k++) {
+                int i = s + k;
+                // nearest different points before and after
+                int pk = -1;
+                int nk = -1;
+                for (int t = 1; t < cnt; t++) {
+                    int j = s + ((k - t) % cnt + cnt) % cnt;
+                    if (gl.x[j] != gl.x[i] || gl.y[j] != gl.y[i]) {
+                        pk = j;
+                        break;
+                    }
+                }
+                for (int t = 1; t < cnt; t++) {
+                    int j = s + (k + t) % cnt;
+                    if (gl.x[j] != gl.x[i] || gl.y[j] != gl.y[i]) {
+                        nk = j;
+                        break;
+                    }
+                }
+                if (pk < 0 || nk < 0) continue;
+                double ax = gl.x[i] - gl.x[pk];
+                double ay = gl.y[i] - gl.y[pk];
+                double bx = gl.x[nk] - gl.x[i];
+                double by = gl.y[nk] - gl.y[i];
+                double la = Math.hypot(ax, ay);
+                double lb = Math.hypot(bx, by);
+                ax /= la;
+                ay /= la;
+                bx /= lb;
+                by /= lb;
+                // Out-facing normals of the two edges (left of the direction, or right).
+                double n1x = -ay * side;
+                double n1y = ax * side;
+                double n2x = -by * side;
+                double n2y = bx * side;
+                double cos = n1x * n2x + n1y * n2y;
+                double sx;
+                double sy;
+                if (1 + cos < 1e-6) {
+                    sx = n1x * amount;
+                    sy = n1y * amount;
+                } else {
+                    double k2 = amount / (1 + cos);
+                    sx = (n1x + n2x) * k2;
+                    sy = (n1y + n2y) * k2;
+                }
+                double mag = Math.hypot(sx, sy);
+                double limit = MITER_LIMIT * Math.abs(amount);
+                if (mag > limit && mag > 0) {
+                    sx *= limit / mag;
+                    sy *= limit / mag;
+                }
+                dx[i] += sx;
+                dy[i] += sy;
+            }
+        }
+
+        static boolean fitsByte(int v) {
+            return v >= -128 && v <= 127;
+        }
+
+        static void packDeltas(ByteArrayOutputStream o, int[] v) {
+            int n = v.length;
+            int i = 0;
+            while (i < n) {
+                if (v[i] == 0) {
+                    int j = i;
+                    while (j < n && v[j] == 0 && j - i < 64) j++;
+                    o.write(0x80 | (j - i - 1));
+                    i = j;
+                } else if (fitsByte(v[i])) {
+                    int j = i;
+                    while (j < n && j - i < 64 && fitsByte(v[j])) j++;
+                    o.write(j - i - 1);
+                    for (int k = i; k < j; k++) o.write(v[k] & 0xFF);
+                    i = j;
+                } else {
+                    int j = i;
+                    while (j < n && j - i < 64 && !fitsByte(v[j])) j++;
+                    o.write(0x40 | (j - i - 1));
+                    for (int k = i; k < j; k++) {
+                        o.write((v[k] >> 8) & 0xFF);
+                        o.write(v[k] & 0xFF);
+                    }
+                    i = j;
+                }
+            }
+        }
+
+        static void w16(ByteArrayOutputStream o, int v) {
+            o.write((v >> 8) & 0xFF);
+            o.write(v & 0xFF);
+        }
+
+        static void w32(ByteArrayOutputStream o, long v) {
+            o.write((int) ((v >> 24) & 0xFF));
+            o.write((int) ((v >> 16) & 0xFF));
+            o.write((int) ((v >> 8) & 0xFF));
+            o.write((int) (v & 0xFF));
+        }
+
+        byte[] buildGvar(byte[][] glyphData, boolean hasLight) {
+            int sharedCount = hasLight ? 2 : 1;
+            int headerSize = 20;
+            int offsetsSize = 4 * (numGlyphs + 1);
+            int sharedSize = 2 * sharedCount;
+            int dataStart = headerSize + offsetsSize + sharedSize;
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            w16(o, 1); // major
+            w16(o, 0); // minor
+            w16(o, 1); // axis count
+            w16(o, sharedCount);
+            w32(o, headerSize + offsetsSize); // shared tuples offset
+            w16(o, numGlyphs);
+            w16(o, 1); // flags: long offsets
+            w32(o, dataStart); // glyph variation data array offset
+            long pos = 0;
+            for (int g = 0; g < numGlyphs; g++) {
+                w32(o, pos);
+                if (glyphData[g] != null) pos += glyphData[g].length;
+            }
+            w32(o, pos);
+            w16(o, 0x4000); // +1.0
+            if (hasLight) w16(o, 0xC000); // -1.0
+            for (int g = 0; g < numGlyphs; g++) {
+                if (glyphData[g] != null) o.write(glyphData[g], 0, glyphData[g].length);
+            }
+            return o.toByteArray();
+        }
+
+        byte[] buildFvar() {
+            ByteArrayOutputStream o = new ByteArrayOutputStream();
+            w16(o, 1);
+            w16(o, 0);
+            w16(o, 16); // axes array offset
+            w16(o, 2); // reserved
+            w16(o, 1); // axis count
+            w16(o, 20); // axis size
+            w16(o, 0); // instance count
+            w16(o, 8); // instance size
+            o.write('w');
+            o.write('g');
+            o.write('h');
+            o.write('t');
+            w32(o, (long) MIN_WEIGHT << 16);
+            w32(o, (long) defaultWeight << 16);
+            w32(o, (long) MAX_WEIGHT << 16);
+            w16(o, 0); // flags
+            w16(o, 256); // axis name id
+            return o.toByteArray();
+        }
+
+        byte[] assemble(byte[] fvar, byte[] gvar) {
+            Map<Integer, byte[]> out = new TreeMap<>(Integer::compareUnsigned);
+            for (Map.Entry<Integer, Table> e : tables.entrySet()) {
+                int t = e.getKey();
+                // Tables that no longer match the changed outlines are dropped.
+                if (t == tag("DSIG") || t == tag("hdmx") || t == tag("LTSH") || t == tag("VDMX")) continue;
+                out.put(t, Arrays.copyOfRange(f, e.getValue().offset, e.getValue().offset + e.getValue().length));
+            }
+            out.put(tag("fvar"), fvar);
+            out.put(tag("gvar"), gvar);
+            int n = out.size();
+            int entrySelector = 0;
+            while ((1 << (entrySelector + 1)) <= n) entrySelector++;
+            int searchRange = (1 << entrySelector) * 16;
+            int pos = 12 + 16 * n;
+            Map<Integer, Integer> offsets = new HashMap<>();
+            for (Map.Entry<Integer, byte[]> e : out.entrySet()) {
+                offsets.put(e.getKey(), pos);
+                pos += (e.getValue().length + 3) & ~3;
+            }
+            byte[] file = new byte[pos];
+            java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(file);
+            b.putInt(0x00010000);
+            b.putShort((short) n);
+            b.putShort((short) searchRange);
+            b.putShort((short) entrySelector);
+            b.putShort((short) (n * 16 - searchRange));
+            int headTag = tag("head");
+            int p = 12;
+            for (Map.Entry<Integer, byte[]> e : out.entrySet()) {
+                byte[] d = e.getValue();
+                int off = offsets.get(e.getKey());
+                System.arraycopy(d, 0, file, off, d.length);
+                if (e.getKey() == headTag && d.length >= 12) {
+                    file[off + 8] = 0;
+                    file[off + 9] = 0;
+                    file[off + 10] = 0;
+                    file[off + 11] = 0;
+                }
+            }
+            for (Map.Entry<Integer, byte[]> e : out.entrySet()) {
+                int off = offsets.get(e.getKey());
+                int len = e.getValue().length;
+                long sum = checksum(file, off, (len + 3) & ~3);
+                b.position(p);
+                b.putInt(e.getKey());
+                b.putInt((int) sum);
+                b.putInt(off);
+                b.putInt(len);
+                p += 16;
+            }
+            long total = checksum(file, 0, file.length);
+            long adj = (0xB1B0AFBAL - total) & 0xFFFFFFFFL;
+            int headOff = offsets.get(headTag);
+            file[headOff + 8] = (byte) (adj >> 24);
+            file[headOff + 9] = (byte) (adj >> 16);
+            file[headOff + 10] = (byte) (adj >> 8);
+            file[headOff + 11] = (byte) adj;
+            return file;
+        }
+
+        static long checksum(byte[] d, int off, int len) {
+            long s = 0;
+            for (int i = 0; i < len; i += 4) {
+                long v = 0;
+                for (int k = 0; k < 4; k++) {
+                    v = (v << 8) | (off + i + k < d.length ? d[off + i + k] & 0xFF : 0);
+                }
+                s = (s + v) & 0xFFFFFFFFL;
+            }
+            return s;
+        }
+    }
+}
