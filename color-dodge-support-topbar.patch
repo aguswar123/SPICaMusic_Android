@@ -1,0 +1,343 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeAddon.kt
+index 3226871..8146da8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeAddon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeAddon.kt
+@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+ import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.text.font.FontFamily
+ import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.TextUnit
+ import androidx.compose.ui.unit.sp
+ import androidx.compose.runtime.collectAsState
+@@ -231,3 +233,25 @@ fun ColorDodgeText(
+             ),
+     )
+ }
++
++/** Middle text of the top bar in the Color Dodge look. Uses the bar's own font style and size. */
++@Composable
++fun ColorDodgeMidText(
++    text: String,
++    style: TextStyle,
++    settings: ColorDodgeSettings,
++    modifier: Modifier = Modifier,
++) {
++    BasicText(
++        text = text,
++        modifier = modifier.colorDodgeBlend(settings.blend.mode, settings.opacity),
++        style =
++            style.copy(
++                brush = settings.fill.brush(),
++                fontWeight = FontWeight.Bold,
++                textAlign = TextAlign.Center,
++            ),
++        maxLines = 1,
++        overflow = TextOverflow.Ellipsis,
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeHub.kt b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeHub.kt
+new file mode 100644
+index 0000000..44781d9
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeHub.kt
+@@ -0,0 +1,71 @@
++package me.spica27.spicamusic.addons.colordodge
++
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Extension
++import androidx.compose.material.icons.filled.Palette
++import androidx.compose.material.icons.filled.Tune
++import androidx.compose.material3.Switch
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.res.stringResource
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.ColorDodgeSettingsRoute
++import me.spica27.spicamusic.ui.navigation.ColorDodgeSupportRoute
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++
++/** First screen of Color Dodge: the switch plus two lists, Settings and Support. */
++@Composable
++fun ColorDodgeHubScreen() {
++    val manager = rememberAddonManager()
++    val backStack = LocalBackStack.current
++    val scope = rememberCoroutineScope()
++    val own by manager.addonSwitch(ColorDodgeAddon).collectAsStateWithLifecycle(initialValue = false)
++    val master by manager.masterEnabled.collectAsStateWithLifecycle(initialValue = false)
++
++    AboutScaffold(title = stringResource(R.string.cdodge_title)) {
++        item(key = "switch") {
++            AboutSectionCard(
++                title = stringResource(R.string.cdodge_title),
++                subtitle = stringResource(R.string.cdodge_desc),
++            ) {
++                AboutRow(
++                    title = stringResource(R.string.cdodge_enable),
++                    subtitle = if (master) null else stringResource(R.string.cdodge_master_off),
++                    icon = Icons.Default.Palette,
++                    onClick = { scope.launch { manager.setEnabled(ColorDodgeAddon, !own) } },
++                    trailingContent = {
++                        Switch(
++                            checked = own,
++                            onCheckedChange = { scope.launch { manager.setEnabled(ColorDodgeAddon, it) } },
++                        )
++                    },
++                )
++            }
++        }
++        item(key = "pages") {
++            AboutSectionCard(title = stringResource(R.string.cdodge_hub_pages)) {
++                AboutRow(
++                    title = stringResource(R.string.cdodge_settings),
++                    subtitle = stringResource(R.string.cdodge_settings_desc),
++                    icon = Icons.Default.Tune,
++                    onClick = { backStack.add(ColorDodgeSettingsRoute) },
++                )
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.cdodge_support),
++                    subtitle = stringResource(R.string.cdodge_support_desc),
++                    icon = Icons.Default.Extension,
++                    onClick = { backStack.add(ColorDodgeSupportRoute) },
++                )
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeScene.kt
+index 6c94a6a..f11de9e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeScene.kt
+@@ -104,7 +104,7 @@ fun ColorDodgeScreen() {
+             opacity = drag ?: saved.opacity,
+         )
+ 
+-    AboutScaffold(title = stringResource(R.string.cdodge_title)) {
++    AboutScaffold(title = stringResource(R.string.cdodge_settings)) {
+         item(key = "switch") {
+             AboutSectionCard(
+                 title = stringResource(R.string.cdodge_title),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt
+new file mode 100644
+index 0000000..1c75748
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt
+@@ -0,0 +1,86 @@
++package me.spica27.spicamusic.addons.colordodge
++
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Menu
++import androidx.compose.material3.Switch
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.res.stringResource
++import androidx.datastore.preferences.core.booleanPreferencesKey
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.collectWarm
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import org.koin.compose.koinInject
++
++/** Places in the app that can use the Color Dodge look. One switch each. */
++object ColorDodgeSupport {
++    val TopBarKey = booleanPreferencesKey("colordodge_support_topbar")
++}
++
++/** [on] is true only when add-ons, Color Dodge and the "Top bar" support switch are all on. */
++data class ColorDodgeTop(
++    val on: Boolean,
++    val settings: ColorDodgeSettings,
++)
++
++/** What the top bar reads. Updates live, and starts with the last known value. */
++@Composable
++fun rememberColorDodgeTop(): ColorDodgeTop {
++    val prefs = koinInject<PreferencesManager>()
++    val manager = rememberAddonManager()
++    val flow =
++        remember(prefs, manager) {
++            val store = ColorDodgeStore(prefs)
++            combine(
++                manager.isActive(ColorDodgeAddon),
++                prefs.getBoolean(ColorDodgeSupport.TopBarKey, false),
++                store.flow,
++            ) { active, support, settings -> ColorDodgeTop(active && support, settings) }
++        }
++    val state by flow.collectWarm("colordodge_top", ColorDodgeTop(false, ColorDodgeSettings()))
++    return state
++}
++
++@Composable
++fun ColorDodgeSupportScreen() {
++    val prefs = koinInject<PreferencesManager>()
++    val manager = rememberAddonManager()
++    val scope = rememberCoroutineScope()
++    val on by prefs.getBoolean(ColorDodgeSupport.TopBarKey, false).collectAsStateWithLifecycle(initialValue = false)
++    val own by manager.addonSwitch(ColorDodgeAddon).collectAsStateWithLifecycle(initialValue = false)
++    val master by manager.masterEnabled.collectAsStateWithLifecycle(initialValue = false)
++
++    AboutScaffold(title = stringResource(R.string.cdodge_support)) {
++        item(key = "list") {
++            AboutSectionCard(
++                title = stringResource(R.string.cdodge_support),
++                subtitle = stringResource(R.string.cdodge_support_desc),
++            ) {
++                AboutRow(
++                    title = stringResource(R.string.cdodge_support_topbar),
++                    subtitle =
++                        stringResource(
++                            if (own && master) R.string.cdodge_support_topbar_desc else R.string.cdodge_support_needs_on,
++                        ),
++                    icon = Icons.Default.Menu,
++                    onClick = { scope.launch { prefs.setBoolean(ColorDodgeSupport.TopBarKey, !on) } },
++                    trailingContent = {
++                        Switch(
++                            checked = on,
++                            onCheckedChange = { scope.launch { prefs.setBoolean(ColorDodgeSupport.TopBarKey, it) } },
++                        )
++                    },
++                )
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+index 12de0d9..40ce902 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+@@ -1,5 +1,9 @@
+ package me.spica27.spicamusic.addons.topbar
+ 
++import me.spica27.spicamusic.addons.colordodge.ColorDodgeMidText
++import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
++import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
++import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeTop
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
+ import androidx.compose.animation.AnimatedContent
+@@ -230,6 +234,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+     val v = rememberTopValues()
+     val style by prefs.getString(TopAnimKey, AnimSlide).collectWarm(TopAnimKey.name, AnimSlide)
+     val upper by prefs.getBoolean(TopUpperKey, false).collectWarm(TopUpperKey.name, false)
++    val cd = rememberColorDodgeTop()
+     val home: HomeViewModel = koinActivityViewModel()
+     val player = LocalPlayerViewModel.current
+     val backStack = LocalBackStack.current
+@@ -325,7 +330,9 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+             Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
+                 TopSwap(middle, style, dur, td.dir) { m ->
+                     if (m.search) {
+-                        TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper)
++                        TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper, if (cd.on) cd.settings else null)
++                    } else if (cd.on) {
++                        ColorDodgeMidText(if (upper) m.text.uppercase() else m.text, midStyle, cd.settings)
+                     } else {
+                         Text(
+                             text = if (upper) m.text.uppercase() else m.text,
+@@ -365,6 +372,7 @@ private fun TopSearchField(
+     hint: String,
+     baseStyle: TextStyle,
+     upper: Boolean,
++    cd: ColorDodgeSettings?,
+ ) {
+     val colors = MaterialTheme.colorScheme
+     val focus = remember { FocusRequester() }
+@@ -380,7 +388,7 @@ private fun TopSearchField(
+         value = value,
+         onValueChange = onValueChange,
+         singleLine = true,
+-        textStyle = textStyle,
++        textStyle = if (cd != null) textStyle.copy(brush = cd.fill.brush(), textAlign = TextAlign.Center) else textStyle,
+         cursorBrush = SolidColor(colors.primary),
+         visualTransformation =
+             if (upper) {
+@@ -393,7 +401,11 @@ private fun TopSearchField(
+             },
+         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
++        modifier =
++            Modifier
++                .fillMaxWidth()
++                .focusRequester(focus)
++                .then(if (cd != null) Modifier.colorDodgeBlend(cd.blend.mode, cd.opacity) else Modifier),
+         decorationBox = { inner ->
+             Box(contentAlignment = Alignment.Center) {
+                 if (value.isEmpty()) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index 1a81055..af30129 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -6,7 +6,9 @@ import androidx.compose.ui.window.DialogProperties
+ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
+ import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorScreen
++import me.spica27.spicamusic.addons.colordodge.ColorDodgeHubScreen
+ import me.spica27.spicamusic.addons.colordodge.ColorDodgeScreen
++import me.spica27.spicamusic.addons.colordodge.ColorDodgeSupportScreen
+ import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
+ import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
+ import me.spica27.spicamusic.addons.library.ArtistsSettingsScreen
+@@ -104,7 +106,9 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
+                 is FontsRoute -> NavEntry(key) { FontsScreen() }
+                 is ArtistSeparatorRoute -> NavEntry(key) { ArtistSeparatorScreen() }
+-                is ColorDodgeRoute -> NavEntry(key) { ColorDodgeScreen() }
++                is ColorDodgeRoute -> NavEntry(key) { ColorDodgeHubScreen() }
++                is ColorDodgeSettingsRoute -> NavEntry(key) { ColorDodgeScreen() }
++                is ColorDodgeSupportRoute -> NavEntry(key) { ColorDodgeSupportScreen() }
+                 is DebugHistoryRoute -> NavEntry(key) { DebugHistoryScreen() }
+                 is AnimationRoute -> NavEntry(key) { AnimationScreen() }
+                 is TabsAnimationRoute -> NavEntry(key) { TabsAnimationScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index e013a9b..913233a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -109,6 +109,12 @@ data object ArtistSeparatorRoute : ScreenRoute
+ @Serializable
+ data object ColorDodgeRoute : ScreenRoute
+ 
++@Serializable
++data object ColorDodgeSettingsRoute : ScreenRoute
++
++@Serializable
++data object ColorDodgeSupportRoute : ScreenRoute
++
+ @Serializable
+ data object DebugHistoryRoute : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_color_dodge_support.xml b/app/src/main/res/values/strings_color_dodge_support.xml
+new file mode 100644
+index 0000000..f9198a6
+--- /dev/null
++++ b/app/src/main/res/values/strings_color_dodge_support.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="cdodge_hub_pages">Pages</string>
++  <string name="cdodge_settings">Settings</string>
++  <string name="cdodge_settings_desc">Text, blend mode, font, gradient fill, opacity and backdrop.</string>
++  <string name="cdodge_support">Support</string>
++  <string name="cdodge_support_desc">Where the Color Dodge look is used in the app.</string>
++  <string name="cdodge_support_topbar">Top bar</string>
++  <string name="cdodge_support_topbar_desc">The middle text of the top bar uses your Color Dodge look. Font, size and uppercase stay as set in the top bar.</string>
++  <string name="cdodge_support_needs_on">Turn on add-ons and Color Dodge first. Then this switch takes effect.</string>
++</resources>
