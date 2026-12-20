@@ -1,0 +1,79 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeAddon.kt
+index c5e34c8..3226871 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeAddon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeAddon.kt
+@@ -19,8 +19,6 @@ import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+ import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.text.font.FontFamily
+ import androidx.compose.ui.text.font.FontWeight
+-import androidx.compose.ui.text.style.TextAlign
+-import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.TextUnit
+ import androidx.compose.ui.unit.sp
+ import androidx.compose.runtime.collectAsState
+@@ -233,29 +231,3 @@ fun ColorDodgeText(
+             ),
+     )
+ }
+-
+-/**
+- * Text in the Color Dodge look. It keeps the text's own [color], font and size. Only the blend
+- * mode and opacity come from the settings; the settings gradient color is never used here.
+- */
+-@Composable
+-fun ColorDodgeMidText(
+-    text: String,
+-    style: TextStyle,
+-    color: Color,
+-    settings: ColorDodgeSettings,
+-    modifier: Modifier = Modifier,
+-) {
+-    BasicText(
+-        text = text,
+-        modifier = modifier.colorDodgeBlend(settings.blend.mode, settings.opacity),
+-        style =
+-            style.copy(
+-                color = color,
+-                fontWeight = FontWeight.Bold,
+-                textAlign = TextAlign.Center,
+-            ),
+-        maxLines = 1,
+-        overflow = TextOverflow.Ellipsis,
+-    )
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+index 566560e..dbd49a9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+@@ -1,6 +1,5 @@
+ package me.spica27.spicamusic.addons.topbar
+ 
+-import me.spica27.spicamusic.addons.colordodge.ColorDodgeMidText
+ import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
+ import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
+ import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeTop
+@@ -331,11 +330,10 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
+                 TopSwap(middle, style, dur, td.dir) { m ->
+                     if (m.search) {
+                         TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper, if (cd.on) cd.settings else null)
+-                    } else if (cd.on) {
+-                        ColorDodgeMidText(if (upper) m.text.uppercase() else m.text, midStyle, colors.onSurface, cd.settings)
+                     } else {
+                         Text(
+                             text = if (upper) m.text.uppercase() else m.text,
++                            modifier = if (cd.on) Modifier.colorDodgeBlend(cd.settings.blend.mode, cd.settings.opacity) else Modifier,
+                             style = midStyle,
+                             fontWeight = FontWeight.Bold,
+                             color = colors.onSurface,
+diff --git a/app/src/main/res/values/strings_color_dodge_support.xml b/app/src/main/res/values/strings_color_dodge_support.xml
+index 12066be..14601f4 100644
+--- a/app/src/main/res/values/strings_color_dodge_support.xml
++++ b/app/src/main/res/values/strings_color_dodge_support.xml
+@@ -6,6 +6,6 @@
+   <string name="cdodge_support">Support</string>
+   <string name="cdodge_support_desc">Where the Color Dodge look is used in the app.</string>
+   <string name="cdodge_support_topbar">Top bar</string>
+-  <string name="cdodge_support_topbar_desc">The middle text of the top bar uses the Color Dodge blend with its own text color. Font, size and uppercase stay as set in the top bar. The gradient color in Settings is only a demo.</string>
++  <string name="cdodge_support_topbar_desc">The middle text of the top bar uses only the blend mode and opacity from Color Dodge Settings. Its color, font, size and uppercase stay as set in the top bar.</string>
+   <string name="cdodge_support_needs_on">Turn on add-ons and Color Dodge first. Then this switch takes effect.</string>
+ </resources>
