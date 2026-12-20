@@ -113,6 +113,7 @@ internal object Ios27Tokens {
 
 @Immutable
 internal data class Ios27Colors(
+    val isDark: Boolean,
     val page: Color,
     val group: Color,
     val label: Color,
@@ -128,6 +129,7 @@ internal data class Ios27Colors(
 internal fun ios27Colors(dark: Boolean): Ios27Colors =
     if (dark) {
         Ios27Colors(
+            isDark = true,
             page = Color(0xFF000000),
             group = Color(0xFF1C1C1E),
             label = Color(0xFFFFFFFF),
@@ -141,6 +143,7 @@ internal fun ios27Colors(dark: Boolean): Ios27Colors =
         )
     } else {
         Ios27Colors(
+            isDark = false,
             page = Color(0xFFF2F2F7),
             group = Color(0xFFFFFFFF),
             label = Color(0xFF000000),

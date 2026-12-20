@@ -14,8 +14,13 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -30,6 +35,12 @@ import me.spica27.spicamusic.addons.lgui.ios27.Ios27ListDivider
 import me.spica27.spicamusic.addons.lgui.ios27.Ios27ListRow
 import me.spica27.spicamusic.addons.lgui.ios27.Ios27ListSection
 import me.spica27.spicamusic.addons.lgui.ios27.Ios27PageHeader
+import me.spica27.spicamusic.addons.lgui.ios27.Ios27SliderRow
+import me.spica27.spicamusic.addons.lgui.ios27.Ios27StepperRow
+import me.spica27.spicamusic.addons.lgui.ios27.Ios27SwitchRow
+import me.spica27.spicamusic.addons.lgui.ios27.Ios27TextFieldRow
+import me.spica27.spicamusic.addons.lgui.ios27.ListeningMode
+import me.spica27.spicamusic.addons.lgui.ios27.ListeningModeSelector
 import me.spica27.spicamusic.addons.lgui.ios27.Ios27SectionEmphasis
 import me.spica27.spicamusic.addons.lgui.ios27.Ios27Tokens
 import me.spica27.spicamusic.addons.lgui.ios27.LocalIos27Colors
@@ -41,6 +52,8 @@ internal fun ColumnScope.LguiPreviewContent(part: LguiPart) {
         LguiPart.ListRows -> ListRowsPreview()
         LguiPart.PageHeader -> PageHeaderPreview()
         LguiPart.IconTile -> IconTilePreview()
+        LguiPart.InteractiveRows -> InteractiveRowsPreview()
+        LguiPart.ListeningMode -> ListeningModePreview()
         else -> Unit
     }
 }
@@ -151,5 +164,84 @@ private fun IconTilePreview() {
         Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
             Ios27ActionButton(label = stringResource(R.string.lgui_pv_action_label), onClick = {})
         }
+    }
+}
+
+@Composable
+private fun InteractiveRowsPreview() {
+    val c = LocalIos27Colors.current
+    var shuffle by remember { mutableStateOf(true) }
+    var repeatOne by remember { mutableStateOf(false) }
+    var volume by remember { mutableStateOf(0.6f) }
+    var crossfade by remember { mutableStateOf(4) }
+    var name by remember { mutableStateOf("") }
+    Ios27ListSection(
+        title = stringResource(R.string.lgui_pv_switches),
+        footer = stringResource(R.string.lgui_pv_glass_note),
+    ) {
+        Ios27SwitchRow(
+            label = stringResource(R.string.lgui_pv_shuffle),
+            subtitle = stringResource(R.string.lgui_pv_shuffle_sub),
+            checked = shuffle,
+            onCheckedChange = { shuffle = it },
+        )
+        Ios27ListDivider()
+        Ios27SwitchRow(
+            label = stringResource(R.string.lgui_pv_repeat),
+            detail = stringResource(if (repeatOne) R.string.lgui_pv_on else R.string.lgui_pv_off),
+            checked = repeatOne,
+            onCheckedChange = { repeatOne = it },
+        )
+    }
+    Ios27ListSection(title = stringResource(R.string.lgui_pv_slider)) {
+        Ios27SliderRow(
+            label = stringResource(R.string.lgui_pv_volume),
+            value = volume,
+            onValueChange = { volume = it },
+            valueText = stringResource(R.string.lgui_pv_percent, (volume * 100).toInt()),
+            leading = {
+                Icon(Icons.Default.MusicOff, null, tint = c.secondaryLabel, modifier = Modifier.size(20.dp))
+            },
+            trailing = {
+                Icon(Icons.Default.MusicNote, null, tint = c.secondaryLabel, modifier = Modifier.size(20.dp))
+            },
+        )
+    }
+    Ios27ListSection(title = stringResource(R.string.lgui_pv_stepper)) {
+        Ios27StepperRow(
+            label = stringResource(R.string.lgui_pv_crossfade),
+            value = crossfade,
+            onValueChange = { crossfade = it },
+            range = 0..12,
+            valueText = stringResource(R.string.lgui_pv_seconds, crossfade),
+        )
+    }
+    Ios27ListSection(title = stringResource(R.string.lgui_pv_field)) {
+        Ios27TextFieldRow(
+            label = stringResource(R.string.lgui_pv_name),
+            value = name,
+            onValueChange = { name = it },
+            placeholder = stringResource(R.string.lgui_pv_name_hint),
+        )
+    }
+}
+
+@Composable
+private fun ListeningModePreview() {
+    var mode by remember { mutableStateOf(ListeningMode.Adaptive) }
+    var enabled by remember { mutableStateOf(true) }
+    ListeningModeSelector(
+        selectedMode = mode,
+        onModeSelected = { mode = it },
+        title = stringResource(R.string.lgui_lm_title),
+        enabled = enabled,
+        modifier = Modifier.padding(vertical = 8.dp),
+    )
+    Ios27ListSection {
+        Ios27SwitchRow(
+            label = stringResource(R.string.lgui_lm_enabled),
+            checked = enabled,
+            onCheckedChange = { enabled = it },
+        )
     }
 }

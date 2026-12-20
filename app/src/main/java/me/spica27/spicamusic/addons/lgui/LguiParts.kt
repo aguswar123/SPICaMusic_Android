@@ -29,7 +29,7 @@ import me.spica27.spicamusic.R
  */
 
 /** Steps up to this number are built. A part with a lower or equal step has a live page. */
-internal const val LguiDoneStep = 2
+internal const val LguiDoneStep = 3
 
 internal enum class LguiGroup(
     @StringRes val title: Int,
