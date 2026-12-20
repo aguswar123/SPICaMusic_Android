@@ -6,10 +6,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
@@ -28,6 +30,7 @@ import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import kotlin.math.ceil
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.highlight.Highlight
 import com.kyant.backdrop.highlight.HighlightElement
@@ -261,21 +264,32 @@ private class DrawBackdropNode(
 
     private var padding by mutableFloatStateOf(0f)
 
+    // Render resolution of the backdrop layer (1 = full size). Effects run on the smaller layer.
+    private var renderScale by mutableFloatStateOf(1f)
+
     private val recordBackdropBlock: (DrawScope.() -> Unit) = {
         val canvas = drawContext.canvas
         val padding = padding
+        val rs = renderScale
 
         if (padding != 0f) {
             canvas.translate(padding, padding)
         }
+        if (rs != 1f) {
+            canvas.save()
+            canvas.scale(rs, rs)
+        }
         onDrawBackdrop {
             with(backdrop) {
                 drawBackdrop(
-                    density = effectScope,
+                    density = if (rs != 1f) effectScope.realDensity else effectScope,
                     coordinates = layoutCoordinates,
                     layerBlock = layerBlock
                 )
             }
+        }
+        if (rs != 1f) {
+            canvas.restore()
         }
         if (padding != 0f) {
             canvas.translate(-padding, -padding)
@@ -286,20 +300,36 @@ private class DrawBackdropNode(
         val layer = graphicsLayer
         if (layer != null) {
             val padding = padding
+            val rs = renderScale
 
             recordLayer(
                 layer,
-                size = IntSize(
-                    size.width.toInt() + padding.toInt() * 2,
-                    size.height.toInt() + padding.toInt() * 2
-                ),
+                size =
+                    if (rs == 1f) {
+                        IntSize(
+                            size.width.toInt() + padding.toInt() * 2,
+                            size.height.toInt() + padding.toInt() * 2
+                        )
+                    } else {
+                        IntSize(
+                            ceil(size.width * rs).toInt() + padding.toInt() * 2,
+                            ceil(size.height * rs).toInt() + padding.toInt() * 2
+                        )
+                    },
                 block = recordBackdropBlock
             )
 
             layer.topLeft =
                 if (padding != 0f) IntOffset(-padding.toInt(), -padding.toInt())
                 else IntOffset.Zero
-            drawLayer(layer)
+            if (rs == 1f) {
+                drawLayer(layer)
+            } else {
+                // The layer is smaller than the component, so draw it back up to full size.
+                withTransform({ scale(1f / rs, 1f / rs, pivot = Offset.Zero) }) {
+                    drawLayer(layer)
+                }
+            }
         }
     }
 
@@ -365,6 +395,7 @@ private class DrawBackdropNode(
         effectScope.apply(effects)
         graphicsLayer?.renderEffect = effectScope.renderEffect
         padding = effectScope.padding
+        renderScale = effectScope.renderScale
     }
 
     override fun onAttach() {

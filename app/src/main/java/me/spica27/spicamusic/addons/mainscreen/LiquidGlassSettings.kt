@@ -90,6 +90,8 @@ internal enum class GlassOpt(
     Enabled("master_enabled", GlassGroup.General, R.string.lg_enabled, 0f, 1f, 0f),
 
     BlurRadius("blur_radius", GlassGroup.Blur, R.string.lg_blur_radius, 0f, 32f, 4f, "dp"),
+    // Render resolution of the glass backdrop. 100 = full quality (same as before), lower = faster.
+    RenderQuality("render_quality", GlassGroup.Blur, R.string.lg_render_quality, 40f, 100f, 100f, "%"),
 
     Vibrancy("vibrancy", GlassGroup.Colors, R.string.lg_vibrancy, 0f, 1f, 1f),
     Brightness("brightness", GlassGroup.Colors, R.string.lg_brightness, -50f, 50f, 0f, "%"),
