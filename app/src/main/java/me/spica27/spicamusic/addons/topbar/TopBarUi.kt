@@ -101,6 +101,8 @@ import org.koin.compose.viewmodel.koinActivityViewModel
 private data class MidState(
     val text: String,
     val search: Boolean,
+    // Which title this is (page and view). A new count under the same kind updates in place, with no swap animation.
+    val kind: String = "",
 )
 
 private class TabDir {
@@ -126,11 +128,13 @@ private fun <T> TopSwap(
     dur: Int,
     dir: Int,
     modifier: Modifier = Modifier,
+    contentKey: (T) -> Any? = { it },
     content: @Composable (T) -> Unit,
 ) {
     AnimatedContent(
         targetState = target,
         modifier = modifier,
+        contentKey = contentKey,
         contentAlignment = Alignment.Center,
         transitionSpec = {
             val f = tween<Float>(dur)
@@ -284,7 +288,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
                 }
             HomePage.Library -> stringResource(R.string.tbar_playlists_format, playlists.size)
         }
-    val middle = if (searching) MidState("", true) else MidState(middleText, false)
+    val middle = if (searching) MidState("", true, "search") else MidState(middleText, false, "${page.ordinal}:${ctrl.musicView}")
     val hint =
         stringResource(
             when (ctrl.musicView) {
@@ -327,7 +331,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
             }
             TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir, leftAction)
             Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
-                TopSwap(middle, style, dur, td.dir) { m ->
+                TopSwap(middle, style, dur, td.dir, contentKey = { it.kind }) { m ->
                     if (m.search) {
                         TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper, if (cd.on) cd.settings else null)
                     } else {
