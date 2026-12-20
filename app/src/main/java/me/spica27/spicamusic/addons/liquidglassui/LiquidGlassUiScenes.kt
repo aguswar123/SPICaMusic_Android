@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.BubbleChart
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
@@ -13,6 +14,7 @@ import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.LiquidGlassUiGooRoute
+import me.spica27.spicamusic.ui.navigation.LiquidGlassUiMenuRoute
 import me.spica27.spicamusic.ui.navigation.LiquidGlassUiRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 
@@ -52,6 +54,13 @@ fun LiquidGlassUiScreen() {
                     subtitle = stringResource(R.string.lgu_goo_desc),
                     icon = Icons.Default.BubbleChart,
                     onClick = { backStack.add(LiquidGlassUiGooRoute) },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.lgu_menu_title),
+                    subtitle = stringResource(R.string.lgu_menu_desc),
+                    icon = Icons.Default.Menu,
+                    onClick = { backStack.add(LiquidGlassUiMenuRoute) },
                 )
                 AboutItemDivider()
                 AboutRow(

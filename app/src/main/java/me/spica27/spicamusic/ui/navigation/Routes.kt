@@ -142,6 +142,9 @@ data object LiquidGlassUiRoute : ScreenRoute
 data object LiquidGlassUiGooRoute : ScreenRoute
 
 @Serializable
+data object LiquidGlassUiMenuRoute : ScreenRoute
+
+@Serializable
 data object AppLicenseRoute : ScreenRoute
 
 @Serializable

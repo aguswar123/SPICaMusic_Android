@@ -2,11 +2,9 @@ package me.spica27.spicamusic.addons.liquidglassui
 
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -34,9 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -91,21 +85,9 @@ private fun GooPreviewScene(onBack: () -> Unit) {
     GlassTheme(darkTheme = dark, standard = standard) {
         GlassScene(
             modifier = Modifier.fillMaxSize(),
-            background = { GooPreviewBackground() },
+            background = { GlassPreviewBackground() },
         ) {
-            GlassButton(
-                onClick = onBack,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopStart)
-                        .statusBarsPadding()
-                        .padding(16.dp)
-                        .size(48.dp),
-                height = 48.dp,
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                GlassGlyphIcon(GlassGlyphs.arrowBack, iconColor)
-            }
+            GlassPreviewBackButton(onBack, iconColor)
 
             GlassButtonGroup(
                 Modifier
@@ -164,27 +146,6 @@ private fun GooPreviewScene(onBack: () -> Unit) {
                 }
                 Text(stringResource(R.string.lgu_goo_taps, taps), color = Color.White)
             }
-        }
-    }
-}
-
-/** Colorful shapes and stripes, so the glass has something to bend and blur. */
-@Composable
-private fun GooPreviewBackground() {
-    Canvas(Modifier.fillMaxSize()) {
-        drawRect(Brush.verticalGradient(listOf(Color(0xFF1B2A6B), Color(0xFF8E3FC4), Color(0xFFFF7A59))))
-        val w = size.width
-        val h = size.height
-        drawCircle(Color(0xFFFFD54F), radius = w * 0.22f, center = Offset(w * 0.2f, h * 0.3f))
-        drawCircle(Color(0xFF26C6DA), radius = w * 0.28f, center = Offset(w * 0.85f, h * 0.45f))
-        drawCircle(Color(0xFFEC407A), radius = w * 0.2f, center = Offset(w * 0.4f, h * 0.7f))
-        val stripe = Color.White.copy(alpha = 0.35f)
-        for (i in 0 until 12) {
-            drawRect(
-                color = stripe,
-                topLeft = Offset(0f, h * 0.25f + i * h * 0.045f),
-                size = Size(w, h * 0.012f),
-            )
         }
     }
 }
