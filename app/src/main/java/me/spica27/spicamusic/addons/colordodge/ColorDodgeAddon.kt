@@ -234,11 +234,15 @@ fun ColorDodgeText(
     )
 }
 
-/** Middle text of the top bar in the Color Dodge look. Uses the bar's own font style and size. */
+/**
+ * Text in the Color Dodge look. It keeps the text's own [color], font and size. Only the blend
+ * mode and opacity come from the settings; the settings gradient color is never used here.
+ */
 @Composable
 fun ColorDodgeMidText(
     text: String,
     style: TextStyle,
+    color: Color,
     settings: ColorDodgeSettings,
     modifier: Modifier = Modifier,
 ) {
@@ -247,7 +251,7 @@ fun ColorDodgeMidText(
         modifier = modifier.colorDodgeBlend(settings.blend.mode, settings.opacity),
         style =
             style.copy(
-                brush = settings.fill.brush(),
+                color = color,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             ),

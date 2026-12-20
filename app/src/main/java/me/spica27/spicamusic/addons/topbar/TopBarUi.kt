@@ -332,7 +332,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
                     if (m.search) {
                         TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper, if (cd.on) cd.settings else null)
                     } else if (cd.on) {
-                        ColorDodgeMidText(if (upper) m.text.uppercase() else m.text, midStyle, cd.settings)
+                        ColorDodgeMidText(if (upper) m.text.uppercase() else m.text, midStyle, colors.onSurface, cd.settings)
                     } else {
                         Text(
                             text = if (upper) m.text.uppercase() else m.text,
@@ -388,7 +388,7 @@ private fun TopSearchField(
         value = value,
         onValueChange = onValueChange,
         singleLine = true,
-        textStyle = if (cd != null) textStyle.copy(brush = cd.fill.brush(), textAlign = TextAlign.Center) else textStyle,
+        textStyle = textStyle,
         cursorBrush = SolidColor(colors.primary),
         visualTransformation =
             if (upper) {
