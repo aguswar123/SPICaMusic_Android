@@ -136,14 +136,6 @@ data class LiquidGlassV2PageRoute(
 ) : ScreenRoute
 
 @Serializable
-data object LguiRoute : ScreenRoute
-
-@Serializable
-data class LguiPageRoute(
-    val page: String,
-) : ScreenRoute
-
-@Serializable
 data object AppLicenseRoute : ScreenRoute
 
 @Serializable
