@@ -1,0 +1,12 @@
+diff --git a/app/src/main/java/com/kyant/backdrop/BackdropEffectScope.kt b/app/src/main/java/com/kyant/backdrop/BackdropEffectScope.kt
+index 4fdccff..f46c08e 100644
+--- a/app/src/main/java/com/kyant/backdrop/BackdropEffectScope.kt
++++ b/app/src/main/java/com/kyant/backdrop/BackdropEffectScope.kt
+@@ -1,6 +1,7 @@
+ package com.kyant.backdrop
+ 
+ import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.geometry.isSpecified
+ import androidx.compose.ui.graphics.RenderEffect
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.drawscope.DrawScope
