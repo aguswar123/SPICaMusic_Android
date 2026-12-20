@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.map
@@ -46,6 +47,7 @@ internal enum class TopOpt(
 ) {
     Height("height", R.string.tbar_height, 40f, 64f, 48f, "dp"),
     Icon("icon", R.string.tbar_icon, 16f, 30f, 24f, "dp"),
+    TextSize("text_size", R.string.tbar_text_size, 60f, 300f, 100f, "%"),
     Side("side", R.string.tbar_side, 6f, 28f, 16f, "dp"),
     TopGap("top_gap", R.string.tbar_top_gap, 0f, 24f, 8f, "dp"),
     Gap("gap", R.string.tbar_gap, 4f, 20f, 8f, "dp"),
@@ -60,6 +62,7 @@ internal const val AnimFade = "fade"
 internal const val AnimSlide = "slide"
 internal const val AnimPop = "pop"
 internal val TopAnimKey = stringPreferencesKey("top_bar_anim")
+internal val TopUpperKey = booleanPreferencesKey("top_bar_upper")
 
 // Last known sizes, so the space under the bar does not jump when a page comes back.
 private val lastTopValues = HashMap<TopOpt, Float>()

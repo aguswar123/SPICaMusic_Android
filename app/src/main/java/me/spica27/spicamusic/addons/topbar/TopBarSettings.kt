@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -20,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,6 +44,7 @@ internal fun TopBarSettingsCard() {
     val on by manager.addonSwitch(TopBarAddon).collectAsStateWithLifecycle(initialValue = true)
     val v = rememberTopValues()
     val style by prefs.getString(TopAnimKey, AnimSlide).collectAsStateWithLifecycle(initialValue = AnimSlide)
+    val upper by prefs.getBoolean(TopUpperKey, false).collectAsStateWithLifecycle(initialValue = false)
 
     AboutSectionCard(title = stringResource(R.string.tbar_group)) {
         AboutRow(
@@ -75,6 +78,14 @@ internal fun TopBarSettingsCard() {
                     )
                 }
             }
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(stringResource(R.string.tbar_upper))
+                Switch(checked = upper, onCheckedChange = { scope.launch { prefs.setBoolean(TopUpperKey, it) } })
+            }
             Text(stringResource(R.string.tbar_anim))
             Row(
                 Modifier.horizontalScroll(rememberScrollState()),
@@ -97,6 +108,7 @@ internal fun TopBarSettingsCard() {
                     scope.launch {
                         TopOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
                         prefs.setString(TopAnimKey, AnimSlide)
+                        prefs.setBoolean(TopUpperKey, false)
                     }
                 },
             ) { Text(stringResource(R.string.tbar_reset)) }

@@ -71,8 +71,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -222,6 +229,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
     val prefs = koinInject<PreferencesManager>()
     val v = rememberTopValues()
     val style by prefs.getString(TopAnimKey, AnimSlide).collectWarm(TopAnimKey.name, AnimSlide)
+    val upper by prefs.getBoolean(TopUpperKey, false).collectWarm(TopUpperKey.name, false)
     val home: HomeViewModel = koinActivityViewModel()
     val player = LocalPlayerViewModel.current
     val backStack = LocalBackStack.current
@@ -246,6 +254,14 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
     val shape = continuousShape((10f + (v.getValue(TopOpt.Height) / 2f - 10f) * v.getValue(TopOpt.Round) / 100f).dp)
     val dur = v.getValue(TopOpt.Time).toInt()
     val iconSize = v.getValue(TopOpt.Icon).dp
+    // Middle text: the original title style, scaled by the "Text size" setting (100 % = unchanged).
+    val textScale = v.getValue(TopOpt.TextSize) / 100f
+    val baseStyle = MaterialTheme.typography.titleMedium
+    val midStyle =
+        baseStyle.copy(
+            fontSize = scaleText(baseStyle.fontSize, textScale),
+            lineHeight = scaleText(baseStyle.lineHeight, textScale),
+        )
 
     val leftKey = when (page) { HomePage.Finder -> "play"; HomePage.Music -> "sort"; HomePage.Library -> "add" }
     val searching = page == HomePage.Music && ctrl.searching
@@ -309,11 +325,11 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
             Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
                 TopSwap(middle, style, dur, td.dir) { m ->
                     if (m.search) {
-                        TopSearchField(ctrl.query, { ctrl.query = it }, hint)
+                        TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper)
                     } else {
                         Text(
-                            text = m.text,
-                            style = MaterialTheme.typography.titleMedium,
+                            text = if (upper) m.text.uppercase() else m.text,
+                            style = midStyle,
                             fontWeight = FontWeight.Bold,
                             color = colors.onSurface,
                             maxLines = 1,
@@ -336,19 +352,26 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
     }
 }
 
+private fun scaleText(
+    size: TextUnit,
+    scale: Float,
+): TextUnit = if (size.isSpecified) TextUnit(size.value * scale, size.type) else size
+
 /** Plain text field in the middle of the bar: no background, only text. */
 @Composable
 private fun TopSearchField(
     value: String,
     onValueChange: (String) -> Unit,
     hint: String,
+    baseStyle: TextStyle,
+    upper: Boolean,
 ) {
     val colors = MaterialTheme.colorScheme
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { focus.requestFocus() }
     val textStyle =
-        MaterialTheme.typography.titleMedium.copy(
+        baseStyle.copy(
             color = colors.onSurface,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
@@ -359,6 +382,15 @@ private fun TopSearchField(
         singleLine = true,
         textStyle = textStyle,
         cursorBrush = SolidColor(colors.primary),
+        visualTransformation =
+            if (upper) {
+                // Same length per letter, so the cursor stays where it is.
+                VisualTransformation {
+                    TransformedText(AnnotatedString(it.text.map { c -> c.uppercaseChar() }.joinToString("")), OffsetMapping.Identity)
+                }
+            } else {
+                VisualTransformation.None
+            },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         modifier = Modifier.fillMaxWidth().focusRequester(focus),

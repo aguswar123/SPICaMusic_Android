@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tbar_text_size">Text size</string>
+    <string name="tbar_upper">Uppercase text</string>
+</resources>
