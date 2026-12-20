@@ -198,9 +198,9 @@ internal fun familyOf(
     val fontWeight = if (def.variable) FontWeight(weight.coerceIn(def.wMin.roundToInt(), def.wMax.roundToInt())) else FontWeight.Normal
     val font =
         if (def.resId != null) {
-            Font(def.resId, fontWeight, FontStyle.Normal, settings)
+            Font(resId = def.resId, weight = fontWeight, style = FontStyle.Normal, variationSettings = settings)
         } else {
-            Font(requireNotNull(def.file), fontWeight, FontStyle.Normal, settings)
+            Font(file = requireNotNull(def.file), weight = fontWeight, style = FontStyle.Normal, variationSettings = settings)
         }
     return FontFamily(font)
 }
