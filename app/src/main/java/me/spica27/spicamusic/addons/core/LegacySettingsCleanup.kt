@@ -9,6 +9,12 @@ internal object LegacySettingsCleanup {
         "bottom_bar_squircle",
         "mini_player_squircle",
         "mini_player_art_squircle",
+        "album_page_HazeHeight",
+        "album_page_HazeBlur",
+        "album_page_HazeOverlap",
+        "album_page_HazeStrength",
+        "album_page_HazeSolid",
+        "album_page_HazeTint",
     )
 
     suspend fun run(prefs: PreferencesManager) {

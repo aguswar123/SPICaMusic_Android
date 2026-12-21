@@ -51,12 +51,10 @@
   <string name="album_page_bubble_corner">Bubble corner radius</string>
 
   <string name="album_page_haze_on">Haze</string>
-  <string name="album_page_haze_height">Haze height (bottom of the cover)</string>
-  <string name="album_page_haze_blur">Haze blur (at full haze)</string>
-  <string name="album_page_haze_overlap">Soft start (clear part at the top)</string>
-  <string name="album_page_haze_strength">Haze strength (blur and tint)</string>
-  <string name="album_page_haze_solid">Full haze at (% of haze height)</string>
-  <string name="album_page_haze_tint">Tint to background (at full haze)</string>
+  <string name="album_page_haze_top">Blur top position (from the top of the cover)</string>
+  <string name="album_page_haze_down">Blur down position (can go below the cover)</string>
+  <string name="album_page_haze_strength">Blur strength</string>
+  <string name="album_page_haze_fade">Bottom fade (cover into the background)</string>
 
   <string name="album_page_cover_blur">Cover blur (max)</string>
   <string name="album_page_blur_start">Blur starts at (% of cover scrolled)</string>

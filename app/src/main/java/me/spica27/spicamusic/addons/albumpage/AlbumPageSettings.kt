@@ -117,14 +117,12 @@ internal enum class AlbumPageOpt(
     BubbleText(R.string.album_page_bubble_text, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
     BubbleCorner(R.string.album_page_bubble_corner, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 4f, 22f, 1f, 15f, "dp"),
 
-    // Cover haze (Haze v2 blur on the bottom of the cover)
+    // Cover haze (one Haze v2 blur over the cover and the background under it)
     HazeOn(R.string.album_page_haze_on, AlbumPageGroup.Haze, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
-    HazeHeight(R.string.album_page_haze_height, AlbumPageGroup.Haze, AlbumPageKind.Slider, 100f, 800f, 10f, 320f, "dp"),
-    HazeBlur(R.string.album_page_haze_blur, AlbumPageGroup.Haze, AlbumPageKind.Slider, 0f, 60f, 1f, 24f, "dp"),
-    HazeOverlap(R.string.album_page_haze_overlap, AlbumPageGroup.Haze, AlbumPageKind.Slider, 0f, 200f, 5f, 0f, "dp"),
-    HazeStrength(R.string.album_page_haze_strength, AlbumPageGroup.Haze, AlbumPageKind.Slider, 0f, 100f, 5f, 100f, "%"),
-    HazeSolid(R.string.album_page_haze_solid, AlbumPageGroup.Haze, AlbumPageKind.Slider, 10f, 100f, 5f, 90f, "%"),
-    HazeTint(R.string.album_page_haze_tint, AlbumPageGroup.Haze, AlbumPageKind.Slider, 0f, 100f, 5f, 100f, "%"),
+    HazeTop(R.string.album_page_haze_top, AlbumPageGroup.Haze, AlbumPageKind.Slider, 0f, 1000f, 10f, 300f, "dp"),
+    HazeDown(R.string.album_page_haze_down, AlbumPageGroup.Haze, AlbumPageKind.Slider, 0f, 1000f, 10f, 700f, "dp"),
+    HazeBlurAmount(R.string.album_page_haze_strength, AlbumPageGroup.Haze, AlbumPageKind.Slider, 0f, 60f, 1f, 30f, "dp"),
+    HazeFade(R.string.album_page_haze_fade, AlbumPageGroup.Haze, AlbumPageKind.Slider, 0f, 400f, 10f, 200f, "dp"),
 
     // Scroll
     CoverBlur(R.string.album_page_cover_blur, AlbumPageGroup.Scroll, AlbumPageKind.Slider, 0f, 60f, 1f, 28f, "dp"),
