@@ -33,6 +33,7 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.ui.albumdetail.AlbumDetailScreen
 import me.spica27.spicamusic.ui.albumdetail.AlbumDetailViewModel
+import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.SongMenuRoute
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
@@ -57,8 +58,10 @@ fun AlbumPageOrOriginal(album: Album) {
 }
 
 /**
- * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons and the info bubbles.
- * More from and the scroll effects follow in the next patches. The song list uses the Songs view settings.
+ * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons, the info bubbles,
+ * the song list and More from artist.
+ * The song list uses the Songs view settings and More from artist uses the Albums view settings.
+ * The cover haze and the scroll effects follow in the next patches.
  */
 @Composable
 fun AlbumPageScreen(album: Album) {
@@ -66,6 +69,7 @@ fun AlbumPageScreen(album: Album) {
     val viewModel: AlbumDetailViewModel =
         koinViewModel(key = "AlbumDetailViewModel_${album.id}") { parametersOf(album.id) }
     val songs by viewModel.songs.collectAsStateWithLifecycle()
+    val otherAlbums by viewModel.otherAlbums.collectAsStateWithLifecycle()
     val v = rememberAlbumPageValues()
 
     val coverArtwork = remember(album) { album.artwork() }
@@ -77,6 +81,8 @@ fun AlbumPageScreen(album: Album) {
     val place = v.getValue(AlbumPageOpt.TextAlign).roundToInt()
     val bubblePos = bubblePosOf(v)
     val songsStyle = rememberAlbumSongsStyle()
+    val moreFromStyle = rememberMoreFromStyle()
+    val artistName = album.artistDisplay()
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
     val playingMediaId = currentMediaItem?.mediaId
@@ -221,6 +227,12 @@ fun AlbumPageScreen(album: Album) {
                     onMore = { backStack.add(SongMenuRoute(song)) },
                 )
             }
+            albumPageMoreFrom(
+                artistName = artistName,
+                albums = otherAlbums,
+                style = moreFromStyle,
+                onAlbumClick = { backStack.add(AlbumDetailRoute(it)) },
+            )
             item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
         }
     }
