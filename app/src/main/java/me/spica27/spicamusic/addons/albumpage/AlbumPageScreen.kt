@@ -24,6 +24,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -50,8 +53,8 @@ import kotlin.math.roundToInt
  * always its full height, and the title block sits on top of it at [titleOffset] from the cover's
  * bottom edge (negative values pull the title block up over the cover). The cover scrolls with the
  * page, is never hidden, and the stock overscroll stretches it together with the list.
- * The "On cover" bubbles (if any) sit 10dp above the title block. The optional haze is drawn between
- * the cover and the title block.
+ * The "On cover" bubbles (if any) sit 10dp above the title block. The optional haze (Haze v2 blur) is
+ * drawn on the bottom of the cover, below the title block.
  */
 @Composable
 private fun AlbumPageHead(
@@ -84,10 +87,10 @@ private fun AlbumPageHead(
                 ?.measure(Constraints(maxWidth = width))
         val headerY = (coverHeight + titleOffset.roundToPx()).coerceAtLeast(0)
         val height = maxOf(coverHeight, headerY + headerPlaceable.height)
-        // The haze starts a little above the cover's bottom edge and never goes past the end of the
-        // head (the first song), so it is always inside this list item and fades out before it ends.
-        val hazeTop = if (haze != null) (coverHeight - haze.overlap.roundToPx()).coerceAtLeast(0) else 0
-        val hazeHeight = if (haze != null) minOf(haze.height.roundToPx(), height - hazeTop).coerceAtLeast(0) else 0
+        // The haze is the bottom part of the cover: it ends at the cover's bottom edge, where the
+        // cover has turned into the page background, and it is never taller than the cover.
+        val hazeHeight = if (haze != null) minOf(haze.height.roundToPx(), coverHeight).coerceAtLeast(0) else 0
+        val hazeTop = coverHeight - hazeHeight
         val hazePlaceable =
             if (haze != null && hazeHeight > 0) {
                 measurables.firstOrNull { it.layoutId == "haze" }
@@ -122,7 +125,7 @@ fun AlbumPageOrOriginal(album: Album) {
  * The song list uses the Songs view settings and More from artist uses the Albums view settings.
  * The cover haze is drawn between the cover and the title. The scroll effects follow in the next patches.
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalHazeApi::class)
 @Composable
 fun AlbumPageScreen(album: Album) {
     val backStack = LocalBackStack.current
@@ -144,6 +147,7 @@ fun AlbumPageScreen(album: Album) {
     val moreFromStyle = rememberMoreFromStyle()
     val artistName = album.artistDisplay()
     val haze = albumHazeOf(v)
+    val hazeState = rememberHazeState()
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
     val playingMediaId = currentMediaItem?.mediaId
@@ -178,8 +182,16 @@ fun AlbumPageScreen(album: Album) {
                 AlbumPageHead(
                     titleOffset = titleY.dp,
                     haze = haze,
-                    hazeContent = { if (haze != null) AlbumPageHaze(artwork = coverArtwork, haze = haze) },
-                    cover = { AudioCover(artwork = coverArtwork, modifier = Modifier.fillMaxSize()) },
+                    hazeContent = { if (haze != null) AlbumPageHaze(state = hazeState, haze = haze) },
+                    cover = {
+                        AudioCover(
+                            artwork = coverArtwork,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(if (haze != null) Modifier.hazeSource(hazeState) else Modifier),
+                        )
+                    },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
                     onCover = {
                         AlbumPageBubbles(
