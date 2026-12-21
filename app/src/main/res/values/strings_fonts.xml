@@ -64,6 +64,10 @@
   <string name="fonts_kind_system">The system font</string>
   <string name="fonts_kind_variable">Variable font, smooth weight %1$d to %2$d</string>
   <string name="fonts_kind_single">Single weight font</string>
+  <string name="fonts_kind_files">%1$d weights, each as its own font file</string>
+  <string name="fonts_make_weights">Make all weights (Thin to Black)</string>
+  <string name="fonts_making">Making weights…</string>
+  <string name="fonts_make_hint">This font has only one weight. In the Fonts list below, tap "Make all weights" to get Thin to Black.</string>
   <string name="fonts_kind_synth">Smooth weight %1$d to %2$d (made by the app from one weight, an approximation)</string>
 
   <string name="fonts_desc_system">The original font of the app.</string>
@@ -75,5 +79,6 @@
 
   <string name="fonts_error_type">Pick a .ttf or .otf font file.</string>
   <string name="fonts_error_file">This file is not a usable font.</string>
+  <string name="fonts_error_weights">The weights could not be made for this font. It needs TrueType outlines.</string>
   <string name="fonts_error_read">The font file could not be read.</string>
 </resources>

@@ -100,20 +100,41 @@ internal class FontDef(
     @StringRes val descRes: Int? = null,
     /** True when the weight axis was made by the app from a single weight font (an approximation). */
     val synth: Boolean = false,
+    /** Built-in fonts: one real font file per weight (100 to 900). Reliable on every Android version. */
+    val resByWeight: Map<Int, Int>? = null,
+    /** Added fonts after "Make all weights": one font file per weight. */
+    val fileByWeight: Map<Int, File>? = null,
 ) {
-    val variable: Boolean get() = wMax > wMin
+    /** One font file with a weight axis (smooth). */
+    val variable: Boolean get() = wMax > wMin && resByWeight == null && fileByWeight == null
+    val multiFile: Boolean get() = resByWeight != null || fileByWeight != null
     val builtin: Boolean get() = descRes != null
+
+    /** An added single weight font: the weights can be made with the button. */
+    val canMakeWeights: Boolean get() = !builtin && !isSystem && !variable && !multiFile
+
+    /** The named weights (100, 200, ... 900) this font can show. */
+    val weightSteps: List<Int>
+        get() =
+            when {
+                resByWeight != null -> resByWeight.keys.sorted()
+                fileByWeight != null -> fileByWeight.keys.sorted()
+                variable -> (kotlin.math.ceil(wMin / 100f).toInt()..kotlin.math.floor(wMax / 100f).toInt()).map { it * 100 }
+                else -> (1..9).map { it * 100 }
+            }
 }
+
+private fun weightMap(vararg ids: Int): Map<Int, Int> = ids.withIndex().associate { (i, id) -> (i + 1) * 100 to id }
 
 internal val SystemFont =
     FontDef(FontIds.System, "System default", null, null, 100f, 900f, isSystem = true, descRes = R.string.fonts_desc_system)
 
 private val BuiltinFonts: List<FontDef> =
     listOf(
-        FontDef(FontIds.Pinyon, "Pinyon Script", R.font.fnt_pinyon_script, null, WeightAxisMaker.MIN_WEIGHT.toFloat(), WeightAxisMaker.MAX_WEIGHT.toFloat(), descRes = R.string.fonts_desc_pinyon, synth = true),
-        FontDef(FontIds.Garamond, "EB Garamond", R.font.fnt_eb_garamond, null, 400f, 800f, descRes = R.string.fonts_desc_garamond),
-        FontDef(FontIds.Montserrat, "Montserrat", R.font.fnt_montserrat, null, 100f, 900f, descRes = R.string.fonts_desc_montserrat),
-        FontDef(FontIds.Mono, "JetBrains Mono", R.font.fnt_jetbrains_mono, null, 100f, 800f, descRes = R.string.fonts_desc_mono),
+        FontDef(FontIds.Pinyon, "Pinyon Script", null, null, 100f, 900f, descRes = R.string.fonts_desc_pinyon, resByWeight = weightMap(R.font.fnt_pinyon_script_100, R.font.fnt_pinyon_script_200, R.font.fnt_pinyon_script_300, R.font.fnt_pinyon_script_400, R.font.fnt_pinyon_script_500, R.font.fnt_pinyon_script_600, R.font.fnt_pinyon_script_700, R.font.fnt_pinyon_script_800, R.font.fnt_pinyon_script_900)),
+        FontDef(FontIds.Garamond, "EB Garamond", null, null, 100f, 900f, descRes = R.string.fonts_desc_garamond, resByWeight = weightMap(R.font.fnt_eb_garamond_100, R.font.fnt_eb_garamond_200, R.font.fnt_eb_garamond_300, R.font.fnt_eb_garamond_400, R.font.fnt_eb_garamond_500, R.font.fnt_eb_garamond_600, R.font.fnt_eb_garamond_700, R.font.fnt_eb_garamond_800, R.font.fnt_eb_garamond_900)),
+        FontDef(FontIds.Montserrat, "Montserrat", null, null, 100f, 900f, descRes = R.string.fonts_desc_montserrat, resByWeight = weightMap(R.font.fnt_montserrat_100, R.font.fnt_montserrat_200, R.font.fnt_montserrat_300, R.font.fnt_montserrat_400, R.font.fnt_montserrat_500, R.font.fnt_montserrat_600, R.font.fnt_montserrat_700, R.font.fnt_montserrat_800, R.font.fnt_montserrat_900)),
+        FontDef(FontIds.Mono, "JetBrains Mono", null, null, 100f, 900f, descRes = R.string.fonts_desc_mono, resByWeight = weightMap(R.font.fnt_jetbrains_mono_100, R.font.fnt_jetbrains_mono_200, R.font.fnt_jetbrains_mono_300, R.font.fnt_jetbrains_mono_400, R.font.fnt_jetbrains_mono_500, R.font.fnt_jetbrains_mono_600, R.font.fnt_jetbrains_mono_700, R.font.fnt_jetbrains_mono_800, R.font.fnt_jetbrains_mono_900)),
         SystemFont,
     )
 
@@ -126,7 +147,14 @@ internal fun allFonts(
     val added =
         user.mapNotNull {
             val file = File(dir, it.file)
-            if (file.exists()) FontDef(it.id, it.name, null, file, it.wMin, it.wMax, synth = it.synth) else null
+            val baked = it.baked.associateWith { w -> File(dir, "${it.id}-w$w.ttf") }.filterValues { f -> f.exists() }
+            if (!file.exists()) {
+                null
+            } else if (baked.size == it.baked.size && baked.isNotEmpty()) {
+                FontDef(it.id, it.name, null, file, 100f, 900f, fileByWeight = baked)
+            } else {
+                FontDef(it.id, it.name, null, file, it.wMin, it.wMax, synth = it.synth)
+            }
         }
     return BuiltinFonts.dropLast(1) + added + SystemFont
 }
@@ -190,6 +218,9 @@ internal fun familyOf(
     weight: Int,
 ): FontFamily {
     if (def.isSystem) return FontFamily.Default
+    // One real file per weight: the family holds all of them and the text style picks one.
+    def.resByWeight?.let { map -> return FontFamily(map.entries.sortedBy { it.key }.map { Font(it.value, FontWeight(it.key)) }) }
+    def.fileByWeight?.let { map -> return FontFamily(map.entries.sortedBy { it.key }.map { Font(file = it.value, weight = FontWeight(it.key)) }) }
     val settings =
         if (def.variable) {
             val w = weight.coerceIn(def.wMin.roundToInt(), def.wMax.roundToInt())
@@ -223,6 +254,12 @@ internal fun buildRoleStyles(
             def.isSystem -> {
                 weight = FontWeight(w.coerceIn(1, 1000))
                 synthesis = FontSynthesis.All
+            }
+            def.multiFile -> {
+                // The nearest weight that has its own file: exact match, no fake bold.
+                val steps = def.weightSteps
+                weight = FontWeight(steps.minByOrNull { kotlin.math.abs(it - w) } ?: 400)
+                synthesis = FontSynthesis.None
             }
             def.variable -> {
                 // A real weight from the font: no fake bold on top of it.

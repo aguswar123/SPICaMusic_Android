@@ -36,8 +36,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.math.ceil
-import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
@@ -77,6 +75,7 @@ fun FontsScreen() {
     val s = snapshot
     var error by remember { mutableStateOf<Int?>(null) }
     var renaming by remember { mutableStateOf<UserFont?>(null) }
+    var making by remember { mutableStateOf<String?>(null) }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) scope.launch { error = UserFonts.add(context, prefs, uri) }
@@ -145,12 +144,11 @@ fun FontsScreen() {
                         FontPicker(selected = def, fonts = fonts) { id -> scope.launch { prefs.setString(FontsKeys.font(role), id) } }
                         WeightSteps(
                             saved = cfg.weight,
-                            min = if (def.variable) def.wMin else 100f,
-                            max = if (def.variable) def.wMax else 900f,
+                            steps = def.weightSteps,
                         ) { value -> scope.launch { prefs.setFloat(FontsKeys.weight(role), value) } }
-                        if (!def.isSystem && !def.variable) {
+                        if (!def.isSystem && !def.variable && !def.multiFile) {
                             Text(
-                                text = stringResource(R.string.fonts_single_weight_hint),
+                                text = stringResource(if (def.canMakeWeights) R.string.fonts_make_hint else R.string.fonts_single_weight_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -186,6 +184,7 @@ fun FontsScreen() {
                         val kind =
                             when {
                                 font.isSystem -> stringResource(R.string.fonts_kind_system)
+                                font.multiFile -> stringResource(R.string.fonts_kind_files, font.weightSteps.size)
                                 font.synth -> stringResource(R.string.fonts_kind_synth, font.wMin.roundToInt(), font.wMax.roundToInt())
                                 font.variable -> stringResource(R.string.fonts_kind_variable, font.wMin.roundToInt(), font.wMax.roundToInt())
                                 else -> stringResource(R.string.fonts_kind_single)
@@ -216,6 +215,21 @@ fun FontsScreen() {
                                 color = MaterialTheme.colorScheme.primary,
                             )
                             val user = s.user.firstOrNull { it.id == font.id }
+                            if (user != null && font.canMakeWeights) {
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            making = user.id
+                                            error = UserFonts.makeWeights(context, prefs, user)
+                                            making = null
+                                        }
+                                    },
+                                    enabled = making == null,
+                                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                                ) {
+                                    Text(stringResource(if (making == user.id) R.string.fonts_making else R.string.fonts_make_weights))
+                                }
+                            }
                             if (user != null) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     TextButton(onClick = { renaming = user }) { Text(stringResource(R.string.fonts_rename)) }
@@ -320,12 +334,12 @@ private val WeightNames =
 @Composable
 private fun WeightSteps(
     saved: Float,
-    min: Float,
-    max: Float,
+    steps: List<Int>,
     onCommit: (Float) -> Unit,
 ) {
-    val first = ceil(min / 100f).toInt().coerceIn(1, 9)
-    val last = floor(max / 100f).toInt().coerceIn(first, 9)
+    val list = steps.ifEmpty { listOf(400) }
+    val first = (list.first() / 100).coerceIn(1, 9)
+    val last = (list.last() / 100).coerceIn(first, 9)
     val savedStep = (saved / 100f).roundToInt().coerceIn(first, last)
     var shown by remember(savedStep, first, last) { mutableIntStateOf(savedStep) }
     var changed by remember(savedStep, first, last) { mutableStateOf(false) }

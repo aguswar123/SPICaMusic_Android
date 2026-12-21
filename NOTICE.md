@@ -65,5 +65,7 @@ All four are licensed under the SIL Open Font License 1.1. Full texts: `third_pa
 - JetBrains Mono - Copyright 2020 The JetBrains Mono Project Authors
 - Pinyon Script - Copyright 2024 The Pinyon Project Authors
 
-The bundled Pinyon Script file has a weight axis added to it (the original outlines are unchanged). The OFL allows modified
-versions. The same method is used for fonts you add that have a single weight.
+The bundled font files are modified versions (the OFL allows this): each is cut down to Latin, Greek and Cyrillic characters
+and saved as one file per weight. Montserrat, JetBrains Mono and EB Garamond (400 to 800) use their own designed weights.
+The other weights, and all Pinyon Script weights, are made from the regular weight by moving the outlines (see
+WeightAxisMaker.java). The same method is used for "Make all weights" on fonts you add.

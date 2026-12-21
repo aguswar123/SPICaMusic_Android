@@ -29,6 +29,8 @@ internal data class UserFont(
     val wMax: Float,
     /** True when the weight axis was made by the app (see [WeightAxisMaker]). */
     val synth: Boolean = false,
+    /** Weights made with "Make all weights": a font file `<id>-w<weight>.ttf` for each. */
+    val baked: List<Int> = emptyList(),
 )
 
 /** Fonts added by the user. Files live in `files/fonts`, the list in the preferences. */
@@ -43,11 +45,11 @@ internal object UserFonts {
     private fun parse(text: String): List<UserFont> =
         text.lines().mapNotNull { line ->
             val p = line.split('\t')
-            if (p.size < 5) null else UserFont(p[0], p[1], p[2], p[3].toFloatOrNull() ?: 0f, p[4].toFloatOrNull() ?: 0f, p.getOrNull(5) == "1")
+            if (p.size < 5) null else UserFont(p[0], p[1], p[2], p[3].toFloatOrNull() ?: 0f, p[4].toFloatOrNull() ?: 0f, p.getOrNull(5) == "1", p.getOrNull(6).orEmpty().split(',').mapNotNull { it.toIntOrNull() })
         }
 
     private fun serialize(list: List<UserFont>): String =
-        list.joinToString("\n") { listOf(it.id, it.name, it.file, it.wMin, it.wMax, if (it.synth) "1" else "0").joinToString("\t") }
+        list.joinToString("\n") { listOf(it.id, it.name, it.file, it.wMin, it.wMax, if (it.synth) "1" else "0", it.baked.joinToString(",")).joinToString("\t") }
 
     private fun cleanName(raw: String): String =
         raw.replace('\t', ' ').replace('\n', ' ').replace('\r', ' ').trim().take(40).ifBlank { "Font" }
@@ -75,27 +77,8 @@ internal object UserFonts {
                     target.delete()
                     return@withContext R.string.fonts_error_file
                 }
-                var axis = readWeightAxis(target)
-                var file = target
-                var synth = false
-                if (axis == null) {
-                    // One weight only: make a smooth weight axis (an approximation, TrueType outlines only).
-                    val made = runCatching { WeightAxisMaker.make(target.readBytes()) }.getOrNull()
-                    if (made != null) {
-                        val smooth = File(dir(context), "$id-smooth.ttf")
-                        smooth.writeBytes(made)
-                        val smoothAxis = readWeightAxis(smooth)
-                        if (looksLikeFont(smooth) && smoothAxis != null) {
-                            target.delete()
-                            file = smooth
-                            axis = smoothAxis
-                            synth = true
-                        } else {
-                            smooth.delete()
-                        }
-                    }
-                }
-                val font = UserFont(id, cleanName(display.substringBeforeLast('.')), file.name, axis?.first ?: 0f, axis?.second ?: 0f, synth)
+                val axis = readWeightAxis(target)
+                val font = UserFont(id, cleanName(display.substringBeforeLast('.')), target.name, axis?.first ?: 0f, axis?.second ?: 0f)
                 val current = parse(prefs.getString(ListKey, "").first())
                 prefs.setString(ListKey, serialize(current + font))
                 null
@@ -111,10 +94,49 @@ internal object UserFonts {
         prefs: PreferencesManager,
         font: UserFont,
     ) {
-        withContext(Dispatchers.IO) { File(dir(context), font.file).delete() }
+        withContext(Dispatchers.IO) {
+            File(dir(context), font.file).delete()
+            dir(context).listFiles { f -> f.name.startsWith("${font.id}-") }?.forEach { it.delete() }
+        }
         val current = parse(prefs.getString(ListKey, "").first())
         prefs.setString(ListKey, serialize(current.filter { it.id != font.id }))
     }
+
+    /**
+     * "Make all weights": writes a font file for each of the nine weights (Thin to Black) from a single
+     * weight font. Returns null when it worked, or an error text id. Needs TrueType outlines.
+     */
+    suspend fun makeWeights(
+        context: Context,
+        prefs: PreferencesManager,
+        font: UserFont,
+    ): Int? =
+        withContext(Dispatchers.IO) {
+            val written = mutableListOf<File>()
+            try {
+                val bytes = File(dir(context), font.file).readBytes()
+                val weights = (1..9).map { it * 100 }
+                for (w in weights) {
+                    val made = WeightAxisMaker.instance(bytes, w) ?: return@withContext R.string.fonts_error_weights
+                    val out = File(dir(context), "${font.id}-w$w.ttf")
+                    out.writeBytes(made)
+                    written.add(out)
+                    if (runCatching { Typeface.createFromFile(out) }.getOrNull() == null) {
+                        written.forEach { it.delete() }
+                        return@withContext R.string.fonts_error_weights
+                    }
+                }
+                val current = parse(prefs.getString(ListKey, "").first())
+                prefs.setString(ListKey, serialize(current.map { if (it.id == font.id) it.copy(baked = weights) else it }))
+                null
+            } catch (e: CancellationException) {
+                written.forEach { it.delete() }
+                throw e
+            } catch (e: Exception) {
+                written.forEach { it.delete() }
+                R.string.fonts_error_weights
+            }
+        }
 
     suspend fun rename(
         prefs: PreferencesManager,
