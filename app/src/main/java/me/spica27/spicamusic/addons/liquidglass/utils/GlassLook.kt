@@ -54,6 +54,8 @@ internal class GlassLook(
                 on(GlassOpt.DepthEffect),
                 on(GlassOpt.Chromatic),
             )
+            // Last, so the noise is not blurred or bent by the effects before it.
+            grain(pct(GlassOpt.Grain))
         }
     }
 
