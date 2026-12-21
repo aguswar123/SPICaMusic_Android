@@ -8,7 +8,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtMost
 import com.kyant.backdrop.RuntimeShader
 import com.kyant.backdrop.RuntimeShaderCache
@@ -23,6 +25,12 @@ interface HighlightStyle {
     val color: Color
 
     val blendMode: BlendMode
+
+    /** Width of an optional dark ring drawn just outside the shape. 0 = none. */
+    val outlineWidth: Dp get() = 0.dp
+
+    /** Color of the ring above. Transparent = none. */
+    val outlineColor: Color get() = Color.Transparent
 
     fun DrawScope.createShader(
         shape: Shape,

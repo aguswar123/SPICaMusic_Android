@@ -73,7 +73,7 @@ internal class GlassLook(
             val outlineWidth = f(GlassOpt.EdgeOutlineWidth)
             return Highlight(
                 // The stroke must be wide enough for the soft glow (8x the band) and the soft shade.
-                width = maxOf(height * 8f, outlineWidth + 1f, if (shade > 0f) 19f else 0f).dp,
+                width = maxOf(height * 8f, 1f, if (shade > 0f) 19f else 0f).dp,
                 blurRadius = 0.dp,
                 alpha = 1f,
                 style = EdgeHighlightStyle(

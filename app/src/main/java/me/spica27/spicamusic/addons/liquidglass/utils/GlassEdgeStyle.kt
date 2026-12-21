@@ -6,7 +6,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.RuntimeShader
 import com.kyant.backdrop.RuntimeShaderCache
 import com.kyant.backdrop.highlight.HighlightStyle
@@ -14,7 +16,7 @@ import com.kyant.backdrop.isRuntimeShaderSupported
 import kotlin.math.PI
 
 // Edge light: a white key + fill highlight along the edge, plus an optional thin dark outline
-// just inside the edge. Both come from one shader, so it costs one thin band per glass piece.
+// just outside the edge. The highlight and soft shade come from one shader (one thin band per glass piece).
 // The edge math follows the Glasmio highlight (key light from the angle, fill from the opposite
 // side, and a soft wide glow). Needs Android 13+ (runtime shaders); GlassLook falls back below.
 private const val EdgeShader = """
@@ -24,8 +26,6 @@ uniform float angle;
 uniform float curvature;
 uniform float height;
 uniform float strength;
-uniform float outlineWidth;
-uniform float outlineStrength;
 uniform float shade;
 uniform float shadeOffset;
 uniform float shadeSigma;
@@ -71,7 +71,7 @@ half4 main(float2 coord) {
     float2 cc = coord - hs;
     float r = min(radiusAt(cc, cornerRadii), min(hs.x, hs.y));
     float depth = -sdRR(cc, hs, r);
-    float reach = max(max(height * 8.0, outlineWidth), shade > 0.0 ? shadeOffset + shadeSigma * 2.03 : 0.0) + 2.0;
+    float reach = max(height * 8.0, shade > 0.0 ? shadeOffset + shadeSigma * 2.03 : 0.0) + 2.0;
     if (depth < -1.0 || depth > reach) return half4(0.0);
 
     float e = 0.5;
@@ -92,16 +92,12 @@ half4 main(float2 coord) {
         + biasC(diffuse * angular(-al, dSpread), 11.333333);
     float w = clamp(m * strength, 0.0, 1.0);
 
-    float band = clamp(outlineWidth - depth + 0.5, 0.0, 1.0) * clamp(depth + 0.5, 0.0, 1.0);
-    float ol = band * outlineStrength;
-
     float dsh = sdRR(cc - float2(0.0, shadeOffset), hs, r);
     float sa = -dsh / shadeSigma * 0.7071068;
     float sb = (-dsh + shadeWidth) / shadeSigma * 0.7071068;
     float ring = clamp(tailFn(sa) - tailFn(sb), 0.0, 1.0) * shade;
 
-    float dark = 1.0 - (1.0 - ring) * (1.0 - ol);
-    float a = w + dark * (1.0 - w);
+    float a = w + ring * (1.0 - w);
     return half4(half3(w), half(a));
 }
 """
@@ -127,6 +123,11 @@ internal data class EdgeHighlightStyle(
 
     override val blendMode: BlendMode = BlendMode.SrcOver
 
+    // The dark outline is drawn by the library just outside the edge, like in the demo.
+    override val outlineWidth: Dp get() = outlineWidthDp.dp
+
+    override val outlineColor: Color get() = Color.Black.copy(alpha = outlineStrength)
+
     override fun DrawScope.createShader(
         shape: Shape,
         runtimeShaderCache: RuntimeShaderCache,
@@ -139,8 +140,6 @@ internal data class EdgeHighlightStyle(
             setFloatUniform("curvature", 0.75f * falloff)
             setFloatUniform("height", heightDp * density)
             setFloatUniform("strength", strength)
-            setFloatUniform("outlineWidth", outlineWidthDp * density)
-            setFloatUniform("outlineStrength", outlineStrength)
             // Same as the demo: 0.06 * 5 at full strength, 8 dp down, 5 dp soft, 4 dp wide.
             setFloatUniform("shade", shade * 0.3f)
             setFloatUniform("shadeOffset", 8f * density)
