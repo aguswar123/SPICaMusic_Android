@@ -1,0 +1,218 @@
+diff --git a/app/src/main/java/com/kyant/backdrop/BackdropEffectScope.kt b/app/src/main/java/com/kyant/backdrop/BackdropEffectScope.kt
+index f46c08e..7a98521 100644
+--- a/app/src/main/java/com/kyant/backdrop/BackdropEffectScope.kt
++++ b/app/src/main/java/com/kyant/backdrop/BackdropEffectScope.kt
+@@ -26,6 +26,12 @@ sealed interface BackdropEffectScope : Density, RuntimeShaderCache {
+      * radii are computed in the smaller pixel space. The result is drawn back up to full size.
+      */
+     var renderScale: Float
++
++    /**
++     * Only matters while [renderScale] is below 0.5. Shrinks the backdrop in two steps (first to
++     * half size, then to the final size) so no source pixel is skipped while scrolling.
++     */
++    var smoothDownscale: Boolean
+ }
+ 
+ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeShaderCache {
+@@ -33,6 +39,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
+     override var density: Float = 1f
+     override var fontScale: Float = 1f
+     override var size: Size = Size.Unspecified
++    override var smoothDownscale: Boolean = false
+     override var renderScale: Float = 1f
+         set(value) {
+             field = value.coerceIn(0.25f, 1f)
+@@ -86,6 +93,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
+         padding = 0f
+         renderEffect = null
+         renderScale = 1f
++        smoothDownscale = false
+         effects()
+     }
+ 
+@@ -93,6 +101,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
+         baseDensity = 1f
+         baseSize = Size.Unspecified
+         renderScale = 1f
++        smoothDownscale = false
+         density = 1f
+         fontScale = 1f
+         size = Size.Unspecified
+diff --git a/app/src/main/java/com/kyant/backdrop/DrawBackdropModifier.kt b/app/src/main/java/com/kyant/backdrop/DrawBackdropModifier.kt
+index 98cd061..9ebaf47 100644
+--- a/app/src/main/java/com/kyant/backdrop/DrawBackdropModifier.kt
++++ b/app/src/main/java/com/kyant/backdrop/DrawBackdropModifier.kt
+@@ -234,6 +234,9 @@ private class DrawBackdropElement(
+     }
+ }
+ 
++// Size of the first shrinking step. 0.5 averages exactly 2x2 source pixels.
++private const val MidScale = 0.5f
++
+ private class DrawBackdropNode(
+     var backdrop: Backdrop,
+     var shapeProvider: ShapeProvider,
+@@ -267,6 +270,11 @@ private class DrawBackdropNode(
+     // Render resolution of the backdrop layer (1 = full size). Effects run on the smaller layer.
+     private var renderScale by mutableFloatStateOf(1f)
+ 
++    // Two-step shrink (see BackdropEffectScope.smoothDownscale). midLayer holds the half-size step.
++    private var smoothDownscale by mutableStateOf(false)
++    private var midLayer: GraphicsLayer? = null
++    private var midInUse: GraphicsLayer? = null
++
+     private val recordBackdropBlock: (DrawScope.() -> Unit) = {
+         val canvas = drawContext.canvas
+         val padding = padding
+@@ -275,21 +283,30 @@ private class DrawBackdropNode(
+         if (padding != 0f) {
+             canvas.translate(padding, padding)
+         }
+-        if (rs != 1f) {
++        val mid = midInUse
++        if (mid != null) {
++            // Second step: draw the half-size layer down to the final size.
+             canvas.save()
+-            canvas.scale(rs, rs)
+-        }
+-        onDrawBackdrop {
+-            with(backdrop) {
+-                drawBackdrop(
+-                    density = if (rs != 1f) effectScope.realDensity else effectScope,
+-                    coordinates = layoutCoordinates,
+-                    layerBlock = layerBlock
+-                )
+-            }
+-        }
+-        if (rs != 1f) {
++            canvas.scale(rs / MidScale, rs / MidScale)
++            drawLayer(mid)
+             canvas.restore()
++        } else {
++            if (rs != 1f) {
++                canvas.save()
++                canvas.scale(rs, rs)
++            }
++            onDrawBackdrop {
++                with(backdrop) {
++                    drawBackdrop(
++                        density = if (rs != 1f) effectScope.realDensity else effectScope,
++                        coordinates = layoutCoordinates,
++                        layerBlock = layerBlock
++                    )
++                }
++            }
++            if (rs != 1f) {
++                canvas.restore()
++            }
+         }
+         if (padding != 0f) {
+             canvas.translate(-padding, -padding)
+@@ -302,6 +319,35 @@ private class DrawBackdropNode(
+             val padding = padding
+             val rs = renderScale
+ 
++            var mid: GraphicsLayer? = null
++            val midCandidate = midLayer
++            if (smoothDownscale && rs < MidScale && midCandidate != null) {
++                // First step: record the backdrop at half size. Shrinking by 2x or less never
++                // skips a source pixel, so the final step below stays smooth too.
++                mid = midCandidate
++                val midPad = if (padding != 0f) ceil(padding * MidScale / rs).toInt() else 0
++                val midSize = IntSize(
++                    ceil(size.width * MidScale).toInt() + midPad * 2,
++                    ceil(size.height * MidScale).toInt() + midPad * 2
++                )
++                recordLayer(mid, size = midSize) {
++                    val midCanvas = drawContext.canvas
++                    midCanvas.translate(midPad.toFloat(), midPad.toFloat())
++                    midCanvas.scale(MidScale, MidScale)
++                    onDrawBackdrop {
++                        with(backdrop) {
++                            drawBackdrop(
++                                density = effectScope.realDensity,
++                                coordinates = layoutCoordinates,
++                                layerBlock = layerBlock
++                            )
++                        }
++                    }
++                }
++                mid.topLeft = IntOffset(-midPad, -midPad)
++            }
++            midInUse = mid
++
+             recordLayer(
+                 layer,
+                 size =
+@@ -396,11 +442,13 @@ private class DrawBackdropNode(
+         graphicsLayer?.renderEffect = effectScope.renderEffect
+         padding = effectScope.padding
+         renderScale = effectScope.renderScale
++        smoothDownscale = effectScope.smoothDownscale
+     }
+ 
+     override fun onAttach() {
+         val graphicsContext = requireGraphicsContext()
+         graphicsLayer = graphicsContext.createGraphicsLayer()
++        midLayer = graphicsContext.createGraphicsLayer()
+ 
+         observeEffects()
+     }
+@@ -411,6 +459,11 @@ private class DrawBackdropNode(
+             graphicsContext.releaseGraphicsLayer(layer)
+             graphicsLayer = null
+         }
++        midLayer?.let { layer ->
++            graphicsContext.releaseGraphicsLayer(layer)
++            midLayer = null
++        }
++        midInUse = null
+ 
+         effectScope.reset()
+         layoutCoordinates = null
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
+index 61e8510..aad6545 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
+@@ -43,6 +43,7 @@ internal class GlassLook(
+         with(scope) {
+             // Must come first: it scales the blur, lens and corner sizes that follow.
+             renderScale = pct(GlassOpt.RenderQuality)
++            smoothDownscale = on(GlassOpt.SmoothDownscale)
+             if (on(GlassOpt.Vibrancy)) vibrancy()
+             colorControls(pct(GlassOpt.Brightness), pct(GlassOpt.Contrast), pct(GlassOpt.Saturation))
+             val backdropAlpha = pct(GlassOpt.BackdropOpacity)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+index 375dacb..bb68817 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+@@ -94,6 +94,8 @@ internal enum class GlassOpt(
+     RenderQuality("render_quality", GlassGroup.Blur, R.string.lg_render_quality, 40f, 100f, 100f, "%"),
+     // Grain / dither noise on the glass. 0 = off (same as before).
+     Grain("grain", GlassGroup.Blur, R.string.lg_grain, 0f, 100f, 0f, "%"),
++    // Two-step shrink below 50% render quality. Stops color jumping while scrolling.
++    SmoothDownscale("smooth_downscale", GlassGroup.Blur, R.string.lg_smooth_downscale, 0f, 1f, 1f),
+ 
+     Vibrancy("vibrancy", GlassGroup.Colors, R.string.lg_vibrancy, 0f, 1f, 1f),
+     Brightness("brightness", GlassGroup.Colors, R.string.lg_brightness, -50f, 50f, 0f, "%"),
+diff --git a/app/src/main/res/values/strings_glass_render_quality.xml b/app/src/main/res/values/strings_glass_render_quality.xml
+index 6527575..90e3d9f 100644
+--- a/app/src/main/res/values/strings_glass_render_quality.xml
++++ b/app/src/main/res/values/strings_glass_render_quality.xml
+@@ -1,4 +1,4 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="lg_render_quality">Render quality</string>
++    <string name="lg_render_quality">Render quality (50% is cleanest)</string>
+ </resources>
+diff --git a/app/src/main/res/values/strings_glass_smooth_downscale.xml b/app/src/main/res/values/strings_glass_smooth_downscale.xml
+new file mode 100644
+index 0000000..86cb417
+--- /dev/null
++++ b/app/src/main/res/values/strings_glass_smooth_downscale.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="lg_smooth_downscale">Smooth downscale</string>
++</resources>
