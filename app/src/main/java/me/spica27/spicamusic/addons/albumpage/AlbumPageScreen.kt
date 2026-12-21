@@ -57,7 +57,7 @@ fun AlbumPageOrOriginal(album: Album) {
 }
 
 /**
- * New album page, step 2: the 3:4 cover and the title block. Play and Shuffle, bubbles, the real
+ * New album page: the 3:4 cover, the title block and the Play and Shuffle buttons. Bubbles, the real
  * song list, More from and the scroll effects follow in the next patches, so the song list below
  * is only a plain temporary one.
  */
@@ -126,6 +126,14 @@ fun AlbumPageScreen(album: Album) {
                     )
                 }
             }
+        }
+        item(key = "buttons", contentType = "buttons") {
+            AlbumPageButtons(
+                songs = songs,
+                viewModel = viewModel,
+                values = v,
+                modifier = Modifier.padding(top = 16.dp),
+            )
         }
         // Temporary plain list (replaced by the real song list in a later patch).
         item(key = "list_gap", contentType = "gap") {
