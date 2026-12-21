@@ -18,7 +18,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -42,8 +41,8 @@ internal fun bubblePosOf(values: Map<AlbumPageOpt, Float>): AlbumBubblePos =
 
 /**
  * The info bubbles of the new album page: number of songs, total minutes and the year.
- * [onCover] puts them on the bottom edge of the cover, right above the album name, without
- * moving the name (they are drawn over the item above and take no space in the list).
+ * [onCover] only changes the look (dark glass with white text, readable on any cover). The screen
+ * places them at the bottom of the cover room, right above the album name, without moving the name.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -113,18 +112,5 @@ internal fun AlbumPageBubbles(
         }
     }
 
-    if (onCover) {
-        // Takes no height in the list and sits 10dp above the top of the next item (the title).
-        Box(
-            modifier =
-                modifier.layout { measurable, constraints ->
-                    val placeable = measurable.measure(constraints)
-                    layout(placeable.width, 0) {
-                        placeable.place(0, -placeable.height - 10.dp.roundToPx())
-                    }
-                },
-        ) { row() }
-    } else {
-        Box(modifier) { row() }
-    }
+    Box(modifier) { row() }
 }
