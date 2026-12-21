@@ -50,7 +50,8 @@ import kotlin.math.roundToInt
  * always its full height, and the title block sits on top of it at [titleOffset] from the cover's
  * bottom edge (negative values pull the title block up over the cover). The cover scrolls with the
  * page, is never hidden, and the stock overscroll stretches it together with the list.
- * The "On cover" bubbles (if any) sit 10dp above the title block.
+ * The "On cover" bubbles (if any) sit 10dp above the title block. The optional haze is drawn between
+ * the cover and the title block.
  */
 @Composable
 private fun AlbumPageHead(
@@ -59,10 +60,13 @@ private fun AlbumPageHead(
     showOnCover: Boolean,
     onCover: @Composable () -> Unit,
     header: @Composable () -> Unit,
+    haze: AlbumHaze? = null,
+    hazeContent: @Composable () -> Unit = {},
 ) {
     Layout(
         content = {
             Box(Modifier.layoutId("cover")) { cover() }
+            if (haze != null) Box(Modifier.layoutId("haze")) { hazeContent() }
             if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
             Box(Modifier.layoutId("header")) { header() }
         },
@@ -80,8 +84,20 @@ private fun AlbumPageHead(
                 ?.measure(Constraints(maxWidth = width))
         val headerY = (coverHeight + titleOffset.roundToPx()).coerceAtLeast(0)
         val height = maxOf(coverHeight, headerY + headerPlaceable.height)
+        // The haze starts a little above the cover's bottom edge and never goes past the end of the
+        // head (the first song), so it is always inside this list item and fades out before it ends.
+        val hazeTop = if (haze != null) (coverHeight - haze.overlap.roundToPx()).coerceAtLeast(0) else 0
+        val hazeHeight = if (haze != null) minOf(haze.height.roundToPx(), height - hazeTop).coerceAtLeast(0) else 0
+        val hazePlaceable =
+            if (haze != null && hazeHeight > 0) {
+                measurables.firstOrNull { it.layoutId == "haze" }
+                    ?.measure(Constraints.fixed(width, hazeHeight))
+            } else {
+                null
+            }
         layout(width, height) {
             coverPlaceable.place(0, 0)
+            hazePlaceable?.place(0, hazeTop)
             onCoverPlaceable?.place(
                 (width - onCoverPlaceable.width) / 2,
                 headerY - 10.dp.roundToPx() - onCoverPlaceable.height,
@@ -104,7 +120,7 @@ fun AlbumPageOrOriginal(album: Album) {
  * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons, the info bubbles,
  * the song list and More from artist.
  * The song list uses the Songs view settings and More from artist uses the Albums view settings.
- * The cover haze and the scroll effects follow in the next patches.
+ * The cover haze is drawn between the cover and the title. The scroll effects follow in the next patches.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -127,6 +143,7 @@ fun AlbumPageScreen(album: Album) {
     val songsStyle = rememberAlbumSongsStyle()
     val moreFromStyle = rememberMoreFromStyle()
     val artistName = album.artistDisplay()
+    val haze = albumHazeOf(v)
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
     val playingMediaId = currentMediaItem?.mediaId
@@ -160,6 +177,8 @@ fun AlbumPageScreen(album: Album) {
             item(key = "head", contentType = "head") {
                 AlbumPageHead(
                     titleOffset = titleY.dp,
+                    haze = haze,
+                    hazeContent = { if (haze != null) AlbumPageHaze(artwork = coverArtwork, haze = haze) },
                     cover = { AudioCover(artwork = coverArtwork, modifier = Modifier.fillMaxSize()) },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
                     onCover = {
