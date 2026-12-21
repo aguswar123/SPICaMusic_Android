@@ -86,6 +86,9 @@ class LiquidTabsLook(
     // Glow that follows the finger
     val glowStrength: Float = 1f,
     val glowSize: Float = 1.5f,
+    // Render quality of the bar glass (1 = full size) and the two-step smooth shrink below 0.5.
+    val renderScale: Float = 1f,
+    val smoothDownscale: Boolean = false,
 )
 
 @Composable
@@ -220,6 +223,9 @@ fun LiquidBottomTabs(
                     backdrop = backdrop,
                     shape = { barShape ?: Capsule() },
                     effects = {
+                        // First: it scales the blur and lens sizes below.
+                        renderScale = look.renderScale
+                        smoothDownscale = look.smoothDownscale
                         if (look.vibrancy) vibrancy()
                         blur(look.blur.toPx())
                         lens(
@@ -271,6 +277,8 @@ fun LiquidBottomTabs(
                         backdrop = backdrop,
                         shape = { indicatorShape ?: barShape ?: Capsule() },
                         effects = {
+                            renderScale = look.renderScale
+                            smoothDownscale = look.smoothDownscale
                             val progress = dampedDragAnimation.pressProgress
                             if (look.vibrancy) vibrancy()
                             blur(look.blur.toPx())

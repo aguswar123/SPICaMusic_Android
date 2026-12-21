@@ -103,6 +103,9 @@ internal fun LiquidTabsBar(
             shine = v.getValue(GlassOpt.TabsShine) / 100f,
             glowStrength = if (glowOn) v.getValue(GlassOpt.TabsGlowStrength) / 100f else 0f,
             glowSize = v.getValue(GlassOpt.TabsGlowSize) / 100f,
+            // Same Render quality and Smooth downscale as the other glass pieces.
+            renderScale = gv(GlassOpt.RenderQuality) / 100f,
+            smoothDownscale = gv(GlassOpt.SmoothDownscale) >= 0.5f,
         )
     val accentKey = GlassCard.Tabs.accentKey
     val accentId =
