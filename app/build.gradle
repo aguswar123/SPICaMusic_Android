@@ -125,8 +125,6 @@ dependencies {
   implementation project(':feature-settings-domain')
   implementation project(':feature-lyrics-domain')
   implementation project(':feature-transfer-data')
-  implementation project(':liquidglass')
-  implementation project(':liquidglass-ios27')
   implementation fileTree(dir: "libs", include: ["*.jar", "*.aar"])
   implementation libs.androidx.core.ktx
   implementation libs.androidx.lifecycle.runtime.ktx

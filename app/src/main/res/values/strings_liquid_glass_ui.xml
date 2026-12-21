@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="lgu_section">Liquid glass UI</string>
-    <string name="lgu_title">Liquid glass UI</string>
-    <string name="lgu_entry_desc">Original LiquidGlassUI engine: goo buttons and morph menus</string>
-    <string name="lgu_list_header">Previews</string>
-    <string name="lgu_android_ok">Works on this device (Android 13 or newer)</string>
-    <string name="lgu_android_too_old">Needs Android 13 or newer. These components stay hidden on this device.</string>
-</resources>
