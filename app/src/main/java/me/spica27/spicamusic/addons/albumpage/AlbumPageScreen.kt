@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,10 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -26,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,9 +33,9 @@ import me.spica27.spicamusic.ui.albumdetail.AlbumDetailScreen
 import me.spica27.spicamusic.ui.albumdetail.AlbumDetailViewModel
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.SongMenuRoute
+import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.artistDisplay
-import me.spica27.spicamusic.ui.widget.clickHighlight
 import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -58,8 +52,7 @@ fun AlbumPageOrOriginal(album: Album) {
 
 /**
  * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons and the info bubbles.
- * The real song list, More from and the scroll effects follow in the next patches, so the song list below
- * is only a plain temporary one.
+ * More from and the scroll effects follow in the next patches. The song list uses the Songs view settings.
  */
 @Composable
 fun AlbumPageScreen(album: Album) {
@@ -77,6 +70,10 @@ fun AlbumPageScreen(album: Album) {
     val showArtist = v.getValue(AlbumPageOpt.ShowArtist) >= 0.5f
     val place = v.getValue(AlbumPageOpt.TextAlign).roundToInt()
     val bubblePos = bubblePosOf(v)
+    val songsStyle = rememberAlbumSongsStyle()
+    val playerViewModel = LocalPlayerViewModel.current
+    val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
+    val playingMediaId = currentMediaItem?.mediaId
     val horizontal =
         when (place) {
             0 -> Alignment.Start
@@ -163,7 +160,6 @@ fun AlbumPageScreen(album: Album) {
                 )
             }
         }
-        // Temporary plain list (replaced by the real song list in a later patch).
         item(key = "list_gap", contentType = "gap") {
             Spacer(Modifier.height(16.dp))
         }
@@ -173,24 +169,15 @@ fun AlbumPageScreen(album: Album) {
             contentType = { "song" },
         ) { index ->
             val song = songs[index]
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickHighlight(onClick = { viewModel.playSongInList(song) })
-                        .padding(start = 20.dp, end = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = song.displayName,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(vertical = 14.dp),
-                )
-                IconButton(onClick = { backStack.add(SongMenuRoute(song)) }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = null)
-                }
-            }
+            AlbumPageSongRow(
+                song = song,
+                albumArtist = album.artist,
+                isPlaying = playingMediaId == song.mediaStoreId.toString(),
+                isLast = index == songs.lastIndex,
+                style = songsStyle,
+                onClick = { viewModel.playSongInList(song) },
+                onMore = { backStack.add(SongMenuRoute(song)) },
+            )
         }
         item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
     }

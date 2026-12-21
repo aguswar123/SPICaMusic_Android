@@ -1,0 +1,180 @@
+package me.spica27.spicamusic.addons.albumpage
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import me.spica27.spicamusic.addons.library.SongsDuration
+import me.spica27.spicamusic.addons.library.SongsMoreButton
+import me.spica27.spicamusic.addons.library.SongsStyle
+import me.spica27.spicamusic.addons.library.rememberSongsStyle
+import me.spica27.spicamusic.common.entity.Song
+import me.spica27.spicamusic.ui.widget.combinedClickHighlight
+import kotlin.math.max
+
+/**
+ * The song rows of the new album page. They use your Songs view settings ([SongsStyle]) directly,
+ * with three differences: no album cover, one line per song, and no divider under the last song
+ * (the first song has no divider above it either, because dividers are drawn under a row).
+ * The artist is only written for a duet or a feature, see [albumFeatureArtists].
+ */
+@Composable
+internal fun AlbumPageSongRow(
+    song: Song,
+    albumArtist: String,
+    isPlaying: Boolean,
+    isLast: Boolean,
+    style: SongsStyle,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val highlight by animateColorAsState(
+        targetValue = if (isPlaying) colors.primaryContainer.copy(alpha = 0.35f) else colors.primaryContainer.copy(alpha = 0f),
+        label = "albumPageSongHighlight",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isPlaying) colors.primary else colors.onSurface,
+        label = "albumPageSongTitle",
+    )
+    val featured = remember(song.artist, albumArtist) { albumFeatureArtists(song.artist, albumArtist) }
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .drawBehind { drawRect(highlight) }
+                .then(if (isLast) Modifier else style.dividerModifier())
+                .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
+                .padding(horizontal = style.padding, vertical = style.verticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(0.dp),
+    ) {
+        if (style.showDuration) SongsDuration(style = style, song = song)
+        Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
+            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
+        }
+        SongsMoreButton(style = style, onClick = onMore)
+    }
+}
+
+/** "Title   Feature" on one line. The feature is cut first, never the title. */
+@Composable
+private fun AlbumPageOneLineText(
+    style: SongsStyle,
+    title: String,
+    featured: String,
+    titleColor: Color,
+) {
+    val gap = style.rowGap
+    val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
+    val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
+    val artistColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.artistAlpha)
+    Layout(
+        content = {
+            Text(
+                text = title,
+                style = titleStyle,
+                color = titleColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (featured.isNotEmpty()) {
+                Text(
+                    text = featured,
+                    style = artistStyle,
+                    color = artistColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+    ) { measurables, c ->
+        val gapPx = gap.roundToPx()
+        val loose = c.copy(minWidth = 0, minHeight = 0)
+        val titlePlaceable = measurables[0].measure(loose)
+        val artistPlaceable =
+            measurables.getOrNull(1)?.let {
+                val room = if (c.hasBoundedWidth) (c.maxWidth - titlePlaceable.width - gapPx).coerceAtLeast(0) else Constraints.Infinity
+                it.measure(loose.copy(maxWidth = room))
+            }
+        val width =
+            (
+                if (c.hasBoundedWidth) {
+                    c.maxWidth
+                } else {
+                    titlePlaceable.width + (artistPlaceable?.let { gapPx + it.width } ?: 0)
+                }
+            ).coerceIn(c.minWidth, c.maxWidth)
+        val height = max(titlePlaceable.height, artistPlaceable?.height ?: 0)
+        layout(width, height) {
+            titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
+            artistPlaceable?.placeRelative(titlePlaceable.width + gapPx, (height - artistPlaceable.height) / 2)
+        }
+    }
+}
+
+/** The Songs view style, or the default look if it is not ready yet (the page only shows with Main screen UI on). */
+@Composable
+internal fun rememberAlbumSongsStyle(): SongsStyle {
+    val style = rememberSongsStyle()
+    return style ?: remember {
+        SongsStyle(
+            albumSize = 0.dp,
+            corner = 0.dp,
+            outline = 0.dp,
+            outlineAlpha = 0f,
+            padding = 16.dp,
+            titleSize = 16f,
+            artistSize = 12f,
+            textFromAlbum = 0f,
+            textGap = 0.dp,
+            spacing = 16.dp,
+        )
+    }
+}
+
+private val ArtistSplit = Regex("""\s*(?:,|&|;|/|\+|\bfeaturing\b|\bfeat(?:\.|\b)|\bft(?:\.|\b))\s*""", RegexOption.IGNORE_CASE)
+
+private fun splitNames(raw: String): List<String> =
+    raw
+        .replace("(", ",")
+        .replace(")", ",")
+        .replace("[", ",")
+        .replace("]", ",")
+        .split(ArtistSplit)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+
+/**
+ * The artists of a song that are not the album artist. Empty when the song is only by the album
+ * artist, so only duets and features show a name: "Ariana Grande, Kehlani" on an Ariana Grande
+ * album gives "Kehlani". On a Various Artists album every song keeps its own artists.
+ */
+internal fun albumFeatureArtists(
+    songArtist: String,
+    albumArtist: String,
+): String {
+    val song = songArtist.trim()
+    if (song.isEmpty() || song.equals(albumArtist.trim(), ignoreCase = true)) return ""
+    val own = buildSet {
+        add(albumArtist.trim().lowercase())
+        splitNames(albumArtist).forEach { add(it.lowercase()) }
+    }
+    return splitNames(song).filter { it.lowercase() !in own }.distinctBy { it.lowercase() }.joinToString(", ")
+}
