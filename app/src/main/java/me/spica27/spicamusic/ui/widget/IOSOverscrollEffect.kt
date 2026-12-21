@@ -34,6 +34,8 @@ class IOSOverscrollEffect(
     private val scope: CoroutineScope,
     private val orientation: Orientation,
     private val onOverscrollOffset: (value: Float) -> Unit = {},
+    /** Largest pull as a share of the list size. 1 (default) keeps the original, uncapped feel. */
+    private val maxFraction: Float = 1f,
 ) : OverscrollEffect {
     private val overscrollAmountAnimatable = Animatable(0f)
     private var length = 1f
@@ -45,14 +47,18 @@ class IOSOverscrollEffect(
     init {
         scope.launch {
             snapshotFlow { overscrollAmountAnimatable.value }.collect {
-                onOverscrollOffset(
-                    cubicEasing.transform(it / (length * 1.5f)) * length,
-                )
+                onOverscrollOffset(transformOverscroll(it))
             }
         }
     }
 
-    private fun transformOverscroll(value: Float): Float = cubicEasing.transform(value / (length * 1.5f)) * length
+    private fun transformOverscroll(value: Float): Float {
+        if (maxFraction >= 1f) return cubicEasing.transform(value / (length * 1.5f)) * length
+        // Capped: the same curve, but the pull (up or down) never goes past maxFraction of the list.
+        val cap = length * maxFraction
+        val x = (abs(value) / (cap * 1.5f)).coerceIn(0f, 1f)
+        return sign(value) * cubicEasing.transform(x) * cap
+    }
 
     /** 当前回弹位移（px，已做阻尼映射）；在 layout/draw 阶段读取可与列表内容同帧对齐 */
     val overscrollOffset: Float
@@ -209,11 +215,13 @@ fun rememberIOSOverScrollEffect(
     orientation: Orientation,
     scope: CoroutineScope = rememberCoroutineScope(),
     onOverscrollOffset: (value: Float) -> Unit = EmptyOverscrollOffset,
+    maxFraction: Float = 1f,
 ): OverscrollEffect =
     remember(
         scope,
         orientation,
         onOverscrollOffset,
+        maxFraction,
     ) {
-        IOSOverscrollEffect(scope, orientation, onOverscrollOffset)
+        IOSOverscrollEffect(scope, orientation, onOverscrollOffset, maxFraction)
     }
