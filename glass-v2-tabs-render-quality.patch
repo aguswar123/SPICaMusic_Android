@@ -1,0 +1,47 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+index ae2a01f..f2447c7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+@@ -86,6 +86,9 @@ class LiquidTabsLook(
+     // Glow that follows the finger
+     val glowStrength: Float = 1f,
+     val glowSize: Float = 1.5f,
++    // Render quality of the bar glass (1 = full size) and the two-step smooth shrink below 0.5.
++    val renderScale: Float = 1f,
++    val smoothDownscale: Boolean = false,
+ )
+ 
+ @Composable
+@@ -220,6 +223,9 @@ fun LiquidBottomTabs(
+                     backdrop = backdrop,
+                     shape = { barShape ?: Capsule() },
+                     effects = {
++                        // First: it scales the blur and lens sizes below.
++                        renderScale = look.renderScale
++                        smoothDownscale = look.smoothDownscale
+                         if (look.vibrancy) vibrancy()
+                         blur(look.blur.toPx())
+                         lens(
+@@ -271,6 +277,8 @@ fun LiquidBottomTabs(
+                         backdrop = backdrop,
+                         shape = { indicatorShape ?: barShape ?: Capsule() },
+                         effects = {
++                            renderScale = look.renderScale
++                            smoothDownscale = look.smoothDownscale
+                             val progress = dampedDragAnimation.pressProgress
+                             if (look.vibrancy) vibrancy()
+                             blur(look.blur.toPx())
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index c850eb5..b16c92e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -103,6 +103,9 @@ internal fun LiquidTabsBar(
+             shine = v.getValue(GlassOpt.TabsShine) / 100f,
+             glowStrength = if (glowOn) v.getValue(GlassOpt.TabsGlowStrength) / 100f else 0f,
+             glowSize = v.getValue(GlassOpt.TabsGlowSize) / 100f,
++            // Same Render quality and Smooth downscale as the other glass pieces.
++            renderScale = gv(GlassOpt.RenderQuality) / 100f,
++            smoothDownscale = gv(GlassOpt.SmoothDownscale) >= 0.5f,
+         )
+     val accentKey = GlassCard.Tabs.accentKey
+     val accentId =
