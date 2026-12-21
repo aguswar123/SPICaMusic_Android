@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.liquidglass.utils
 
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -17,6 +18,7 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import me.spica27.spicamusic.addons.mainscreen.GlassCard
 import me.spica27.spicamusic.addons.mainscreen.GlassHighlightAmbient
+import me.spica27.spicamusic.addons.mainscreen.GlassHighlightEdge
 import me.spica27.spicamusic.addons.mainscreen.GlassHighlightPlain
 import me.spica27.spicamusic.addons.mainscreen.GlassOpt
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
@@ -61,6 +63,27 @@ internal class GlassLook(
     }
 
     fun highlight(): Highlight? {
+        if (style == GlassHighlightEdge && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val strength = if (on(GlassOpt.HighlightOn)) pct(GlassOpt.HighlightAlpha) else 0f
+            val outline = pct(GlassOpt.OutlineAlpha)
+            if (strength <= 0f && outline <= 0f) return null
+            val height = f(GlassOpt.HighlightWidth)
+            val outlineWidth = f(GlassOpt.OutlineWidth)
+            return Highlight(
+                // The soft glow reaches about 8x the band width, so the stroke must be that wide.
+                width = maxOf(height * 8f, outlineWidth + 1f).dp,
+                blurRadius = 0.dp,
+                alpha = 1f,
+                style = EdgeHighlightStyle(
+                    angle = f(GlassOpt.HighlightAngle),
+                    falloff = pct(GlassOpt.HighlightFalloff),
+                    heightDp = height,
+                    strength = strength,
+                    outlineWidthDp = outlineWidth,
+                    outlineStrength = outline,
+                ),
+            )
+        }
         if (!on(GlassOpt.HighlightOn)) return null
         val highlightStyle: HighlightStyle = when (style) {
             GlassHighlightPlain -> HighlightStyle.Plain()

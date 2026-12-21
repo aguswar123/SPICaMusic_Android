@@ -116,6 +116,9 @@ internal enum class GlassOpt(
     HighlightAngle("highlight_angle", GlassGroup.Highlight, R.string.lg_highlight_angle, 0f, 360f, 45f, "°"),
     HighlightFalloff("highlight_falloff", GlassGroup.Highlight, R.string.lg_highlight_falloff, 0f, 300f, 100f, "%"),
     HighlightIntensity("highlight_intensity", GlassGroup.Highlight, R.string.lg_highlight_intensity, 0f, 100f, 38f, "%"),
+    // Dark outline for the Edge light style (0 = off).
+    OutlineAlpha("outline_alpha", GlassGroup.Highlight, R.string.lg_outline_alpha, 0f, 100f, 0f, "%"),
+    OutlineWidth("outline_width", GlassGroup.Highlight, R.string.lg_outline_width, 0.25f, 2f, 0.5f, "dp", 4f),
 
     ShadowOn("shadow_on", GlassGroup.Shadow, R.string.lg_shadow_on, 0f, 1f, 1f),
     ShadowRadius("shadow_radius", GlassGroup.Shadow, R.string.lg_shadow_radius, 0f, 48f, 24f, "dp"),
@@ -172,6 +175,7 @@ internal enum class GlassOpt(
 internal const val GlassHighlightDefault = "default"
 internal const val GlassHighlightPlain = "plain"
 internal const val GlassHighlightAmbient = "ambient"
+internal const val GlassHighlightEdge = "edge"
 
 internal val GlassHighlightStyleKey = stringPreferencesKey("liquid_glass_highlight_style")
 
@@ -294,6 +298,7 @@ private fun GlassOptRow(
                     GlassHighlightDefault to R.string.lg_style_default,
                     GlassHighlightPlain to R.string.lg_style_plain,
                     GlassHighlightAmbient to R.string.lg_style_ambient,
+                    GlassHighlightEdge to R.string.lg_style_edge,
                 ).forEach { (id, res) ->
                     FilterChip(
                         selected = style == id,

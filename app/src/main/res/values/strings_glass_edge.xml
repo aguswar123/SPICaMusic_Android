@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lg_style_edge">Edge light</string>
+    <string name="lg_outline_alpha">Dark outline opacity</string>
+    <string name="lg_outline_width">Dark outline width</string>
+</resources>
