@@ -24,7 +24,7 @@
   <string name="fonts_w_800">Extra bold</string>
   <string name="fonts_w_900">Black</string>
   <string name="fonts_size">Size</string>
-  <string name="fonts_single_weight_hint">This font has only one weight and the app cannot make more (it needs TrueType outlines). From 600 the system makes it bold, which jumps instead of changing smoothly.</string>
+  <string name="fonts_single_weight_hint">This font has only one weight and the app cannot make more of it. From 600 the system makes it bold, which jumps instead of changing smoothly.</string>
 
   <string name="fonts_role_page">Page names</string>
   <string name="fonts_role_page_for">Largest titles: display and big headline styles</string>
@@ -79,6 +79,6 @@
 
   <string name="fonts_error_type">Pick a .ttf or .otf font file.</string>
   <string name="fonts_error_file">This file is not a usable font.</string>
-  <string name="fonts_error_weights">The weights could not be made for this font. It needs TrueType outlines.</string>
+  <string name="fonts_error_weights">The weights could not be made for this font. Variable CFF2 fonts and font collections (.ttc) are not supported.</string>
   <string name="fonts_error_read">The font file could not be read.</string>
 </resources>

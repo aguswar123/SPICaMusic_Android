@@ -114,7 +114,8 @@ internal object UserFonts {
         withContext(Dispatchers.IO) {
             val written = mutableListOf<File>()
             try {
-                val bytes = File(dir(context), font.file).readBytes()
+                // A font with CFF outlines (many .otf files) is turned into TrueType once, then used for all weights.
+                val bytes = WeightAxisMaker.toTrueType(File(dir(context), font.file).readBytes()) ?: return@withContext R.string.fonts_error_weights
                 val weights = (1..9).map { it * 100 }
                 for (w in weights) {
                     val made = WeightAxisMaker.instance(bytes, w) ?: return@withContext R.string.fonts_error_weights

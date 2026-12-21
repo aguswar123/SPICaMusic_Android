@@ -45,7 +45,8 @@ public final class WeightAxisMaker {
      */
     public static byte[] instance(byte[] font, int weight) {
         try {
-            return new Maker(font).makeInstance(weight);
+            byte[] ttf = prepared(font);
+            return ttf == null ? null : new Maker(ttf).makeInstance(weight);
         } catch (RuntimeException e) {
             return null;
         }
@@ -54,10 +55,25 @@ public final class WeightAxisMaker {
     /** The variable font bytes, or null when this font cannot be changed. */
     public static byte[] make(byte[] font) {
         try {
-            return new Maker(font).build();
+            byte[] ttf = prepared(font);
+            return ttf == null ? null : new Maker(ttf).build();
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /** The font as a TrueType font (CFF outlines are converted), or null when that is not possible. */
+    public static byte[] toTrueType(byte[] font) {
+        try {
+            return prepared(font);
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    /** The font as TrueType: a font with CFF outlines (some .otf) is converted first. */
+    private static byte[] prepared(byte[] font) {
+        return CffToTrueType.isCff(font) ? CffToTrueType.convert(font) : font;
     }
 
     private static int tag(String s) {
@@ -74,7 +90,7 @@ public final class WeightAxisMaker {
         }
     }
 
-    private static final class Maker {
+    static final class Maker {
         final byte[] f;
         final Map<Integer, Table> tables = new TreeMap<>(Integer::compareUnsigned);
         int numGlyphs;
@@ -313,50 +329,12 @@ public final class WeightAxisMaker {
                             xMax = Math.max(xMax, nx[i]);
                             yMax = Math.max(yMax, ny[i]);
                         }
-                        w16(glyf, gl.ends.length);
-                        w16(glyf, xMin);
-                        w16(glyf, yMin);
-                        w16(glyf, xMax);
-                        w16(glyf, yMax);
-                        for (int en : gl.ends) w16(glyf, en);
-                        w16(glyf, 0); // no instructions
-                        // Compact coordinates: short vectors and repeated flags.
-                        int[] fl = new int[n];
-                        int[] ddx = new int[n];
-                        int[] ddy = new int[n];
-                        int px = 0;
-                        int py = 0;
-                        for (int i = 0; i < n; i++) {
-                            ddx[i] = nx[i] - px;
-                            ddy[i] = ny[i] - py;
-                            px = nx[i];
-                            py = ny[i];
-                            int fv = gl.on[i] ? 1 : 0;
-                            if (ddx[i] == 0) fv |= 0x10;
-                            else if (ddx[i] >= -255 && ddx[i] <= 255) fv |= 0x02 | (ddx[i] > 0 ? 0x10 : 0);
-                            if (ddy[i] == 0) fv |= 0x20;
-                            else if (ddy[i] >= -255 && ddy[i] <= 255) fv |= 0x04 | (ddy[i] > 0 ? 0x20 : 0);
-                            fl[i] = fv;
-                        }
-                        for (int i = 0; i < n; ) {
-                            int run = 1;
-                            while (i + run < n && fl[i + run] == fl[i] && run < 256) run++;
-                            if (run > 1) {
-                                glyf.write(fl[i] | 0x08);
-                                glyf.write(run - 1);
-                            } else {
-                                glyf.write(fl[i]);
-                            }
-                            i += run;
-                        }
-                        for (int i = 0; i < n; i++) {
-                            if ((fl[i] & 0x02) != 0) glyf.write(Math.abs(ddx[i]));
-                            else if ((fl[i] & 0x10) == 0) w16(glyf, ddx[i]);
-                        }
-                        for (int i = 0; i < n; i++) {
-                            if ((fl[i] & 0x04) != 0) glyf.write(Math.abs(ddy[i]));
-                            else if ((fl[i] & 0x20) == 0) w16(glyf, ddy[i]);
-                        }
+                        int[] bb = new int[4];
+                        encodeSimple(glyf, gl.ends, nx, ny, gl.on, bb);
+                        xMin = bb[0];
+                        yMin = bb[1];
+                        xMax = bb[2];
+                        yMax = bb[3];
                         lsbs[g] = xMin;
                         gxMin = Math.min(gxMin, xMin);
                         gyMin = Math.min(gyMin, yMin);
@@ -406,7 +384,7 @@ public final class WeightAxisMaker {
                 os2[4] = (byte) (weight >> 8);
                 os2[5] = (byte) weight;
             }
-            return writeFont(out);
+            return writeFont(out, 0x00010000);
         }
 
         /** Glyph index of a character, or 0. Reads the cmap (formats 4 and 12). */
@@ -684,6 +662,68 @@ public final class WeightAxisMaker {
             }
         }
 
+        /** Writes one simple glyph (no instructions, compact coordinates). bbox = xMin, yMin, xMax, yMax. */
+        static void encodeSimple(ByteArrayOutputStream glyf, int[] ends, int[] nx, int[] ny, boolean[] on, int[] bbox) {
+            int n = nx.length;
+            int xMin = Integer.MAX_VALUE;
+            int yMin = Integer.MAX_VALUE;
+            int xMax = Integer.MIN_VALUE;
+            int yMax = Integer.MIN_VALUE;
+            for (int i = 0; i < n; i++) {
+                xMin = Math.min(xMin, nx[i]);
+                yMin = Math.min(yMin, ny[i]);
+                xMax = Math.max(xMax, nx[i]);
+                yMax = Math.max(yMax, ny[i]);
+            }
+            bbox[0] = xMin;
+            bbox[1] = yMin;
+            bbox[2] = xMax;
+            bbox[3] = yMax;
+            w16(glyf, ends.length);
+            w16(glyf, xMin);
+            w16(glyf, yMin);
+            w16(glyf, xMax);
+            w16(glyf, yMax);
+            for (int en : ends) w16(glyf, en);
+            w16(glyf, 0); // no instructions
+            int[] fl = new int[n];
+            int[] ddx = new int[n];
+            int[] ddy = new int[n];
+            int px = 0;
+            int py = 0;
+            for (int i = 0; i < n; i++) {
+                ddx[i] = nx[i] - px;
+                ddy[i] = ny[i] - py;
+                px = nx[i];
+                py = ny[i];
+                int fv = on[i] ? 1 : 0;
+                if (ddx[i] == 0) fv |= 0x10;
+                else if (ddx[i] >= -255 && ddx[i] <= 255) fv |= 0x02 | (ddx[i] > 0 ? 0x10 : 0);
+                if (ddy[i] == 0) fv |= 0x20;
+                else if (ddy[i] >= -255 && ddy[i] <= 255) fv |= 0x04 | (ddy[i] > 0 ? 0x20 : 0);
+                fl[i] = fv;
+            }
+            for (int i = 0; i < n; ) {
+                int run = 1;
+                while (i + run < n && fl[i + run] == fl[i] && run < 256) run++;
+                if (run > 1) {
+                    glyf.write(fl[i] | 0x08);
+                    glyf.write(run - 1);
+                } else {
+                    glyf.write(fl[i]);
+                }
+                i += run;
+            }
+            for (int i = 0; i < n; i++) {
+                if ((fl[i] & 0x02) != 0) glyf.write(Math.abs(ddx[i]));
+                else if ((fl[i] & 0x10) == 0) w16(glyf, ddx[i]);
+            }
+            for (int i = 0; i < n; i++) {
+                if ((fl[i] & 0x04) != 0) glyf.write(Math.abs(ddy[i]));
+                else if ((fl[i] & 0x20) == 0) w16(glyf, ddy[i]);
+            }
+        }
+
         static boolean fitsByte(int v) {
             return v >= -128 && v <= 127;
         }
@@ -789,10 +829,10 @@ public final class WeightAxisMaker {
             }
             out.put(tag("fvar"), fvar);
             out.put(tag("gvar"), gvar);
-            return writeFont(out);
+            return writeFont(out, 0x00010000);
         }
 
-        byte[] writeFont(Map<Integer, byte[]> out) {
+        static byte[] writeFont(Map<Integer, byte[]> out, int sfntVersion) {
             int n = out.size();
             int entrySelector = 0;
             while ((1 << (entrySelector + 1)) <= n) entrySelector++;
@@ -805,7 +845,7 @@ public final class WeightAxisMaker {
             }
             byte[] file = new byte[pos];
             java.nio.ByteBuffer b = java.nio.ByteBuffer.wrap(file);
-            b.putInt(0x00010000);
+            b.putInt(sfntVersion);
             b.putShort((short) n);
             b.putShort((short) searchRange);
             b.putShort((short) entrySelector);

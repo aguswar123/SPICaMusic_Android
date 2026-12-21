@@ -69,3 +69,4 @@ The bundled font files are modified versions (the OFL allows this): each is cut 
 and saved as one file per weight. Montserrat, JetBrains Mono and EB Garamond (400 to 800) use their own designed weights.
 The other weights, and all Pinyon Script weights, are made from the regular weight by moving the outlines (see
 WeightAxisMaker.java). The same method is used for "Make all weights" on fonts you add.
+Fonts with CFF outlines (.otf) are converted to TrueType outlines on the device before the weights are made (CffToTrueType.java).
