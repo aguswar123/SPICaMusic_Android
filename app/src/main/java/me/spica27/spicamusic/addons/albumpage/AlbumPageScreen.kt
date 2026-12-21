@@ -1,7 +1,8 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,6 +14,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -39,14 +43,19 @@ import me.spica27.spicamusic.ui.navigation.SongMenuRoute
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.artistDisplay
-import me.spica27.spicamusic.ui.widget.IOSOverscrollEffect
-import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
 
-/** Largest pull at the top or end of the page, as a share of the screen height. */
-private const val AlbumPageMaxStretch = 0.2f
+/**
+ * Hands the list's scroll and fling to [real], but draws nothing itself. The real effect is drawn
+ * once, on the whole page (cover and list together), so the cover stretches with the list.
+ */
+private class PageOverscrollRelay(
+    private val real: OverscrollEffect,
+) : OverscrollEffect by real {
+    override val node: DelegatableNode = object : Modifier.Node() {}
+}
 
 /**
  * Hook target for AppEntryProvider: the new album page while the Main screen UI is on,
@@ -63,6 +72,7 @@ fun AlbumPageOrOriginal(album: Album) {
  * The song list uses the Songs view settings and More from artist uses the Albums view settings.
  * The cover haze and the scroll effects follow in the next patches.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumPageScreen(album: Album) {
     val backStack = LocalBackStack.current
@@ -100,9 +110,16 @@ fun AlbumPageScreen(album: Album) {
         }
 
     val listState = rememberLazyListState()
-    // Pulling down at the top (or up at the end) moves the page at most 20% of the screen.
-    val overscroll = rememberIOSOverScrollEffect(Orientation.Vertical, maxFraction = AlbumPageMaxStretch)
-    BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // The system's own overscroll (the stretch on Android 12+), as in the AETHER album page. It is
+    // drawn on the whole page below, so the cover stretches with the list.
+    val pageOverscroll: OverscrollEffect? = rememberOverscrollEffect()
+    val listOverscroll = remember(pageOverscroll) { pageOverscroll?.let { PageOverscrollRelay(it) } }
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .then(if (pageOverscroll != null) Modifier.overscroll(pageOverscroll) else Modifier),
+    ) {
         val coverHeight = maxWidth * 4f / 3f
         val topSpace = (coverHeight + titleY.dp).coerceAtLeast(0.dp)
         val topSpacePx = with(LocalDensity.current) { topSpace.roundToPx() }
@@ -122,9 +139,7 @@ fun AlbumPageScreen(album: Album) {
                                 1 -> (topSpacePx + listState.firstVisibleItemScrollOffset).toFloat()
                                 else -> size.height
                             }
-                        // The cover also follows the capped pull, so the page moves as one piece.
-                        val pull = (overscroll as? IOSOverscrollEffect)?.overscrollOffset ?: 0f
-                        translationY = -distance.coerceIn(0f, size.height) + pull
+                        translationY = -distance.coerceIn(0f, size.height)
                     },
         ) {
             AudioCover(artwork = coverArtwork, modifier = Modifier.fillMaxSize())
@@ -132,7 +147,7 @@ fun AlbumPageScreen(album: Album) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            overscrollEffect = overscroll,
+            overscrollEffect = listOverscroll,
             contentPadding = PaddingValues(0.dp),
         ) {
             // Empty room for the cover (the cover itself is drawn behind the list, see above). The
