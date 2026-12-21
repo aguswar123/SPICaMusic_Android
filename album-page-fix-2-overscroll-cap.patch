@@ -1,0 +1,112 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 73ebfda..3fb514a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -38,11 +38,15 @@ import me.spica27.spicamusic.ui.navigation.SongMenuRoute
+ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+ import me.spica27.spicamusic.ui.widget.AudioCover
+ import me.spica27.spicamusic.ui.widget.artistDisplay
++import me.spica27.spicamusic.ui.widget.IOSOverscrollEffect
+ import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+ import org.koin.compose.viewmodel.koinViewModel
+ import org.koin.core.parameter.parametersOf
+ import kotlin.math.roundToInt
+ 
++/** Largest pull at the top or end of the page, as a share of the screen height. */
++private const val AlbumPageMaxStretch = 0.2f
++
+ /**
+  * Hook target for AppEntryProvider: the new album page while the Main screen UI is on,
+  * the original album page otherwise.
+@@ -90,6 +94,8 @@ fun AlbumPageScreen(album: Album) {
+         }
+ 
+     val listState = rememberLazyListState()
++    // Pulling down at the top (or up at the end) moves the page at most 20% of the screen.
++    val overscroll = rememberIOSOverScrollEffect(Orientation.Vertical, maxFraction = AlbumPageMaxStretch)
+     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+         val coverHeight = maxWidth * 4f / 3f
+         val topSpace = (coverHeight + titleY.dp).coerceAtLeast(0.dp)
+@@ -103,15 +109,16 @@ fun AlbumPageScreen(album: Album) {
+                     .fillMaxWidth()
+                     .height(coverHeight)
+                     .graphicsLayer {
+-                        val items = listState.layoutInfo.visibleItemsInfo
+-                        val titleItem = items.firstOrNull { it.index == 1 }
++                        // How far the list is scrolled: item 0 is the empty cover room, item 1 the title.
+                         val distance =
+-                            when {
+-                                items.isEmpty() -> 0f
+-                                titleItem != null -> (topSpacePx - titleItem.offset).toFloat()
++                            when (listState.firstVisibleItemIndex) {
++                                0 -> listState.firstVisibleItemScrollOffset.toFloat()
++                                1 -> (topSpacePx + listState.firstVisibleItemScrollOffset).toFloat()
+                                 else -> size.height
+                             }
+-                        translationY = -distance.coerceIn(0f, size.height)
++                        // The cover also follows the capped pull, so the page moves as one piece.
++                        val pull = (overscroll as? IOSOverscrollEffect)?.overscrollOffset ?: 0f
++                        translationY = -distance.coerceIn(0f, size.height) + pull
+                     },
+         ) {
+             AudioCover(artwork = coverArtwork, modifier = Modifier.fillMaxSize())
+@@ -119,7 +126,7 @@ fun AlbumPageScreen(album: Album) {
+         LazyColumn(
+             state = listState,
+             modifier = Modifier.fillMaxSize(),
+-            overscrollEffect = rememberIOSOverScrollEffect(Orientation.Vertical),
++            overscrollEffect = overscroll,
+             contentPadding = PaddingValues(0.dp),
+         ) {
+             // Empty room for the cover (the cover itself is drawn behind the list, see above). The
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/widget/IOSOverscrollEffect.kt b/app/src/main/java/me/spica27/spicamusic/ui/widget/IOSOverscrollEffect.kt
+index c09892f..251482b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/widget/IOSOverscrollEffect.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/widget/IOSOverscrollEffect.kt
+@@ -34,6 +34,8 @@ class IOSOverscrollEffect(
+     private val scope: CoroutineScope,
+     private val orientation: Orientation,
+     private val onOverscrollOffset: (value: Float) -> Unit = {},
++    /** Largest pull as a share of the list size. 1 (default) keeps the original, uncapped feel. */
++    private val maxFraction: Float = 1f,
+ ) : OverscrollEffect {
+     private val overscrollAmountAnimatable = Animatable(0f)
+     private var length = 1f
+@@ -45,14 +47,18 @@ class IOSOverscrollEffect(
+     init {
+         scope.launch {
+             snapshotFlow { overscrollAmountAnimatable.value }.collect {
+-                onOverscrollOffset(
+-                    cubicEasing.transform(it / (length * 1.5f)) * length,
+-                )
++                onOverscrollOffset(transformOverscroll(it))
+             }
+         }
+     }
+ 
+-    private fun transformOverscroll(value: Float): Float = cubicEasing.transform(value / (length * 1.5f)) * length
++    private fun transformOverscroll(value: Float): Float {
++        if (maxFraction >= 1f) return cubicEasing.transform(value / (length * 1.5f)) * length
++        // Capped: the same curve, but the pull (up or down) never goes past maxFraction of the list.
++        val cap = length * maxFraction
++        val x = (abs(value) / (cap * 1.5f)).coerceIn(0f, 1f)
++        return sign(value) * cubicEasing.transform(x) * cap
++    }
+ 
+     /** 当前回弹位移（px，已做阻尼映射）；在 layout/draw 阶段读取可与列表内容同帧对齐 */
+     val overscrollOffset: Float
+@@ -209,11 +215,13 @@ fun rememberIOSOverScrollEffect(
+     orientation: Orientation,
+     scope: CoroutineScope = rememberCoroutineScope(),
+     onOverscrollOffset: (value: Float) -> Unit = EmptyOverscrollOffset,
++    maxFraction: Float = 1f,
+ ): OverscrollEffect =
+     remember(
+         scope,
+         orientation,
+         onOverscrollOffset,
++        maxFraction,
+     ) {
+-        IOSOverscrollEffect(scope, orientation, onOverscrollOffset)
++        IOSOverscrollEffect(scope, orientation, onOverscrollOffset, maxFraction)
+     }
