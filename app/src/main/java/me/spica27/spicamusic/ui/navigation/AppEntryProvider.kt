@@ -10,6 +10,7 @@ import me.spica27.spicamusic.addons.colordodge.ColorDodgeHubScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeSupportScreen
 import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
+import me.spica27.spicamusic.addons.albumpage.AlbumPageSettingsScreen
 import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
 import me.spica27.spicamusic.addons.library.ArtistsSettingsScreen
 import me.spica27.spicamusic.addons.library.LibraryScreen
@@ -103,6 +104,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is LibraryRoute -> NavEntry(key) { LibraryScreen() }
                 is SongsViewRoute -> NavEntry(key) { SongsSettingsScreen() }
                 is AlbumsViewRoute -> NavEntry(key) { AlbumsSettingsScreen() }
+                is AlbumPageViewRoute -> NavEntry(key) { AlbumPageSettingsScreen() }
                 is ArtistsViewRoute -> NavEntry(key) { ArtistsSettingsScreen() }
                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
                 is FontsRoute -> NavEntry(key) { FontsScreen() }
