@@ -64,23 +64,26 @@ internal class GlassLook(
 
     fun highlight(): Highlight? {
         if (style == GlassHighlightEdge && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val strength = if (on(GlassOpt.HighlightOn)) pct(GlassOpt.HighlightAlpha) else 0f
-            val outline = pct(GlassOpt.OutlineAlpha)
-            if (strength <= 0f && outline <= 0f) return null
-            val height = f(GlassOpt.HighlightWidth)
-            val outlineWidth = f(GlassOpt.OutlineWidth)
+            if (!on(GlassOpt.HighlightOn)) return null
+            val strength = if (on(GlassOpt.EdgeHighlightOn)) pct(GlassOpt.EdgeStrength) else 0f
+            val outline = if (on(GlassOpt.EdgeOutlineOn)) pct(GlassOpt.EdgeOutlineStrength) else 0f
+            val shade = pct(GlassOpt.EdgeShade)
+            if (strength <= 0f && outline <= 0f && shade <= 0f) return null
+            val height = f(GlassOpt.EdgeWidth)
+            val outlineWidth = f(GlassOpt.EdgeOutlineWidth)
             return Highlight(
-                // The soft glow reaches about 8x the band width, so the stroke must be that wide.
-                width = maxOf(height * 8f, outlineWidth + 1f).dp,
+                // The stroke must be wide enough for the soft glow (8x the band) and the soft shade.
+                width = maxOf(height * 8f, outlineWidth + 1f, if (shade > 0f) 19f else 0f).dp,
                 blurRadius = 0.dp,
                 alpha = 1f,
                 style = EdgeHighlightStyle(
-                    angle = f(GlassOpt.HighlightAngle),
-                    falloff = pct(GlassOpt.HighlightFalloff),
+                    angle = f(GlassOpt.EdgeAngle),
+                    falloff = pct(GlassOpt.EdgeFalloff),
                     heightDp = height,
                     strength = strength,
                     outlineWidthDp = outlineWidth,
                     outlineStrength = outline,
+                    shade = shade,
                 ),
             )
         }

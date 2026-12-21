@@ -26,6 +26,10 @@ uniform float height;
 uniform float strength;
 uniform float outlineWidth;
 uniform float outlineStrength;
+uniform float shade;
+uniform float shadeOffset;
+uniform float shadeSigma;
+uniform float shadeWidth;
 
 float radiusAt(float2 c, float4 r) {
     if (c.x >= 0.0) {
@@ -52,6 +56,12 @@ float angular(float a, float t) {
     return clamp((a - t) / max(1.0 - t, 0.000001), 0.0, 1.0);
 }
 
+float tailFn(float v) {
+    float x = clamp(v, -2.0, 2.0);
+    float q = x * x;
+    return (((0.00295448 * q - 0.0344543) * q + 0.168213) * q - 0.560546) * x + 0.5;
+}
+
 float biasC(float c, float b) {
     return c / max(1.0 + b * (1.0 - c), 0.000001);
 }
@@ -61,7 +71,7 @@ half4 main(float2 coord) {
     float2 cc = coord - hs;
     float r = min(radiusAt(cc, cornerRadii), min(hs.x, hs.y));
     float depth = -sdRR(cc, hs, r);
-    float reach = max(height * 8.0, outlineWidth) + 2.0;
+    float reach = max(max(height * 8.0, outlineWidth), shade > 0.0 ? shadeOffset + shadeSigma * 2.03 : 0.0) + 2.0;
     if (depth < -1.0 || depth > reach) return half4(0.0);
 
     float e = 0.5;
@@ -84,7 +94,14 @@ half4 main(float2 coord) {
 
     float band = clamp(outlineWidth - depth + 0.5, 0.0, 1.0) * clamp(depth + 0.5, 0.0, 1.0);
     float ol = band * outlineStrength;
-    float a = w + ol * (1.0 - w);
+
+    float dsh = sdRR(cc - float2(0.0, shadeOffset), hs, r);
+    float sa = -dsh / shadeSigma * 0.7071068;
+    float sb = (-dsh + shadeWidth) / shadeSigma * 0.7071068;
+    float ring = clamp(tailFn(sa) - tailFn(sb), 0.0, 1.0) * shade;
+
+    float dark = 1.0 - (1.0 - ring) * (1.0 - ol);
+    float a = w + dark * (1.0 - w);
     return half4(half3(w), half(a));
 }
 """
@@ -93,7 +110,7 @@ half4 main(float2 coord) {
 internal data class EdgeHighlightStyle(
     /** Key light direction in degrees. 0 = from the top, turning clockwise. */
     val angle: Float,
-    /** 0..3, how fast the highlight fades from the edge. 1 = default. */
+    /** 0..3, how fast the highlight fades from the edge. 1 = default (same as the demo). */
     val falloff: Float,
     /** Width of the sharp highlight band in dp. */
     val heightDp: Float,
@@ -102,6 +119,8 @@ internal data class EdgeHighlightStyle(
     val outlineWidthDp: Float,
     /** 0..1, 0 = no outline. */
     val outlineStrength: Float,
+    /** 0..1, soft dark shade inside the edge. 0 = off. */
+    val shade: Float,
 ) : HighlightStyle {
 
     override val color: Color = Color.White
@@ -117,11 +136,16 @@ internal data class EdgeHighlightStyle(
             setFloatUniform("size", size.width, size.height)
             setFloatUniform("cornerRadii", edgeCornerRadii(shape))
             setFloatUniform("angle", angle * (PI / 180f).toFloat())
-            setFloatUniform("curvature", (0.75f * falloff).coerceIn(0f, 1f))
+            setFloatUniform("curvature", 0.75f * falloff)
             setFloatUniform("height", heightDp * density)
             setFloatUniform("strength", strength)
             setFloatUniform("outlineWidth", outlineWidthDp * density)
             setFloatUniform("outlineStrength", outlineStrength)
+            // Same as the demo: 0.06 * 5 at full strength, 8 dp down, 5 dp soft, 4 dp wide.
+            setFloatUniform("shade", shade * 0.3f)
+            setFloatUniform("shadeOffset", 8f * density)
+            setFloatUniform("shadeSigma", 5f * density)
+            setFloatUniform("shadeWidth", 4f * density)
         }
     }
 }

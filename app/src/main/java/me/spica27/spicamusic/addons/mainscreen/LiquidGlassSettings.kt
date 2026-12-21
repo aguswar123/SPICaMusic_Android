@@ -66,6 +66,7 @@ internal enum class GlassGroup(
     Colors(GlassCard.Glass, R.string.lg_group_colors),
     Lens(GlassCard.Glass, R.string.lg_group_lens),
     Highlight(GlassCard.Glass, R.string.lg_group_highlight),
+    EdgeLight(GlassCard.Glass, R.string.lg_group_edge_light),
     Shadow(GlassCard.Glass, R.string.lg_group_shadow),
     InnerShadow(GlassCard.Glass, R.string.lg_group_inner_shadow),
     Surface(GlassCard.Glass, R.string.lg_group_surface),
@@ -116,9 +117,17 @@ internal enum class GlassOpt(
     HighlightAngle("highlight_angle", GlassGroup.Highlight, R.string.lg_highlight_angle, 0f, 360f, 45f, "°"),
     HighlightFalloff("highlight_falloff", GlassGroup.Highlight, R.string.lg_highlight_falloff, 0f, 300f, 100f, "%"),
     HighlightIntensity("highlight_intensity", GlassGroup.Highlight, R.string.lg_highlight_intensity, 0f, 100f, 38f, "%"),
-    // Dark outline for the Edge light style (0 = off).
-    OutlineAlpha("outline_alpha", GlassGroup.Highlight, R.string.lg_outline_alpha, 0f, 100f, 0f, "%"),
-    OutlineWidth("outline_width", GlassGroup.Highlight, R.string.lg_outline_width, 0.25f, 2f, 0.5f, "dp", 4f),
+
+    // Own settings of the Edge light style (same ranges and defaults as the approved demo).
+    EdgeHighlightOn("edge_highlight_on", GlassGroup.EdgeLight, R.string.lg_edge_highlight_on, 0f, 1f, 1f),
+    EdgeWidth("edge_width", GlassGroup.EdgeLight, R.string.lg_edge_width, 0.5f, 4f, 1f, "dp", 10f),
+    EdgeStrength("edge_strength", GlassGroup.EdgeLight, R.string.lg_edge_strength, 0f, 100f, 100f, "%"),
+    EdgeAngle("edge_angle", GlassGroup.EdgeLight, R.string.lg_edge_angle, 0f, 360f, 45f, "°"),
+    EdgeFalloff("edge_falloff", GlassGroup.EdgeLight, R.string.lg_edge_falloff, 0f, 300f, 100f, "%", 0.2f),
+    EdgeOutlineOn("edge_outline_on", GlassGroup.EdgeLight, R.string.lg_edge_outline_on, 0f, 1f, 1f),
+    EdgeOutlineWidth("edge_outline_width", GlassGroup.EdgeLight, R.string.lg_edge_outline_width, 0.25f, 2f, 0.5f, "dp", 20f),
+    EdgeOutlineStrength("edge_outline_strength", GlassGroup.EdgeLight, R.string.lg_edge_outline_strength, 0f, 100f, 35f, "%"),
+    EdgeShade("edge_shade", GlassGroup.EdgeLight, R.string.lg_edge_shade, 0f, 100f, 40f, "%"),
 
     ShadowOn("shadow_on", GlassGroup.Shadow, R.string.lg_shadow_on, 0f, 1f, 1f),
     ShadowRadius("shadow_radius", GlassGroup.Shadow, R.string.lg_shadow_radius, 0f, 48f, 24f, "dp"),
@@ -243,6 +252,8 @@ internal fun GlassCardSection(
                 }
             }
             GlassGroup.entries.filter { it.card == card }.forEach { group ->
+                // Edge light has its own settings. The Default style sliders are hidden while it is on.
+                if (group == GlassGroup.EdgeLight && style != GlassHighlightEdge) return@forEach
                 key(group) {
                     group.label?.let {
                         Text(
@@ -252,7 +263,10 @@ internal fun GlassCardSection(
                             modifier = Modifier.padding(top = 16.dp),
                         )
                     }
-                    GlassOpt.entries.filter { it.group == group }.forEach { opt ->
+                    GlassOpt.entries.filter {
+                        it.group == group &&
+                            !(group == GlassGroup.Highlight && style == GlassHighlightEdge && it != GlassOpt.HighlightOn)
+                    }.forEach { opt ->
                         key(opt) { GlassOptRow(opt, v.getValue(opt), style) }
                     }
                 }
