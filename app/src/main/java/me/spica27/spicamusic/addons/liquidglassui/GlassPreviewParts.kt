@@ -10,18 +10,31 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.liquidglass.GlassButton
 import dev.liquidglass.GlassGlyphIcon
 import dev.liquidglass.GlassGlyphs
+import dev.liquidglass.prewarmGlass
 
 /* Parts shared by the Liquid glass UI preview screens. */
+
+/**
+ * Prepares the glass shaders in the background (the library's own sample does this at app start),
+ * so the first morph does not stall while a shader is built. Safe to call on any Android version.
+ */
+@Composable
+internal fun PrewarmGlassEffect() {
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { prewarmGlass(context) }
+}
 
 /** Colorful shapes and stripes, so the glass has something to bend and blur. */
 @Composable

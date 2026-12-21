@@ -56,6 +56,7 @@ import me.spica27.spicamusic.ui.navigation.LocalBackStack
 @Composable
 fun LiquidGlassUiGooScreen() {
     val backStack = LocalBackStack.current
+    PrewarmGlassEffect()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         GooPreviewScene(onBack = { backStack.removeLastOrNull() })
     } else {
@@ -135,7 +136,7 @@ private fun GooPreviewScene(onBack: () -> Unit) {
             ) {
                 Text(stringResource(R.string.lgu_goo_hint), color = Color.White)
                 Text(stringResource(R.string.lgu_goo_gap, gap.toInt()), color = Color.White)
-                Slider(value = gap, onValueChange = { gap = it }, valueRange = 0f..120f)
+                Slider(value = gap, onValueChange = { gap = it }, valueRange = -56f..120f)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,

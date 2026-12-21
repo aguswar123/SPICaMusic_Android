@@ -46,6 +46,7 @@ internal fun LiquidGlassUiSettingsCard() {
 @Composable
 fun LiquidGlassUiScreen() {
     val backStack = LocalBackStack.current
+    PrewarmGlassEffect()
     AboutScaffold(title = stringResource(R.string.lgu_title)) {
         item(key = "status") {
             AboutSectionCard(title = stringResource(R.string.lgu_list_header)) {
