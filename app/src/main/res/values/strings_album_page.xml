@@ -7,6 +7,14 @@
   <string name="album_page_intro_title">Album page style</string>
   <string name="album_page_intro_hint">Settings for the new album page. The page itself arrives in the next updates, so the album page does not change yet. The song list and More from artist will use your Songs and Albums settings.</string>
   <string name="album_page_reset">Reset to defaults</string>
+  <plurals name="album_page_bubble_songs">
+    <item quantity="one">%d Song</item>
+    <item quantity="other">%d Songs</item>
+  </plurals>
+  <plurals name="album_page_bubble_minutes">
+    <item quantity="one">%d Minute</item>
+    <item quantity="other">%d Minutes</item>
+  </plurals>
   <string name="album_page_play">Play</string>
   <string name="album_page_shuffle">Shuffle</string>
 

@@ -57,8 +57,8 @@ fun AlbumPageOrOriginal(album: Album) {
 }
 
 /**
- * New album page: the 3:4 cover, the title block and the Play and Shuffle buttons. Bubbles, the real
- * song list, More from and the scroll effects follow in the next patches, so the song list below
+ * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons and the info bubbles.
+ * The real song list, More from and the scroll effects follow in the next patches, so the song list below
  * is only a plain temporary one.
  */
 @Composable
@@ -76,6 +76,7 @@ fun AlbumPageScreen(album: Album) {
     val titleY = v.getValue(AlbumPageOpt.TitleY)
     val showArtist = v.getValue(AlbumPageOpt.ShowArtist) >= 0.5f
     val place = v.getValue(AlbumPageOpt.TextAlign).roundToInt()
+    val bubblePos = bubblePosOf(v)
     val horizontal =
         when (place) {
             0 -> Alignment.Start
@@ -103,6 +104,11 @@ fun AlbumPageScreen(album: Album) {
                 modifier = Modifier.fillMaxWidth().aspectRatio(3f / 4f).shiftBelow(titleY.dp),
             )
         }
+        if (bubblePos == AlbumBubblePos.OnCover) {
+            item(key = "bubbles", contentType = "bubbles") {
+                AlbumPageBubbles(album = album, songs = songs, values = v, onCover = true)
+            }
+        }
         item(key = "title", contentType = "title") {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp),
@@ -127,6 +133,17 @@ fun AlbumPageScreen(album: Album) {
                 }
             }
         }
+        if (bubblePos == AlbumBubblePos.AboveButtons) {
+            item(key = "bubbles", contentType = "bubbles") {
+                AlbumPageBubbles(
+                    album = album,
+                    songs = songs,
+                    values = v,
+                    onCover = false,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            }
+        }
         item(key = "buttons", contentType = "buttons") {
             AlbumPageButtons(
                 songs = songs,
@@ -134,6 +151,17 @@ fun AlbumPageScreen(album: Album) {
                 values = v,
                 modifier = Modifier.padding(top = 16.dp),
             )
+        }
+        if (bubblePos == AlbumBubblePos.BelowButtons) {
+            item(key = "bubbles", contentType = "bubbles") {
+                AlbumPageBubbles(
+                    album = album,
+                    songs = songs,
+                    values = v,
+                    onCover = false,
+                    modifier = Modifier.padding(top = 14.dp),
+                )
+            }
         }
         // Temporary plain list (replaced by the real song list in a later patch).
         item(key = "list_gap", contentType = "gap") {
