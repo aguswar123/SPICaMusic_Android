@@ -10,6 +10,7 @@ import me.spica27.spicamusic.addons.colordodge.ColorDodgeHubScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeSupportScreen
 import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
+import me.spica27.spicamusic.addons.albumpage.AlbumPageOrOriginal
 import me.spica27.spicamusic.addons.albumpage.AlbumPageSettingsScreen
 import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
 import me.spica27.spicamusic.addons.library.ArtistsSettingsScreen
@@ -88,7 +89,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
             when (key) {
                 // ── Stack Routes ─────────────────────────────────────────
                 is HomeRoute -> NavEntry(key) { HomeScreen() }
-                is AlbumDetailRoute -> NavEntry(key) { AlbumDetailScreen(album = key.album) }
+                is AlbumDetailRoute -> NavEntry(key) { AlbumPageOrOriginal(album = key.album) }
                 is ArtistDetailRoute -> NavEntry(key) { ArtistDetailScreen(artist = key.artist) }
                 is PlaylistDetailRoute -> NavEntry(key) { PlaylistDetailScreen(playlist = key.playlist) }
                 is AllPlaylistsRoute -> NavEntry(key) { AllPlaylistsScreen() }
