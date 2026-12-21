@@ -26,6 +26,12 @@ sealed interface BackdropEffectScope : Density, RuntimeShaderCache {
      * radii are computed in the smaller pixel space. The result is drawn back up to full size.
      */
     var renderScale: Float
+
+    /**
+     * Only matters while [renderScale] is below 0.5. Shrinks the backdrop in two steps (first to
+     * half size, then to the final size) so no source pixel is skipped while scrolling.
+     */
+    var smoothDownscale: Boolean
 }
 
 internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeShaderCache {
@@ -33,6 +39,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
     override var density: Float = 1f
     override var fontScale: Float = 1f
     override var size: Size = Size.Unspecified
+    override var smoothDownscale: Boolean = false
     override var renderScale: Float = 1f
         set(value) {
             field = value.coerceIn(0.25f, 1f)
@@ -86,6 +93,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
         padding = 0f
         renderEffect = null
         renderScale = 1f
+        smoothDownscale = false
         effects()
     }
 
@@ -93,6 +101,7 @@ internal abstract class BackdropEffectScopeImpl : BackdropEffectScope, RuntimeSh
         baseDensity = 1f
         baseSize = Size.Unspecified
         renderScale = 1f
+        smoothDownscale = false
         density = 1f
         fontScale = 1f
         size = Size.Unspecified

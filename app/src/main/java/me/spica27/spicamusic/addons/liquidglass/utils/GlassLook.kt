@@ -43,6 +43,7 @@ internal class GlassLook(
         with(scope) {
             // Must come first: it scales the blur, lens and corner sizes that follow.
             renderScale = pct(GlassOpt.RenderQuality)
+            smoothDownscale = on(GlassOpt.SmoothDownscale)
             if (on(GlassOpt.Vibrancy)) vibrancy()
             colorControls(pct(GlassOpt.Brightness), pct(GlassOpt.Contrast), pct(GlassOpt.Saturation))
             val backdropAlpha = pct(GlassOpt.BackdropOpacity)

@@ -94,6 +94,8 @@ internal enum class GlassOpt(
     RenderQuality("render_quality", GlassGroup.Blur, R.string.lg_render_quality, 40f, 100f, 100f, "%"),
     // Grain / dither noise on the glass. 0 = off (same as before).
     Grain("grain", GlassGroup.Blur, R.string.lg_grain, 0f, 100f, 0f, "%"),
+    // Two-step shrink below 50% render quality. Stops color jumping while scrolling.
+    SmoothDownscale("smooth_downscale", GlassGroup.Blur, R.string.lg_smooth_downscale, 0f, 1f, 1f),
 
     Vibrancy("vibrancy", GlassGroup.Colors, R.string.lg_vibrancy, 0f, 1f, 1f),
     Brightness("brightness", GlassGroup.Colors, R.string.lg_brightness, -50f, 50f, 0f, "%"),

@@ -234,6 +234,9 @@ private class DrawBackdropElement(
     }
 }
 
+// Size of the first shrinking step. 0.5 averages exactly 2x2 source pixels.
+private const val MidScale = 0.5f
+
 private class DrawBackdropNode(
     var backdrop: Backdrop,
     var shapeProvider: ShapeProvider,
@@ -267,6 +270,11 @@ private class DrawBackdropNode(
     // Render resolution of the backdrop layer (1 = full size). Effects run on the smaller layer.
     private var renderScale by mutableFloatStateOf(1f)
 
+    // Two-step shrink (see BackdropEffectScope.smoothDownscale). midLayer holds the half-size step.
+    private var smoothDownscale by mutableStateOf(false)
+    private var midLayer: GraphicsLayer? = null
+    private var midInUse: GraphicsLayer? = null
+
     private val recordBackdropBlock: (DrawScope.() -> Unit) = {
         val canvas = drawContext.canvas
         val padding = padding
@@ -275,21 +283,30 @@ private class DrawBackdropNode(
         if (padding != 0f) {
             canvas.translate(padding, padding)
         }
-        if (rs != 1f) {
+        val mid = midInUse
+        if (mid != null) {
+            // Second step: draw the half-size layer down to the final size.
             canvas.save()
-            canvas.scale(rs, rs)
-        }
-        onDrawBackdrop {
-            with(backdrop) {
-                drawBackdrop(
-                    density = if (rs != 1f) effectScope.realDensity else effectScope,
-                    coordinates = layoutCoordinates,
-                    layerBlock = layerBlock
-                )
-            }
-        }
-        if (rs != 1f) {
+            canvas.scale(rs / MidScale, rs / MidScale)
+            drawLayer(mid)
             canvas.restore()
+        } else {
+            if (rs != 1f) {
+                canvas.save()
+                canvas.scale(rs, rs)
+            }
+            onDrawBackdrop {
+                with(backdrop) {
+                    drawBackdrop(
+                        density = if (rs != 1f) effectScope.realDensity else effectScope,
+                        coordinates = layoutCoordinates,
+                        layerBlock = layerBlock
+                    )
+                }
+            }
+            if (rs != 1f) {
+                canvas.restore()
+            }
         }
         if (padding != 0f) {
             canvas.translate(-padding, -padding)
@@ -301,6 +318,35 @@ private class DrawBackdropNode(
         if (layer != null) {
             val padding = padding
             val rs = renderScale
+
+            var mid: GraphicsLayer? = null
+            val midCandidate = midLayer
+            if (smoothDownscale && rs < MidScale && midCandidate != null) {
+                // First step: record the backdrop at half size. Shrinking by 2x or less never
+                // skips a source pixel, so the final step below stays smooth too.
+                mid = midCandidate
+                val midPad = if (padding != 0f) ceil(padding * MidScale / rs).toInt() else 0
+                val midSize = IntSize(
+                    ceil(size.width * MidScale).toInt() + midPad * 2,
+                    ceil(size.height * MidScale).toInt() + midPad * 2
+                )
+                recordLayer(mid, size = midSize) {
+                    val midCanvas = drawContext.canvas
+                    midCanvas.translate(midPad.toFloat(), midPad.toFloat())
+                    midCanvas.scale(MidScale, MidScale)
+                    onDrawBackdrop {
+                        with(backdrop) {
+                            drawBackdrop(
+                                density = effectScope.realDensity,
+                                coordinates = layoutCoordinates,
+                                layerBlock = layerBlock
+                            )
+                        }
+                    }
+                }
+                mid.topLeft = IntOffset(-midPad, -midPad)
+            }
+            midInUse = mid
 
             recordLayer(
                 layer,
@@ -396,11 +442,13 @@ private class DrawBackdropNode(
         graphicsLayer?.renderEffect = effectScope.renderEffect
         padding = effectScope.padding
         renderScale = effectScope.renderScale
+        smoothDownscale = effectScope.smoothDownscale
     }
 
     override fun onAttach() {
         val graphicsContext = requireGraphicsContext()
         graphicsLayer = graphicsContext.createGraphicsLayer()
+        midLayer = graphicsContext.createGraphicsLayer()
 
         observeEffects()
     }
@@ -411,6 +459,11 @@ private class DrawBackdropNode(
             graphicsContext.releaseGraphicsLayer(layer)
             graphicsLayer = null
         }
+        midLayer?.let { layer ->
+            graphicsContext.releaseGraphicsLayer(layer)
+            midLayer = null
+        }
+        midInUse = null
 
         effectScope.reset()
         layoutCoordinates = null
