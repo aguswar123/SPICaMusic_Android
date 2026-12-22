@@ -32,6 +32,8 @@ enum class ThumbGroup(
     // The id stays "album2" (it was the 2 per row group), so thumbnails and the size choice that
     // were saved before are kept. Sizes fit the bigger 2 per row cell; 3 per row uses the same file.
     Album("album2", R.string.thumbs_g_album, R.string.thumbs_h_album, intArrayOf(320, 448, 576)),
+    // The big cover of the album page. Uses the same albums as [Album], saved much larger.
+    CoverAlbum("cover", R.string.thumbs_g_cover, R.string.thumbs_h_cover, intArrayOf(720, 1080, 1440)),
     Artist("artist", R.string.thumbs_g_artist, R.string.thumbs_h_artist, intArrayOf(192, 288, 384)),
     ;
 

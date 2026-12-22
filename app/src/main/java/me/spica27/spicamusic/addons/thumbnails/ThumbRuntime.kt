@@ -110,7 +110,7 @@ internal object ThumbSource {
                     .map { it.artwork() }
                     .filter { !it.isEmpty }
                     .distinctBy { it.mediaStoreId to it.size }
-            ThumbGroup.Album ->
+            ThumbGroup.Album, ThumbGroup.CoverAlbum ->
                 koin
                     .get<IAlbumRepository>()
                     .getAllAlbumsFlow()
