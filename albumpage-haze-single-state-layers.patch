@@ -1,0 +1,135 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageCoverBlur.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageCoverBlur.kt
+index c82ad5a..740565b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageCoverBlur.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageCoverBlur.kt
+@@ -97,17 +97,17 @@ internal fun AlbumCoverBlurFill(state: HazeState) {
+ 
+ /**
+  * The blur layer: a progressive Haze V2 band, no blur at the top of it and the full blur at its bottom.
+- * Haze does not count the output of a blur as source content, so while the top bar is showing
+- * ([barState] is not null) the band is also a source of the top bar's state, one layer above the page.
+- * The top bar then blurs the cover as it is on screen (blurred), not the raw cover under it.
+- * The band is opaque, so the title block and the song rows are sources one layer higher (zIndex 2),
+- * the order they are drawn in on screen.
++ * All the page pieces share one [state]. While the top bar shows ([asSource]) the band is also a
++ * source one layer above the cover and the page background (zIndex 1, with its blur effect on the same
++ * node, as the Haze docs layer glass on glass): the band blurs the layers below it only, and the top
++ * bar then blurs the cover as it is on screen (already blurred), with the title block and the song
++ * rows (zIndex 2) on top of it.
+  */
+ @Composable
+ internal fun AlbumCoverBlurBand(
+     state: HazeState,
+     blur: AlbumCoverBlur,
+-    barState: HazeState? = null,
++    asSource: Boolean = false,
+ ) {
+     HazeBand(
+         state = state,
+@@ -116,6 +116,6 @@ internal fun AlbumCoverBlurBand(
+         base = (blur.down - blur.top).coerceAtLeast(0.dp),
+         top = false,
+         mode = blur.mode,
+-        modifier = if (barState != null) Modifier.hazeSource(barState, zIndex = 1f) else Modifier,
++        modifier = if (asSource) Modifier.hazeSource(state, zIndex = 1f) else Modifier,
+     )
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 47b3793..6375453 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -75,20 +75,20 @@ private fun AlbumPageHead(
+     onCover: @Composable () -> Unit,
+     header: @Composable () -> Unit,
+     blur: AlbumCoverBlur? = null,
+-    blurState: HazeState? = null,
+-    barState: HazeState? = null,
++    hazeState: HazeState? = null,
++    barSources: Boolean = false,
+ ) {
+     Layout(
+         content = {
+             Box(Modifier.layoutId("cover")) { cover() }
+-            if (blur != null && blurState != null) {
+-                Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(blurState) }
+-                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(blurState, blur, barState) }
++            if (blur != null && hazeState != null) {
++                Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(hazeState) }
++                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(hazeState, blur, barSources) }
+             }
+-            // While the top bar shows, the bubbles and the title block are Haze sources of the bar's
+-            // state one layer above the cover blur band, so the bar blurs them too (they are drawn
+-            // above the cover blur on screen).
+-            val aboveBlur = if (barState != null) Modifier.hazeSource(barState, zIndex = 2f) else Modifier
++            // While the top bar shows, the bubbles and the title block are Haze sources one layer
++            // above the cover blur band, so the bar blurs them too (they are drawn above the cover blur
++            // on screen).
++            val aboveBlur = if (barSources && hazeState != null) Modifier.hazeSource(hazeState, zIndex = 2f) else Modifier
+             if (showOnCover) Box(Modifier.layoutId("onCover").then(aboveBlur)) { onCover() }
+             Box(Modifier.layoutId("header").then(aboveBlur)) { header() }
+         },
+@@ -111,7 +111,7 @@ private fun AlbumPageHead(
+         var fillPlaceable: Placeable? = null
+         var blurPlaceable: Placeable? = null
+         var blurTop = 0
+-        if (blur != null && blurState != null) {
++        if (blur != null && hazeState != null) {
+             val downPx = blur.down.roundToPx()
+             val fillHeight = (downPx - coverHeight).coerceAtLeast(0)
+             if (fillHeight > 0) {
+@@ -201,7 +201,6 @@ fun AlbumPageScreen(album: Album) {
+     val appearAt = v.getValue(AlbumPageOpt.TopBarAppear) / 100f
+     val hazeState = rememberHazeState()
+     val coverBlur = rememberAlbumCoverBlur(v)
+-    val coverHazeState = rememberHazeState()
+     val coverPx = LocalWindowInfo.current.containerSize.width * 4f / 3f
+     val scrollProgress =
+         remember(listState, coverPx) {
+@@ -232,20 +231,16 @@ fun AlbumPageScreen(album: Album) {
+     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
+         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
++        // One Haze state for the whole page. While the top bar shows, the page background is a source
++        // (with the background inside it, as on the Main screen), so the bar's blurred copy is solid.
++        // The list is not a source itself: its cover, the cover blur band, the title block and the
++        // song rows are marked one by one, in the layers they are drawn in.
++        if (sourceOn) {
++            Box(Modifier.fillMaxSize().hazeSource(hazeState).background(MaterialTheme.colorScheme.background))
++        }
+         LazyColumn(
+             state = listState,
+-            // The page background is inside the Haze source (as on the Main screen), so the blurred copy
+-            // is solid and hides the sharp list under the top bar.
+-            modifier =
+-                Modifier
+-                    .fillMaxSize()
+-                    .then(
+-                        if (sourceOn) {
+-                            Modifier.hazeSource(hazeState).background(MaterialTheme.colorScheme.background)
+-                        } else {
+-                            Modifier
+-                        },
+-                    ),
++            modifier = Modifier.fillMaxSize(),
+             contentPadding = PaddingValues(0.dp),
+         ) {
+             // The head: cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
+@@ -254,15 +249,15 @@ fun AlbumPageScreen(album: Album) {
+                 AlbumPageHead(
+                     titleOffset = titleY.dp,
+                     blur = activeBlur,
+-                    blurState = coverHazeState,
+-                    barState = if (sourceOn) hazeState else null,
++                    hazeState = hazeState,
++                    barSources = sourceOn,
+                     cover = {
+                         AudioCover(
+                             artwork = coverArtwork,
+                             modifier =
+                                 Modifier
+                                     .fillMaxSize()
+-                                    .then(if (activeBlur != null) Modifier.hazeSource(coverHazeState) else Modifier),
++                                    .then(if (activeBlur != null || sourceOn) Modifier.hazeSource(hazeState) else Modifier),
+                         )
+                     },
+                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
