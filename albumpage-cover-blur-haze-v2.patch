@@ -1,0 +1,309 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageCoverBlur.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageCoverBlur.kt
+new file mode 100644
+index 0000000..dfc15b2
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageCoverBlur.kt
+@@ -0,0 +1,113 @@
++@file:OptIn(ExperimentalHazeApi::class)
++
++package me.spica27.spicamusic.addons.albumpage
++
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import dev.chrisbanes.haze.ExperimentalHazeApi
++import dev.chrisbanes.haze.HazePerformanceMode
++import dev.chrisbanes.haze.HazeState
++import dev.chrisbanes.haze.hazeSource
++import me.spica27.spicamusic.addons.mainscreen.HazeBand
++import me.spica27.spicamusic.addons.mainscreen.HazeValues
++import kotlin.math.roundToInt
++
++/**
++ * The "Cover blur" settings as the page needs them. [top] and [down] are measured from the top of
++ * the cover, the blur may end below the cover (behind the song list).
++ */
++@Immutable
++internal class AlbumCoverBlur(
++    val top: Dp,
++    val down: Dp,
++    val band: HazeValues,
++    val mode: HazePerformanceMode,
++)
++
++/** null = the cover blur is switched off. */
++@Composable
++internal fun rememberAlbumCoverBlur(values: Map<AlbumPageOpt, Float>): AlbumCoverBlur? {
++    val on = values.getValue(AlbumPageOpt.CoverBlurOn) >= 0.5f
++    val top = values.getValue(AlbumPageOpt.CoverBlurTop)
++    val down = values.getValue(AlbumPageOpt.CoverBlurDown)
++    val blur = values.getValue(AlbumPageOpt.CoverBlurAmount)
++    val tint = values.getValue(AlbumPageOpt.CoverBlurTint)
++    val noise = values.getValue(AlbumPageOpt.CoverBlurNoise)
++    val progressive = values.getValue(AlbumPageOpt.CoverBlurProgressive) >= 0.5f
++    val start = values.getValue(AlbumPageOpt.CoverBlurStart)
++    val end = values.getValue(AlbumPageOpt.CoverBlurEnd)
++    val quality = values.getValue(AlbumPageOpt.CoverBlurQuality).roundToInt()
++    val scale = values.getValue(AlbumPageOpt.CoverBlurScale)
++    // The cover blur has its own blur and quality settings, they do not follow the Main screen UI ones.
++    val mode =
++        remember(quality, scale) {
++            when (quality) {
++                1 -> HazePerformanceMode.Balanced
++                2 -> HazePerformanceMode.Performance
++                3 -> HazePerformanceMode.Fixed(scale / 100f)
++                else -> HazePerformanceMode.Quality
++            }
++        }
++    return remember(on, top, down, blur, tint, noise, progressive, start, end, mode) {
++        if (!on) {
++            null
++        } else {
++            AlbumCoverBlur(
++                top = top.dp,
++                down = down.dp,
++                band =
++                    HazeValues(
++                        enabled = true,
++                        blur = blur,
++                        tint = tint,
++                        noise = noise,
++                        height = 0f,
++                        progressive = progressive,
++                        start = start,
++                        end = end,
++                    ),
++                mode = mode,
++            )
++        }
++    }
++}
++
++/**
++ * The page background under the cover, down to the end of the blur. It is a Haze source with the
++ * page background inside it (as the Main screen does), so the blur mixes the cover with the
++ * background and the blurred copy is solid. The song list is drawn above it and stays sharp.
++ */
++@Composable
++internal fun AlbumCoverBlurFill(state: HazeState) {
++    Box(
++        Modifier
++            .fillMaxSize()
++            .hazeSource(state)
++            .background(MaterialTheme.colorScheme.background),
++    )
++}
++
++/** The blur layer: a progressive Haze V2 band, no blur at the top of it and the full blur at its bottom. */
++@Composable
++internal fun AlbumCoverBlurBand(
++    state: HazeState,
++    blur: AlbumCoverBlur,
++) {
++    HazeBand(
++        state = state,
++        v = blur.band,
++        chrome = MaterialTheme.colorScheme.background,
++        base = (blur.down - blur.top).coerceAtLeast(0.dp),
++        top = false,
++        mode = blur.mode,
++        modifier = Modifier,
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index c8bb7b3..f069e46 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.platform.LocalWindowInfo
+ import androidx.compose.ui.layout.Layout
++import androidx.compose.ui.layout.Placeable
+ import androidx.compose.ui.layout.layoutId
+ import androidx.compose.ui.unit.Constraints
+ import androidx.compose.ui.unit.Dp
+@@ -49,6 +50,7 @@ import me.spica27.spicamusic.ui.widget.artistDisplay
+ import org.koin.compose.viewmodel.koinViewModel
+ import org.koin.core.parameter.parametersOf
+ import dev.chrisbanes.haze.ExperimentalHazeApi
++import dev.chrisbanes.haze.HazeState
+ import dev.chrisbanes.haze.hazeSource
+ import dev.chrisbanes.haze.rememberHazeState
+ import kotlin.math.roundToInt
+@@ -59,6 +61,10 @@ import kotlin.math.roundToInt
+  * bottom edge (negative values pull the title block up over the cover). The cover scrolls with the
+  * page, is never hidden, and the stock overscroll stretches it together with the list.
+  * The "On cover" bubbles (if any) sit 10dp above the title block.
++ * The optional cover blur (Haze V2) is a layer from [AlbumCoverBlur.top] to [AlbumCoverBlur.down],
++ * measured from the top of the cover. It may reach below the head, behind the song list: the list is
++ * drawn above it, so only the cover and the background are blurred. The page background under the
++ * cover is a Haze source too, so the cover is blurred into the background.
+  */
+ @Composable
+ private fun AlbumPageHead(
+@@ -67,10 +73,16 @@ private fun AlbumPageHead(
+     showOnCover: Boolean,
+     onCover: @Composable () -> Unit,
+     header: @Composable () -> Unit,
++    blur: AlbumCoverBlur? = null,
++    blurState: HazeState? = null,
+ ) {
+     Layout(
+         content = {
+             Box(Modifier.layoutId("cover")) { cover() }
++            if (blur != null && blurState != null) {
++                Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(blurState) }
++                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(blurState, blur) }
++            }
+             if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
+             Box(Modifier.layoutId("header")) { header() }
+         },
+@@ -88,8 +100,31 @@ private fun AlbumPageHead(
+                 ?.measure(Constraints(maxWidth = width))
+         val headerY = (coverHeight + titleOffset.roundToPx()).coerceAtLeast(0)
+         val height = maxOf(coverHeight, headerY + headerPlaceable.height)
++
++        // Blur layers. They may reach below the head (over the song list); they are only drawn there.
++        var fillPlaceable: Placeable? = null
++        var blurPlaceable: Placeable? = null
++        var blurTop = 0
++        if (blur != null && blurState != null) {
++            val downPx = blur.down.roundToPx()
++            val fillHeight = (downPx - coverHeight).coerceAtLeast(0)
++            if (fillHeight > 0) {
++                fillPlaceable =
++                    measurables.firstOrNull { it.layoutId == "fill" }
++                        ?.measure(Constraints.fixed(width, fillHeight))
++            }
++            blurTop = blur.top.roundToPx().coerceAtLeast(0)
++            val blurHeight = (downPx - blurTop).coerceAtLeast(0)
++            if (blurHeight > 0) {
++                blurPlaceable =
++                    measurables.firstOrNull { it.layoutId == "blur" }
++                        ?.measure(Constraints.fixed(width, blurHeight))
++            }
++        }
+         layout(width, height) {
+             coverPlaceable.place(0, 0)
++            fillPlaceable?.place(0, coverHeight)
++            blurPlaceable?.place(0, blurTop)
+             onCoverPlaceable?.place(
+                 (width - onCoverPlaceable.width) / 2,
+                 headerY - 10.dp.roundToPx() - onCoverPlaceable.height,
+@@ -159,6 +194,8 @@ fun AlbumPageScreen(album: Album) {
+     val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
+     val appearAt = v.getValue(AlbumPageOpt.TopBarAppear) / 100f
+     val hazeState = rememberHazeState()
++    val coverBlur = rememberAlbumCoverBlur(v)
++    val coverHazeState = rememberHazeState()
+     val coverPx = LocalWindowInfo.current.containerSize.width * 4f / 3f
+     val scrollProgress =
+         remember(listState, coverPx) {
+@@ -202,10 +239,15 @@ fun AlbumPageScreen(album: Album) {
+             item(key = "head", contentType = "head") {
+                 AlbumPageHead(
+                     titleOffset = titleY.dp,
++                    blur = coverBlur,
++                    blurState = coverHazeState,
+                     cover = {
+                         AudioCover(
+                             artwork = coverArtwork,
+-                            modifier = Modifier.fillMaxSize(),
++                            modifier =
++                                Modifier
++                                    .fillMaxSize()
++                                    .then(if (coverBlur != null) Modifier.hazeSource(coverHazeState) else Modifier),
+                         )
+                     },
+                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+index 753e6a1..817094a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+@@ -48,6 +48,7 @@ internal enum class AlbumPageGroup(
+     Title(R.string.album_page_group_title),
+     Buttons(R.string.album_page_group_buttons),
+     Bubbles(R.string.album_page_group_bubbles),
++    CoverBlur(R.string.album_page_group_coverblur),
+     TopBar(R.string.album_page_group_topbar),
+ }
+ 
+@@ -116,6 +117,34 @@ internal enum class AlbumPageOpt(
+     BubbleText(R.string.album_page_bubble_text, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
+     BubbleCorner(R.string.album_page_bubble_corner, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 4f, 22f, 1f, 15f, "dp"),
+ 
++    // Cover blur (one Haze V2 blur over the bottom of the cover and the background under it)
++    CoverBlurOn(R.string.album_page_coverblur_on, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
++    CoverBlurTop(R.string.album_page_coverblur_top, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 1000f, 10f, 300f, "dp"),
++    CoverBlurDown(R.string.album_page_coverblur_down, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 1000f, 10f, 700f, "dp"),
++    CoverBlurAmount(R.string.album_page_coverblur_amount, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 60f, 1f, 30f, "dp"),
++    CoverBlurTint(R.string.album_page_coverblur_tint, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 0f, "%"),
++    CoverBlurNoise(R.string.album_page_coverblur_noise, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 40f, 1f, 0f, "%"),
++    CoverBlurProgressive(R.string.album_page_coverblur_progressive, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
++    CoverBlurStart(R.string.album_page_coverblur_start, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 0f, "%"),
++    CoverBlurEnd(R.string.album_page_coverblur_end, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
++    CoverBlurQuality(
++        R.string.album_page_coverblur_quality,
++        AlbumPageGroup.CoverBlur,
++        AlbumPageKind.Choice,
++        0f,
++        3f,
++        1f,
++        0f,
++        choices =
++            listOf(
++                R.string.hbars_quality_high,
++                R.string.hbars_quality_balanced,
++                R.string.hbars_quality_performance,
++                R.string.hbars_quality_custom,
++            ),
++    ),
++    CoverBlurScale(R.string.album_page_coverblur_scale, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 10f, 100f, 1f, 45f, "%"),
++
+     // Top bar (appears on scroll)
+     TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+     TopBarAppear(R.string.album_page_topbar_appear, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 10f, 100f, 1f, 62f, "%"),
+diff --git a/app/src/main/res/values/strings_album_page.xml b/app/src/main/res/values/strings_album_page.xml
+index c5b773b..6e98665 100644
+--- a/app/src/main/res/values/strings_album_page.xml
++++ b/app/src/main/res/values/strings_album_page.xml
+@@ -2,7 +2,7 @@
+ <resources>
+   <string name="album_page_section">Album page</string>
+   <string name="album_page_entry_title">Album page settings</string>
+-  <string name="album_page_entry_desc">Cover, title, buttons, bubbles and top bar</string>
++  <string name="album_page_entry_desc">Cover, cover blur, title, buttons, bubbles and top bar</string>
+   <string name="album_page_settings_title">Album page</string>
+   <string name="album_page_intro_title">Album page style</string>
+   <string name="album_page_intro_hint">Settings for the new album page. The page itself arrives in the next updates, so the album page does not change yet. The song list and More from artist will use your Songs and Albums settings.</string>
+@@ -21,6 +21,7 @@
+   <string name="album_page_group_title">Title and artist</string>
+   <string name="album_page_group_buttons">Play and Shuffle</string>
+   <string name="album_page_group_bubbles">Info bubbles</string>
++  <string name="album_page_group_coverblur">Cover blur</string>
+   <string name="album_page_group_topbar">Top bar (appears on scroll)</string>
+ 
+   <string name="album_page_left">Left</string>
+@@ -64,4 +65,15 @@
+   <string name="album_page_topbar_title_size">Title size</string>
+   <string name="album_page_topbar_artist_size">Artist size</string>
+   <string name="album_page_topbar_show_artist">Show artist</string>
++  <string name="album_page_coverblur_on">Cover blur</string>
++  <string name="album_page_coverblur_top">Blur top position (from the top of the cover)</string>
++  <string name="album_page_coverblur_down">Blur down position (can go below the cover)</string>
++  <string name="album_page_coverblur_amount">Blur strength</string>
++  <string name="album_page_coverblur_tint">Tint</string>
++  <string name="album_page_coverblur_noise">Noise</string>
++  <string name="album_page_coverblur_progressive">Progressive blur</string>
++  <string name="album_page_coverblur_start">Full blur up to (% from the bottom edge)</string>
++  <string name="album_page_coverblur_end">No blur from (% from the bottom edge)</string>
++  <string name="album_page_coverblur_quality">Cover blur quality</string>
++  <string name="album_page_coverblur_scale">Cover blur resolution (used by Custom)</string>
+ </resources>
