@@ -2,7 +2,7 @@
 <resources>
   <string name="album_page_section">Album page</string>
   <string name="album_page_entry_title">Album page settings</string>
-  <string name="album_page_entry_desc">Cover, title, buttons, bubbles and top bar</string>
+  <string name="album_page_entry_desc">Cover, cover blur, title, buttons, bubbles and top bar</string>
   <string name="album_page_settings_title">Album page</string>
   <string name="album_page_intro_title">Album page style</string>
   <string name="album_page_intro_hint">Settings for the new album page. The page itself arrives in the next updates, so the album page does not change yet. The song list and More from artist will use your Songs and Albums settings.</string>
@@ -21,6 +21,7 @@
   <string name="album_page_group_title">Title and artist</string>
   <string name="album_page_group_buttons">Play and Shuffle</string>
   <string name="album_page_group_bubbles">Info bubbles</string>
+  <string name="album_page_group_coverblur">Cover blur</string>
   <string name="album_page_group_topbar">Top bar (appears on scroll)</string>
 
   <string name="album_page_left">Left</string>
@@ -64,4 +65,15 @@
   <string name="album_page_topbar_title_size">Title size</string>
   <string name="album_page_topbar_artist_size">Artist size</string>
   <string name="album_page_topbar_show_artist">Show artist</string>
+  <string name="album_page_coverblur_on">Cover blur</string>
+  <string name="album_page_coverblur_top">Blur top position (from the top of the cover)</string>
+  <string name="album_page_coverblur_down">Blur down position (can go below the cover)</string>
+  <string name="album_page_coverblur_amount">Blur strength</string>
+  <string name="album_page_coverblur_tint">Tint</string>
+  <string name="album_page_coverblur_noise">Noise</string>
+  <string name="album_page_coverblur_progressive">Progressive blur</string>
+  <string name="album_page_coverblur_start">Full blur up to (% from the bottom edge)</string>
+  <string name="album_page_coverblur_end">No blur from (% from the bottom edge)</string>
+  <string name="album_page_coverblur_quality">Cover blur quality</string>
+  <string name="album_page_coverblur_scale">Cover blur resolution (used by Custom)</string>
 </resources>

@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -49,6 +50,7 @@ import me.spica27.spicamusic.ui.widget.artistDisplay
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.roundToInt
@@ -59,6 +61,10 @@ import kotlin.math.roundToInt
  * bottom edge (negative values pull the title block up over the cover). The cover scrolls with the
  * page, is never hidden, and the stock overscroll stretches it together with the list.
  * The "On cover" bubbles (if any) sit 10dp above the title block.
+ * The optional cover blur (Haze V2) is a layer from [AlbumCoverBlur.top] to [AlbumCoverBlur.down],
+ * measured from the top of the cover. It may reach below the head, behind the song list: the list is
+ * drawn above it, so only the cover and the background are blurred. The page background under the
+ * cover is a Haze source too, so the cover is blurred into the background.
  */
 @Composable
 private fun AlbumPageHead(
@@ -67,10 +73,16 @@ private fun AlbumPageHead(
     showOnCover: Boolean,
     onCover: @Composable () -> Unit,
     header: @Composable () -> Unit,
+    blur: AlbumCoverBlur? = null,
+    blurState: HazeState? = null,
 ) {
     Layout(
         content = {
             Box(Modifier.layoutId("cover")) { cover() }
+            if (blur != null && blurState != null) {
+                Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(blurState) }
+                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(blurState, blur) }
+            }
             if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
             Box(Modifier.layoutId("header")) { header() }
         },
@@ -88,8 +100,31 @@ private fun AlbumPageHead(
                 ?.measure(Constraints(maxWidth = width))
         val headerY = (coverHeight + titleOffset.roundToPx()).coerceAtLeast(0)
         val height = maxOf(coverHeight, headerY + headerPlaceable.height)
+
+        // Blur layers. They may reach below the head (over the song list); they are only drawn there.
+        var fillPlaceable: Placeable? = null
+        var blurPlaceable: Placeable? = null
+        var blurTop = 0
+        if (blur != null && blurState != null) {
+            val downPx = blur.down.roundToPx()
+            val fillHeight = (downPx - coverHeight).coerceAtLeast(0)
+            if (fillHeight > 0) {
+                fillPlaceable =
+                    measurables.firstOrNull { it.layoutId == "fill" }
+                        ?.measure(Constraints.fixed(width, fillHeight))
+            }
+            blurTop = blur.top.roundToPx().coerceAtLeast(0)
+            val blurHeight = (downPx - blurTop).coerceAtLeast(0)
+            if (blurHeight > 0) {
+                blurPlaceable =
+                    measurables.firstOrNull { it.layoutId == "blur" }
+                        ?.measure(Constraints.fixed(width, blurHeight))
+            }
+        }
         layout(width, height) {
             coverPlaceable.place(0, 0)
+            fillPlaceable?.place(0, coverHeight)
+            blurPlaceable?.place(0, blurTop)
             onCoverPlaceable?.place(
                 (width - onCoverPlaceable.width) / 2,
                 headerY - 10.dp.roundToPx() - onCoverPlaceable.height,
@@ -159,6 +194,8 @@ fun AlbumPageScreen(album: Album) {
     val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
     val appearAt = v.getValue(AlbumPageOpt.TopBarAppear) / 100f
     val hazeState = rememberHazeState()
+    val coverBlur = rememberAlbumCoverBlur(v)
+    val coverHazeState = rememberHazeState()
     val coverPx = LocalWindowInfo.current.containerSize.width * 4f / 3f
     val scrollProgress =
         remember(listState, coverPx) {
@@ -202,10 +239,15 @@ fun AlbumPageScreen(album: Album) {
             item(key = "head", contentType = "head") {
                 AlbumPageHead(
                     titleOffset = titleY.dp,
+                    blur = coverBlur,
+                    blurState = coverHazeState,
                     cover = {
                         AudioCover(
                             artwork = coverArtwork,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .then(if (coverBlur != null) Modifier.hazeSource(coverHazeState) else Modifier),
                         )
                     },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,

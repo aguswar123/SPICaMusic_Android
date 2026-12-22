@@ -48,6 +48,7 @@ internal enum class AlbumPageGroup(
     Title(R.string.album_page_group_title),
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
+    CoverBlur(R.string.album_page_group_coverblur),
     TopBar(R.string.album_page_group_topbar),
 }
 
@@ -115,6 +116,34 @@ internal enum class AlbumPageOpt(
     BubbleHeight(R.string.album_page_bubble_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 22f, 44f, 1f, 30f, "dp"),
     BubbleText(R.string.album_page_bubble_text, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
     BubbleCorner(R.string.album_page_bubble_corner, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 4f, 22f, 1f, 15f, "dp"),
+
+    // Cover blur (one Haze V2 blur over the bottom of the cover and the background under it)
+    CoverBlurOn(R.string.album_page_coverblur_on, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+    CoverBlurTop(R.string.album_page_coverblur_top, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 1000f, 10f, 300f, "dp"),
+    CoverBlurDown(R.string.album_page_coverblur_down, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 1000f, 10f, 700f, "dp"),
+    CoverBlurAmount(R.string.album_page_coverblur_amount, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 60f, 1f, 30f, "dp"),
+    CoverBlurTint(R.string.album_page_coverblur_tint, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 0f, "%"),
+    CoverBlurNoise(R.string.album_page_coverblur_noise, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 40f, 1f, 0f, "%"),
+    CoverBlurProgressive(R.string.album_page_coverblur_progressive, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+    CoverBlurStart(R.string.album_page_coverblur_start, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 0f, "%"),
+    CoverBlurEnd(R.string.album_page_coverblur_end, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
+    CoverBlurQuality(
+        R.string.album_page_coverblur_quality,
+        AlbumPageGroup.CoverBlur,
+        AlbumPageKind.Choice,
+        0f,
+        3f,
+        1f,
+        0f,
+        choices =
+            listOf(
+                R.string.hbars_quality_high,
+                R.string.hbars_quality_balanced,
+                R.string.hbars_quality_performance,
+                R.string.hbars_quality_custom,
+            ),
+    ),
+    CoverBlurScale(R.string.album_page_coverblur_scale, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 10f, 100f, 1f, 45f, "%"),
 
     // Top bar (appears on scroll)
     TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
