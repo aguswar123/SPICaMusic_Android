@@ -15,6 +15,11 @@ internal object LegacySettingsCleanup {
         "album_page_HazeStrength",
         "album_page_HazeSolid",
         "album_page_HazeTint",
+        "album_page_HazeOn",
+        "album_page_HazeTop",
+        "album_page_HazeDown",
+        "album_page_HazeBlurAmount",
+        "album_page_HazeFade",
     )
 
     suspend fun run(prefs: PreferencesManager) {
