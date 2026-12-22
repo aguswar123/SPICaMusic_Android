@@ -1,0 +1,596 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsBaked.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsBaked.kt
+new file mode 100644
+index 0000000..0ca519c
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsBaked.kt
+@@ -0,0 +1,100 @@
++package me.spica27.spicamusic.addons.library
++
++import android.graphics.Bitmap
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxScope
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.layout.ContentScale
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import me.spica27.spicamusic.addons.thumbnails.AlbumBlurBake
++import me.spica27.spicamusic.addons.thumbnails.AlbumBlurSpec
++import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
++import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
++import me.spica27.spicamusic.artwork.artwork
++import me.spica27.spicamusic.common.entity.Album
++import kotlin.math.roundToInt
++
++/** [image] = the saved card. [loading] = it is on disk and being read. Both off = live blur. */
++internal class AlbumsBake(
++    val image: Bitmap?,
++    val loading: Boolean,
++)
++
++/** null while Thumbnails is off. Also tells the thumbnail builder which settings to use. */
++@Composable
++internal fun rememberAlbumsBlurSpec(style: AlbumsStyle): AlbumBlurSpec? {
++    val cfg by ThumbRuntime.config.collectAsStateWithLifecycle()
++    val metrics = albumsCardMetrics(style)
++    val px = cfg.choice[ThumbGroup.Album]
++    if (!cfg.active || px == null) return null
++    val spec =
++        AlbumBlurSpec(
++            px = px,
++            outside = style.outside,
++            textTop = style.textTop,
++            progressive = style.progressive,
++            radius = (style.blur * px / metrics.twoWidth).roundToInt(),
++            share = (metrics.panel * 1000).roundToInt(),
++        )
++    SideEffect { AlbumBlurBake.current = spec }
++    return spec
++}
++
++@Composable
++internal fun rememberAlbumsBake(
++    album: Album,
++    style: AlbumsStyle,
++): AlbumsBake {
++    val spec = rememberAlbumsBlurSpec(style)
++    val cfg by ThumbRuntime.config.collectAsStateWithLifecycle()
++    val artwork = album.artwork()
++    if (spec == null || artwork == null) return AlbumsBake(null, false)
++    var image by remember(artwork, spec) { mutableStateOf(AlbumBlurBake.cached(spec, artwork)) }
++    var loading by remember(artwork, spec) { mutableStateOf(image == null && AlbumBlurBake.file(spec, artwork).exists()) }
++    LaunchedEffect(artwork, spec, cfg.version) {
++        if (image == null) {
++            image = AlbumBlurBake.loadOrBake(spec, artwork)
++            loading = false
++        }
++    }
++    return AlbumsBake(image, loading)
++}
++
++/** The saved picture, with tint, strip line and text drawn on top. No live blur. */
++@Composable
++internal fun BoxScope.AlbumsBakedContent(
++    album: Album,
++    style: AlbumsStyle,
++    image: Bitmap,
++) {
++    val bitmap = remember(image) { image.asImageBitmap() }
++    Image(
++        bitmap = bitmap,
++        contentDescription = null,
++        contentScale = ContentScale.Crop,
++        modifier = Modifier.fillMaxWidth().aspectRatio(image.width.toFloat() / image.height),
++    )
++    AlbumsPanelFrame(
++        style = style,
++        modifier = Modifier.align(if (style.textTop) Alignment.TopStart else Alignment.BottomStart).fillMaxWidth(),
++        backdrop = {
++            if (!style.progressive) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = style.tint)))
++        },
++    ) {
++        AlbumsCardText(album, style)
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsCardBlur.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsCardBlur.kt
+index 9158bc9..783dcdf 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsCardBlur.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsCardBlur.kt
+@@ -5,6 +5,7 @@ package me.spica27.spicamusic.addons.library
+ import androidx.compose.animation.core.LinearEasing
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.BoxScope
+ import androidx.compose.foundation.layout.aspectRatio
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.height
+@@ -44,6 +45,8 @@ private const val ProgressiveRamp = 0.6f
+ internal class AlbumsCardMetrics(
+     val panel: Float,
+     val textScale: Float,
++    /** Width of a 2 per row card, in dp. */
++    val twoWidth: Float,
+ )
+ 
+ /**
+@@ -58,10 +61,10 @@ internal fun albumsCardMetrics(style: AlbumsStyle): AlbumsCardMetrics {
+     val screen = LocalConfiguration.current.screenWidthDp.dp
+     val twoWidth = (screen - style.padding * 2 - style.gapX) / 2
+     val panel = ((textHeight + style.textPadV * 2) / twoWidth).coerceIn(0.1f, 0.9f)
+-    if (style.columns < 3) return AlbumsCardMetrics(panel, 1f)
++    if (style.columns < 3) return AlbumsCardMetrics(panel, 1f, twoWidth.value)
+     val threeWidth = (screen - style.padding * 2 - style.gapX * 2) / 3
+     // At most 85%, and smaller only when the two lines would not fit the panel.
+-    return AlbumsCardMetrics(panel, minOf(0.85f, threeWidth * panel / textHeight))
++    return AlbumsCardMetrics(panel, minOf(0.85f, threeWidth * panel / textHeight), twoWidth.value)
+ }
+ 
+ /**
+@@ -83,37 +86,55 @@ internal fun AlbumsBlurPanel(
+         remember(style.blur, style.tint, style.progressive, style.textTop, height) {
+             albumsBlurStyle(style, height.toFloat())
+         }
+-    val share = albumsCardMetrics(style).panel
+     // Which edge of the cover copy stays on the panel's edge.
+     val fromTop = if (flipped) !style.textTop else style.textTop
++    AlbumsPanelFrame(
++        style = style,
++        modifier = modifier.onSizeChanged { height = it.height },
++        backdrop = {
++            Box(
++                Modifier
++                    .matchParentSize()
++                    .clipToBounds()
++                    .hazeBlur(
++                        input = HazeInput.Content,
++                        style = blurStyle,
++                        // The lower modes can leave see-through edges.
++                        performanceMode = HazePerformanceMode.Quality,
++                        expandLayerBounds = false,
++                    ),
++            ) {
++                AudioCover(
++                    artwork = album.artwork(),
++                    modifier =
++                        Modifier
++                            .align(if (fromTop) Alignment.TopStart else Alignment.BottomStart)
++                            .fillMaxWidth()
++                            .wrapContentHeight(align = if (fromTop) Alignment.Top else Alignment.Bottom, unbounded = true)
++                            .aspectRatio(1f)
++                            .graphicsLayer { scaleY = if (flipped) -1f else 1f },
++                    thumb = ThumbGroup.Album,
++                )
++            }
++        },
++        content = content,
++    )
++}
++
++/** Panel size, strip line and centered text, shared by the live and the saved card. */
++@Composable
++internal fun AlbumsPanelFrame(
++    style: AlbumsStyle,
++    modifier: Modifier,
++    backdrop: @Composable BoxScope.() -> Unit,
++    content: @Composable () -> Unit,
++) {
++    val share = albumsCardMetrics(style).panel
+     Box(
+-        modifier = modifier.aspectRatio(1f / share).onSizeChanged { height = it.height },
++        modifier = modifier.aspectRatio(1f / share),
+         contentAlignment = Alignment.Center,
+     ) {
+-        Box(
+-            Modifier
+-                .matchParentSize()
+-                .clipToBounds()
+-                .hazeBlur(
+-                    input = HazeInput.Content,
+-                    style = blurStyle,
+-                    // The lower modes can leave see-through edges.
+-                    performanceMode = HazePerformanceMode.Quality,
+-                    expandLayerBounds = false,
+-                ),
+-        ) {
+-            AudioCover(
+-                artwork = album.artwork(),
+-                modifier =
+-                    Modifier
+-                        .align(if (fromTop) Alignment.TopStart else Alignment.BottomStart)
+-                        .fillMaxWidth()
+-                        .wrapContentHeight(align = if (fromTop) Alignment.Top else Alignment.Bottom, unbounded = true)
+-                        .aspectRatio(1f)
+-                        .graphicsLayer { scaleY = if (flipped) -1f else 1f },
+-                thumb = ThumbGroup.Album,
+-            )
+-        }
++        backdrop()
+         // The strip line sits on the edge that faces the picture. Only for the flat blur.
+         if (!style.progressive && style.line > 0.dp) {
+             Box(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
+index d62a2b3..af76163 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
+@@ -1,6 +1,7 @@
+ package me.spica27.spicamusic.addons.library
+ 
+ import androidx.annotation.StringRes
++import androidx.compose.foundation.background
+ import androidx.compose.foundation.border
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+@@ -173,10 +174,24 @@ internal fun AlbumsStyledCard(
+     val shape = RoundedRectangle(style.corner * AlbumCornerRef / style.columns, RoundedCornerStyle.Continuous)
+     // Inside: a square card. Outside: the square cover plus the panel, so the card is taller.
+     val sized = if (style.outside) modifier else modifier.aspectRatio(1f)
++    // With Thumbnails on, the cover and blur come from one saved picture.
++    val bake = rememberAlbumsBake(album, style)
++    val saved = bake.image
++    // Read before the Box, so the placeholder of a loading card has the right height.
++    val panelShare = albumsCardMetrics(style).panel
+     Box(
+         modifier = sized.cardClip(shape, corner).clickHighlight(onClick = onClick),
+     ) {
+-        if (style.outside) {
++        if (saved != null) {
++            AlbumsBakedContent(album, style, saved)
++        } else if (bake.loading) {
++            Box(
++                Modifier
++                    .fillMaxWidth()
++                    .aspectRatio(if (style.outside) 1f / (1f + panelShare) else 1f)
++                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
++            )
++        } else if (style.outside) {
+             // The panel overlaps the cover by 1dp, so no thin line shows where they meet.
+             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
+                 val cover: @Composable () -> Unit = {
+@@ -222,7 +237,7 @@ internal fun AlbumsStyledCard(
+ }
+ 
+ @Composable
+-private fun AlbumsCardText(
++internal fun AlbumsCardText(
+     album: Album,
+     style: AlbumsStyle,
+ ) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/AlbumBlurBake.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/AlbumBlurBake.kt
+new file mode 100644
+index 0000000..fc8fec7
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/AlbumBlurBake.kt
+@@ -0,0 +1,236 @@
++package me.spica27.spicamusic.addons.thumbnails
++
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import android.os.Build
++import android.util.LruCache
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.artwork.MusicArtwork
++import timber.log.Timber
++import java.io.File
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.roundToInt
++import kotlin.math.sqrt
++
++/**
++ * Everything that changes the pixels of a saved album card. Tint, strip line, text, corners
++ * and outline are drawn live, so they are not part of it.
++ * [radius] is the blur in thumbnail pixels, [share] = panel height / width in 1/1000.
++ */
++data class AlbumBlurSpec(
++    val px: Int,
++    val outside: Boolean,
++    val textTop: Boolean,
++    val progressive: Boolean,
++    val radius: Int,
++    val share: Int,
++) {
++    val dirName = "blur_o${if (outside) 1 else 0}t${if (textTop) 1 else 0}p${if (progressive) 1 else 0}_r${radius}_s$share"
++}
++
++/**
++ * One saved picture per album: cover and blurred panel together, used for 2 and 3 per row.
++ * Saved inside the Album thumbnail folder, so changing the size or clearing removes it too.
++ */
++internal object AlbumBlurBake {
++    /** The settings in use, published by the UI for the thumbnail builder. */
++    @Volatile
++    var current: AlbumBlurSpec? = null
++
++    private val lock = Mutex()
++    private val cache =
++        object : LruCache<String, Bitmap>((Runtime.getRuntime().maxMemory() / 8).toInt()) {
++            override fun sizeOf(
++                key: String,
++                value: Bitmap,
++            ): Int = value.byteCount
++        }
++
++    fun file(
++        spec: AlbumBlurSpec,
++        artwork: MusicArtwork,
++    ) = File(File(ThumbStore.dir(ThumbGroup.Album, spec.px), spec.dirName), "${artwork.mediaStoreId}_${artwork.size}.webp")
++
++    private fun key(
++        spec: AlbumBlurSpec,
++        artwork: MusicArtwork,
++    ) = "${spec.px}_${spec.dirName}:${artwork.mediaStoreId}_${artwork.size}"
++
++    fun cached(
++        spec: AlbumBlurSpec,
++        artwork: MusicArtwork,
++    ): Bitmap? = cache.get(key(spec, artwork))
++
++    fun evict() = cache.evictAll()
++
++    /** Bytes of the saved cards of one thumbnail size. */
++    fun bytes(px: Int): Long =
++        ThumbStore
++            .dir(ThumbGroup.Album, px)
++            .listFiles()
++            ?.filter { it.isDirectory }
++            ?.sumOf { dir -> dir.listFiles()?.sumOf { it.length() } ?: 0L } ?: 0L
++
++    /** null = the plain thumbnail is not saved yet, so the card keeps the live blur. */
++    suspend fun loadOrBake(
++        spec: AlbumBlurSpec,
++        artwork: MusicArtwork,
++    ): Bitmap? =
++        withContext(Dispatchers.IO) {
++            cached(spec, artwork) ?: lock.withLock {
++                ensureActive()
++                try {
++                    val target = file(spec, artwork)
++                    val saved = if (target.exists()) BitmapFactory.decodeFile(target.path) else null
++                    val result = saved ?: bake(spec, artwork, target)
++                    if (result != null) cache.put(key(spec, artwork), result)
++                    result
++                } catch (e: Exception) {
++                    Timber.w(e, "Blur thumbnail failed: %s", artwork)
++                    null
++                }
++            }
++        }
++
++    private fun bake(
++        spec: AlbumBlurSpec,
++        artwork: MusicArtwork,
++        target: File,
++    ): Bitmap? {
++        val plain = ThumbStore.file(ThumbGroup.Album, spec.px, artwork)
++        if (!plain.exists() || plain.length() == 0L) return null
++        val decoded = BitmapFactory.decodeFile(plain.path) ?: return null
++        val size = spec.px
++        val square = Bitmap.createScaledBitmap(decoded, size, size, true)
++        val src = IntArray(size * size)
++        square.getPixels(src, 0, size, 0, 0, size, size)
++
++        val panelH = (size * spec.share / 1000f).roundToInt().coerceIn(1, size)
++        val panel = IntArray(size * panelH)
++        for (y in 0 until panelH) {
++            val from =
++                when {
++                    // Outside: mirrored at the edge that touches the cover.
++                    spec.outside && spec.textTop -> panelH - 1 - y
++                    spec.outside -> size - 1 - y
++                    spec.textTop -> y
++                    else -> size - panelH + y
++                }
++            src.copyInto(panel, y * size, from * size, (from + 1) * size)
++        }
++        val soft = blurPanel(spec, panel, size, panelH)
++
++        val height = if (spec.outside) size + panelH else size
++        val out = Bitmap.createBitmap(size, height, Bitmap.Config.ARGB_8888)
++        val coverY = if (spec.outside && spec.textTop) panelH else 0
++        val panelY = if (spec.textTop) 0 else height - panelH
++        out.setPixels(src, 0, size, 0, coverY, size, size)
++        out.setPixels(soft, 0, size, 0, panelY, size, panelH)
++
++        // First card of new settings: drop the cards of the old settings.
++        val folder = target.parentFile
++        if (folder != null && !folder.exists()) {
++            folder.parentFile
++                ?.listFiles()
++                ?.filter { it.isDirectory && it.name.startsWith("blur_") }
++                ?.forEach { it.deleteRecursively() }
++            folder.mkdirs()
++        }
++        val tmp = File(folder, target.name + ".tmp")
++        @Suppress("DEPRECATION")
++        val format = if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP
++        tmp.outputStream().use { out.compress(format, 90, it) }
++        tmp.renameTo(target)
++        return out
++    }
++
++    private fun blurPanel(
++        spec: AlbumBlurSpec,
++        panel: IntArray,
++        width: Int,
++        height: Int,
++    ): IntArray {
++        // Same radius to sigma rule as Android's own blur, so it looks like the live one.
++        val sigma = if (spec.radius > 0) 0.57735f * spec.radius + 0.5f else 0f
++        if (!spec.progressive) return blur(panel, width, height, sigma)
++
++        // Progressive: the blur strength grows row by row from the edge that faces the cover.
++        val steps = 8
++        val levels = Array(steps + 1) { blur(panel, width, height, sigma * it / steps) }
++        val out = IntArray(panel.size)
++        for (y in 0 until height) {
++            val distance = if (spec.textTop) height - 1 - y else y
++            val t = (distance / (height * 0.6f)).coerceIn(0f, 1f) * steps
++            val low = t.toInt().coerceAtMost(steps)
++            val high = min(low + 1, steps)
++            val f = ((t - low) * 256).toInt()
++            for (i in y * width until (y + 1) * width) {
++                val a = levels[low][i]
++                val b = levels[high][i]
++                var color = 0xFF shl 24
++                for (shift in intArrayOf(16, 8, 0)) {
++                    val from = a shr shift and 255
++                    val to = b shr shift and 255
++                    color = color or ((from + (to - from) * f / 256) shl shift)
++                }
++                out[i] = color
++            }
++        }
++        return out
++    }
++
++    /** Three box passes, close to a Gaussian blur. Edge pixels are repeated, so edges stay solid. */
++    private fun blur(
++        src: IntArray,
++        width: Int,
++        height: Int,
++        sigma: Float,
++    ): IntArray {
++        val radius = ((sqrt(4f * sigma * sigma + 1f) - 1f) / 2f).roundToInt()
++        val a = src.copyOf()
++        if (radius < 1) return a
++        val b = IntArray(src.size)
++        repeat(3) {
++            boxPass(a, b, lines = height, length = width, lineStep = width, step = 1, radius = radius)
++            boxPass(b, a, lines = width, length = height, lineStep = 1, step = width, radius = radius)
++        }
++        return a
++    }
++
++    private fun boxPass(
++        from: IntArray,
++        to: IntArray,
++        lines: Int,
++        length: Int,
++        lineStep: Int,
++        step: Int,
++        radius: Int,
++    ) {
++        val window = radius * 2 + 1
++        for (line in 0 until lines) {
++            val start = line * lineStep
++            var red = 0
++            var green = 0
++            var blue = 0
++            for (i in -radius..radius) {
++                val p = from[start + i.coerceIn(0, length - 1) * step]
++                red += p shr 16 and 255
++                green += p shr 8 and 255
++                blue += p and 255
++            }
++            for (i in 0 until length) {
++                to[start + i * step] = (0xFF shl 24) or ((red / window) shl 16) or ((green / window) shl 8) or (blue / window)
++                val add = from[start + min(i + radius + 1, length - 1) * step]
++                val drop = from[start + max(i - radius, 0) * step]
++                red += (add shr 16 and 255) - (drop shr 16 and 255)
++                green += (add shr 8 and 255) - (drop shr 8 and 255)
++                blue += (add and 255) - (drop and 255)
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt
+index 3636685..cfc3bfb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbRuntime.kt
+@@ -139,6 +139,7 @@ internal object ThumbSource {
+                 bytes += f.length()
+             }
+         }
++        if (group == ThumbGroup.Album) bytes += AlbumBlurBake.bytes(px)
+         return ThumbStats(done, items.size, bytes)
+     }
+ }
+@@ -179,11 +180,11 @@ object ThumbBuilder {
+     private suspend fun runGroup(group: ThumbGroup) {
+         val px = ThumbRuntime.px(group)
+         try {
+-            val missing = ThumbSource.items(group).filter { !ThumbStore.file(group, px, it).exists() }
+-            if (missing.isEmpty()) return
++            val items = ThumbSource.items(group)
++            val missing = items.filter { !ThumbStore.file(group, px, it).exists() }
+             val total = missing.size
+             val count = AtomicInteger(0)
+-            _progress.update { it + (group to GroupProgress(true, 0, total)) }
++            if (total > 0) _progress.update { it + (group to GroupProgress(true, 0, total)) }
+             val fetcher = ArtworkLoader.musicFetcher
+             val gate = Semaphore(2)
+             coroutineScope {
+@@ -205,6 +206,15 @@ object ThumbBuilder {
+                         }
+                     }.awaitAll()
+             }
++            // Album cards with the blur built in, after the plain thumbnails they are made from.
++            val spec = AlbumBlurBake.current
++            if (group == ThumbGroup.Album && spec != null && spec.px == px) {
++                val todo = items.filter { !AlbumBlurBake.file(spec, it).exists() }
++                todo.forEachIndexed { index, artwork ->
++                    _progress.update { it + (group to GroupProgress(true, index, todo.size)) }
++                    AlbumBlurBake.loadOrBake(spec, artwork)
++                }
++            }
+         } finally {
+             _progress.update { it - group }
+             ThumbRuntime.bump()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbStore.kt
+index 445d66d..5cee96c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbStore.kt
+@@ -93,6 +93,7 @@ internal object ThumbStore {
+             if (d.name.startsWith(group.id + "_") && d.name != "${group.id}_$keepPx") d.deleteRecursively()
+         }
+         cache.evictAll()
++        AlbumBlurBake.evict()
+     }
+ 
+     /** Saved files of groups that no longer exist (the old Album 3 row group). */
+@@ -108,6 +109,7 @@ internal object ThumbStore {
+             if (group == null || d.name.startsWith(group.id + "_")) d.deleteRecursively()
+         }
+         cache.evictAll()
++        AlbumBlurBake.evict()
+     }
+ 
+     /** Crop to a square, scale down to [px] and save as WebP. null = not a readable image. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsScene.kt
+index 51a21a1..101befa 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/thumbnails/ThumbnailsScene.kt
+@@ -37,6 +37,8 @@ import me.spica27.spicamusic.ui.about.AboutItemDivider
+ import me.spica27.spicamusic.ui.about.AboutRow
+ import me.spica27.spicamusic.ui.about.AboutScaffold
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.addons.library.rememberAlbumsBlurSpec
++import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import me.spica27.spicamusic.ui.navigation.ThumbnailsRoute
+ import org.koin.compose.koinInject
+@@ -68,6 +70,8 @@ fun ThumbnailsScreen() {
+     val auto by autoFlow.collectAsStateWithLifecycle(initialValue = true)
+     var stats by remember { mutableStateOf<Map<ThumbGroup, ThumbStats>>(emptyMap()) }
+     val busyGroups = progress.filterValues { it.busy }.keys
++    // Tells the builder the current Album view blur, so Build saves the cards with it.
++    rememberAlbumsStyle()?.let { rememberAlbumsBlurSpec(it) }
+ 
+     // Counts are re-read when a size changes or a build / clear finishes.
+     LaunchedEffect(cfg.choice, cfg.version, busyGroups) {
