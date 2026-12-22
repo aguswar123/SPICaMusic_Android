@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -17,11 +18,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.text.font.FontWeight
@@ -31,7 +37,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
-import me.spica27.spicamusic.artwork.MusicArtwork
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.ui.albumdetail.AlbumDetailScreen
@@ -45,41 +50,31 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
 
+private val LIST_GAP = 16.dp
+
 /**
- * The head of the page, one list item (as the cover is in the AETHER album page): the cover (6:7, a bit taller than square) is
- * always its full height, and the title block sits on top of it at [titleOffset] from the cover's
- * bottom edge (negative values pull the title block up over the cover). The cover scrolls with the
- * page, is never hidden, and the stock overscroll stretches it together with the list.
+ * The head of the page, one list item: room for the cover (drawn behind the list by
+ * [AlbumCoverArt]), with the title block at [titleOffset] from the cover's bottom edge (negative
+ * values pull the title block up over the cover).
  * The "On cover" bubbles (if any) sit 10dp above the title block.
- * The optional cover blur is a still picture from [AlbumCoverBlur.top] to [AlbumCoverBlur.down],
- * measured from the top of the cover. It may reach below the head, behind the song list: the list is
- * drawn above it, so only the cover and the background are blurred.
  */
 @Composable
 private fun AlbumPageHead(
     titleOffset: Dp,
-    cover: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
     showOnCover: Boolean,
     onCover: @Composable () -> Unit,
     header: @Composable () -> Unit,
-    blur: AlbumCoverBlur? = null,
-    artwork: MusicArtwork? = null,
-    motion: AlbumCoverMotion? = null,
-    scrolled: () -> Float = { 0f },
 ) {
     Layout(
+        modifier = modifier,
         content = {
-            Box(Modifier.layoutId("art")) { AlbumCoverArt(artwork, blur, motion, scrolled, cover) }
             if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
             Box(Modifier.layoutId("header")) { header() }
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val coverHeight = (width * COVER_RATIO).roundToInt()
-        val artHeight = albumCoverArtHeight(coverHeight, blur?.down?.dp?.roundToPx() ?: 0)
-        val artPlaceable =
-            measurables.first { it.layoutId == "art" }
-                .measure(Constraints.fixed(width, artHeight))
         val headerPlaceable =
             measurables.first { it.layoutId == "header" }
                 .measure(Constraints(minWidth = width, maxWidth = width))
@@ -90,7 +85,6 @@ private fun AlbumPageHead(
         val height = maxOf(coverHeight, headerY + headerPlaceable.height)
 
         layout(width, height) {
-            artPlaceable.place(0, 0)
             onCoverPlaceable?.place(
                 (width - onCoverPlaceable.width) / 2,
                 headerY - 10.dp.roundToPx() - onCoverPlaceable.height,
@@ -151,43 +145,49 @@ fun AlbumPageScreen(album: Album) {
             else -> TextAlign.Center
         }
 
-    // Keeps the items round the screen made (as the AETHER album page does), so the cover is not
-    // made again while you scroll near it.
+    // Keeps the items round the screen made (as the AETHER album page does).
     val listState =
         rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 1200.dp, behind = 1200.dp))
     val coverBlur = rememberAlbumCoverBlur(v)
     val coverMotion = rememberAlbumCoverMotion(v)
-    // Pixels the head has scrolled. Far past it once the head is gone.
-    val headScrolled =
-        remember(listState) {
+    // Saved, so the cover is placed right when you come back to a scrolled page.
+    var headHeight by rememberSaveable { mutableIntStateOf(0) }
+    var rowHeight by rememberSaveable { mutableIntStateOf(0) }
+    val gapPx = with(LocalDensity.current) { LIST_GAP.toPx() }
+    // How far the page has scrolled: the head, then the gap, then song rows of one height.
+    val scrolled =
+        remember(listState, gapPx, songs.size) {
             {
-                if (listState.firstVisibleItemIndex == 0) {
-                    listState.firstVisibleItemScrollOffset.toFloat()
-                } else {
-                    1_000_000f
-                }
+                val index = listState.firstVisibleItemIndex
+                val before =
+                    when (index) {
+                        0 -> 0f
+                        1 -> headHeight.toFloat()
+                        else -> headHeight + gapPx + (index - 2).coerceAtMost(songs.size) * rowHeight
+                    }
+                before + listState.firstVisibleItemScrollOffset
             }
         }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        // The cover and its blur, behind the list.
+        Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+            AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
+                AlbumPageInstantCover(coverArtwork)
+            }
+        }
         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
-        // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
+        // Android 12+). The cover is behind the list, so it does not stretch.
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(0.dp),
         ) {
-            // The head: cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
+            // The head: room for the cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
             // position slider moves the title block (and so everything below it) from the cover's bottom.
             item(key = "head", contentType = "head") {
                 AlbumPageHead(
+                    modifier = Modifier.onSizeChanged { headHeight = it.height },
                     titleOffset = titleY.dp,
-                    blur = coverBlur,
-                    artwork = coverArtwork,
-                    motion = coverMotion,
-                    scrolled = headScrolled,
-                    cover = {
-                        AlbumPageInstantCover(coverArtwork)
-                    },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
                     onCover = {
                         AlbumPageBubbles(
@@ -250,7 +250,7 @@ fun AlbumPageScreen(album: Album) {
                 )
             }
             item(key = "list_gap", contentType = "gap") {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(LIST_GAP))
             }
             items(
                 count = songs.size,
@@ -266,6 +266,9 @@ fun AlbumPageScreen(album: Album) {
                     style = songsStyle,
                     onClick = { viewModel.playSongInList(song) },
                     onMore = { backStack.add(SongMenuRoute(song)) },
+                    // The last row has no divider, so it is not the one measured.
+                    modifier =
+                        if (index == songs.lastIndex) Modifier else Modifier.onSizeChanged { rowHeight = it.height },
                 )
             }
             albumPageMoreFrom(

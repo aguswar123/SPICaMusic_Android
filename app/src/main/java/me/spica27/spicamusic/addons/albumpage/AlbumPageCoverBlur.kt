@@ -27,11 +27,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.thumbnails.AlbumBlurBake
+import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
 import me.spica27.spicamusic.artwork.ArtworkLoader
 import me.spica27.spicamusic.artwork.MusicArtwork
 import timber.log.Timber
@@ -91,7 +94,10 @@ internal fun AlbumCoverBlurBand(
     val resources = LocalContext.current.resources
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val widthPx = constraints.maxWidth
-        val key = CoverBlurKey(artwork?.toString().orEmpty(), blur, background, widthPx, density)
+        val config by ThumbRuntime.config.collectAsStateWithLifecycle()
+        // 0 = saved pictures are off, so the original is the only source.
+        val savedPx = if (config.active) config.choice[ThumbGroup.CoverAlbum] ?: 0 else 0
+        val key = CoverBlurKey(artwork?.toString().orEmpty(), blur, background, widthPx, density, savedPx)
         var image by remember(key) { mutableStateOf(CoverBlurBaker.cached(key)) }
         val fade = remember(key) { Animatable(if (image != null) 1f else 0f) }
         LaunchedEffect(key) {
@@ -115,6 +121,7 @@ private data class CoverBlurKey(
     val background: Int,
     val widthPx: Int,
     val density: Float,
+    val savedPx: Int,
 )
 
 private object CoverBlurBaker {
@@ -141,12 +148,20 @@ private object CoverBlurBaker {
         if (key.widthPx <= 0) return null
         return withContext(Dispatchers.Default) {
             try {
-                val bytes =
-                    if (artwork == null || artwork.isEmpty) null else ArtworkLoader.musicFetcher?.loadArtworkBytes(artwork)
+                val picture =
+                    when {
+                        artwork == null || artwork.isEmpty -> null
+                        key.savedPx > 0 -> {
+                            // No saved picture could be made: no blur, rather than the original.
+                            val file = AlbumPageSavedCover.get(artwork, key.savedPx) ?: return@withContext null
+                            if (file.length() > 0L) decode(file.readBytes()) else null
+                        }
+                        else -> ArtworkLoader.musicFetcher?.loadArtworkBytes(artwork)?.let { decode(it) }
+                    }
                 ensureActive()
                 // No cover of its own: blur the default cover, as it is what the page shows.
                 val source =
-                    bytes?.let { decode(it) }
+                    picture
                         ?: BitmapFactory.decodeResource(resources, R.drawable.default_cover)
                         ?: return@withContext null
                 render(key, source).also {

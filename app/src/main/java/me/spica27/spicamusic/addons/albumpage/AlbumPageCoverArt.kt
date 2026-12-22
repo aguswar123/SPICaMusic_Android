@@ -52,6 +52,10 @@ private const val ZOOM_ORIGIN_Y = 0.35f
 // The bottom fade comes in over this first share of the cover height, so the page at rest is unchanged.
 private const val FADE_IN_BY = 0.1f
 
+// In pixels, at the bottom edge of the fade.
+private const val EDGE_SOLID = 3f
+private const val EDGE_OVER = 2f
+
 /** Cover height divided by its width: the cover is 7/6 as tall as it is wide. */
 internal const val COVER_RATIO = 7f / 6f
 
@@ -62,9 +66,10 @@ internal fun albumCoverArtHeight(
 ): Int = maxOf(coverHeight, blurDown)
 
 /**
- * The cover and its still bottom blur as one picture. With [motion], scrolling zooms it, moves it
- * slower than the list and blurs it live (Android 12 and up). [scrolled] is how far the page head
- * has scrolled, in pixels; it is only read while drawing, so scrolling does not recompose.
+ * The cover and its still bottom blur as one picture, drawn behind the song list. It is not a list
+ * item, so it moves itself with the scroll. With [motion], scrolling also zooms it, moves it slower
+ * than the list and blurs it live (Android 12 and up). [scrolled] is how far the page has scrolled,
+ * in pixels; it is only read while drawing, so scrolling does not recompose.
  * Once the picture is off screen it stays set up but is not drawn, so it costs no blur work.
  */
 @Composable
@@ -80,12 +85,15 @@ internal fun AlbumCoverArt(
     val moving =
         if (motion == null) {
             Modifier
+                .graphicsLayer { translationY = -scrolled() }
+                .drawWithContent { if (size.height - scrolled() > 0f) drawContent() }
         } else {
             Modifier
                 .graphicsLayer {
                     val coverHeight = size.width * COVER_RATIO
-                    translationY = min(scrolled(), coverHeight) * motion.parallax
-                    clip = true
+                    val y = scrolled()
+                    // Whole pixels, so the bottom edge never lands between two screen pixels.
+                    translationY = (min(y, coverHeight) * motion.parallax).roundToInt() - y
                 }.drawWithContent {
                     val y = scrolled()
                     val coverHeight = size.width * COVER_RATIO
@@ -97,16 +105,19 @@ internal fun AlbumCoverArt(
                         val strength = (y / (coverHeight * FADE_IN_BY)).coerceIn(0f, 1f)
                         if (fadeHeight > 0f && strength > 0f) {
                             val top = size.height - fadeHeight
+                            // Solid a few pixels before the edge and a little past it, so no cover
+                            // colour can show as a thin line.
+                            val solidFrom = size.height - EDGE_SOLID
                             drawRect(
                                 brush =
                                     Brush.verticalGradient(
                                         0f to Color.Transparent,
                                         1f to background,
                                         startY = top,
-                                        endY = size.height,
+                                        endY = solidFrom,
                                     ),
                                 topLeft = Offset(0f, top),
-                                size = Size(size.width, fadeHeight),
+                                size = Size(size.width, size.height + EDGE_OVER - top),
                                 alpha = strength,
                             )
                         }

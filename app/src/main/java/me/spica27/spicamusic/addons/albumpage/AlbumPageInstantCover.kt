@@ -11,6 +11,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,7 +42,7 @@ private const val FADE_MS = 220
 
 /**
  * The album page cover: the saved album thumbnail is on screen from the first frame, and the saved
- * "Cover Album" picture (or, when it is not built, the full original) fades in over it.
+ * "Cover Album" picture fades in over it. The original is only drawn while saved pictures are off.
  */
 @Composable
 internal fun AlbumPageInstantCover(artwork: MusicArtwork?) {
@@ -75,18 +76,10 @@ internal fun AlbumPageInstantCover(artwork: MusicArtwork?) {
                 contentScale = ContentScale.Crop,
             )
         }
-        // The saved "Cover Album" picture, when built, replaces reading the original cover.
+        // With saved pictures on, the original cover is never drawn: only the saved "Cover Album"
+        // picture, over the small thumbnail until it is ready.
         val coverPx = if (config.active) config.choice[ThumbGroup.CoverAlbum] else null
-        val saved =
-            remember(artwork, coverPx, config.version) {
-                coverPx
-                    ?.let { ThumbStore.file(ThumbGroup.CoverAlbum, it, artwork) }
-                    ?.takeIf { it.length() > 0L }
-            }
-        var broken by remember(saved) { mutableStateOf(false) }
-        if (saved != null && !broken) {
-            SavedCover(saved, onBroken = { broken = true })
-        } else {
+        if (coverPx == null) {
             LandscapistImage(
                 imageModel = { artwork },
                 modifier = Modifier.fillMaxSize(),
@@ -94,6 +87,32 @@ internal fun AlbumPageInstantCover(artwork: MusicArtwork?) {
                 component = rememberImageComponent { +CrossfadePlugin(duration = FADE_MS) },
                 failure = { if (thumbnail == null) DefaultMusicCover() },
             )
+            return@Box
+        }
+        var saved by remember(artwork, coverPx, config.version) {
+            mutableStateOf(AlbumPageSavedCover.peek(artwork, coverPx))
+        }
+        var tries by remember(artwork, coverPx, config.version) { mutableIntStateOf(0) }
+        var failed by remember(artwork, coverPx, config.version) { mutableStateOf(false) }
+        LaunchedEffect(artwork, coverPx, config.version, tries) {
+            if (saved == null) {
+                saved = AlbumPageSavedCover.get(artwork, coverPx)
+                failed = saved == null
+            }
+        }
+        val file = saved
+        if (file != null && file.length() > 0L) {
+            SavedCover(
+                file,
+                onBroken = {
+                    // A damaged file is made again, once.
+                    file.delete()
+                    saved = null
+                    if (tries == 0) tries = 1 else failed = true
+                },
+            )
+        } else if (file != null || (failed && thumbnail == null)) {
+            DefaultMusicCover()
         }
     }
 }
