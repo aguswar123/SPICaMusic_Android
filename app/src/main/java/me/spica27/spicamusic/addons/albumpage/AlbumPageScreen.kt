@@ -40,7 +40,6 @@ import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.SongMenuRoute
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
-import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.artistDisplay
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -187,10 +186,7 @@ fun AlbumPageScreen(album: Album) {
                     motion = coverMotion,
                     scrolled = headScrolled,
                     cover = {
-                        AudioCover(
-                            artwork = coverArtwork,
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                        AlbumPageInstantCover(coverArtwork)
                     },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
                     onCover = {
