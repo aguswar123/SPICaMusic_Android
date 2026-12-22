@@ -59,6 +59,4 @@
   <string name="album_page_coverblur_progressive">Progressive blur</string>
   <string name="album_page_coverblur_start">Full blur up to (% from the bottom edge)</string>
   <string name="album_page_coverblur_end">No blur from (% from the bottom edge)</string>
-  <string name="album_page_coverblur_quality">Cover blur quality</string>
-  <string name="album_page_coverblur_scale">Cover blur resolution (used by Custom)</string>
 </resources>

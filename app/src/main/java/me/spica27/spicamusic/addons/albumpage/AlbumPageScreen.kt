@@ -16,12 +16,10 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
@@ -34,6 +32,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
+import me.spica27.spicamusic.artwork.MusicArtwork
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.ui.albumdetail.AlbumDetailScreen
@@ -46,10 +45,6 @@ import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.artistDisplay
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import dev.chrisbanes.haze.ExperimentalHazeApi
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.roundToInt
 
 /**
@@ -58,10 +53,9 @@ import kotlin.math.roundToInt
  * bottom edge (negative values pull the title block up over the cover). The cover scrolls with the
  * page, is never hidden, and the stock overscroll stretches it together with the list.
  * The "On cover" bubbles (if any) sit 10dp above the title block.
- * The optional cover blur (Haze V2) is a layer from [AlbumCoverBlur.top] to [AlbumCoverBlur.down],
+ * The optional cover blur is a still picture from [AlbumCoverBlur.top] to [AlbumCoverBlur.down],
  * measured from the top of the cover. It may reach below the head, behind the song list: the list is
- * drawn above it, so only the cover and the background are blurred. The page background under the
- * cover is a Haze source too, so the cover is blurred into the background.
+ * drawn above it, so only the cover and the background are blurred.
  */
 @Composable
 private fun AlbumPageHead(
@@ -71,14 +65,13 @@ private fun AlbumPageHead(
     onCover: @Composable () -> Unit,
     header: @Composable () -> Unit,
     blur: AlbumCoverBlur? = null,
-    hazeState: HazeState? = null,
+    artwork: MusicArtwork? = null,
 ) {
     Layout(
         content = {
             Box(Modifier.layoutId("cover")) { cover() }
-            if (blur != null && hazeState != null) {
-                Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(hazeState) }
-                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(hazeState, blur) }
+            if (blur != null) {
+                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(artwork, blur) }
             }
             if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
             Box(Modifier.layoutId("header")) { header() }
@@ -98,20 +91,12 @@ private fun AlbumPageHead(
         val headerY = (coverHeight + titleOffset.roundToPx()).coerceAtLeast(0)
         val height = maxOf(coverHeight, headerY + headerPlaceable.height)
 
-        // Blur layers. They may reach below the head (over the song list); they are only drawn there.
-        var fillPlaceable: Placeable? = null
+        // The blur may reach below the head (over the song list); it is only drawn there.
         var blurPlaceable: Placeable? = null
         var blurTop = 0
-        if (blur != null && hazeState != null) {
-            val downPx = blur.down.roundToPx()
-            val fillHeight = (downPx - coverHeight).coerceAtLeast(0)
-            if (fillHeight > 0) {
-                fillPlaceable =
-                    measurables.firstOrNull { it.layoutId == "fill" }
-                        ?.measure(Constraints.fixed(width, fillHeight))
-            }
-            blurTop = blur.top.roundToPx().coerceAtLeast(0)
-            val blurHeight = (downPx - blurTop).coerceAtLeast(0)
+        if (blur != null) {
+            blurTop = blur.top.dp.roundToPx()
+            val blurHeight = (blur.down.dp.roundToPx() - blurTop).coerceAtLeast(0)
             if (blurHeight > 0) {
                 blurPlaceable =
                     measurables.firstOrNull { it.layoutId == "blur" }
@@ -120,7 +105,6 @@ private fun AlbumPageHead(
         }
         layout(width, height) {
             coverPlaceable.place(0, 0)
-            fillPlaceable?.place(0, coverHeight)
             blurPlaceable?.place(0, blurTop)
             onCoverPlaceable?.place(
                 (width - onCoverPlaceable.width) / 2,
@@ -145,7 +129,7 @@ fun AlbumPageOrOriginal(album: Album) {
  * the song list and More from artist.
  * The song list uses the Songs view settings and More from artist uses the Albums view settings.
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalHazeApi::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun AlbumPageScreen(album: Album) {
     val backStack = LocalBackStack.current
@@ -186,14 +170,7 @@ fun AlbumPageScreen(album: Album) {
     // made again while you scroll near it.
     val listState =
         rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 1200.dp, behind = 1200.dp))
-    val hazeState = rememberHazeState()
     val coverBlur = rememberAlbumCoverBlur(v)
-    // Once the cover blur has scrolled completely out of view it is not drawn at all.
-    val blurDownPx = with(LocalDensity.current) { (coverBlur?.down ?: 0.dp).toPx() }
-    val coverBlurVisible by remember(listState, blurDownPx) {
-        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < blurDownPx }
-    }
-    val activeBlur = if (coverBlurVisible) coverBlur else null
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
@@ -207,15 +184,12 @@ fun AlbumPageScreen(album: Album) {
             item(key = "head", contentType = "head") {
                 AlbumPageHead(
                     titleOffset = titleY.dp,
-                    blur = activeBlur,
-                    hazeState = hazeState,
+                    blur = coverBlur,
+                    artwork = coverArtwork,
                     cover = {
                         AudioCover(
                             artwork = coverArtwork,
-                            modifier =
-                                Modifier
-                                    .fillMaxSize()
-                                    .then(if (activeBlur != null) Modifier.hazeSource(hazeState) else Modifier),
+                            modifier = Modifier.fillMaxSize(),
                         )
                     },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,

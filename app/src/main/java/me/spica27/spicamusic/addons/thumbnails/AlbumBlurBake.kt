@@ -185,7 +185,7 @@ internal object AlbumBlurBake {
     }
 
     /** Three box passes, close to a Gaussian blur. Edge pixels are repeated, so edges stay solid. */
-    private fun blur(
+    internal fun blur(
         src: IntArray,
         width: Int,
         height: Int,
