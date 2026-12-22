@@ -134,7 +134,7 @@ internal enum class AlbumPageOpt(
         0f,
         3f,
         1f,
-        0f,
+        3f,
         choices =
             listOf(
                 R.string.hbars_quality_high,
@@ -143,7 +143,7 @@ internal enum class AlbumPageOpt(
                 R.string.hbars_quality_custom,
             ),
     ),
-    CoverBlurScale(R.string.album_page_coverblur_scale, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 10f, 100f, 1f, 45f, "%"),
+    CoverBlurScale(R.string.album_page_coverblur_scale, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 10f, 100f, 1f, 40f, "%"),
 
     // Top bar (appears on scroll)
     TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
@@ -162,7 +162,7 @@ internal enum class AlbumPageOpt(
         0f,
         3f,
         1f,
-        0f,
+        3f,
         choices =
             listOf(
                 R.string.hbars_quality_high,
@@ -171,7 +171,7 @@ internal enum class AlbumPageOpt(
                 R.string.hbars_quality_custom,
             ),
     ),
-    TopBarScale(R.string.album_page_topbar_scale, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 10f, 100f, 1f, 45f, "%"),
+    TopBarScale(R.string.album_page_topbar_scale, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 10f, 100f, 1f, 40f, "%"),
     TopBarTitleSize(R.string.album_page_topbar_title_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 12f, 24f, 1f, 16f, "sp"),
     TopBarArtistSize(R.string.album_page_topbar_artist_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
     TopBarShowArtist(R.string.album_page_topbar_show_artist, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),

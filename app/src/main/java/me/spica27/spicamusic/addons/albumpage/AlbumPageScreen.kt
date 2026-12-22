@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
@@ -75,13 +76,14 @@ private fun AlbumPageHead(
     header: @Composable () -> Unit,
     blur: AlbumCoverBlur? = null,
     blurState: HazeState? = null,
+    barState: HazeState? = null,
 ) {
     Layout(
         content = {
             Box(Modifier.layoutId("cover")) { cover() }
             if (blur != null && blurState != null) {
                 Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(blurState) }
-                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(blurState, blur) }
+                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(blurState, blur, barState) }
             }
             if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
             Box(Modifier.layoutId("header")) { header() }
@@ -215,6 +217,14 @@ fun AlbumPageScreen(album: Album) {
             animationSpec = spring(dampingRatio = if (collapsed) 0.62f else 0.9f, stiffness = 360f),
         )
     }
+    // As Mochy's glass root: the page is only recorded for the top bar's blur while the bar is showing.
+    val sourceOn by remember(topBarOn) { derivedStateOf { topBarOn && morph.value > 0.001f } }
+    // Once the cover blur has scrolled completely out of view it is not drawn at all.
+    val blurDownPx = with(LocalDensity.current) { (coverBlur?.down ?: 0.dp).toPx() }
+    val coverBlurVisible by remember(listState, blurDownPx) {
+        derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < blurDownPx }
+    }
+    val activeBlur = if (coverBlurVisible) coverBlur else null
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
@@ -226,7 +236,7 @@ fun AlbumPageScreen(album: Album) {
                 Modifier
                     .fillMaxSize()
                     .then(
-                        if (topBarOn) {
+                        if (sourceOn) {
                             Modifier.hazeSource(hazeState).background(MaterialTheme.colorScheme.background)
                         } else {
                             Modifier
@@ -239,15 +249,16 @@ fun AlbumPageScreen(album: Album) {
             item(key = "head", contentType = "head") {
                 AlbumPageHead(
                     titleOffset = titleY.dp,
-                    blur = coverBlur,
+                    blur = activeBlur,
                     blurState = coverHazeState,
+                    barState = if (sourceOn) hazeState else null,
                     cover = {
                         AudioCover(
                             artwork = coverArtwork,
                             modifier =
                                 Modifier
                                     .fillMaxSize()
-                                    .then(if (coverBlur != null) Modifier.hazeSource(coverHazeState) else Modifier),
+                                    .then(if (activeBlur != null) Modifier.hazeSource(coverHazeState) else Modifier),
                         )
                     },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
