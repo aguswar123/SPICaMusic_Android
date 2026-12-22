@@ -52,8 +52,8 @@ private const val ZOOM_ORIGIN_Y = 0.35f
 // The bottom fade comes in over this first share of the cover height, so the page at rest is unchanged.
 private const val FADE_IN_BY = 0.1f
 
-/** Cover height divided by its width: the cover is 7:6 (width:height). */
-internal const val COVER_RATIO = 6f / 7f
+/** Cover height divided by its width: the cover is 7/6 as tall as it is wide. */
+internal const val COVER_RATIO = 7f / 6f
 
 /** Height of the cover together with its bottom blur, which may end below the cover. */
 internal fun albumCoverArtHeight(

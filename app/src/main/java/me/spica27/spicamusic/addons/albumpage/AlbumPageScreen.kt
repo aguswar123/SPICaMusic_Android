@@ -46,7 +46,7 @@ import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
 
 /**
- * The head of the page, one list item (as the cover is in the AETHER album page): the cover (7:6) is
+ * The head of the page, one list item (as the cover is in the AETHER album page): the cover (6:7, a bit taller than square) is
  * always its full height, and the title block sits on top of it at [titleOffset] from the cover's
  * bottom edge (negative values pull the title block up over the cover). The cover scrolls with the
  * page, is never hidden, and the stock overscroll stretches it together with the list.
