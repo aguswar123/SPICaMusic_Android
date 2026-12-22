@@ -386,6 +386,7 @@ fun MusicPage(
     val itemFadeInSpec = if (playItemEntrance || stillPages) null else ItemFadeInSpec
 
     fun selectTab(tab: MusicBrowserTab) {
+        DebugLog.event("subtab", "select ${selectedTab.name} -> ${tab.name} search=$isSearchMode")
         if (tab == selectedTab) {
             scrollScope.launch { gridState.animateScrollToItem(0) }
             return
@@ -618,6 +619,7 @@ fun MusicPage(
                     }
                 }
             val selectedTab = if (showingSearch) searchTab else browseTab
+            DebugLog.count("grid:${if (showingSearch) "search" else "browse"}:${selectedTab.name}")
             val gridState = if (showingSearch) searchGridState else browseGridState
             val filterQuery = if (showingSearch) debouncedQuery else ""
             val filteredSongs = remember(sortedSongs, filterQuery) { sortedSongs.filterSongsBy(filterQuery) }
@@ -637,6 +639,7 @@ fun MusicPage(
                     MusicBrowserTab.Artists -> artistsStyle
                     else -> null
                 }
+            DebugLog.state("grid_columns_${selectedTab.name}", (styledGrid?.columns ?: 2).toString())
             // Add-on hook (rows animation): the cards slide (and scale) to their new place when the
             // grid count changes. rows is null while the animation is off: the cards just jump.
             val rowsAnim = rememberRowsAnimation()
