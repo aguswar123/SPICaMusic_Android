@@ -21,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -66,22 +65,22 @@ private fun AlbumPageHead(
     header: @Composable () -> Unit,
     blur: AlbumCoverBlur? = null,
     artwork: MusicArtwork? = null,
+    motion: AlbumCoverMotion? = null,
+    scrolled: () -> Float = { 0f },
 ) {
     Layout(
         content = {
-            Box(Modifier.layoutId("cover")) { cover() }
-            if (blur != null) {
-                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(artwork, blur) }
-            }
+            Box(Modifier.layoutId("art")) { AlbumCoverArt(artwork, blur, motion, scrolled, cover) }
             if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
             Box(Modifier.layoutId("header")) { header() }
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
         val coverHeight = (width * 4f / 3f).roundToInt()
-        val coverPlaceable =
-            measurables.first { it.layoutId == "cover" }
-                .measure(Constraints.fixed(width, coverHeight))
+        val artHeight = albumCoverArtHeight(coverHeight, blur?.down?.dp?.roundToPx() ?: 0)
+        val artPlaceable =
+            measurables.first { it.layoutId == "art" }
+                .measure(Constraints.fixed(width, artHeight))
         val headerPlaceable =
             measurables.first { it.layoutId == "header" }
                 .measure(Constraints(minWidth = width, maxWidth = width))
@@ -91,21 +90,8 @@ private fun AlbumPageHead(
         val headerY = (coverHeight + titleOffset.roundToPx()).coerceAtLeast(0)
         val height = maxOf(coverHeight, headerY + headerPlaceable.height)
 
-        // The blur may reach below the head (over the song list); it is only drawn there.
-        var blurPlaceable: Placeable? = null
-        var blurTop = 0
-        if (blur != null) {
-            blurTop = blur.top.dp.roundToPx()
-            val blurHeight = (blur.down.dp.roundToPx() - blurTop).coerceAtLeast(0)
-            if (blurHeight > 0) {
-                blurPlaceable =
-                    measurables.firstOrNull { it.layoutId == "blur" }
-                        ?.measure(Constraints.fixed(width, blurHeight))
-            }
-        }
         layout(width, height) {
-            coverPlaceable.place(0, 0)
-            blurPlaceable?.place(0, blurTop)
+            artPlaceable.place(0, 0)
             onCoverPlaceable?.place(
                 (width - onCoverPlaceable.width) / 2,
                 headerY - 10.dp.roundToPx() - onCoverPlaceable.height,
@@ -171,6 +157,18 @@ fun AlbumPageScreen(album: Album) {
     val listState =
         rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 1200.dp, behind = 1200.dp))
     val coverBlur = rememberAlbumCoverBlur(v)
+    val coverMotion = rememberAlbumCoverMotion(v)
+    // Pixels the head has scrolled. Far past it once the head is gone.
+    val headScrolled =
+        remember(listState) {
+            {
+                if (listState.firstVisibleItemIndex == 0) {
+                    listState.firstVisibleItemScrollOffset.toFloat()
+                } else {
+                    1_000_000f
+                }
+            }
+        }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
@@ -186,6 +184,8 @@ fun AlbumPageScreen(album: Album) {
                     titleOffset = titleY.dp,
                     blur = coverBlur,
                     artwork = coverArtwork,
+                    motion = coverMotion,
+                    scrolled = headScrolled,
                     cover = {
                         AudioCover(
                             artwork = coverArtwork,

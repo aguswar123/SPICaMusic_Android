@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="album_page_group_scroll">Scroll animation</string>
+  <string name="album_page_scroll_on">Scroll animation</string>
+  <string name="album_page_scroll_zoom">Zoom</string>
+  <string name="album_page_scroll_parallax">Parallax</string>
+  <string name="album_page_scroll_blur">Scroll blur strength (Android 12+)</string>
+</resources>

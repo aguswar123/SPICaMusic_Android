@@ -1,0 +1,127 @@
+package me.spica27.spicamusic.addons.albumpage
+
+import android.os.Build
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import me.spica27.spicamusic.artwork.MusicArtwork
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/** The "Scroll animation" settings: extra [zoom] and [parallax] as shares, [blurPx] in raw pixels. */
+@Immutable
+internal data class AlbumCoverMotion(
+    val zoom: Float,
+    val parallax: Float,
+    val blurPx: Float,
+)
+
+/** null = the scroll animation is switched off. */
+@Composable
+internal fun rememberAlbumCoverMotion(values: Map<AlbumPageOpt, Float>): AlbumCoverMotion? {
+    if (values.getValue(AlbumPageOpt.ScrollAnimOn) < 0.5f) return null
+    return AlbumCoverMotion(
+        zoom = values.getValue(AlbumPageOpt.ScrollZoom) / 100f,
+        parallax = values.getValue(AlbumPageOpt.ScrollParallax) / 100f,
+        blurPx = values.getValue(AlbumPageOpt.ScrollBlur),
+    )
+}
+
+// The scroll blur grows from the first to the second share of the cover height, then holds.
+private const val BLUR_FROM = 0.02f
+private const val BLUR_FULL = 0.55f
+private const val ZOOM_ORIGIN_Y = 0.35f
+
+/** Height of the cover together with its bottom blur, which may end below the cover. */
+internal fun albumCoverArtHeight(
+    coverHeight: Int,
+    blurDown: Int,
+): Int = maxOf(coverHeight, blurDown)
+
+/**
+ * The cover and its still bottom blur as one picture. With [motion], scrolling zooms it, moves it
+ * slower than the list and blurs it live (Android 12 and up). [scrolled] is how far the page head
+ * has scrolled, in pixels; it is only read while drawing, so scrolling does not recompose.
+ * Once the picture is off screen it stays set up but is not drawn, so it costs no blur work.
+ */
+@Composable
+internal fun AlbumCoverArt(
+    artwork: MusicArtwork?,
+    blur: AlbumCoverBlur?,
+    motion: AlbumCoverMotion?,
+    scrolled: () -> Float,
+    cover: @Composable () -> Unit,
+) {
+    // Outer layer: parallax, and the clip that keeps the zoom inside the picture's own area.
+    val moving =
+        if (motion == null) {
+            Modifier
+        } else {
+            Modifier
+                .graphicsLayer {
+                    val coverHeight = size.width * 4f / 3f
+                    translationY = min(scrolled(), coverHeight) * motion.parallax
+                    clip = true
+                }.drawWithContent {
+                    val y = scrolled()
+                    val coverHeight = size.width * 4f / 3f
+                    if (size.height + min(y, coverHeight) * motion.parallax - y > 0f) drawContent()
+                }
+                // Middle layer: the live blur, over the cover and the bottom blur together.
+                .graphicsLayer {
+                    val progress = (scrolled() / (size.width * 4f / 3f)).coerceIn(0f, 1f)
+                    val t = ((progress - BLUR_FROM) / (BLUR_FULL - BLUR_FROM)).coerceIn(0f, 1f)
+                    val radius = motion.blurPx * t * t * (3f - 2f * t)
+                    renderEffect =
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && radius > 0.5f) {
+                            BlurEffect(radius, radius, TileMode.Clamp)
+                        } else {
+                            null
+                        }
+                    clip = true
+                }
+                // Inner layer: the zoom.
+                .graphicsLayer {
+                    val coverHeight = size.width * 4f / 3f
+                    val progress = (scrolled() / coverHeight).coerceIn(0f, 1f)
+                    val scale = 1f + motion.zoom * progress
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0.5f, ZOOM_ORIGIN_Y * coverHeight / size.height)
+                }
+        }
+    Layout(
+        modifier = moving,
+        content = {
+            Box(Modifier.layoutId("cover")) { cover() }
+            if (blur != null) {
+                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(artwork, blur) }
+            }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val coverHeight = (width * 4f / 3f).roundToInt()
+        val coverPlaceable =
+            measurables.first { it.layoutId == "cover" }
+                .measure(Constraints.fixed(width, coverHeight))
+        val blurTop = blur?.top?.dp?.roundToPx() ?: 0
+        val blurDown = blur?.down?.dp?.roundToPx() ?: 0
+        val blurPlaceable =
+            measurables.firstOrNull { it.layoutId == "blur" }
+                ?.measure(Constraints.fixed(width, (blurDown - blurTop).coerceAtLeast(0)))
+        layout(width, albumCoverArtHeight(coverHeight, blurDown)) {
+            coverPlaceable.place(0, 0)
+            blurPlaceable?.place(0, blurTop)
+        }
+    }
+}

@@ -49,6 +49,7 @@ internal enum class AlbumPageGroup(
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
     CoverBlur(R.string.album_page_group_coverblur),
+    ScrollAnim(R.string.album_page_group_scroll),
 }
 
 /**
@@ -126,6 +127,12 @@ internal enum class AlbumPageOpt(
     CoverBlurProgressive(R.string.album_page_coverblur_progressive, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
     CoverBlurStart(R.string.album_page_coverblur_start, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 0f, "%"),
     CoverBlurEnd(R.string.album_page_coverblur_end, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
+
+    // Scroll animation of the cover
+    ScrollAnimOn(R.string.album_page_scroll_on, AlbumPageGroup.ScrollAnim, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+    ScrollZoom(R.string.album_page_scroll_zoom, AlbumPageGroup.ScrollAnim, AlbumPageKind.Slider, 0f, 50f, 1f, 22f, "%"),
+    ScrollParallax(R.string.album_page_scroll_parallax, AlbumPageGroup.ScrollAnim, AlbumPageKind.Slider, 0f, 50f, 1f, 20f, "%"),
+    ScrollBlur(R.string.album_page_scroll_blur, AlbumPageGroup.ScrollAnim, AlbumPageKind.Slider, 0f, 100f, 1f, 30f, "px"),
     ;
 
     val key = stringPreferencesKey("album_page_$name")
