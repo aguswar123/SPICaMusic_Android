@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.App
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.albumpage.AlbumPageIndex
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Playlist
 import me.spica27.spicamusic.common.entity.Song
@@ -31,7 +32,7 @@ class AlbumDetailViewModel(
         albumRepository.getAlbumSongsFlow(albumId).stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = emptyList(),
+            initialValue = AlbumPageIndex.songs(albumId), // add-on hook: list on the first frame
         )
 
     /**

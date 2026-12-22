@@ -4,6 +4,7 @@ import com.lastwave.app.data.autoeq.AutoEqController
 import com.lastwave.app.data.local.EqualizerPreferences
 import com.lastwave.app.playback.LoudnessPrefs
 import me.spica27.spicamusic.addons.audio.lastWaveEqModule
+import me.spica27.spicamusic.addons.albumpage.AlbumPageIndex
 import me.spica27.spicamusic.addons.audio.startAudioAddons
 import me.spica27.spicamusic.addons.core.LegacySettingsCleanup
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -43,6 +44,7 @@ import org.koin.android.ext.android.inject
 import org.koin.android.ext.koin.androidContext
 import org.koin.android.ext.koin.androidLogger
 import org.koin.core.context.GlobalContext.startKoin
+import me.spica27.spicamusic.storage.api.ISongRepository
 import timber.log.Timber
 
 /**
@@ -108,6 +110,9 @@ class App : Application() {
 
         // Thumbnails add-on (does nothing while the add-on is off)
         ThumbRuntime.start(this)
+
+        // Album page add-on hook: album song lists kept in memory
+        AlbumPageIndex.start(appScope, get<ISongRepository>())
 
         // Removes saved values of settings that were deleted (squircle corners)
         appScope.launch { LegacySettingsCleanup.run(get<PreferencesManager>()) }
