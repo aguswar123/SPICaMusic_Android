@@ -2,7 +2,6 @@
 
 package me.spica27.spicamusic.addons.albumpage
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,22 +19,23 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
 import me.spica27.spicamusic.addons.mainscreen.HazeBand
 import me.spica27.spicamusic.addons.mainscreen.HazeValues
-import me.spica27.spicamusic.addons.mainscreen.rememberHazeQualityMode
 
 /**
  * The top bar of the album page, as the artist page of Mochy does it: at rest nothing is drawn.
  * Once the title block has scrolled under the top, [morph] (a spring from 0 to 1) fades in a
- * progressive blur from the top edge, made by the Haze V2 band of the Main screen UI (with its Haze quality setting), with the album title and artist in it.
+ * progressive blur from the top edge, made by the Haze V2 band of the Main screen UI with this top bar's
+ * own settings, with the album title and artist in it.
  * [state] is the Haze source that the page list marks.
  */
 @Composable
@@ -52,24 +52,36 @@ internal fun AlbumPageTopBar(
     val background = MaterialTheme.colorScheme.background
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val blur = values.getValue(AlbumPageOpt.TopBarBlur)
-    val tint = values.getValue(AlbumPageOpt.TopBarTint) / 100f
     val frostHeight = statusTop + values.getValue(AlbumPageOpt.TopBarHeight).dp
     val titleSize = values.getValue(AlbumPageOpt.TopBarTitleSize)
     val artistSize = values.getValue(AlbumPageOpt.TopBarArtistSize)
     val showArtist = values.getValue(AlbumPageOpt.TopBarShowArtist) >= 0.5f
-    val mode = rememberHazeQualityMode()
-    // The blur is the Haze V2 band of the Main screen UI (same engine, same Haze quality setting).
+    val tint = values.getValue(AlbumPageOpt.TopBarTint)
+    val noise = values.getValue(AlbumPageOpt.TopBarNoise)
+    val progressive = values.getValue(AlbumPageOpt.TopBarProgressive) >= 0.5f
+    val start = values.getValue(AlbumPageOpt.TopBarStart)
+    val end = values.getValue(AlbumPageOpt.TopBarEnd)
+    val scale = values.getValue(AlbumPageOpt.TopBarScale)
+    // The top bar has its own blur and quality settings, they do not follow the Main screen UI ones.
+    val mode =
+        when (values.getValue(AlbumPageOpt.TopBarQuality).roundToInt()) {
+            1 -> HazePerformanceMode.Balanced
+            2 -> HazePerformanceMode.Performance
+            3 -> HazePerformanceMode.Fixed(scale / 100f)
+            else -> HazePerformanceMode.Quality
+        }
+    // The blur is the Haze V2 band of the Main screen UI, with the values of this top bar.
     val band =
-        remember(blur) {
+        remember(blur, tint, noise, progressive, start, end) {
             HazeValues(
                 enabled = true,
                 blur = blur,
-                tint = 0f,
-                noise = 0f,
+                tint = tint,
+                noise = noise,
                 height = 0f,
-                progressive = true,
-                start = 0f,
-                end = 100f,
+                progressive = progressive,
+                start = start,
+                end = end,
             )
         }
 
@@ -80,19 +92,6 @@ internal fun AlbumPageTopBar(
                 .height(frostHeight)
                 .graphicsLayer { alpha = morph().coerceIn(0f, 1f) },
         ) {
-            // The page colour under the blur, solid at the top and gone at the bottom, so the
-            // list text under the bar is hidden and no edge shows.
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to background,
-                            0.55f to background,
-                            1f to background.copy(alpha = 0f),
-                        ),
-                    ),
-            )
             HazeBand(
                 state = state,
                 v = band,
@@ -101,16 +100,6 @@ internal fun AlbumPageTopBar(
                 top = true,
                 mode = mode,
                 modifier = Modifier,
-            )
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to background.copy(alpha = tint),
-                            1f to background.copy(alpha = 0f),
-                        ),
-                    ),
             )
         }
         Column(

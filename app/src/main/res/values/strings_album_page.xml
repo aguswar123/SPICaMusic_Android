@@ -53,8 +53,14 @@
   <string name="album_page_topbar_on">Top bar</string>
   <string name="album_page_topbar_appear">Appears after (% of cover scrolled)</string>
   <string name="album_page_topbar_blur">Blur strength</string>
-  <string name="album_page_topbar_tint">Tint (page colour over the blur)</string>
+  <string name="album_page_topbar_tint">Tint</string>
   <string name="album_page_topbar_height">Blur height (below the status bar)</string>
+  <string name="album_page_topbar_noise">Noise</string>
+  <string name="album_page_topbar_progressive">Progressive blur</string>
+  <string name="album_page_topbar_start">Full blur until (% from the top)</string>
+  <string name="album_page_topbar_end">No blur from (% from the top)</string>
+  <string name="album_page_topbar_quality">Blur quality</string>
+  <string name="album_page_topbar_scale">Blur resolution (used by Custom)</string>
   <string name="album_page_topbar_title_size">Title size</string>
   <string name="album_page_topbar_artist_size">Artist size</string>
   <string name="album_page_topbar_show_artist">Show artist</string>

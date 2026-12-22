@@ -171,20 +171,6 @@ internal fun rememberHazeBars(): HazeBars {
     }
 }
 
-/** The Haze quality setting (Quality, Balanced, Performance or Custom resolution) as a Haze mode, for other screens that blur with this engine. */
-@Composable
-internal fun rememberHazeQualityMode(): HazePerformanceMode {
-    val prefs = koinInject<PreferencesManager>()
-    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectWarm(QualityKey.name, 0f)
-    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectWarm(QualityScaleKey.name, DefaultScale)
-    return when (quality.roundToInt()) {
-        QualityBalanced -> HazePerformanceMode.Balanced
-        QualityPerformance -> HazePerformanceMode.Performance
-        QualityCustom -> HazePerformanceMode.Fixed(scale / 100f)
-        else -> HazePerformanceMode.Quality
-    }
-}
-
 /** Marks the pages as the picture that the bars blur. No-op while the add-on is off. */
 internal fun Modifier.hazeBarsSource(bars: HazeBars): Modifier =
     if (bars.active) hazeSource(bars.state) else this
