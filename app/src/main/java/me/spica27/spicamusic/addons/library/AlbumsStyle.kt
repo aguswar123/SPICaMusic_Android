@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,9 +18,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -37,9 +34,6 @@ import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.debug.DebugLog
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
-import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.hazeSource
-import dev.chrisbanes.haze.rememberHazeState
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
@@ -177,31 +171,44 @@ internal fun AlbumsStyledCard(
     // card gets a proportionally smaller corner, so every count has the same shape.
     // [corner] is the moving corner (dp) while the grid count changes.
     val shape = RoundedRectangle(style.corner * AlbumCornerRef / style.columns, RoundedCornerStyle.Continuous)
-    val haze = rememberHazeState()
     // Inside: a square card. Outside: the square cover plus the panel, so the card is taller.
     val sized = if (style.outside) modifier else modifier.aspectRatio(1f)
     Box(
         modifier = sized.cardClip(shape, corner).clickHighlight(onClick = onClick),
     ) {
         if (style.outside) {
-            Column(Modifier.fillMaxWidth()) {
-                if (style.textTop) AlbumsMirrorPanel(album, style, haze)
-                AudioCover(
-                    artwork = album.artwork(),
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                    thumb = ThumbGroup.Album,
-                )
-                if (!style.textTop) AlbumsMirrorPanel(album, style, haze)
+            // The panel overlaps the cover by 1dp, so no thin line shows where they meet.
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
+                val cover: @Composable () -> Unit = {
+                    AudioCover(
+                        artwork = album.artwork(),
+                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                        thumb = ThumbGroup.Album,
+                    )
+                }
+                val panel: @Composable () -> Unit = {
+                    AlbumsBlurPanel(album, style, flipped = true, modifier = Modifier.fillMaxWidth()) {
+                        AlbumsCardText(album, style)
+                    }
+                }
+                if (style.textTop) {
+                    panel()
+                    cover()
+                } else {
+                    cover()
+                    panel()
+                }
             }
         } else {
             AudioCover(
                 artwork = album.artwork(),
-                modifier = Modifier.fillMaxSize().hazeSource(haze),
+                modifier = Modifier.fillMaxSize(),
                 thumb = ThumbGroup.Album,
             )
             AlbumsBlurPanel(
-                haze = haze,
+                album = album,
                 style = style,
+                flipped = false,
                 modifier = Modifier.align(if (style.textTop) Alignment.TopStart else Alignment.BottomStart).fillMaxWidth(),
             ) {
                 AlbumsCardText(album, style)
@@ -210,35 +217,6 @@ internal fun AlbumsStyledCard(
         // 0.dp would still draw a hairline, so skip the border completely.
         if (style.outline > 0.dp) {
             Box(Modifier.matchParentSize().border(style.outline, Color.White.copy(alpha = style.outlineAlpha), shape))
-        }
-    }
-}
-
-/** Outside mode: the cover flipped upside down, blurred, with the text on it. */
-@Composable
-private fun AlbumsMirrorPanel(
-    album: Album,
-    style: AlbumsStyle,
-    haze: HazeState,
-) {
-    // A flipped panel above the cover starts from the cover's top edge, below from its bottom edge.
-    val anchor = if (style.textTop) Alignment.Bottom else Alignment.Top
-    Box(Modifier.fillMaxWidth()) {
-        Box(Modifier.matchParentSize().clipToBounds().hazeSource(haze)) {
-            AudioCover(
-                artwork = album.artwork(),
-                modifier =
-                    Modifier
-                        .align(if (style.textTop) Alignment.BottomStart else Alignment.TopStart)
-                        .fillMaxWidth()
-                        .wrapContentHeight(align = anchor, unbounded = true)
-                        .aspectRatio(1f)
-                        .graphicsLayer { scaleY = -1f },
-                thumb = ThumbGroup.Album,
-            )
-        }
-        AlbumsBlurPanel(haze = haze, style = style, modifier = Modifier.fillMaxWidth()) {
-            AlbumsCardText(album, style)
         }
     }
 }

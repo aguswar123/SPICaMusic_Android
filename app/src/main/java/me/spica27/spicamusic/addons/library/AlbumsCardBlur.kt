@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,8 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -26,10 +29,13 @@ import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeProgressive
-import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
+import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+import me.spica27.spicamusic.artwork.artwork
+import me.spica27.spicamusic.common.entity.Album
+import me.spica27.spicamusic.ui.widget.AudioCover
 
 /** Part of the panel height (from the sharp edge) over which the progressive blur reaches full strength. */
 private const val ProgressiveRamp = 0.6f
@@ -59,13 +65,16 @@ internal fun albumsCardMetrics(style: AlbumsStyle): AlbumsCardMetrics {
 }
 
 /**
- * The blurred panel behind the name and artist of an album card. [haze] must be the source of a
- * sibling picture (never of a parent). [content] is centered, so the space above and below is equal.
+ * The blurred panel behind the name and artist of an album card. It draws its own copy of the
+ * cover ([flipped] upside down for Outside album) and blurs that copy, with the blur clamped to
+ * the panel's edges, so no side fades and no sharp picture shows through.
+ * [content] is centered, so the space above and below is equal.
  */
 @Composable
 internal fun AlbumsBlurPanel(
-    haze: HazeState,
+    album: Album,
     style: AlbumsStyle,
+    flipped: Boolean,
     modifier: Modifier,
     content: @Composable () -> Unit,
 ) {
@@ -75,6 +84,8 @@ internal fun AlbumsBlurPanel(
             albumsBlurStyle(style, height.toFloat())
         }
     val share = albumsCardMetrics(style).panel
+    // Which edge of the cover copy stays on the panel's edge.
+    val fromTop = if (flipped) !style.textTop else style.textTop
     Box(
         modifier = modifier.aspectRatio(1f / share).onSizeChanged { height = it.height },
         contentAlignment = Alignment.Center,
@@ -84,11 +95,25 @@ internal fun AlbumsBlurPanel(
                 .matchParentSize()
                 .clipToBounds()
                 .hazeBlur(
-                    input = HazeInput.Sources(haze),
+                    input = HazeInput.Content,
                     style = blurStyle,
-                    performanceMode = HazePerformanceMode.Balanced,
+                    // The lower modes can leave see-through edges.
+                    performanceMode = HazePerformanceMode.Quality,
+                    expandLayerBounds = false,
                 ),
-        )
+        ) {
+            AudioCover(
+                artwork = album.artwork(),
+                modifier =
+                    Modifier
+                        .align(if (fromTop) Alignment.TopStart else Alignment.BottomStart)
+                        .fillMaxWidth()
+                        .wrapContentHeight(align = if (fromTop) Alignment.Top else Alignment.Bottom, unbounded = true)
+                        .aspectRatio(1f)
+                        .graphicsLayer { scaleY = if (flipped) -1f else 1f },
+                thumb = ThumbGroup.Album,
+            )
+        }
         // The strip line sits on the edge that faces the picture. Only for the flat blur.
         if (!style.progressive && style.line > 0.dp) {
             Box(
@@ -132,6 +157,7 @@ private fun albumsBlurStyle(
     return HazeBlurStyle {
         blurRadius(style.blur.coerceAtLeast(1f).dp)
         noiseFactor(0f)
+        blurredEdgeTreatment(BlurredEdgeTreatment.Rectangle)
         backgroundColor(Color.Transparent)
         colorEffects(
             if (style.progressive) {
