@@ -1,0 +1,24 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 3b756b4..c8bb7b3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -183,7 +183,18 @@ fun AlbumPageScreen(album: Album) {
+         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
+         LazyColumn(
+             state = listState,
+-            modifier = Modifier.fillMaxSize().then(if (topBarOn) Modifier.hazeSource(hazeState) else Modifier),
++            // The page background is inside the Haze source (as on the Main screen), so the blurred copy
++            // is solid and hides the sharp list under the top bar.
++            modifier =
++                Modifier
++                    .fillMaxSize()
++                    .then(
++                        if (topBarOn) {
++                            Modifier.hazeSource(hazeState).background(MaterialTheme.colorScheme.background)
++                        } else {
++                            Modifier
++                        },
++                    ),
+             contentPadding = PaddingValues(0.dp),
+         ) {
+             // The head: cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
