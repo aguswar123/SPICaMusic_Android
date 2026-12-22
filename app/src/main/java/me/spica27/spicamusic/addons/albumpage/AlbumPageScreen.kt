@@ -75,20 +75,20 @@ private fun AlbumPageHead(
     onCover: @Composable () -> Unit,
     header: @Composable () -> Unit,
     blur: AlbumCoverBlur? = null,
-    blurState: HazeState? = null,
-    barState: HazeState? = null,
+    hazeState: HazeState? = null,
+    barSources: Boolean = false,
 ) {
     Layout(
         content = {
             Box(Modifier.layoutId("cover")) { cover() }
-            if (blur != null && blurState != null) {
-                Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(blurState) }
-                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(blurState, blur, barState) }
+            if (blur != null && hazeState != null) {
+                Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(hazeState) }
+                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(hazeState, blur, barSources) }
             }
-            // While the top bar shows, the bubbles and the title block are Haze sources of the bar's
-            // state one layer above the cover blur band, so the bar blurs them too (they are drawn
-            // above the cover blur on screen).
-            val aboveBlur = if (barState != null) Modifier.hazeSource(barState, zIndex = 2f) else Modifier
+            // While the top bar shows, the bubbles and the title block are Haze sources one layer
+            // above the cover blur band, so the bar blurs them too (they are drawn above the cover blur
+            // on screen).
+            val aboveBlur = if (barSources && hazeState != null) Modifier.hazeSource(hazeState, zIndex = 2f) else Modifier
             if (showOnCover) Box(Modifier.layoutId("onCover").then(aboveBlur)) { onCover() }
             Box(Modifier.layoutId("header").then(aboveBlur)) { header() }
         },
@@ -111,7 +111,7 @@ private fun AlbumPageHead(
         var fillPlaceable: Placeable? = null
         var blurPlaceable: Placeable? = null
         var blurTop = 0
-        if (blur != null && blurState != null) {
+        if (blur != null && hazeState != null) {
             val downPx = blur.down.roundToPx()
             val fillHeight = (downPx - coverHeight).coerceAtLeast(0)
             if (fillHeight > 0) {
@@ -201,7 +201,6 @@ fun AlbumPageScreen(album: Album) {
     val appearAt = v.getValue(AlbumPageOpt.TopBarAppear) / 100f
     val hazeState = rememberHazeState()
     val coverBlur = rememberAlbumCoverBlur(v)
-    val coverHazeState = rememberHazeState()
     val coverPx = LocalWindowInfo.current.containerSize.width * 4f / 3f
     val scrollProgress =
         remember(listState, coverPx) {
@@ -232,20 +231,16 @@ fun AlbumPageScreen(album: Album) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
+        // One Haze state for the whole page. While the top bar shows, the page background is a source
+        // (with the background inside it, as on the Main screen), so the bar's blurred copy is solid.
+        // The list is not a source itself: its cover, the cover blur band, the title block and the
+        // song rows are marked one by one, in the layers they are drawn in.
+        if (sourceOn) {
+            Box(Modifier.fillMaxSize().hazeSource(hazeState).background(MaterialTheme.colorScheme.background))
+        }
         LazyColumn(
             state = listState,
-            // The page background is inside the Haze source (as on the Main screen), so the blurred copy
-            // is solid and hides the sharp list under the top bar.
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (sourceOn) {
-                            Modifier.hazeSource(hazeState).background(MaterialTheme.colorScheme.background)
-                        } else {
-                            Modifier
-                        },
-                    ),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(0.dp),
         ) {
             // The head: cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
@@ -254,15 +249,15 @@ fun AlbumPageScreen(album: Album) {
                 AlbumPageHead(
                     titleOffset = titleY.dp,
                     blur = activeBlur,
-                    blurState = coverHazeState,
-                    barState = if (sourceOn) hazeState else null,
+                    hazeState = hazeState,
+                    barSources = sourceOn,
                     cover = {
                         AudioCover(
                             artwork = coverArtwork,
                             modifier =
                                 Modifier
                                     .fillMaxSize()
-                                    .then(if (activeBlur != null) Modifier.hazeSource(coverHazeState) else Modifier),
+                                    .then(if (activeBlur != null || sourceOn) Modifier.hazeSource(hazeState) else Modifier),
                         )
                     },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,

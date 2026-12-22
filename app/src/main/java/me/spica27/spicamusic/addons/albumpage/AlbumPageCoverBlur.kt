@@ -97,17 +97,17 @@ internal fun AlbumCoverBlurFill(state: HazeState) {
 
 /**
  * The blur layer: a progressive Haze V2 band, no blur at the top of it and the full blur at its bottom.
- * Haze does not count the output of a blur as source content, so while the top bar is showing
- * ([barState] is not null) the band is also a source of the top bar's state, one layer above the page.
- * The top bar then blurs the cover as it is on screen (blurred), not the raw cover under it.
- * The band is opaque, so the title block and the song rows are sources one layer higher (zIndex 2),
- * the order they are drawn in on screen.
+ * All the page pieces share one [state]. While the top bar shows ([asSource]) the band is also a
+ * source one layer above the cover and the page background (zIndex 1, with its blur effect on the same
+ * node, as the Haze docs layer glass on glass): the band blurs the layers below it only, and the top
+ * bar then blurs the cover as it is on screen (already blurred), with the title block and the song
+ * rows (zIndex 2) on top of it.
  */
 @Composable
 internal fun AlbumCoverBlurBand(
     state: HazeState,
     blur: AlbumCoverBlur,
-    barState: HazeState? = null,
+    asSource: Boolean = false,
 ) {
     HazeBand(
         state = state,
@@ -116,6 +116,6 @@ internal fun AlbumCoverBlurBand(
         base = (blur.down - blur.top).coerceAtLeast(0.dp),
         top = false,
         mode = blur.mode,
-        modifier = if (barState != null) Modifier.hazeSource(barState, zIndex = 1f) else Modifier,
+        modifier = if (asSource) Modifier.hazeSource(state, zIndex = 1f) else Modifier,
     )
 }
