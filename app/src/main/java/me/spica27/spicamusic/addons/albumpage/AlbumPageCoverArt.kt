@@ -2,11 +2,16 @@ package me.spica27.spicamusic.addons.albumpage
 
 import android.os.Build
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -18,12 +23,13 @@ import me.spica27.spicamusic.artwork.MusicArtwork
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-/** The "Scroll animation" settings: extra [zoom] and [parallax] as shares, [blurPx] in raw pixels. */
+/** The "Scroll animation" settings: extra [zoom] and [parallax] as shares, [blurPx] in raw pixels, [fade] as a share of the cover height. */
 @Immutable
 internal data class AlbumCoverMotion(
     val zoom: Float,
     val parallax: Float,
     val blurPx: Float,
+    val fade: Float,
 )
 
 /** null = the scroll animation is switched off. */
@@ -34,6 +40,7 @@ internal fun rememberAlbumCoverMotion(values: Map<AlbumPageOpt, Float>): AlbumCo
         zoom = values.getValue(AlbumPageOpt.ScrollZoom) / 100f,
         parallax = values.getValue(AlbumPageOpt.ScrollParallax) / 100f,
         blurPx = values.getValue(AlbumPageOpt.ScrollBlur),
+        fade = values.getValue(AlbumPageOpt.ScrollFade) / 100f,
     )
 }
 
@@ -41,6 +48,9 @@ internal fun rememberAlbumCoverMotion(values: Map<AlbumPageOpt, Float>): AlbumCo
 private const val BLUR_FROM = 0.02f
 private const val BLUR_FULL = 0.55f
 private const val ZOOM_ORIGIN_Y = 0.35f
+
+// The bottom fade comes in over this first share of the cover height, so the page at rest is unchanged.
+private const val FADE_IN_BY = 0.1f
 
 /** Height of the cover together with its bottom blur, which may end below the cover. */
 internal fun albumCoverArtHeight(
@@ -62,7 +72,8 @@ internal fun AlbumCoverArt(
     scrolled: () -> Float,
     cover: @Composable () -> Unit,
 ) {
-    // Outer layer: parallax, and the clip that keeps the zoom inside the picture's own area.
+    val background = MaterialTheme.colorScheme.background
+    // Outer layer: parallax, the bottom fade, and the clip that keeps the zoom inside the picture's own area.
     val moving =
         if (motion == null) {
             Modifier
@@ -75,7 +86,28 @@ internal fun AlbumCoverArt(
                 }.drawWithContent {
                     val y = scrolled()
                     val coverHeight = size.width * 4f / 3f
-                    if (size.height + min(y, coverHeight) * motion.parallax - y > 0f) drawContent()
+                    if (size.height + min(y, coverHeight) * motion.parallax - y > 0f) {
+                        drawContent()
+                        // Drawn over the zoomed and blurred picture, so its cut edge always ends
+                        // in the page background.
+                        val fadeHeight = min(coverHeight * motion.fade, size.height)
+                        val strength = (y / (coverHeight * FADE_IN_BY)).coerceIn(0f, 1f)
+                        if (fadeHeight > 0f && strength > 0f) {
+                            val top = size.height - fadeHeight
+                            drawRect(
+                                brush =
+                                    Brush.verticalGradient(
+                                        0f to Color.Transparent,
+                                        1f to background,
+                                        startY = top,
+                                        endY = size.height,
+                                    ),
+                                topLeft = Offset(0f, top),
+                                size = Size(size.width, fadeHeight),
+                                alpha = strength,
+                            )
+                        }
+                    }
                 }
                 // Middle layer: the live blur, over the cover and the bottom blur together.
                 .graphicsLayer {

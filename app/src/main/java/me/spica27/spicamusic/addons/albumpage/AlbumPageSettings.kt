@@ -133,6 +133,7 @@ internal enum class AlbumPageOpt(
     ScrollZoom(R.string.album_page_scroll_zoom, AlbumPageGroup.ScrollAnim, AlbumPageKind.Slider, 0f, 50f, 1f, 22f, "%"),
     ScrollParallax(R.string.album_page_scroll_parallax, AlbumPageGroup.ScrollAnim, AlbumPageKind.Slider, 0f, 50f, 1f, 20f, "%"),
     ScrollBlur(R.string.album_page_scroll_blur, AlbumPageGroup.ScrollAnim, AlbumPageKind.Slider, 0f, 100f, 1f, 30f, "px"),
+    ScrollFade(R.string.album_page_scroll_fade, AlbumPageGroup.ScrollAnim, AlbumPageKind.Slider, 0f, 60f, 1f, 25f, "%"),
     ;
 
     val key = stringPreferencesKey("album_page_$name")

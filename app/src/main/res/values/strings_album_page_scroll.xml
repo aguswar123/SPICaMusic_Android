@@ -5,4 +5,5 @@
   <string name="album_page_scroll_zoom">Zoom</string>
   <string name="album_page_scroll_parallax">Parallax</string>
   <string name="album_page_scroll_blur">Scroll blur strength (Android 12+)</string>
+  <string name="album_page_scroll_fade">Bottom fade height</string>
 </resources>
