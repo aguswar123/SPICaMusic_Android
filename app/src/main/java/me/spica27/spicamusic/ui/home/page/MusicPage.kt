@@ -2,6 +2,8 @@
 
 package me.spica27.spicamusic.ui.home.page
 
+import me.spica27.spicamusic.addons.fonts.textShadow
+import me.spica27.spicamusic.addons.fonts.textColor
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -1408,7 +1410,7 @@ internal fun MusicSongRow(
         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
     ) {
         // Add-on style: optional duration column before the album.
-        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont)
+        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
         if (style != null) {
             SongsCover(style = style, song = song, isPlaying = isPlaying)
         } else {
@@ -1429,10 +1431,12 @@ internal fun MusicSongRow(
             } else {
             Text(
                 text = song.displayName,
-                style = style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge,
+                style =
+                    (style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge)
+                        .copy(shadow = style?.titleFont.textShadow()),
                 // Add-on style: the weight comes from the style (normal, or the Fonts add-on).
                 fontWeight = if (style != null) null else FontWeight.SemiBold,
-                color = titleColor,
+                color = style?.titleFont.textColor(null, titleColor, titleColor, colors.primary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1444,8 +1448,10 @@ internal fun MusicSongRow(
                         if (style != null) (if (style.showDuration) "" else song.getFormattedDuration()) else song.album,
                     ).filter(String::isNotBlank)
                         .joinToString(" · "),
-                style = style?.artistStyle(MaterialTheme.typography.bodySmall) ?: MaterialTheme.typography.bodySmall,
-                color = colors.onSurfaceVariant,
+                style =
+                    (style?.artistStyle(MaterialTheme.typography.bodySmall) ?: MaterialTheme.typography.bodySmall)
+                        .copy(shadow = style?.artistFont.textShadow()),
+                color = style?.artistFont.textColor(style?.titleFont, colors.onSurfaceVariant, titleColor, colors.primary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = style?.artistModifier() ?: Modifier,

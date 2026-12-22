@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.library
 
+import me.spica27.spicamusic.addons.fonts.textShadow
+import me.spica27.spicamusic.addons.fonts.textColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -227,7 +229,17 @@ internal fun SongsDuration(
     song: Song,
     // Only the Songs list passes its font; other lists keep the Details font.
     font: RoleStyle? = null,
+    titleColor: Color = Color.Unspecified,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val color =
+        font.textColor(
+            title = style.titleFont,
+            current = colors.onSurfaceVariant.copy(alpha = style.durationAlpha),
+            base = if (titleColor == Color.Unspecified) colors.onSurface else titleColor,
+            accent = colors.primary,
+        )
+    val shadow = font.textShadow()
     // The time is centered between the left padding and the album (width + gap).
     Box(
         modifier = Modifier.width(style.durationWidth + style.durationGap),
@@ -238,8 +250,9 @@ internal fun SongsDuration(
             style =
                 MaterialTheme.typography.bodySmall
                     .scaledTo(style.durationSize * (font?.scale ?: 1f))
-                    .withSongFont(font, null),
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.durationAlpha),
+                    .withSongFont(font, null)
+                    .copy(shadow = shadow),
+            color = color,
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
@@ -258,19 +271,29 @@ internal fun SongsOneLineText(
     val artistName = song.artist.ifBlank { stringResource(R.string.unknown_artist) }
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
     val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
-    val artistColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.artistAlpha)
+    val colors = MaterialTheme.colorScheme
+    val artistColor =
+        style.artistFont.textColor(
+            title = style.titleFont,
+            current = colors.onSurfaceVariant.copy(alpha = style.artistAlpha),
+            base = titleColor,
+            accent = colors.primary,
+        )
+    val titleShadow = style.titleFont.textShadow()
+    val artistShadow = style.artistFont.textShadow()
+    val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
     Layout(
         content = {
             Text(
                 text = song.displayName,
-                style = titleStyle,
-                color = titleColor,
+                style = titleStyle.copy(shadow = titleShadow),
+                color = titleTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = artistName,
-                style = artistStyle,
+                style = artistStyle.copy(shadow = artistShadow),
                 color = artistColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.library
 
+import me.spica27.spicamusic.addons.fonts.cardAccent
+import me.spica27.spicamusic.addons.fonts.textShadow
+import me.spica27.spicamusic.addons.fonts.textColor
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -197,13 +200,15 @@ internal fun AlbumsCardText(
                 .padding(horizontal = style.textPadH),
     ) {
         val songs = stringResource(R.string.songs_count_format, album.numberOfSongs)
+        val accent = cardAccent(MaterialTheme.colorScheme.primary)
         Text(
             text = album.title,
             style =
                 MaterialTheme.typography.bodyMedium
                     .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
-                    .withSongFont(style.titleFont, FontWeight.Normal),
-            color = Color.White,
+                    .withSongFont(style.titleFont, FontWeight.Normal)
+                    .copy(shadow = style.titleFont.textShadow()),
+            color = style.titleFont.textColor(null, Color.White, Color.White, accent),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
@@ -214,8 +219,9 @@ internal fun AlbumsCardText(
             style =
                 MaterialTheme.typography.bodySmall
                     .scaledToSp(style.artistSize * scale * (style.artistFont?.scale ?: 1f))
-                    .withSongFont(style.artistFont, null),
-            color = Color.White.copy(alpha = 0.82f),
+                    .withSongFont(style.artistFont, null)
+                    .copy(shadow = style.artistFont.textShadow()),
+            color = style.artistFont.textColor(style.titleFont, Color.White.copy(alpha = 0.82f), Color.White, accent),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,

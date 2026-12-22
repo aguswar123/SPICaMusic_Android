@@ -172,6 +172,7 @@ internal data class FontsSnapshot(
     val sizeAll: Float,
     val roles: Map<FontRole, RoleCfg>,
     val user: List<UserFont>,
+    val looks: Map<FontRole, TextLook>,
 )
 
 /** The ready text style parts of one role. [scale] = size of all text x size of the role. */
@@ -181,6 +182,8 @@ internal class RoleStyle(
     val synthesis: FontSynthesis,
     val scale: Float,
     val script: Boolean,
+    /** Colour, opacity and shadow; only the audio roles have it. Used by the Music tab only. */
+    val look: TextLook? = null,
 )
 
 /** Last snapshot in this app process, so the app does not wait again when the theme is rebuilt. */
@@ -222,7 +225,8 @@ internal fun fontsSnapshotFlow(
         prefs.getFloat(FontsKeys.sizeAll, 100f),
         roles,
         UserFonts.flow(prefs),
-    ) { active, sizeAll, r, user -> FontsSnapshot(active, sizeAll, r, user) }
+        looksFlow(prefs),
+    ) { active, sizeAll, r, user, looks -> FontsSnapshot(active, sizeAll, r, user, looks) }
 }
 
 /** The font family for [def] at [weight]. A variable font gets exactly this weight (smooth). */
@@ -292,6 +296,7 @@ internal fun buildRoleStyles(
             synthesis = synthesis,
             scale = (s.sizeAll / 100f) * (cfg.size / 100f),
             script = def.id == FontIds.Pinyon,
+            look = s.looks[role],
         )
     }
 }

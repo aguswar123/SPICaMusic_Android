@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.library
 
+import me.spica27.spicamusic.addons.fonts.cardAccent
+import me.spica27.spicamusic.addons.fonts.textShadow
+import me.spica27.spicamusic.addons.fonts.textColor
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -139,29 +142,39 @@ internal fun ArtistsStyledCard(
             2 -> TextAlign.Right
             else -> TextAlign.Left
         }
-    // One line only: "Artist name  40 songs", each part with its own font. A long name hides the count.
+    // One line only: "Artist name · 40 songs", each part with its own font. A long name hides the count.
     val name = artist.displayName()
     val count = stringResource(R.string.songs_count_format, artist.songCount)
     val base = MaterialTheme.typography.bodyMedium
+    val accent = cardAccent(MaterialTheme.colorScheme.primary)
     val nameStyle =
         base
             .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
             .withSongFont(style.titleFont, FontWeight.Normal)
+            .copy(
+                color = style.titleFont.textColor(null, Color.White, Color.White, accent),
+                shadow = style.titleFont.textShadow(),
+            )
     val countStyle =
         base
             .scaledToSp(style.titleSize * scale * (style.artistFont?.scale ?: 1f))
             .withSongFont(style.artistFont, FontWeight.Normal)
+            .copy(
+                color = style.artistFont.textColor(style.titleFont, Color.White, Color.White, accent),
+                shadow = style.artistFont.textShadow(),
+            )
     val line =
         buildAnnotatedString {
             withStyle(nameStyle.toSpanStyle()) { append(name) }
-            withStyle(countStyle.toSpanStyle()) { append("  $count") }
+            withStyle(countStyle.toSpanStyle()) { append(" · $count") }
         }
     // The line is as tall as the bigger of the two parts.
     val lineStyle = if (countStyle.fontSize.value > nameStyle.fontSize.value) countStyle else nameStyle
     AlbumsBlurCard(artist.artwork(), style, shape, corner, onClick, modifier) {
         Text(
             text = line,
-            style = lineStyle,
+            // Colour and shadow come from the two parts.
+            style = lineStyle.copy(shadow = null),
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -1,5 +1,12 @@
 package me.spica27.spicamusic.addons.fonts
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.background
+import androidx.compose.material3.FilterChip
+import kotlinx.coroutines.CoroutineScope
 import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -131,9 +138,8 @@ fun FontsScreen() {
 
         val fonts = allFonts(context, s.user)
         val roleStyles = buildRoleStyles(context, s)
-        val audioRoles = listOf(FontRole.SongTitle, FontRole.SongArtist, FontRole.SongDuration)
-        (audioRoles + (FontRole.entries - audioRoles.toSet())).forEach { role ->
-            if (role == audioRoles.first()) item(key = "group_audio") { FontGroupTitle(R.string.fonts_group_audio) }
+        (AudioRoles + (FontRole.entries - AudioRoles.toSet())).forEach { role ->
+            if (role == AudioRoles.first()) item(key = "group_audio") { FontGroupTitle(R.string.fonts_group_audio) }
             if (role == FontRole.Page) item(key = "group_app") { FontGroupTitle(R.string.fonts_group_app) }
             item(key = "role_${role.id}") {
                 val cfg = s.roles.getValue(role)
@@ -142,7 +148,17 @@ fun FontsScreen() {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         Text(
                             text = stringResource(role.sample),
-                            style = sampleBase(role, baseTypography).withRole(roleStyles.getValue(role)),
+                            style =
+                                sampleBase(role, baseTypography)
+                                    .withRole(roleStyles.getValue(role))
+                                    .copy(shadow = roleStyles.getValue(role).textShadow()),
+                            color =
+                                roleStyles.getValue(role).textColor(
+                                    title = roleStyles.getValue(FontRole.SongTitle),
+                                    current = MaterialTheme.colorScheme.onSurface,
+                                    base = MaterialTheme.colorScheme.onSurface,
+                                    accent = MaterialTheme.colorScheme.primary,
+                                ),
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                         FontPicker(selected = def, fonts = fonts) { id -> scope.launch { prefs.setString(FontsKeys.font(role), id) } }
@@ -164,6 +180,7 @@ fun FontsScreen() {
                             max = 150f,
                             unit = "%",
                         ) { value -> scope.launch { prefs.setFloat(FontsKeys.size(role), value) } }
+                        s.looks[role]?.let { look -> LookSettings(role, look, s.looks, prefs, scope) }
                     }
                 }
             }
@@ -276,6 +293,7 @@ private suspend fun applyPreset(
         prefs.setString(FontsKeys.font(role), if (system) FontIds.System else role.defFont)
         prefs.setFloat(FontsKeys.weight(role), role.defWeight)
         prefs.setFloat(FontsKeys.size(role), 100f)
+        if (role in AudioRoles) LookOpt.entries.forEach { prefs.setFloat(it.key(role), it.defaultFor(role)) }
     }
 }
 
@@ -289,6 +307,79 @@ private fun FontGroupTitle(
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
+}
+
+/** Colour, opacity and shadow of one audio text. */
+@Composable
+private fun LookSettings(
+    role: FontRole,
+    look: TextLook,
+    all: Map<FontRole, TextLook>,
+    prefs: PreferencesManager,
+    scope: CoroutineScope,
+) {
+    fun save(
+        opt: LookOpt,
+        value: Float,
+    ) {
+        scope.launch { prefs.setFloat(opt.key(role), value) }
+    }
+
+    @Composable
+    fun slider(
+        @StringRes label: Int,
+        opt: LookOpt,
+        max: Float,
+        unit: String,
+    ) {
+        FontSlider(label = stringResource(label), saved = look.value(opt), min = 0f, max = max, unit = unit) { save(opt, it) }
+    }
+
+    Text(stringResource(R.string.fonts_look_colour), modifier = Modifier.padding(top = 8.dp))
+    val choices =
+        listOf(
+            LookColour.Current to R.string.fonts_look_current,
+            LookColour.SameAsTitle to R.string.fonts_look_same,
+            LookColour.Accent to R.string.fonts_look_accent,
+            LookColour.Custom to R.string.fonts_look_custom,
+        ).filter { role != FontRole.SongTitle || it.first != LookColour.SameAsTitle }
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        choices.forEach { (mode, label) ->
+            FilterChip(
+                selected = look.colour == mode,
+                onClick = {
+                    save(LookOpt.Colour, mode.toFloat())
+                    // An exact match first; the opacity can be lowered afterwards.
+                    if (mode == LookColour.SameAsTitle) {
+                        all[FontRole.SongTitle]?.let { save(LookOpt.Opacity, it.value(LookOpt.Opacity)) }
+                    }
+                },
+                label = { Text(stringResource(label)) },
+            )
+        }
+    }
+    if (look.colour == LookColour.Custom) {
+        Box(Modifier.fillMaxWidth().height(24.dp).background(look.custom, RoundedCornerShape(8.dp)))
+        slider(R.string.fonts_look_hue, LookOpt.Hue, 360f, "")
+        slider(R.string.fonts_look_saturation, LookOpt.Saturation, 100f, "%")
+        slider(R.string.fonts_look_brightness, LookOpt.Brightness, 100f, "%")
+    }
+    slider(R.string.fonts_look_opacity, LookOpt.Opacity, 100f, "%")
+    slider(R.string.fonts_look_shadow, LookOpt.Shadow, 100f, "%")
+    slider(R.string.fonts_look_blur, LookOpt.Blur, 8f, "dp")
+    slider(R.string.fonts_look_distance, LookOpt.Distance, 8f, "dp")
+    TextButton(
+        onClick = {
+            scope.launch {
+                AudioRoles.forEach { other ->
+                    listOf(LookOpt.Shadow, LookOpt.Blur, LookOpt.Distance).forEach { prefs.setFloat(it.key(other), look.value(it)) }
+                }
+            }
+        },
+    ) { Text(stringResource(R.string.fonts_look_shadow_all)) }
 }
 
 /** A text style of the original theme that is about as big as the role usually is. */
