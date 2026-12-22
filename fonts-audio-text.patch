@@ -1,0 +1,381 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+index d4b586a..98abece 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+@@ -55,6 +55,7 @@ internal fun rememberMoreFromStyle(): AlbumsStyle {
+             tint = albums?.tint ?: 0.25f,
+             line = albums?.line ?: 1.dp,
+             lineAlpha = albums?.lineAlpha ?: 0.35f,
++            recordBlurSpec = false,
+         )
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
+index 7af6c10..56009a3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
+@@ -64,6 +64,7 @@ internal enum class FontRole(
+     Label("label", R.string.fonts_role_label, R.string.fonts_role_label_for, R.string.fonts_sample_label, FontIds.Montserrat, 500f),
+     SongTitle("song_title", R.string.fonts_role_song_title, R.string.fonts_role_song_title_for, R.string.fonts_sample_song_title, FontIds.Montserrat, 400f),
+     SongArtist("song_artist", R.string.fonts_role_song_artist, R.string.fonts_role_song_artist_for, R.string.fonts_sample_song_artist, FontIds.Garamond, 400f),
++    SongDuration("song_duration", R.string.fonts_role_song_duration, R.string.fonts_role_song_duration_for, R.string.fonts_sample_song_duration, FontIds.Garamond, 400f),
+ }
+ 
+ internal object FontIds {
+@@ -194,13 +195,26 @@ internal fun fontsSnapshotFlow(
+     prefs: PreferencesManager,
+     manager: AddonManager,
+ ): Flow<FontsSnapshot> {
++    fun fontOf(r: FontRole) = prefs.getString(FontsKeys.font(r), r.defFont)
++
++    fun weightOf(r: FontRole) = prefs.getFloat(FontsKeys.weight(r), r.defWeight)
++
+     val roleFlows =
+         FontRole.entries.map { r ->
+-            combine(
+-                prefs.getString(FontsKeys.font(r), r.defFont),
+-                prefs.getFloat(FontsKeys.weight(r), r.defWeight),
+-                prefs.getFloat(FontsKeys.size(r), 100f),
+-            ) { font, weight, size -> RoleCfg(font, weight, size) }
++            // Song duration used the Details font before it had its own, so it follows Details until changed.
++            val font =
++                if (r == FontRole.SongDuration) {
++                    combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Small)) { own, details -> own.ifEmpty { details } }
++                } else {
++                    fontOf(r)
++                }
++            val weight =
++                if (r == FontRole.SongDuration) {
++                    combine(prefs.getFloat(FontsKeys.weight(r), -1f), weightOf(FontRole.Small)) { own, details -> if (own < 0f) details else own }
++                } else {
++                    weightOf(r)
++                }
++            combine(font, weight, prefs.getFloat(FontsKeys.size(r), 100f)) { f, w, size -> RoleCfg(f, w, size) }
+         }
+     val roles = combine(roleFlows) { arr -> FontRole.entries.zip(arr.toList()).toMap() }
+     return combine(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsScene.kt
+index 9e5552d..130b279 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsScene.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.fonts
+ 
++import androidx.annotation.StringRes
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.foundation.layout.Arrangement
+@@ -130,7 +131,10 @@ fun FontsScreen() {
+ 
+         val fonts = allFonts(context, s.user)
+         val roleStyles = buildRoleStyles(context, s)
+-        FontRole.entries.forEach { role ->
++        val audioRoles = listOf(FontRole.SongTitle, FontRole.SongArtist, FontRole.SongDuration)
++        (audioRoles + (FontRole.entries - audioRoles.toSet())).forEach { role ->
++            if (role == audioRoles.first()) item(key = "group_audio") { FontGroupTitle(R.string.fonts_group_audio) }
++            if (role == FontRole.Page) item(key = "group_app") { FontGroupTitle(R.string.fonts_group_app) }
+             item(key = "role_${role.id}") {
+                 val cfg = s.roles.getValue(role)
+                 val def = fonts.firstOrNull { it.id == cfg.fontId } ?: fonts.firstOrNull { it.id == role.defFont } ?: SystemFont
+@@ -275,6 +279,18 @@ private suspend fun applyPreset(
+     }
+ }
+ 
++@Composable
++private fun FontGroupTitle(
++    @StringRes title: Int,
++) {
++    Text(
++        text = stringResource(title),
++        style = MaterialTheme.typography.titleMedium,
++        color = MaterialTheme.colorScheme.primary,
++        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
++    )
++}
++
+ /** A text style of the original theme that is about as big as the role usually is. */
+ private fun sampleBase(
+     role: FontRole,
+@@ -289,6 +305,7 @@ private fun sampleBase(
+         FontRole.Label -> t.labelLarge
+         FontRole.SongTitle -> t.bodyLarge
+         FontRole.SongArtist -> t.bodySmall
++        FontRole.SongDuration -> t.bodySmall
+     }
+ 
+ @Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsBaked.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsBaked.kt
+index 2acec09..ad6f473 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsBaked.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsBaked.kt
+@@ -50,7 +50,7 @@ internal fun rememberAlbumsBlurSpec(style: AlbumsStyle): AlbumBlurSpec? {
+             share = (metrics.panel * 1000).roundToInt(),
+             group = group,
+         )
+-    SideEffect { AlbumBlurBake.current[group] = spec }
++    SideEffect { if (style.recordBlurSpec) AlbumBlurBake.current[group] = spec }
+     return spec
+ }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsCardBlur.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsCardBlur.kt
+index 6fd25ef..a054e95 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsCardBlur.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsCardBlur.kt
+@@ -54,12 +54,15 @@ internal class AlbumsCardMetrics(
+  */
+ @Composable
+ internal fun albumsCardMetrics(style: AlbumsStyle): AlbumsCardMetrics {
+-    val title = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize).lineHeight
+-    val artist = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize).lineHeight
++    // The Fonts add-on size is included, so the panel grows with bigger text.
++    val titleScale = style.titleFont?.scale ?: 1f
++    val artistScale = style.artistFont?.scale ?: 1f
++    val title = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * titleScale).lineHeight
++    val artist = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize * artistScale).lineHeight
+     val textHeight = with(LocalDensity.current) { title.toDp() + artist.toDp() } + style.textGap
+     val screen = LocalConfiguration.current.screenWidthDp.dp
+     // Artist: one line at 85% of the text size; the share comes from the 3 per row card.
+-    val line = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * 0.85f).lineHeight
++    val line = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * 0.85f * maxOf(titleScale, artistScale)).lineHeight
+     if (style.artist) {
+         val lineHeight = with(LocalDensity.current) { line.toDp() }
+         val threeWidth = (screen - style.padding * 2 - style.gapX * 2) / 3
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
+index 3736624..d2b3d4c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
+@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.sp
+ import androidx.datastore.preferences.core.stringPreferencesKey
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import me.spica27.spicamusic.addons.debug.DebugLog
++import me.spica27.spicamusic.addons.fonts.FontRole
++import me.spica27.spicamusic.addons.fonts.LocalFontRoles
++import me.spica27.spicamusic.addons.fonts.RoleStyle
+ import com.kyant.shapes.RoundedCornerStyle
+ import com.kyant.shapes.RoundedRectangle
+ import me.spica27.spicamusic.R
+@@ -111,6 +114,11 @@ internal class AlbumsStyle(
+     val lineAlpha: Float = 0.35f,
+     /** Artist card: one text line, its own thumbnails, sized from 3 per row. */
+     val artist: Boolean = false,
++    // Fonts add-on: Song title and Song artist fonts (null = original).
++    val titleFont: RoleStyle? = null,
++    val artistFont: RoleStyle? = null,
++    /** False for cards outside the Music tab, so they don't change what the thumbnail builder makes. */
++    val recordBlurSpec: Boolean = true,
+ )
+ 
+ /** null = keep the original Album grid (Main screen UI is off or still loading). */
+@@ -118,7 +126,8 @@ internal class AlbumsStyle(
+ internal fun rememberAlbumsStyle(): AlbumsStyle? {
+     val active = rememberMainScreenUiActive() == true
+     val v = rememberAlbumsValues()
+-    return remember(active, v) {
++    val fontRoles = LocalFontRoles.current
++    return remember(active, v, fontRoles) {
+         if (!active) {
+             null
+         } else {
+@@ -143,6 +152,8 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
+                 tint = v.getValue(AlbumOpt.Tint) / 100f,
+                 line = v.getValue(AlbumOpt.LineWeight).dp,
+                 lineAlpha = v.getValue(AlbumOpt.LineAlpha) / 100f,
++                titleFont = fontRoles?.get(FontRole.SongTitle),
++                artistFont = fontRoles?.get(FontRole.SongArtist),
+             )
+         }
+     }
+@@ -188,8 +199,10 @@ internal fun AlbumsCardText(
+         val songs = stringResource(R.string.songs_count_format, album.numberOfSongs)
+         Text(
+             text = album.title,
+-            style = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * scale),
+-            fontWeight = FontWeight.Normal,
++            style =
++                MaterialTheme.typography.bodyMedium
++                    .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
++                    .withSongFont(style.titleFont, FontWeight.Normal),
+             color = Color.White,
+             maxLines = 1,
+             overflow = TextOverflow.Ellipsis,
+@@ -198,7 +211,10 @@ internal fun AlbumsCardText(
+         )
+         Text(
+             text = "${album.artistDisplay()} · $songs",
+-            style = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize * scale),
++            style =
++                MaterialTheme.typography.bodySmall
++                    .scaledToSp(style.artistSize * scale * (style.artistFont?.scale ?: 1f))
++                    .withSongFont(style.artistFont, null),
+             color = Color.White.copy(alpha = 0.82f),
+             maxLines = 1,
+             overflow = TextOverflow.Ellipsis,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/ArtistsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/ArtistsStyle.kt
+index 3fa4706..92efed6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/ArtistsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/ArtistsStyle.kt
+@@ -10,14 +10,18 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.buildAnnotatedString
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.text.withStyle
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.datastore.preferences.core.stringPreferencesKey
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import me.spica27.spicamusic.addons.debug.DebugLog
++import me.spica27.spicamusic.addons.fonts.FontRole
++import me.spica27.spicamusic.addons.fonts.LocalFontRoles
+ import com.kyant.shapes.RoundedCornerStyle
+ import com.kyant.shapes.RoundedRectangle
+ import me.spica27.spicamusic.R
+@@ -82,7 +86,8 @@ internal fun rememberArtistsValues(): Map<ArtistOpt, Float> {
+ internal fun rememberArtistsStyle(): AlbumsStyle? {
+     val active = rememberMainScreenUiActive() == true
+     val v = rememberArtistsValues()
+-    return remember(active, v) {
++    val fontRoles = LocalFontRoles.current
++    return remember(active, v, fontRoles) {
+         if (!active) {
+             null
+         } else {
+@@ -108,6 +113,8 @@ internal fun rememberArtistsStyle(): AlbumsStyle? {
+                 line = v.getValue(ArtistOpt.LineWeight).dp,
+                 lineAlpha = v.getValue(ArtistOpt.LineAlpha) / 100f,
+                 artist = true,
++                titleFont = fontRoles?.get(FontRole.SongTitle),
++                artistFont = fontRoles?.get(FontRole.SongArtist),
+             )
+         }
+     }
+@@ -132,13 +139,29 @@ internal fun ArtistsStyledCard(
+             2 -> TextAlign.Right
+             else -> TextAlign.Left
+         }
+-    // One line only: "Artist name · 40 songs".
+-    val line = "${artist.displayName()} · ${stringResource(R.string.songs_count_format, artist.songCount)}"
++    // One line only: "Artist name  40 songs", each part with its own font. A long name hides the count.
++    val name = artist.displayName()
++    val count = stringResource(R.string.songs_count_format, artist.songCount)
++    val base = MaterialTheme.typography.bodyMedium
++    val nameStyle =
++        base
++            .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
++            .withSongFont(style.titleFont, FontWeight.Normal)
++    val countStyle =
++        base
++            .scaledToSp(style.titleSize * scale * (style.artistFont?.scale ?: 1f))
++            .withSongFont(style.artistFont, FontWeight.Normal)
++    val line =
++        buildAnnotatedString {
++            withStyle(nameStyle.toSpanStyle()) { append(name) }
++            withStyle(countStyle.toSpanStyle()) { append("  $count") }
++        }
++    // The line is as tall as the bigger of the two parts.
++    val lineStyle = if (countStyle.fontSize.value > nameStyle.fontSize.value) countStyle else nameStyle
+     AlbumsBlurCard(artist.artwork(), style, shape, corner, onClick, modifier) {
+         Text(
+             text = line,
+-            style = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * scale),
+-            fontWeight = FontWeight.Normal,
++            style = lineStyle,
+             color = Color.White,
+             maxLines = 1,
+             overflow = TextOverflow.Ellipsis,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+index 8199386..6a33e14 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+@@ -102,6 +102,7 @@ internal class SongsStyle(
+     // Fonts add-on: font, weight and size of the song title and the artist (null = original)
+     val titleFont: RoleStyle? = null,
+     val artistFont: RoleStyle? = null,
++    val durationFont: RoleStyle? = null,
+ ) {
+     val verticalPadding: Dp get() = spacing / 2
+     val albumGap: Dp get() = max(0f, textFromAlbum).dp
+@@ -160,7 +161,7 @@ internal class SongsStyle(
+ }
+ 
+ /** Applies the Fonts add-on font of this row (family, weight, no fake bold on top of a real weight). */
+-private fun TextStyle.withSongFont(
++internal fun TextStyle.withSongFont(
+     font: RoleStyle?,
+     defaultWeight: FontWeight?,
+ ): TextStyle =
+@@ -224,6 +225,8 @@ internal fun SongsCover(
+ internal fun SongsDuration(
+     style: SongsStyle,
+     song: Song,
++    // Only the Songs list passes its font; other lists keep the Details font.
++    font: RoleStyle? = null,
+ ) {
+     // The time is centered between the left padding and the album (width + gap).
+     Box(
+@@ -232,7 +235,10 @@ internal fun SongsDuration(
+     ) {
+         Text(
+             text = song.getFormattedDuration(),
+-            style = MaterialTheme.typography.bodySmall.scaledTo(style.durationSize),
++            style =
++                MaterialTheme.typography.bodySmall
++                    .scaledTo(style.durationSize * (font?.scale ?: 1f))
++                    .withSongFont(font, null),
+             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.durationAlpha),
+             textAlign = TextAlign.Center,
+             maxLines = 1,
+@@ -358,6 +364,7 @@ internal fun rememberSongsStyle(): SongsStyle? {
+                 lineColor = lineColor,
+                 titleFont = fontRoles?.get(FontRole.SongTitle),
+                 artistFont = fontRoles?.get(FontRole.SongArtist),
++                durationFont = fontRoles?.get(FontRole.SongDuration),
+             )
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index e3c79dc..29c3b76 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -1408,7 +1408,7 @@ internal fun MusicSongRow(
+         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
+     ) {
+         // Add-on style: optional duration column before the album.
+-        if (style != null && style.showDuration) SongsDuration(style = style, song = song)
++        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont)
+         if (style != null) {
+             SongsCover(style = style, song = song, isPlaying = isPlaying)
+         } else {
+diff --git a/app/src/main/res/values/strings_fonts.xml b/app/src/main/res/values/strings_fonts.xml
+index 8206985..7d675f5 100644
+--- a/app/src/main/res/values/strings_fonts.xml
++++ b/app/src/main/res/values/strings_fonts.xml
+@@ -39,9 +39,9 @@
+   <string name="fonts_role_label">Labels</string>
+   <string name="fonts_role_label_for">Buttons, tabs and chips</string>
+   <string name="fonts_role_song_title">Song title</string>
+-  <string name="fonts_role_song_title_for">Songs list rows (needs Main screen UI)</string>
++  <string name="fonts_role_song_title_for">Songs list, album titles and artist names (needs Main screen UI)</string>
+   <string name="fonts_role_song_artist">Song artist</string>
+-  <string name="fonts_role_song_artist_for">Songs list rows (needs Main screen UI)</string>
++  <string name="fonts_role_song_artist_for">Songs list artists, album details and artist song counts (needs Main screen UI)</string>
+ 
+   <string name="fonts_sample_page">Listen</string>
+   <string name="fonts_sample_head">Recently played</string>
+diff --git a/app/src/main/res/values/strings_fonts_audio.xml b/app/src/main/res/values/strings_fonts_audio.xml
+new file mode 100644
+index 0000000..4809062
+--- /dev/null
++++ b/app/src/main/res/values/strings_fonts_audio.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="fonts_group_audio">Audio text</string>
++  <string name="fonts_group_app">App text</string>
++  <string name="fonts_role_song_duration">Song duration</string>
++  <string name="fonts_role_song_duration_for">Time on the left in the Songs list (needs Main screen UI)</string>
++  <string name="fonts_sample_song_duration">3:45</string>
++</resources>
