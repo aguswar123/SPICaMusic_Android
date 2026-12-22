@@ -49,7 +49,6 @@ internal enum class AlbumPageGroup(
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
     CoverBlur(R.string.album_page_group_coverblur),
-    TopBar(R.string.album_page_group_topbar),
 }
 
 /**
@@ -144,37 +143,6 @@ internal enum class AlbumPageOpt(
             ),
     ),
     CoverBlurScale(R.string.album_page_coverblur_scale, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 10f, 100f, 1f, 40f, "%"),
-
-    // Top bar (appears on scroll)
-    TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
-    TopBarAppear(R.string.album_page_topbar_appear, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 10f, 100f, 1f, 62f, "%"),
-    TopBarBlur(R.string.album_page_topbar_blur, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 60f, 1f, 20f, "dp"),
-    TopBarTint(R.string.album_page_topbar_tint, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 100f, 1f, 55f, "%"),
-    TopBarNoise(R.string.album_page_topbar_noise, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 40f, 1f, 10f, "%"),
-    TopBarHeight(R.string.album_page_topbar_height, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 40f, 200f, 2f, 96f, "dp"),
-    TopBarProgressive(R.string.album_page_topbar_progressive, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
-    TopBarStart(R.string.album_page_topbar_start, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
-    TopBarEnd(R.string.album_page_topbar_end, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
-    TopBarQuality(
-        R.string.album_page_topbar_quality,
-        AlbumPageGroup.TopBar,
-        AlbumPageKind.Choice,
-        0f,
-        3f,
-        1f,
-        3f,
-        choices =
-            listOf(
-                R.string.hbars_quality_high,
-                R.string.hbars_quality_balanced,
-                R.string.hbars_quality_performance,
-                R.string.hbars_quality_custom,
-            ),
-    ),
-    TopBarScale(R.string.album_page_topbar_scale, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 10f, 100f, 1f, 40f, "%"),
-    TopBarTitleSize(R.string.album_page_topbar_title_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 12f, 24f, 1f, 16f, "sp"),
-    TopBarArtistSize(R.string.album_page_topbar_artist_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
-    TopBarShowArtist(R.string.album_page_topbar_show_artist, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
     ;
 
     val key = stringPreferencesKey("album_page_$name")

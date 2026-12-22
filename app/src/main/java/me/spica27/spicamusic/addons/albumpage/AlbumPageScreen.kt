@@ -1,7 +1,5 @@
 package me.spica27.spicamusic.addons.albumpage
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -18,14 +16,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layoutId
@@ -76,21 +72,16 @@ private fun AlbumPageHead(
     header: @Composable () -> Unit,
     blur: AlbumCoverBlur? = null,
     hazeState: HazeState? = null,
-    barSources: Boolean = false,
 ) {
     Layout(
         content = {
             Box(Modifier.layoutId("cover")) { cover() }
             if (blur != null && hazeState != null) {
                 Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(hazeState) }
-                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(hazeState, blur, barSources) }
+                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(hazeState, blur) }
             }
-            // While the top bar shows, the bubbles and the title block are Haze sources one layer
-            // above the cover blur band, so the bar blurs them too (they are drawn above the cover blur
-            // on screen).
-            val aboveBlur = if (barSources && hazeState != null) Modifier.hazeSource(hazeState, zIndex = 2f) else Modifier
-            if (showOnCover) Box(Modifier.layoutId("onCover").then(aboveBlur)) { onCover() }
-            Box(Modifier.layoutId("header").then(aboveBlur)) { header() }
+            if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
+            Box(Modifier.layoutId("header")) { header() }
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
@@ -153,8 +144,6 @@ fun AlbumPageOrOriginal(album: Album) {
  * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons, the info bubbles,
  * the song list and More from artist.
  * The song list uses the Songs view settings and More from artist uses the Albums view settings.
- * A top bar with the album title and artist frosts in once the title block has scrolled up (Mochy's
- * artist page logic: after [AlbumPageOpt.TopBarAppear] of the cover, with a spring).
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalHazeApi::class)
 @Composable
@@ -197,31 +186,8 @@ fun AlbumPageScreen(album: Album) {
     // made again while you scroll near it.
     val listState =
         rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 1200.dp, behind = 1200.dp))
-    val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
-    val appearAt = v.getValue(AlbumPageOpt.TopBarAppear) / 100f
     val hazeState = rememberHazeState()
     val coverBlur = rememberAlbumCoverBlur(v)
-    val coverPx = LocalWindowInfo.current.containerSize.width * 4f / 3f
-    val scrollProgress =
-        remember(listState, coverPx) {
-            derivedStateOf {
-                if (listState.firstVisibleItemIndex > 0) {
-                    1f
-                } else {
-                    (listState.firstVisibleItemScrollOffset / coverPx).coerceIn(0f, 1f)
-                }
-            }
-        }
-    val collapsed by remember(scrollProgress, appearAt) { derivedStateOf { scrollProgress.value > appearAt } }
-    val morph = remember { Animatable(0f) }
-    LaunchedEffect(collapsed, topBarOn) {
-        morph.animateTo(
-            targetValue = if (collapsed && topBarOn) 1f else 0f,
-            animationSpec = spring(dampingRatio = if (collapsed) 0.62f else 0.9f, stiffness = 360f),
-        )
-    }
-    // As Mochy's glass root: the page is only recorded for the top bar's blur while the bar is showing.
-    val sourceOn by remember(topBarOn) { derivedStateOf { topBarOn && morph.value > 0.001f } }
     // Once the cover blur has scrolled completely out of view it is not drawn at all.
     val blurDownPx = with(LocalDensity.current) { (coverBlur?.down ?: 0.dp).toPx() }
     val coverBlurVisible by remember(listState, blurDownPx) {
@@ -231,13 +197,6 @@ fun AlbumPageScreen(album: Album) {
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
-        // One Haze state for the whole page. While the top bar shows, the page background is a source
-        // (with the background inside it, as on the Main screen), so the bar's blurred copy is solid.
-        // The list is not a source itself: its cover, the cover blur band, the title block and the
-        // song rows are marked one by one, in the layers they are drawn in.
-        if (sourceOn) {
-            Box(Modifier.fillMaxSize().hazeSource(hazeState).background(MaterialTheme.colorScheme.background))
-        }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -250,14 +209,13 @@ fun AlbumPageScreen(album: Album) {
                     titleOffset = titleY.dp,
                     blur = activeBlur,
                     hazeState = hazeState,
-                    barSources = sourceOn,
                     cover = {
                         AudioCover(
                             artwork = coverArtwork,
                             modifier =
                                 Modifier
                                     .fillMaxSize()
-                                    .then(if (activeBlur != null || sourceOn) Modifier.hazeSource(hazeState) else Modifier),
+                                    .then(if (activeBlur != null) Modifier.hazeSource(hazeState) else Modifier),
                         )
                     },
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
@@ -338,8 +296,6 @@ fun AlbumPageScreen(album: Album) {
                     style = songsStyle,
                     onClick = { viewModel.playSongInList(song) },
                     onMore = { backStack.add(SongMenuRoute(song)) },
-                    // Same layer as the title block: above the cover blur band in the top bar's blur.
-                    modifier = if (sourceOn) Modifier.hazeSource(hazeState, zIndex = 2f) else Modifier,
                 )
             }
             albumPageMoreFrom(
@@ -349,15 +305,6 @@ fun AlbumPageScreen(album: Album) {
                 onAlbumClick = { backStack.add(AlbumDetailRoute(it)) },
             )
             item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
-        }
-        if (topBarOn) {
-            AlbumPageTopBar(
-                state = hazeState,
-                values = v,
-                morph = { morph.value },
-                title = album.title,
-                artist = artistName,
-            )
         }
     }
 }
