@@ -1,9 +1,11 @@
 package me.spica27.spicamusic.addons.library
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -64,7 +66,17 @@ fun AlbumsSettingsScreen() {
                             label = { Text(stringResource(R.string.albums_pos_bottom)) },
                         )
                     }
-                    AlbumOpt.entries.filter { it.slider }.forEach { opt ->
+                    AlbumsChips(
+                        AlbumOpt.Align,
+                        listOf(R.string.albums_blur_align_left, R.string.albums_blur_align_middle, R.string.albums_blur_align_right),
+                        v,
+                    )
+                    AlbumsChips(AlbumOpt.Outside, listOf(R.string.albums_blur_inside, R.string.albums_blur_outside), v)
+                    AlbumsChips(AlbumOpt.Progressive, listOf(R.string.albums_blur_flat, R.string.albums_blur_progressive), v)
+                    // Progressive blur has no tint and no strip line, so those sliders are hidden.
+                    val progressive = v.getValue(AlbumOpt.Progressive) >= 0.5f
+                    val flatOnly = setOf(AlbumOpt.Tint, AlbumOpt.LineWeight, AlbumOpt.LineAlpha)
+                    AlbumOpt.entries.filter { it.slider && !(progressive && it in flatOnly) }.forEach { opt ->
                         key(opt) {
                             val saved = v.getValue(opt)
                             var drag by remember { mutableStateOf<Float?>(null) }
@@ -94,6 +106,30 @@ fun AlbumsSettingsScreen() {
                     }
                 }
             }
+        }
+    }
+}
+
+/** One chip per choice; the saved value is the index of the chip. */
+@Composable
+private fun AlbumsChips(
+    opt: AlbumOpt,
+    labels: List<Int>,
+    values: Map<AlbumOpt, Float>,
+) {
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
+    Text(stringResource(opt.label), Modifier.padding(top = 8.dp))
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        labels.forEachIndexed { index, label ->
+            FilterChip(
+                selected = values.getValue(opt).toInt() == index,
+                onClick = { scope.launch { prefs.setFloat(opt.key, index.toFloat()) } },
+                label = { Text(stringResource(label)) },
+            )
         }
     }
 }

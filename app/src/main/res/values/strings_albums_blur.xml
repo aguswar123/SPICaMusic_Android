@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="albums_blur_opt_align">Text alignment</string>
+  <string name="albums_blur_align_left">Left</string>
+  <string name="albums_blur_align_middle">Middle</string>
+  <string name="albums_blur_align_right">Right</string>
+  <string name="albums_blur_opt_position">Blur position</string>
+  <string name="albums_blur_inside">Inside album</string>
+  <string name="albums_blur_outside">Outside album</string>
+  <string name="albums_blur_opt_background">Text background</string>
+  <string name="albums_blur_flat">Blur</string>
+  <string name="albums_blur_progressive">Progressive blur</string>
+  <string name="albums_blur_opt_amount">Blur amount</string>
+  <string name="albums_blur_opt_tint">Tint opacity</string>
+  <string name="albums_blur_opt_line">Strip line weight</string>
+  <string name="albums_blur_opt_line_alpha">Strip line opacity</string>
+  <string name="albums_blur_opt_text_pad_v">Text padding top and bottom</string>
+</resources>

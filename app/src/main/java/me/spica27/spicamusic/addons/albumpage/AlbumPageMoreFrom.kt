@@ -48,6 +48,13 @@ internal fun rememberMoreFromStyle(): AlbumsStyle {
             titleSize = albums?.titleSize ?: 14f,
             artistSize = albums?.artistSize ?: 12f,
             textGap = albums?.textGap ?: 2.dp,
+            align = albums?.align ?: 0,
+            outside = albums?.outside ?: false,
+            progressive = albums?.progressive ?: false,
+            blur = albums?.blur ?: 24f,
+            tint = albums?.tint ?: 0.25f,
+            line = albums?.line ?: 1.dp,
+            lineAlpha = albums?.lineAlpha ?: 0.35f,
         )
     }
 }
