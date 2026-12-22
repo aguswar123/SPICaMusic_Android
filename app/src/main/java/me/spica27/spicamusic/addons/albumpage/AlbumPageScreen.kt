@@ -85,8 +85,12 @@ private fun AlbumPageHead(
                 Box(Modifier.layoutId("fill")) { AlbumCoverBlurFill(blurState) }
                 Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(blurState, blur, barState) }
             }
-            if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
-            Box(Modifier.layoutId("header")) { header() }
+            // While the top bar shows, the bubbles and the title block are Haze sources of the bar's
+            // state one layer above the cover blur band, so the bar blurs them too (they are drawn
+            // above the cover blur on screen).
+            val aboveBlur = if (barState != null) Modifier.hazeSource(barState, zIndex = 2f) else Modifier
+            if (showOnCover) Box(Modifier.layoutId("onCover").then(aboveBlur)) { onCover() }
+            Box(Modifier.layoutId("header").then(aboveBlur)) { header() }
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
@@ -339,6 +343,8 @@ fun AlbumPageScreen(album: Album) {
                     style = songsStyle,
                     onClick = { viewModel.playSongInList(song) },
                     onMore = { backStack.add(SongMenuRoute(song)) },
+                    // Same layer as the title block: above the cover blur band in the top bar's blur.
+                    modifier = if (sourceOn) Modifier.hazeSource(hazeState, zIndex = 2f) else Modifier,
                 )
             }
             albumPageMoreFrom(

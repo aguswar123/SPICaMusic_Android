@@ -100,6 +100,8 @@ internal fun AlbumCoverBlurFill(state: HazeState) {
  * Haze does not count the output of a blur as source content, so while the top bar is showing
  * ([barState] is not null) the band is also a source of the top bar's state, one layer above the page.
  * The top bar then blurs the cover as it is on screen (blurred), not the raw cover under it.
+ * The band is opaque, so the title block and the song rows are sources one layer higher (zIndex 2),
+ * the order they are drawn in on screen.
  */
 @Composable
 internal fun AlbumCoverBlurBand(
