@@ -45,6 +45,7 @@ internal enum class AlbumPageKind { Slider, Switch, Choice }
 internal enum class AlbumPageGroup(
     @StringRes val title: Int,
 ) {
+    Cover(R.string.album_cover_group),
     Title(R.string.album_page_group_title),
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
@@ -68,6 +69,18 @@ internal enum class AlbumPageOpt(
     val unit: String = "",
     val choices: List<Int> = emptyList(),
 ) {
+    // Cover shape: 0 = square (1:1), 1 = tall (3:4)
+    CoverShape(
+        R.string.album_cover_shape,
+        AlbumPageGroup.Cover,
+        AlbumPageKind.Choice,
+        0f,
+        1f,
+        1f,
+        0f,
+        choices = listOf(R.string.album_cover_square, R.string.album_cover_tall),
+    ),
+
     // Title and artist
     NameSize(R.string.album_page_name_size, AlbumPageGroup.Title, AlbumPageKind.Slider, 16f, 40f, 1f, 26f, "sp"),
     ArtistSize(R.string.album_page_artist_size, AlbumPageGroup.Title, AlbumPageKind.Slider, 11f, 26f, 1f, 16f, "sp"),

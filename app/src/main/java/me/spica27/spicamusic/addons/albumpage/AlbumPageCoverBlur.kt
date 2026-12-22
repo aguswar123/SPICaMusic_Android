@@ -54,22 +54,27 @@ internal data class AlbumCoverBlur(
     val progressive: Boolean,
     val start: Float,
     val end: Float,
+    val ratio: Float,
 )
 
 /** null = the cover blur is switched off. */
 @Composable
 internal fun rememberAlbumCoverBlur(values: Map<AlbumPageOpt, Float>): AlbumCoverBlur? {
     if (values.getValue(AlbumPageOpt.CoverBlurOn) < 0.5f) return null
+    // The two positions were chosen on the 3:4 cover, so they shrink with a shorter cover.
+    val ratio = albumCoverRatio(values)
+    val fit = ratio / TALL_COVER_RATIO
     val blur =
         AlbumCoverBlur(
-            top = values.getValue(AlbumPageOpt.CoverBlurTop),
-            down = values.getValue(AlbumPageOpt.CoverBlurDown),
+            top = values.getValue(AlbumPageOpt.CoverBlurTop) * fit,
+            down = values.getValue(AlbumPageOpt.CoverBlurDown) * fit,
             amount = values.getValue(AlbumPageOpt.CoverBlurAmount),
             tint = values.getValue(AlbumPageOpt.CoverBlurTint),
             noise = values.getValue(AlbumPageOpt.CoverBlurNoise),
             progressive = values.getValue(AlbumPageOpt.CoverBlurProgressive) >= 0.5f,
             start = values.getValue(AlbumPageOpt.CoverBlurStart),
             end = values.getValue(AlbumPageOpt.CoverBlurEnd),
+            ratio = ratio,
         )
     return blur.takeIf { it.down > it.top }
 }
@@ -144,7 +149,7 @@ private object CoverBlurBaker {
                 ensureActive()
                 // No cover of its own: blur the default cover, as it is what the page shows.
                 val source =
-                    bytes?.let { decode(it) }
+                    bytes?.let { decode(it, key.blur.ratio) }
                         ?: BitmapFactory.decodeResource(resources, R.drawable.default_cover)
                         ?: return@withContext null
                 render(key, source).also {
@@ -160,11 +165,14 @@ private object CoverBlurBaker {
         }
     }
 
-    private fun decode(bytes: ByteArray): Bitmap? {
+    private fun decode(
+        bytes: ByteArray,
+        ratio: Float,
+    ): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
         var sample = 1
-        while (bounds.outWidth / (sample * 2) >= WIDTH && bounds.outHeight / (sample * 2) >= WIDTH * 4 / 3) sample *= 2
+        while (bounds.outWidth / (sample * 2) >= WIDTH && bounds.outHeight / (sample * 2) >= (WIDTH * ratio).toInt()) sample *= 2
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
     }
 
@@ -184,18 +192,18 @@ private object CoverBlurBaker {
         val from = (top - pad).coerceAtLeast(0)
         val rows = top + height + pad - from
 
-        // The page as it is under the band: the 3:4 cover (centre crop), then the background.
+        // The page as it is under the band: the cover (centre crop), then the background.
         val page = Bitmap.createBitmap(WIDTH, rows, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(page)
         canvas.drawColor(key.background)
-        val cropW = min(source.width, source.height * 3 / 4)
-        val cropH = min(source.height, source.width * 4 / 3)
+        val cropW = min(source.width, (source.height / spec.ratio).roundToInt())
+        val cropH = min(source.height, (source.width * spec.ratio).roundToInt())
         val left = (source.width - cropW) / 2
         val upper = (source.height - cropH) / 2
         canvas.drawBitmap(
             source,
             Rect(left, upper, left + cropW, upper + cropH),
-            Rect(0, -from, WIDTH, WIDTH * 4 / 3 - from),
+            Rect(0, -from, WIDTH, (WIDTH * spec.ratio).roundToInt() - from),
             Paint(Paint.FILTER_BITMAP_FLAG),
         )
         val src = IntArray(WIDTH * rows)
