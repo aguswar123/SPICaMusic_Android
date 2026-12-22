@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -16,10 +18,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
@@ -43,6 +48,9 @@ import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.artistDisplay
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.roundToInt
 
 /**
@@ -104,8 +112,10 @@ fun AlbumPageOrOriginal(album: Album) {
  * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons, the info bubbles,
  * the song list and More from artist.
  * The song list uses the Songs view settings and More from artist uses the Albums view settings.
+ * A top bar with the album title and artist frosts in once the title block has scrolled up (Mochy's
+ * artist page logic: after [AlbumPageOpt.TopBarAppear] of the cover, with a spring).
  */
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalHazeApi::class)
 @Composable
 fun AlbumPageScreen(album: Album) {
     val backStack = LocalBackStack.current
@@ -146,12 +156,34 @@ fun AlbumPageScreen(album: Album) {
     // made again while you scroll near it.
     val listState =
         rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 1200.dp, behind = 1200.dp))
+    val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
+    val appearAt = v.getValue(AlbumPageOpt.TopBarAppear) / 100f
+    val hazeState = rememberHazeState()
+    val coverPx = LocalWindowInfo.current.containerSize.width * 4f / 3f
+    val scrollProgress =
+        remember(listState, coverPx) {
+            derivedStateOf {
+                if (listState.firstVisibleItemIndex > 0) {
+                    1f
+                } else {
+                    (listState.firstVisibleItemScrollOffset / coverPx).coerceIn(0f, 1f)
+                }
+            }
+        }
+    val collapsed by remember(scrollProgress, appearAt) { derivedStateOf { scrollProgress.value > appearAt } }
+    val morph = remember { Animatable(0f) }
+    LaunchedEffect(collapsed, topBarOn) {
+        morph.animateTo(
+            targetValue = if (collapsed && topBarOn) 1f else 0f,
+            animationSpec = spring(dampingRatio = if (collapsed) 0.62f else 0.9f, stiffness = 360f),
+        )
+    }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxSize().then(if (topBarOn) Modifier.hazeSource(hazeState) else Modifier),
             contentPadding = PaddingValues(0.dp),
         ) {
             // The head: cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
@@ -252,6 +284,15 @@ fun AlbumPageScreen(album: Album) {
                 onAlbumClick = { backStack.add(AlbumDetailRoute(it)) },
             )
             item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
+        }
+        if (topBarOn) {
+            AlbumPageTopBar(
+                state = hazeState,
+                values = v,
+                morph = { morph.value },
+                title = album.title,
+                artist = artistName,
+            )
         }
     }
 }

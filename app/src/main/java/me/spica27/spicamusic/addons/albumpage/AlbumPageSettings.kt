@@ -48,6 +48,7 @@ internal enum class AlbumPageGroup(
     Title(R.string.album_page_group_title),
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
+    TopBar(R.string.album_page_group_topbar),
 }
 
 /**
@@ -114,6 +115,16 @@ internal enum class AlbumPageOpt(
     BubbleHeight(R.string.album_page_bubble_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 22f, 44f, 1f, 30f, "dp"),
     BubbleText(R.string.album_page_bubble_text, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
     BubbleCorner(R.string.album_page_bubble_corner, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 4f, 22f, 1f, 15f, "dp"),
+
+    // Top bar (appears on scroll)
+    TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+    TopBarAppear(R.string.album_page_topbar_appear, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 10f, 100f, 1f, 62f, "%"),
+    TopBarBlur(R.string.album_page_topbar_blur, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 60f, 1f, 34f, "dp"),
+    TopBarTint(R.string.album_page_topbar_tint, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
+    TopBarHeight(R.string.album_page_topbar_height, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 40f, 200f, 2f, 96f, "dp"),
+    TopBarTitleSize(R.string.album_page_topbar_title_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 12f, 24f, 1f, 16f, "sp"),
+    TopBarArtistSize(R.string.album_page_topbar_artist_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
+    TopBarShowArtist(R.string.album_page_topbar_show_artist, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
     ;
 
     val key = stringPreferencesKey("album_page_$name")
