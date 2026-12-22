@@ -102,6 +102,7 @@ internal class SongsStyle(
     // Fonts add-on: font, weight and size of the song title and the artist (null = original)
     val titleFont: RoleStyle? = null,
     val artistFont: RoleStyle? = null,
+    val durationFont: RoleStyle? = null,
 ) {
     val verticalPadding: Dp get() = spacing / 2
     val albumGap: Dp get() = max(0f, textFromAlbum).dp
@@ -160,7 +161,7 @@ internal class SongsStyle(
 }
 
 /** Applies the Fonts add-on font of this row (family, weight, no fake bold on top of a real weight). */
-private fun TextStyle.withSongFont(
+internal fun TextStyle.withSongFont(
     font: RoleStyle?,
     defaultWeight: FontWeight?,
 ): TextStyle =
@@ -224,6 +225,8 @@ internal fun SongsCover(
 internal fun SongsDuration(
     style: SongsStyle,
     song: Song,
+    // Only the Songs list passes its font; other lists keep the Details font.
+    font: RoleStyle? = null,
 ) {
     // The time is centered between the left padding and the album (width + gap).
     Box(
@@ -232,7 +235,10 @@ internal fun SongsDuration(
     ) {
         Text(
             text = song.getFormattedDuration(),
-            style = MaterialTheme.typography.bodySmall.scaledTo(style.durationSize),
+            style =
+                MaterialTheme.typography.bodySmall
+                    .scaledTo(style.durationSize * (font?.scale ?: 1f))
+                    .withSongFont(font, null),
             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.durationAlpha),
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -358,6 +364,7 @@ internal fun rememberSongsStyle(): SongsStyle? {
                 lineColor = lineColor,
                 titleFont = fontRoles?.get(FontRole.SongTitle),
                 artistFont = fontRoles?.get(FontRole.SongArtist),
+                durationFont = fontRoles?.get(FontRole.SongDuration),
             )
         }
     }

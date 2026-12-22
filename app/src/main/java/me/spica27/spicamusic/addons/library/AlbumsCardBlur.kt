@@ -54,12 +54,15 @@ internal class AlbumsCardMetrics(
  */
 @Composable
 internal fun albumsCardMetrics(style: AlbumsStyle): AlbumsCardMetrics {
-    val title = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize).lineHeight
-    val artist = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize).lineHeight
+    // The Fonts add-on size is included, so the panel grows with bigger text.
+    val titleScale = style.titleFont?.scale ?: 1f
+    val artistScale = style.artistFont?.scale ?: 1f
+    val title = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * titleScale).lineHeight
+    val artist = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize * artistScale).lineHeight
     val textHeight = with(LocalDensity.current) { title.toDp() + artist.toDp() } + style.textGap
     val screen = LocalConfiguration.current.screenWidthDp.dp
     // Artist: one line at 85% of the text size; the share comes from the 3 per row card.
-    val line = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * 0.85f).lineHeight
+    val line = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * 0.85f * maxOf(titleScale, artistScale)).lineHeight
     if (style.artist) {
         val lineHeight = with(LocalDensity.current) { line.toDp() }
         val threeWidth = (screen - style.padding * 2 - style.gapX * 2) / 3

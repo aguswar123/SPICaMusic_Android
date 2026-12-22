@@ -55,6 +55,7 @@ internal fun rememberMoreFromStyle(): AlbumsStyle {
             tint = albums?.tint ?: 0.25f,
             line = albums?.line ?: 1.dp,
             lineAlpha = albums?.lineAlpha ?: 0.35f,
+            recordBlurSpec = false,
         )
     }
 }

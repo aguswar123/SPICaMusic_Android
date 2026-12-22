@@ -10,14 +10,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.debug.DebugLog
+import me.spica27.spicamusic.addons.fonts.FontRole
+import me.spica27.spicamusic.addons.fonts.LocalFontRoles
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
@@ -82,7 +86,8 @@ internal fun rememberArtistsValues(): Map<ArtistOpt, Float> {
 internal fun rememberArtistsStyle(): AlbumsStyle? {
     val active = rememberMainScreenUiActive() == true
     val v = rememberArtistsValues()
-    return remember(active, v) {
+    val fontRoles = LocalFontRoles.current
+    return remember(active, v, fontRoles) {
         if (!active) {
             null
         } else {
@@ -108,6 +113,8 @@ internal fun rememberArtistsStyle(): AlbumsStyle? {
                 line = v.getValue(ArtistOpt.LineWeight).dp,
                 lineAlpha = v.getValue(ArtistOpt.LineAlpha) / 100f,
                 artist = true,
+                titleFont = fontRoles?.get(FontRole.SongTitle),
+                artistFont = fontRoles?.get(FontRole.SongArtist),
             )
         }
     }
@@ -132,13 +139,29 @@ internal fun ArtistsStyledCard(
             2 -> TextAlign.Right
             else -> TextAlign.Left
         }
-    // One line only: "Artist name · 40 songs".
-    val line = "${artist.displayName()} · ${stringResource(R.string.songs_count_format, artist.songCount)}"
+    // One line only: "Artist name  40 songs", each part with its own font. A long name hides the count.
+    val name = artist.displayName()
+    val count = stringResource(R.string.songs_count_format, artist.songCount)
+    val base = MaterialTheme.typography.bodyMedium
+    val nameStyle =
+        base
+            .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
+            .withSongFont(style.titleFont, FontWeight.Normal)
+    val countStyle =
+        base
+            .scaledToSp(style.titleSize * scale * (style.artistFont?.scale ?: 1f))
+            .withSongFont(style.artistFont, FontWeight.Normal)
+    val line =
+        buildAnnotatedString {
+            withStyle(nameStyle.toSpanStyle()) { append(name) }
+            withStyle(countStyle.toSpanStyle()) { append("  $count") }
+        }
+    // The line is as tall as the bigger of the two parts.
+    val lineStyle = if (countStyle.fontSize.value > nameStyle.fontSize.value) countStyle else nameStyle
     AlbumsBlurCard(artist.artwork(), style, shape, corner, onClick, modifier) {
         Text(
             text = line,
-            style = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * scale),
-            fontWeight = FontWeight.Normal,
+            style = lineStyle,
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

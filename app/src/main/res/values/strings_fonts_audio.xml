@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="fonts_group_audio">Audio text</string>
+  <string name="fonts_group_app">App text</string>
+  <string name="fonts_role_song_duration">Song duration</string>
+  <string name="fonts_role_song_duration_for">Time on the left in the Songs list (needs Main screen UI)</string>
+  <string name="fonts_sample_song_duration">3:45</string>
+</resources>

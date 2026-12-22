@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.fonts
 
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -130,7 +131,10 @@ fun FontsScreen() {
 
         val fonts = allFonts(context, s.user)
         val roleStyles = buildRoleStyles(context, s)
-        FontRole.entries.forEach { role ->
+        val audioRoles = listOf(FontRole.SongTitle, FontRole.SongArtist, FontRole.SongDuration)
+        (audioRoles + (FontRole.entries - audioRoles.toSet())).forEach { role ->
+            if (role == audioRoles.first()) item(key = "group_audio") { FontGroupTitle(R.string.fonts_group_audio) }
+            if (role == FontRole.Page) item(key = "group_app") { FontGroupTitle(R.string.fonts_group_app) }
             item(key = "role_${role.id}") {
                 val cfg = s.roles.getValue(role)
                 val def = fonts.firstOrNull { it.id == cfg.fontId } ?: fonts.firstOrNull { it.id == role.defFont } ?: SystemFont
@@ -275,6 +279,18 @@ private suspend fun applyPreset(
     }
 }
 
+@Composable
+private fun FontGroupTitle(
+    @StringRes title: Int,
+) {
+    Text(
+        text = stringResource(title),
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+}
+
 /** A text style of the original theme that is about as big as the role usually is. */
 private fun sampleBase(
     role: FontRole,
@@ -289,6 +305,7 @@ private fun sampleBase(
         FontRole.Label -> t.labelLarge
         FontRole.SongTitle -> t.bodyLarge
         FontRole.SongArtist -> t.bodySmall
+        FontRole.SongDuration -> t.bodySmall
     }
 
 @Composable

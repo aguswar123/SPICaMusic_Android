@@ -50,7 +50,7 @@ internal fun rememberAlbumsBlurSpec(style: AlbumsStyle): AlbumBlurSpec? {
             share = (metrics.panel * 1000).roundToInt(),
             group = group,
         )
-    SideEffect { AlbumBlurBake.current[group] = spec }
+    SideEffect { if (style.recordBlurSpec) AlbumBlurBake.current[group] = spec }
     return spec
 }
 

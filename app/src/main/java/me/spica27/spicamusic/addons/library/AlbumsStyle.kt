@@ -24,6 +24,9 @@ import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.debug.DebugLog
+import me.spica27.spicamusic.addons.fonts.FontRole
+import me.spica27.spicamusic.addons.fonts.LocalFontRoles
+import me.spica27.spicamusic.addons.fonts.RoleStyle
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
@@ -111,6 +114,11 @@ internal class AlbumsStyle(
     val lineAlpha: Float = 0.35f,
     /** Artist card: one text line, its own thumbnails, sized from 3 per row. */
     val artist: Boolean = false,
+    // Fonts add-on: Song title and Song artist fonts (null = original).
+    val titleFont: RoleStyle? = null,
+    val artistFont: RoleStyle? = null,
+    /** False for cards outside the Music tab, so they don't change what the thumbnail builder makes. */
+    val recordBlurSpec: Boolean = true,
 )
 
 /** null = keep the original Album grid (Main screen UI is off or still loading). */
@@ -118,7 +126,8 @@ internal class AlbumsStyle(
 internal fun rememberAlbumsStyle(): AlbumsStyle? {
     val active = rememberMainScreenUiActive() == true
     val v = rememberAlbumsValues()
-    return remember(active, v) {
+    val fontRoles = LocalFontRoles.current
+    return remember(active, v, fontRoles) {
         if (!active) {
             null
         } else {
@@ -143,6 +152,8 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
                 tint = v.getValue(AlbumOpt.Tint) / 100f,
                 line = v.getValue(AlbumOpt.LineWeight).dp,
                 lineAlpha = v.getValue(AlbumOpt.LineAlpha) / 100f,
+                titleFont = fontRoles?.get(FontRole.SongTitle),
+                artistFont = fontRoles?.get(FontRole.SongArtist),
             )
         }
     }
@@ -188,8 +199,10 @@ internal fun AlbumsCardText(
         val songs = stringResource(R.string.songs_count_format, album.numberOfSongs)
         Text(
             text = album.title,
-            style = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * scale),
-            fontWeight = FontWeight.Normal,
+            style =
+                MaterialTheme.typography.bodyMedium
+                    .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
+                    .withSongFont(style.titleFont, FontWeight.Normal),
             color = Color.White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -198,7 +211,10 @@ internal fun AlbumsCardText(
         )
         Text(
             text = "${album.artistDisplay()} · $songs",
-            style = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize * scale),
+            style =
+                MaterialTheme.typography.bodySmall
+                    .scaledToSp(style.artistSize * scale * (style.artistFont?.scale ?: 1f))
+                    .withSongFont(style.artistFont, null),
             color = Color.White.copy(alpha = 0.82f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

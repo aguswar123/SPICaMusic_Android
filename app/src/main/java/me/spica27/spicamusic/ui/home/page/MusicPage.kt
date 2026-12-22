@@ -1408,7 +1408,7 @@ internal fun MusicSongRow(
         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
     ) {
         // Add-on style: optional duration column before the album.
-        if (style != null && style.showDuration) SongsDuration(style = style, song = song)
+        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont)
         if (style != null) {
             SongsCover(style = style, song = song, isPlaying = isPlaying)
         } else {

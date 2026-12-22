@@ -64,6 +64,7 @@ internal enum class FontRole(
     Label("label", R.string.fonts_role_label, R.string.fonts_role_label_for, R.string.fonts_sample_label, FontIds.Montserrat, 500f),
     SongTitle("song_title", R.string.fonts_role_song_title, R.string.fonts_role_song_title_for, R.string.fonts_sample_song_title, FontIds.Montserrat, 400f),
     SongArtist("song_artist", R.string.fonts_role_song_artist, R.string.fonts_role_song_artist_for, R.string.fonts_sample_song_artist, FontIds.Garamond, 400f),
+    SongDuration("song_duration", R.string.fonts_role_song_duration, R.string.fonts_role_song_duration_for, R.string.fonts_sample_song_duration, FontIds.Garamond, 400f),
 }
 
 internal object FontIds {
@@ -194,13 +195,26 @@ internal fun fontsSnapshotFlow(
     prefs: PreferencesManager,
     manager: AddonManager,
 ): Flow<FontsSnapshot> {
+    fun fontOf(r: FontRole) = prefs.getString(FontsKeys.font(r), r.defFont)
+
+    fun weightOf(r: FontRole) = prefs.getFloat(FontsKeys.weight(r), r.defWeight)
+
     val roleFlows =
         FontRole.entries.map { r ->
-            combine(
-                prefs.getString(FontsKeys.font(r), r.defFont),
-                prefs.getFloat(FontsKeys.weight(r), r.defWeight),
-                prefs.getFloat(FontsKeys.size(r), 100f),
-            ) { font, weight, size -> RoleCfg(font, weight, size) }
+            // Song duration used the Details font before it had its own, so it follows Details until changed.
+            val font =
+                if (r == FontRole.SongDuration) {
+                    combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Small)) { own, details -> own.ifEmpty { details } }
+                } else {
+                    fontOf(r)
+                }
+            val weight =
+                if (r == FontRole.SongDuration) {
+                    combine(prefs.getFloat(FontsKeys.weight(r), -1f), weightOf(FontRole.Small)) { own, details -> if (own < 0f) details else own }
+                } else {
+                    weightOf(r)
+                }
+            combine(font, weight, prefs.getFloat(FontsKeys.size(r), 100f)) { f, w, size -> RoleCfg(f, w, size) }
         }
     val roles = combine(roleFlows) { arr -> FontRole.entries.zip(arr.toList()).toMap() }
     return combine(
