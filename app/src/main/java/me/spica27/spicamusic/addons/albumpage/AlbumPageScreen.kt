@@ -47,7 +47,7 @@ import org.koin.core.parameter.parametersOf
 import kotlin.math.roundToInt
 
 /**
- * The head of the page, one list item (as the cover is in the AETHER album page): the cover (1:1 or 3:4) is
+ * The head of the page, one list item (as the cover is in the AETHER album page): the cover (7:6) is
  * always its full height, and the title block sits on top of it at [titleOffset] from the cover's
  * bottom edge (negative values pull the title block up over the cover). The cover scrolls with the
  * page, is never hidden, and the stock overscroll stretches it together with the list.
@@ -67,17 +67,16 @@ private fun AlbumPageHead(
     artwork: MusicArtwork? = null,
     motion: AlbumCoverMotion? = null,
     scrolled: () -> Float = { 0f },
-    coverRatio: Float = 1f,
 ) {
     Layout(
         content = {
-            Box(Modifier.layoutId("art")) { AlbumCoverArt(artwork, blur, motion, scrolled, coverRatio, cover) }
+            Box(Modifier.layoutId("art")) { AlbumCoverArt(artwork, blur, motion, scrolled, cover) }
             if (showOnCover) Box(Modifier.layoutId("onCover")) { onCover() }
             Box(Modifier.layoutId("header")) { header() }
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
-        val coverHeight = (width * coverRatio).roundToInt()
+        val coverHeight = (width * COVER_RATIO).roundToInt()
         val artHeight = albumCoverArtHeight(coverHeight, blur?.down?.dp?.roundToPx() ?: 0)
         val artPlaceable =
             measurables.first { it.layoutId == "art" }
@@ -187,7 +186,6 @@ fun AlbumPageScreen(album: Album) {
                     artwork = coverArtwork,
                     motion = coverMotion,
                     scrolled = headScrolled,
-                    coverRatio = albumCoverRatio(v),
                     cover = {
                         AudioCover(
                             artwork = coverArtwork,

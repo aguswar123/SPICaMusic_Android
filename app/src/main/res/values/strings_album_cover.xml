@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="album_cover_group">Cover</string>
-    <string name="album_cover_shape">Cover shape</string>
-    <string name="album_cover_square">Square (1:1)</string>
-    <string name="album_cover_tall">Tall (3:4)</string>
-</resources>

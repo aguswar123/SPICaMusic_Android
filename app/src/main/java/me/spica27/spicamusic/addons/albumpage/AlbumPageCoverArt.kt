@@ -52,11 +52,8 @@ private const val ZOOM_ORIGIN_Y = 0.35f
 // The bottom fade comes in over this first share of the cover height, so the page at rest is unchanged.
 private const val FADE_IN_BY = 0.1f
 
-/** Cover height divided by its width, from the "Cover shape" setting. */
-internal fun albumCoverRatio(values: Map<AlbumPageOpt, Float>): Float =
-    if (values.getValue(AlbumPageOpt.CoverShape) >= 0.5f) TALL_COVER_RATIO else 1f
-
-internal const val TALL_COVER_RATIO = 4f / 3f
+/** Cover height divided by its width: the cover is 7:6 (width:height). */
+internal const val COVER_RATIO = 6f / 7f
 
 /** Height of the cover together with its bottom blur, which may end below the cover. */
 internal fun albumCoverArtHeight(
@@ -76,7 +73,6 @@ internal fun AlbumCoverArt(
     blur: AlbumCoverBlur?,
     motion: AlbumCoverMotion?,
     scrolled: () -> Float,
-    coverRatio: Float,
     cover: @Composable () -> Unit,
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -87,12 +83,12 @@ internal fun AlbumCoverArt(
         } else {
             Modifier
                 .graphicsLayer {
-                    val coverHeight = size.width * coverRatio
+                    val coverHeight = size.width * COVER_RATIO
                     translationY = min(scrolled(), coverHeight) * motion.parallax
                     clip = true
                 }.drawWithContent {
                     val y = scrolled()
-                    val coverHeight = size.width * coverRatio
+                    val coverHeight = size.width * COVER_RATIO
                     if (size.height + min(y, coverHeight) * motion.parallax - y > 0f) {
                         drawContent()
                         // Drawn over the zoomed and blurred picture, so its cut edge always ends
@@ -118,7 +114,7 @@ internal fun AlbumCoverArt(
                 }
                 // Middle layer: the live blur, over the cover and the bottom blur together.
                 .graphicsLayer {
-                    val progress = (scrolled() / (size.width * coverRatio)).coerceIn(0f, 1f)
+                    val progress = (scrolled() / (size.width * COVER_RATIO)).coerceIn(0f, 1f)
                     val t = ((progress - BLUR_FROM) / (BLUR_FULL - BLUR_FROM)).coerceIn(0f, 1f)
                     val radius = motion.blurPx * t * t * (3f - 2f * t)
                     renderEffect =
@@ -131,7 +127,7 @@ internal fun AlbumCoverArt(
                 }
                 // Inner layer: the zoom.
                 .graphicsLayer {
-                    val coverHeight = size.width * coverRatio
+                    val coverHeight = size.width * COVER_RATIO
                     val progress = (scrolled() / coverHeight).coerceIn(0f, 1f)
                     val scale = 1f + motion.zoom * progress
                     scaleX = scale
@@ -149,7 +145,7 @@ internal fun AlbumCoverArt(
         },
     ) { measurables, constraints ->
         val width = constraints.maxWidth
-        val coverHeight = (width * coverRatio).roundToInt()
+        val coverHeight = (width * COVER_RATIO).roundToInt()
         val coverPlaceable =
             measurables.first { it.layoutId == "cover" }
                 .measure(Constraints.fixed(width, coverHeight))
