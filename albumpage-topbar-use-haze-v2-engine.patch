@@ -1,0 +1,170 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTopBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTopBar.kt
+index 3d17811..fdbe018 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTopBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTopBar.kt
+@@ -2,7 +2,6 @@
+ 
+ package me.spica27.spicamusic.addons.albumpage
+ 
+-import androidx.compose.animation.core.LinearEasing
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+@@ -22,51 +21,21 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Brush
+-import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.graphicsLayer
+-import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+-import androidx.datastore.preferences.core.stringPreferencesKey
+ import dev.chrisbanes.haze.ExperimentalHazeApi
+-import dev.chrisbanes.haze.HazeInput
+-import dev.chrisbanes.haze.HazePerformanceMode
+-import dev.chrisbanes.haze.HazeProgressive
+ import dev.chrisbanes.haze.HazeState
+-import dev.chrisbanes.haze.blur.HazeBlurStyle
+-import dev.chrisbanes.haze.blur.HazeColorEffect
+-import dev.chrisbanes.haze.blur.hazeBlur
+-import me.spica27.spicamusic.addons.core.collectWarm
+-import me.spica27.spicamusic.core.preferences.PreferencesManager
+-import org.koin.compose.koinInject
+-
+-// The Render quality of the Haze bars (Main screen UI menu), so this blur follows the same setting.
+-private val QualityKey = stringPreferencesKey("haze_bars_quality")
+-private val QualityScaleKey = stringPreferencesKey("haze_bars_quality_scale")
+-private const val QualityBalanced = 1
+-private const val QualityPerformance = 2
+-private const val QualityCustom = 3
+-private const val DefaultScale = 45f
+-
+-@Composable
+-private fun rememberBlurMode(): HazePerformanceMode {
+-    val prefs = koinInject<PreferencesManager>()
+-    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectWarm(QualityKey.name, 0f)
+-    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectWarm(QualityScaleKey.name, DefaultScale)
+-    return when (quality.toInt()) {
+-        QualityBalanced -> HazePerformanceMode.Balanced
+-        QualityPerformance -> HazePerformanceMode.Performance
+-        QualityCustom -> HazePerformanceMode.Fixed(scale / 100f)
+-        else -> HazePerformanceMode.Quality
+-    }
+-}
++import me.spica27.spicamusic.addons.mainscreen.HazeBand
++import me.spica27.spicamusic.addons.mainscreen.HazeValues
++import me.spica27.spicamusic.addons.mainscreen.rememberHazeQualityMode
+ 
+ /**
+  * The top bar of the album page, as the artist page of Mochy does it: at rest nothing is drawn.
+  * Once the title block has scrolled under the top, [morph] (a spring from 0 to 1) fades in a
+- * progressive Haze v2 blur from the top edge with the album title and artist in it.
++ * progressive blur from the top edge, made by the Haze V2 band of the Main screen UI (with its Haze quality setting), with the album title and artist in it.
+  * [state] is the Haze source that the page list marks.
+  */
+ @Composable
+@@ -80,7 +49,6 @@ internal fun AlbumPageTopBar(
+     val showChrome by remember { derivedStateOf { morph() > 0.01f } }
+     if (!showChrome) return
+ 
+-    val density = LocalDensity.current
+     val background = MaterialTheme.colorScheme.background
+     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+     val blur = values.getValue(AlbumPageOpt.TopBarBlur)
+@@ -89,26 +57,20 @@ internal fun AlbumPageTopBar(
+     val titleSize = values.getValue(AlbumPageOpt.TopBarTitleSize)
+     val artistSize = values.getValue(AlbumPageOpt.TopBarArtistSize)
+     val showArtist = values.getValue(AlbumPageOpt.TopBarShowArtist) >= 0.5f
+-    val heightPx = with(density) { frostHeight.toPx() }.coerceAtLeast(1f)
+-    val mode = rememberBlurMode()
+-    val style =
+-        remember(blur, heightPx, background) {
+-            HazeBlurStyle {
+-                blurRadius(maxOf(blur, 1f).dp)
+-                noiseFactor(0f)
+-                backgroundColor(Color.Transparent)
+-                colorEffects(listOf(HazeColorEffect.tint(Color.Transparent)))
+-                fallbackColorEffect(HazeColorEffect.tint(background.copy(alpha = 0.8f)))
+-                progressive(
+-                    HazeProgressive.verticalGradient(
+-                        easing = LinearEasing,
+-                        startY = 0f,
+-                        startIntensity = 1f,
+-                        endY = heightPx,
+-                        endIntensity = 0f,
+-                    ),
+-                )
+-            }
++    val mode = rememberHazeQualityMode()
++    // The blur is the Haze V2 band of the Main screen UI (same engine, same Haze quality setting).
++    val band =
++        remember(blur) {
++            HazeValues(
++                enabled = true,
++                blur = blur,
++                tint = 0f,
++                noise = 0f,
++                height = 0f,
++                progressive = true,
++                start = 0f,
++                end = 100f,
++            )
+         }
+ 
+     Box(Modifier.fillMaxWidth()) {
+@@ -131,10 +93,14 @@ internal fun AlbumPageTopBar(
+                         ),
+                     ),
+             )
+-            Box(
+-                Modifier
+-                    .matchParentSize()
+-                    .hazeBlur(input = HazeInput.Sources(state), style = style, performanceMode = mode),
++            HazeBand(
++                state = state,
++                v = band,
++                chrome = background,
++                base = frostHeight,
++                top = true,
++                mode = mode,
++                modifier = Modifier,
+             )
+             Box(
+                 Modifier
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+index 7d848b5..3e4c1e7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/HazeBars.kt
+@@ -171,6 +171,20 @@ internal fun rememberHazeBars(): HazeBars {
+     }
+ }
+ 
++/** The Haze quality setting (Quality, Balanced, Performance or Custom resolution) as a Haze mode, for other screens that blur with this engine. */
++@Composable
++internal fun rememberHazeQualityMode(): HazePerformanceMode {
++    val prefs = koinInject<PreferencesManager>()
++    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectWarm(QualityKey.name, 0f)
++    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectWarm(QualityScaleKey.name, DefaultScale)
++    return when (quality.roundToInt()) {
++        QualityBalanced -> HazePerformanceMode.Balanced
++        QualityPerformance -> HazePerformanceMode.Performance
++        QualityCustom -> HazePerformanceMode.Fixed(scale / 100f)
++        else -> HazePerformanceMode.Quality
++    }
++}
++
+ /** Marks the pages as the picture that the bars blur. No-op while the add-on is off. */
+ internal fun Modifier.hazeBarsSource(bars: HazeBars): Modifier =
+     if (bars.active) hazeSource(bars.state) else this
+@@ -210,7 +224,7 @@ internal fun HazeBarLayers(
+ 
+ /** One single Haze layer. Height only makes the band taller or shorter, it never moves it. */
+ @Composable
+-private fun HazeBand(
++internal fun HazeBand(
+     state: HazeState,
+     v: HazeValues,
+     chrome: Color,
