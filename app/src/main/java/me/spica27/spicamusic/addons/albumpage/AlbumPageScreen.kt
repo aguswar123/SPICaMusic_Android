@@ -104,7 +104,6 @@ fun AlbumPageOrOriginal(album: Album) {
  * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons, the info bubbles,
  * the song list and More from artist.
  * The song list uses the Songs view settings and More from artist uses the Albums view settings.
- * The scroll effects follow in the next patches.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable

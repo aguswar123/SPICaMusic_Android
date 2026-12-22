@@ -20,6 +20,13 @@ internal object LegacySettingsCleanup {
         "album_page_HazeDown",
         "album_page_HazeBlurAmount",
         "album_page_HazeFade",
+        "album_page_CoverBlur",
+        "album_page_BlurStart",
+        "album_page_BlurEnd",
+        "album_page_CoverZoom",
+        "album_page_ZoomDistance",
+        "album_page_SafeMin",
+        "album_page_SafeMax",
     )
 
     suspend fun run(prefs: PreferencesManager) {

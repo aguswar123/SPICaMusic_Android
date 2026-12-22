@@ -2,7 +2,7 @@
 <resources>
   <string name="album_page_section">Album page</string>
   <string name="album_page_entry_title">Album page settings</string>
-  <string name="album_page_entry_desc">Cover, title, buttons, bubbles and scroll</string>
+  <string name="album_page_entry_desc">Cover, title, buttons and bubbles</string>
   <string name="album_page_settings_title">Album page</string>
   <string name="album_page_intro_title">Album page style</string>
   <string name="album_page_intro_hint">Settings for the new album page. The page itself arrives in the next updates, so the album page does not change yet. The song list and More from artist will use your Songs and Albums settings.</string>
@@ -21,7 +21,6 @@
   <string name="album_page_group_title">Title and artist</string>
   <string name="album_page_group_buttons">Play and Shuffle</string>
   <string name="album_page_group_bubbles">Info bubbles</string>
-  <string name="album_page_group_scroll">Scroll</string>
 
   <string name="album_page_left">Left</string>
   <string name="album_page_middle">Middle</string>
@@ -50,11 +49,4 @@
   <string name="album_page_bubble_corner">Bubble corner radius</string>
 
 
-  <string name="album_page_cover_blur">Cover blur (max)</string>
-  <string name="album_page_blur_start">Blur starts at (% of cover scrolled)</string>
-  <string name="album_page_blur_end">Blur ends at (% of cover scrolled)</string>
-  <string name="album_page_cover_zoom">Cover zoom (max)</string>
-  <string name="album_page_zoom_distance">Zoom and top bar distance (% of cover)</string>
-  <string name="album_page_safe_min">Safe zone min height (% of top haze)</string>
-  <string name="album_page_safe_max">Safe zone max height (% of top haze)</string>
 </resources>

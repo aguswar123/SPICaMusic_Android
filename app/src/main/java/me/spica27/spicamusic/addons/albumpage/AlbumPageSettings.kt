@@ -48,7 +48,6 @@ internal enum class AlbumPageGroup(
     Title(R.string.album_page_group_title),
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
-    Scroll(R.string.album_page_group_scroll),
 }
 
 /**
@@ -115,15 +114,6 @@ internal enum class AlbumPageOpt(
     BubbleHeight(R.string.album_page_bubble_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 22f, 44f, 1f, 30f, "dp"),
     BubbleText(R.string.album_page_bubble_text, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
     BubbleCorner(R.string.album_page_bubble_corner, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 4f, 22f, 1f, 15f, "dp"),
-
-    // Scroll
-    CoverBlur(R.string.album_page_cover_blur, AlbumPageGroup.Scroll, AlbumPageKind.Slider, 0f, 60f, 1f, 28f, "dp"),
-    BlurStart(R.string.album_page_blur_start, AlbumPageGroup.Scroll, AlbumPageKind.Slider, 0f, 100f, 1f, 0f, "%"),
-    BlurEnd(R.string.album_page_blur_end, AlbumPageGroup.Scroll, AlbumPageKind.Slider, 1f, 150f, 1f, 70f, "%"),
-    CoverZoom(R.string.album_page_cover_zoom, AlbumPageGroup.Scroll, AlbumPageKind.Slider, 0f, 60f, 1f, 22f, "%"),
-    ZoomDistance(R.string.album_page_zoom_distance, AlbumPageGroup.Scroll, AlbumPageKind.Slider, 20f, 150f, 5f, 70f, "%"),
-    SafeMin(R.string.album_page_safe_min, AlbumPageGroup.Scroll, AlbumPageKind.Slider, 10f, 90f, 1f, 35f, "%"),
-    SafeMax(R.string.album_page_safe_max, AlbumPageGroup.Scroll, AlbumPageKind.Slider, 10f, 100f, 1f, 60f, "%"),
     ;
 
     val key = stringPreferencesKey("album_page_$name")
