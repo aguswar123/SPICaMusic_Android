@@ -34,8 +34,7 @@ import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
-import me.spica27.spicamusic.artwork.artwork
-import me.spica27.spicamusic.common.entity.Album
+import me.spica27.spicamusic.artwork.MusicArtwork
 import me.spica27.spicamusic.ui.widget.AudioCover
 
 /** Part of the panel height (from the sharp edge) over which the progressive blur reaches full strength. */
@@ -45,7 +44,7 @@ private const val ProgressiveRamp = 0.6f
 internal class AlbumsCardMetrics(
     val panel: Float,
     val textScale: Float,
-    /** Width of a 2 per row card, in dp. */
+    /** Width in dp of the card the share comes from (Album 2 per row, Artist 3 per row). */
     val twoWidth: Float,
 )
 
@@ -59,6 +58,16 @@ internal fun albumsCardMetrics(style: AlbumsStyle): AlbumsCardMetrics {
     val artist = MaterialTheme.typography.bodySmall.scaledToSp(style.artistSize).lineHeight
     val textHeight = with(LocalDensity.current) { title.toDp() + artist.toDp() } + style.textGap
     val screen = LocalConfiguration.current.screenWidthDp.dp
+    // Artist: one line at 85% of the text size; the share comes from the 3 per row card.
+    val line = MaterialTheme.typography.bodyMedium.scaledToSp(style.titleSize * 0.85f).lineHeight
+    if (style.artist) {
+        val lineHeight = with(LocalDensity.current) { line.toDp() }
+        val threeWidth = (screen - style.padding * 2 - style.gapX * 2) / 3
+        val share = ((lineHeight + style.textPadV * 2) / threeWidth).coerceIn(0.1f, 0.9f)
+        if (style.columns < 4) return AlbumsCardMetrics(share, 0.85f, threeWidth.value)
+        val fourWidth = (screen - style.padding * 2 - style.gapX * 3) / 4
+        return AlbumsCardMetrics(share, minOf(0.72f, 0.85f * (fourWidth * share / lineHeight)), threeWidth.value)
+    }
     val twoWidth = (screen - style.padding * 2 - style.gapX) / 2
     val panel = ((textHeight + style.textPadV * 2) / twoWidth).coerceIn(0.1f, 0.9f)
     if (style.columns < 3) return AlbumsCardMetrics(panel, 1f, twoWidth.value)
@@ -75,7 +84,7 @@ internal fun albumsCardMetrics(style: AlbumsStyle): AlbumsCardMetrics {
  */
 @Composable
 internal fun AlbumsBlurPanel(
-    album: Album,
+    artwork: MusicArtwork?,
     style: AlbumsStyle,
     flipped: Boolean,
     modifier: Modifier,
@@ -105,7 +114,7 @@ internal fun AlbumsBlurPanel(
                     ),
             ) {
                 AudioCover(
-                    artwork = album.artwork(),
+                    artwork = artwork,
                     modifier =
                         Modifier
                             .align(if (fromTop) Alignment.TopStart else Alignment.BottomStart)
@@ -113,13 +122,16 @@ internal fun AlbumsBlurPanel(
                             .wrapContentHeight(align = if (fromTop) Alignment.Top else Alignment.Bottom, unbounded = true)
                             .aspectRatio(1f)
                             .graphicsLayer { scaleY = if (flipped) -1f else 1f },
-                    thumb = ThumbGroup.Album,
+                    thumb = style.thumbGroup,
                 )
             }
         },
         content = content,
     )
 }
+
+internal val AlbumsStyle.thumbGroup: ThumbGroup
+    get() = if (artist) ThumbGroup.Artist else ThumbGroup.Album
 
 /** Panel size, strip line and centered text, shared by the live and the saved card. */
 @Composable

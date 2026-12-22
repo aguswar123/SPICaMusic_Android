@@ -1,15 +1,7 @@
 package me.spica27.spicamusic.addons.library
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -17,7 +9,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
@@ -37,13 +28,10 @@ import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
-import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.core.preferences.PreferencesManager
-import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.artistDisplay
-import me.spica27.spicamusic.ui.widget.clickHighlight
 import org.koin.compose.koinInject
 
 /**
@@ -121,6 +109,8 @@ internal class AlbumsStyle(
     val tint: Float = 0.25f,
     val line: Dp = 1.dp,
     val lineAlpha: Float = 0.35f,
+    /** Artist card: one text line, its own thumbnails, sized from 3 per row. */
+    val artist: Boolean = false,
 )
 
 /** null = keep the original Album grid (Main screen UI is off or still loading). */
@@ -172,67 +162,8 @@ internal fun AlbumsStyledCard(
     // card gets a proportionally smaller corner, so every count has the same shape.
     // [corner] is the moving corner (dp) while the grid count changes.
     val shape = RoundedRectangle(style.corner * AlbumCornerRef / style.columns, RoundedCornerStyle.Continuous)
-    // Inside: a square card. Outside: the square cover plus the panel, so the card is taller.
-    val sized = if (style.outside) modifier else modifier.aspectRatio(1f)
-    // With Thumbnails on, the cover and blur come from one saved picture.
-    val bake = rememberAlbumsBake(album, style)
-    val saved = bake.image
-    // Read before the Box, so the placeholder of a loading card has the right height.
-    val panelShare = albumsCardMetrics(style).panel
-    Box(
-        modifier = sized.cardClip(shape, corner).clickHighlight(onClick = onClick),
-    ) {
-        if (saved != null) {
-            AlbumsBakedContent(album, style, saved)
-        } else if (bake.loading) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(if (style.outside) 1f / (1f + panelShare) else 1f)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-            )
-        } else if (style.outside) {
-            // The panel overlaps the cover by 1dp, so no thin line shows where they meet.
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
-                val cover: @Composable () -> Unit = {
-                    AudioCover(
-                        artwork = album.artwork(),
-                        modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                        thumb = ThumbGroup.Album,
-                    )
-                }
-                val panel: @Composable () -> Unit = {
-                    AlbumsBlurPanel(album, style, flipped = true, modifier = Modifier.fillMaxWidth()) {
-                        AlbumsCardText(album, style)
-                    }
-                }
-                if (style.textTop) {
-                    panel()
-                    cover()
-                } else {
-                    cover()
-                    panel()
-                }
-            }
-        } else {
-            AudioCover(
-                artwork = album.artwork(),
-                modifier = Modifier.fillMaxSize(),
-                thumb = ThumbGroup.Album,
-            )
-            AlbumsBlurPanel(
-                album = album,
-                style = style,
-                flipped = false,
-                modifier = Modifier.align(if (style.textTop) Alignment.TopStart else Alignment.BottomStart).fillMaxWidth(),
-            ) {
-                AlbumsCardText(album, style)
-            }
-        }
-        // 0.dp would still draw a hairline, so skip the border completely.
-        if (style.outline > 0.dp) {
-            Box(Modifier.matchParentSize().border(style.outline, Color.White.copy(alpha = style.outlineAlpha), shape))
-        }
+    AlbumsBlurCard(album.artwork(), style, shape, corner, onClick, modifier) {
+        AlbumsCardText(album, style)
     }
 }
 

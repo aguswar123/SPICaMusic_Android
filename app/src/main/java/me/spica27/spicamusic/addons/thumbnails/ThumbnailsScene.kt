@@ -39,6 +39,7 @@ import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.addons.library.rememberAlbumsBlurSpec
 import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
+import me.spica27.spicamusic.addons.library.rememberArtistsStyle
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.ThumbnailsRoute
 import org.koin.compose.koinInject
@@ -72,6 +73,7 @@ fun ThumbnailsScreen() {
     val busyGroups = progress.filterValues { it.busy }.keys
     // Tells the builder the current Album view blur, so Build saves the cards with it.
     rememberAlbumsStyle()?.let { rememberAlbumsBlurSpec(it) }
+    rememberArtistsStyle()?.let { rememberAlbumsBlurSpec(it) }
 
     // Counts are re-read when a size changes or a build / clear finishes.
     LaunchedEffect(cfg.choice, cfg.version, busyGroups) {

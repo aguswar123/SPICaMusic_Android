@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.artwork.MusicArtwork
 import timber.log.Timber
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -29,18 +30,18 @@ data class AlbumBlurSpec(
     val progressive: Boolean,
     val radius: Int,
     val share: Int,
+    val group: ThumbGroup = ThumbGroup.Album,
 ) {
     val dirName = "blur_o${if (outside) 1 else 0}t${if (textTop) 1 else 0}p${if (progressive) 1 else 0}_r${radius}_s$share"
 }
 
 /**
- * One saved picture per album: cover and blurred panel together, used for 2 and 3 per row.
- * Saved inside the Album thumbnail folder, so changing the size or clearing removes it too.
+ * One saved picture per album or artist: cover and blurred panel together, for both grid counts.
+ * Saved inside that group's thumbnail folder, so changing the size or clearing removes it too.
  */
 internal object AlbumBlurBake {
     /** The settings in use, published by the UI for the thumbnail builder. */
-    @Volatile
-    var current: AlbumBlurSpec? = null
+    val current = ConcurrentHashMap<ThumbGroup, AlbumBlurSpec>()
 
     private val lock = Mutex()
     private val cache =
@@ -54,12 +55,12 @@ internal object AlbumBlurBake {
     fun file(
         spec: AlbumBlurSpec,
         artwork: MusicArtwork,
-    ) = File(File(ThumbStore.dir(ThumbGroup.Album, spec.px), spec.dirName), "${artwork.mediaStoreId}_${artwork.size}.webp")
+    ) = File(File(ThumbStore.dir(spec.group, spec.px), spec.dirName), "${artwork.mediaStoreId}_${artwork.size}.webp")
 
     private fun key(
         spec: AlbumBlurSpec,
         artwork: MusicArtwork,
-    ) = "${spec.px}_${spec.dirName}:${artwork.mediaStoreId}_${artwork.size}"
+    ) = "${spec.group.id}_${spec.px}_${spec.dirName}:${artwork.mediaStoreId}_${artwork.size}"
 
     fun cached(
         spec: AlbumBlurSpec,
@@ -69,9 +70,12 @@ internal object AlbumBlurBake {
     fun evict() = cache.evictAll()
 
     /** Bytes of the saved cards of one thumbnail size. */
-    fun bytes(px: Int): Long =
+    fun bytes(
+        group: ThumbGroup,
+        px: Int,
+    ): Long =
         ThumbStore
-            .dir(ThumbGroup.Album, px)
+            .dir(group, px)
             .listFiles()
             ?.filter { it.isDirectory }
             ?.sumOf { dir -> dir.listFiles()?.sumOf { it.length() } ?: 0L } ?: 0L
@@ -102,7 +106,7 @@ internal object AlbumBlurBake {
         artwork: MusicArtwork,
         target: File,
     ): Bitmap? {
-        val plain = ThumbStore.file(ThumbGroup.Album, spec.px, artwork)
+        val plain = ThumbStore.file(spec.group, spec.px, artwork)
         if (!plain.exists() || plain.length() == 0L) return null
         val decoded = BitmapFactory.decodeFile(plain.path) ?: return null
         val size = spec.px

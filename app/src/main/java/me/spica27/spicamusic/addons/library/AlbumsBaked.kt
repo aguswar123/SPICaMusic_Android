@@ -22,10 +22,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.spica27.spicamusic.addons.thumbnails.AlbumBlurBake
 import me.spica27.spicamusic.addons.thumbnails.AlbumBlurSpec
-import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
-import me.spica27.spicamusic.artwork.artwork
-import me.spica27.spicamusic.common.entity.Album
+import me.spica27.spicamusic.artwork.MusicArtwork
 import kotlin.math.roundToInt
 
 /** [image] = the saved card. [loading] = it is on disk and being read. Both off = live blur. */
@@ -39,7 +37,8 @@ internal class AlbumsBake(
 internal fun rememberAlbumsBlurSpec(style: AlbumsStyle): AlbumBlurSpec? {
     val cfg by ThumbRuntime.config.collectAsStateWithLifecycle()
     val metrics = albumsCardMetrics(style)
-    val px = cfg.choice[ThumbGroup.Album]
+    val group = style.thumbGroup
+    val px = cfg.choice[group]
     if (!cfg.active || px == null) return null
     val spec =
         AlbumBlurSpec(
@@ -49,19 +48,19 @@ internal fun rememberAlbumsBlurSpec(style: AlbumsStyle): AlbumBlurSpec? {
             progressive = style.progressive,
             radius = (style.blur * px / metrics.twoWidth).roundToInt(),
             share = (metrics.panel * 1000).roundToInt(),
+            group = group,
         )
-    SideEffect { AlbumBlurBake.current = spec }
+    SideEffect { AlbumBlurBake.current[group] = spec }
     return spec
 }
 
 @Composable
 internal fun rememberAlbumsBake(
-    album: Album,
+    artwork: MusicArtwork?,
     style: AlbumsStyle,
 ): AlbumsBake {
     val spec = rememberAlbumsBlurSpec(style)
     val cfg by ThumbRuntime.config.collectAsStateWithLifecycle()
-    val artwork = album.artwork()
     if (spec == null || artwork == null) return AlbumsBake(null, false)
     var image by remember(artwork, spec) { mutableStateOf(AlbumBlurBake.cached(spec, artwork)) }
     var loading by remember(artwork, spec) { mutableStateOf(image == null && AlbumBlurBake.file(spec, artwork).exists()) }
@@ -77,9 +76,9 @@ internal fun rememberAlbumsBake(
 /** The saved picture, with tint, strip line and text drawn on top. No live blur. */
 @Composable
 internal fun BoxScope.AlbumsBakedContent(
-    album: Album,
     style: AlbumsStyle,
     image: Bitmap,
+    text: @Composable () -> Unit,
 ) {
     val bitmap = remember(image) { image.asImageBitmap() }
     Image(
@@ -94,7 +93,6 @@ internal fun BoxScope.AlbumsBakedContent(
         backdrop = {
             if (!style.progressive) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = style.tint)))
         },
-    ) {
-        AlbumsCardText(album, style)
-    }
+        content = text,
+    )
 }

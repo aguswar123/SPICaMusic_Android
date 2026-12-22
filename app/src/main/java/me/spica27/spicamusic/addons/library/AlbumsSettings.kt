@@ -17,9 +17,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.annotation.StringRes
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -66,13 +68,11 @@ fun AlbumsSettingsScreen() {
                             label = { Text(stringResource(R.string.albums_pos_bottom)) },
                         )
                     }
-                    AlbumsChips(
-                        AlbumOpt.Align,
-                        listOf(R.string.albums_blur_align_left, R.string.albums_blur_align_middle, R.string.albums_blur_align_right),
-                        v,
-                    )
-                    AlbumsChips(AlbumOpt.Outside, listOf(R.string.albums_blur_inside, R.string.albums_blur_outside), v)
-                    AlbumsChips(AlbumOpt.Progressive, listOf(R.string.albums_blur_flat, R.string.albums_blur_progressive), v)
+                    listOf(
+                        AlbumOpt.Align to listOf(R.string.albums_blur_align_left, R.string.albums_blur_align_middle, R.string.albums_blur_align_right),
+                        AlbumOpt.Outside to listOf(R.string.albums_blur_inside, R.string.albums_blur_outside),
+                        AlbumOpt.Progressive to listOf(R.string.albums_blur_flat, R.string.albums_blur_progressive),
+                    ).forEach { (opt, labels) -> AlbumsChips(opt.label, opt.key, v.getValue(opt).toInt(), labels) }
                     // Progressive blur has no tint and no strip line, so those sliders are hidden.
                     val progressive = v.getValue(AlbumOpt.Progressive) >= 0.5f
                     val flatOnly = setOf(AlbumOpt.Tint, AlbumOpt.LineWeight, AlbumOpt.LineAlpha)
@@ -112,22 +112,23 @@ fun AlbumsSettingsScreen() {
 
 /** One chip per choice; the saved value is the index of the chip. */
 @Composable
-private fun AlbumsChips(
-    opt: AlbumOpt,
+internal fun AlbumsChips(
+    @StringRes title: Int,
+    key: Preferences.Key<String>,
+    selected: Int,
     labels: List<Int>,
-    values: Map<AlbumOpt, Float>,
 ) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
-    Text(stringResource(opt.label), Modifier.padding(top = 8.dp))
+    Text(stringResource(title), Modifier.padding(top = 8.dp))
     Row(
         modifier = Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         labels.forEachIndexed { index, label ->
             FilterChip(
-                selected = values.getValue(opt).toInt() == index,
-                onClick = { scope.launch { prefs.setFloat(opt.key, index.toFloat()) } },
+                selected = selected == index,
+                onClick = { scope.launch { prefs.setFloat(key, index.toFloat()) } },
                 label = { Text(stringResource(label)) },
             )
         }

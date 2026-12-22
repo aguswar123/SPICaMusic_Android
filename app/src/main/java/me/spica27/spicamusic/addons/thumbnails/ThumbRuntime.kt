@@ -139,7 +139,7 @@ internal object ThumbSource {
                 bytes += f.length()
             }
         }
-        if (group == ThumbGroup.Album) bytes += AlbumBlurBake.bytes(px)
+        bytes += AlbumBlurBake.bytes(group, px)
         return ThumbStats(done, items.size, bytes)
     }
 }
@@ -206,9 +206,9 @@ object ThumbBuilder {
                         }
                     }.awaitAll()
             }
-            // Album cards with the blur built in, after the plain thumbnails they are made from.
-            val spec = AlbumBlurBake.current
-            if (group == ThumbGroup.Album && spec != null && spec.px == px) {
+            // Album and Artist cards with the blur built in, after the plain thumbnails they are made from.
+            val spec = AlbumBlurBake.current[group]
+            if (spec != null && spec.px == px) {
                 val todo = items.filter { !AlbumBlurBake.file(spec, it).exists() }
                 todo.forEachIndexed { index, artwork ->
                     _progress.update { it + (group to GroupProgress(true, index, todo.size)) }
