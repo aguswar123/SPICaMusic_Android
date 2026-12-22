@@ -1,0 +1,353 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 0e09da3..3b756b4 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -1,5 +1,7 @@
+ package me.spica27.spicamusic.addons.albumpage
+ 
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.spring
+ import androidx.compose.foundation.ExperimentalFoundationApi
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Column
+@@ -16,10 +18,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.platform.LocalWindowInfo
+ import androidx.compose.ui.layout.Layout
+ import androidx.compose.ui.layout.layoutId
+ import androidx.compose.ui.unit.Constraints
+@@ -43,6 +48,9 @@ import me.spica27.spicamusic.ui.widget.AudioCover
+ import me.spica27.spicamusic.ui.widget.artistDisplay
+ import org.koin.compose.viewmodel.koinViewModel
+ import org.koin.core.parameter.parametersOf
++import dev.chrisbanes.haze.ExperimentalHazeApi
++import dev.chrisbanes.haze.hazeSource
++import dev.chrisbanes.haze.rememberHazeState
+ import kotlin.math.roundToInt
+ 
+ /**
+@@ -104,8 +112,10 @@ fun AlbumPageOrOriginal(album: Album) {
+  * New album page: the 3:4 cover, the title block, the Play and Shuffle buttons, the info bubbles,
+  * the song list and More from artist.
+  * The song list uses the Songs view settings and More from artist uses the Albums view settings.
++ * A top bar with the album title and artist frosts in once the title block has scrolled up (Mochy's
++ * artist page logic: after [AlbumPageOpt.TopBarAppear] of the cover, with a spring).
+  */
+-@OptIn(ExperimentalFoundationApi::class)
++@OptIn(ExperimentalFoundationApi::class, ExperimentalHazeApi::class)
+ @Composable
+ fun AlbumPageScreen(album: Album) {
+     val backStack = LocalBackStack.current
+@@ -146,12 +156,34 @@ fun AlbumPageScreen(album: Album) {
+     // made again while you scroll near it.
+     val listState =
+         rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 1200.dp, behind = 1200.dp))
++    val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
++    val appearAt = v.getValue(AlbumPageOpt.TopBarAppear) / 100f
++    val hazeState = rememberHazeState()
++    val coverPx = LocalWindowInfo.current.containerSize.width * 4f / 3f
++    val scrollProgress =
++        remember(listState, coverPx) {
++            derivedStateOf {
++                if (listState.firstVisibleItemIndex > 0) {
++                    1f
++                } else {
++                    (listState.firstVisibleItemScrollOffset / coverPx).coerceIn(0f, 1f)
++                }
++            }
++        }
++    val collapsed by remember(scrollProgress, appearAt) { derivedStateOf { scrollProgress.value > appearAt } }
++    val morph = remember { Animatable(0f) }
++    LaunchedEffect(collapsed, topBarOn) {
++        morph.animateTo(
++            targetValue = if (collapsed && topBarOn) 1f else 0f,
++            animationSpec = spring(dampingRatio = if (collapsed) 0.62f else 0.9f, stiffness = 360f),
++        )
++    }
+     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
+         // Android 12+), as the AETHER album page does. The cover is inside the list, so it stretches too.
+         LazyColumn(
+             state = listState,
+-            modifier = Modifier.fillMaxSize(),
++            modifier = Modifier.fillMaxSize().then(if (topBarOn) Modifier.hazeSource(hazeState) else Modifier),
+             contentPadding = PaddingValues(0.dp),
+         ) {
+             // The head: cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
+@@ -253,5 +285,14 @@ fun AlbumPageScreen(album: Album) {
+             )
+             item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
+         }
++        if (topBarOn) {
++            AlbumPageTopBar(
++                state = hazeState,
++                values = v,
++                morph = { morph.value },
++                title = album.title,
++                artist = artistName,
++            )
++        }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+index 2f23425..f58f627 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+@@ -48,6 +48,7 @@ internal enum class AlbumPageGroup(
+     Title(R.string.album_page_group_title),
+     Buttons(R.string.album_page_group_buttons),
+     Bubbles(R.string.album_page_group_bubbles),
++    TopBar(R.string.album_page_group_topbar),
+ }
+ 
+ /**
+@@ -114,6 +115,16 @@ internal enum class AlbumPageOpt(
+     BubbleHeight(R.string.album_page_bubble_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 22f, 44f, 1f, 30f, "dp"),
+     BubbleText(R.string.album_page_bubble_text, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
+     BubbleCorner(R.string.album_page_bubble_corner, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 4f, 22f, 1f, 15f, "dp"),
++
++    // Top bar (appears on scroll)
++    TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
++    TopBarAppear(R.string.album_page_topbar_appear, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 10f, 100f, 1f, 62f, "%"),
++    TopBarBlur(R.string.album_page_topbar_blur, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 60f, 1f, 34f, "dp"),
++    TopBarTint(R.string.album_page_topbar_tint, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
++    TopBarHeight(R.string.album_page_topbar_height, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 40f, 200f, 2f, 96f, "dp"),
++    TopBarTitleSize(R.string.album_page_topbar_title_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 12f, 24f, 1f, 16f, "sp"),
++    TopBarArtistSize(R.string.album_page_topbar_artist_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
++    TopBarShowArtist(R.string.album_page_topbar_show_artist, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+     ;
+ 
+     val key = stringPreferencesKey("album_page_$name")
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTopBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTopBar.kt
+new file mode 100644
+index 0000000..3d17811
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTopBar.kt
+@@ -0,0 +1,185 @@
++@file:OptIn(ExperimentalHazeApi::class)
++
++package me.spica27.spicamusic.addons.albumpage
++
++import androidx.compose.animation.core.LinearEasing
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.WindowInsets
++import androidx.compose.foundation.layout.asPaddingValues
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.statusBars
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.derivedStateOf
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.datastore.preferences.core.stringPreferencesKey
++import dev.chrisbanes.haze.ExperimentalHazeApi
++import dev.chrisbanes.haze.HazeInput
++import dev.chrisbanes.haze.HazePerformanceMode
++import dev.chrisbanes.haze.HazeProgressive
++import dev.chrisbanes.haze.HazeState
++import dev.chrisbanes.haze.blur.HazeBlurStyle
++import dev.chrisbanes.haze.blur.HazeColorEffect
++import dev.chrisbanes.haze.blur.hazeBlur
++import me.spica27.spicamusic.addons.core.collectWarm
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import org.koin.compose.koinInject
++
++// The Render quality of the Haze bars (Main screen UI menu), so this blur follows the same setting.
++private val QualityKey = stringPreferencesKey("haze_bars_quality")
++private val QualityScaleKey = stringPreferencesKey("haze_bars_quality_scale")
++private const val QualityBalanced = 1
++private const val QualityPerformance = 2
++private const val QualityCustom = 3
++private const val DefaultScale = 45f
++
++@Composable
++private fun rememberBlurMode(): HazePerformanceMode {
++    val prefs = koinInject<PreferencesManager>()
++    val quality by remember { prefs.getFloat(QualityKey, 0f) }.collectWarm(QualityKey.name, 0f)
++    val scale by remember { prefs.getFloat(QualityScaleKey, DefaultScale) }.collectWarm(QualityScaleKey.name, DefaultScale)
++    return when (quality.toInt()) {
++        QualityBalanced -> HazePerformanceMode.Balanced
++        QualityPerformance -> HazePerformanceMode.Performance
++        QualityCustom -> HazePerformanceMode.Fixed(scale / 100f)
++        else -> HazePerformanceMode.Quality
++    }
++}
++
++/**
++ * The top bar of the album page, as the artist page of Mochy does it: at rest nothing is drawn.
++ * Once the title block has scrolled under the top, [morph] (a spring from 0 to 1) fades in a
++ * progressive Haze v2 blur from the top edge with the album title and artist in it.
++ * [state] is the Haze source that the page list marks.
++ */
++@Composable
++internal fun AlbumPageTopBar(
++    state: HazeState,
++    values: Map<AlbumPageOpt, Float>,
++    morph: () -> Float,
++    title: String,
++    artist: String,
++) {
++    val showChrome by remember { derivedStateOf { morph() > 0.01f } }
++    if (!showChrome) return
++
++    val density = LocalDensity.current
++    val background = MaterialTheme.colorScheme.background
++    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
++    val blur = values.getValue(AlbumPageOpt.TopBarBlur)
++    val tint = values.getValue(AlbumPageOpt.TopBarTint) / 100f
++    val frostHeight = statusTop + values.getValue(AlbumPageOpt.TopBarHeight).dp
++    val titleSize = values.getValue(AlbumPageOpt.TopBarTitleSize)
++    val artistSize = values.getValue(AlbumPageOpt.TopBarArtistSize)
++    val showArtist = values.getValue(AlbumPageOpt.TopBarShowArtist) >= 0.5f
++    val heightPx = with(density) { frostHeight.toPx() }.coerceAtLeast(1f)
++    val mode = rememberBlurMode()
++    val style =
++        remember(blur, heightPx, background) {
++            HazeBlurStyle {
++                blurRadius(maxOf(blur, 1f).dp)
++                noiseFactor(0f)
++                backgroundColor(Color.Transparent)
++                colorEffects(listOf(HazeColorEffect.tint(Color.Transparent)))
++                fallbackColorEffect(HazeColorEffect.tint(background.copy(alpha = 0.8f)))
++                progressive(
++                    HazeProgressive.verticalGradient(
++                        easing = LinearEasing,
++                        startY = 0f,
++                        startIntensity = 1f,
++                        endY = heightPx,
++                        endIntensity = 0f,
++                    ),
++                )
++            }
++        }
++
++    Box(Modifier.fillMaxWidth()) {
++        Box(
++            Modifier
++                .fillMaxWidth()
++                .height(frostHeight)
++                .graphicsLayer { alpha = morph().coerceIn(0f, 1f) },
++        ) {
++            // The page colour under the blur, solid at the top and gone at the bottom, so the
++            // list text under the bar is hidden and no edge shows.
++            Box(
++                Modifier
++                    .matchParentSize()
++                    .background(
++                        Brush.verticalGradient(
++                            0f to background,
++                            0.55f to background,
++                            1f to background.copy(alpha = 0f),
++                        ),
++                    ),
++            )
++            Box(
++                Modifier
++                    .matchParentSize()
++                    .hazeBlur(input = HazeInput.Sources(state), style = style, performanceMode = mode),
++            )
++            Box(
++                Modifier
++                    .matchParentSize()
++                    .background(
++                        Brush.verticalGradient(
++                            0f to background.copy(alpha = tint),
++                            1f to background.copy(alpha = 0f),
++                        ),
++                    ),
++            )
++        }
++        Column(
++            modifier =
++                Modifier
++                    .fillMaxWidth()
++                    .padding(top = statusTop + 6.dp)
++                    .height(47.dp)
++                    .padding(horizontal = 24.dp)
++                    .graphicsLayer {
++                        val m = morph()
++                        alpha = m.coerceIn(0f, 1f)
++                        translationY = 10.dp.toPx() * (1f - m)
++                    },
++            horizontalAlignment = Alignment.CenterHorizontally,
++            verticalArrangement = Arrangement.Center,
++        ) {
++            Text(
++                text = title,
++                fontSize = titleSize.sp,
++                fontWeight = FontWeight.Bold,
++                maxLines = 1,
++                overflow = TextOverflow.Ellipsis,
++                color = MaterialTheme.colorScheme.onBackground,
++            )
++            if (showArtist) {
++                Text(
++                    text = artist,
++                    fontSize = artistSize.sp,
++                    fontWeight = FontWeight.Medium,
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
++                )
++            }
++        }
++    }
++}
+diff --git a/app/src/main/res/values/strings_album_page.xml b/app/src/main/res/values/strings_album_page.xml
+index 86353d1..1e12a48 100644
+--- a/app/src/main/res/values/strings_album_page.xml
++++ b/app/src/main/res/values/strings_album_page.xml
+@@ -2,7 +2,7 @@
+ <resources>
+   <string name="album_page_section">Album page</string>
+   <string name="album_page_entry_title">Album page settings</string>
+-  <string name="album_page_entry_desc">Cover, title, buttons and bubbles</string>
++  <string name="album_page_entry_desc">Cover, title, buttons, bubbles and top bar</string>
+   <string name="album_page_settings_title">Album page</string>
+   <string name="album_page_intro_title">Album page style</string>
+   <string name="album_page_intro_hint">Settings for the new album page. The page itself arrives in the next updates, so the album page does not change yet. The song list and More from artist will use your Songs and Albums settings.</string>
+@@ -21,6 +21,7 @@
+   <string name="album_page_group_title">Title and artist</string>
+   <string name="album_page_group_buttons">Play and Shuffle</string>
+   <string name="album_page_group_bubbles">Info bubbles</string>
++  <string name="album_page_group_topbar">Top bar (appears on scroll)</string>
+ 
+   <string name="album_page_left">Left</string>
+   <string name="album_page_middle">Middle</string>
+@@ -49,4 +50,12 @@
+   <string name="album_page_bubble_corner">Bubble corner radius</string>
+ 
+ 
++  <string name="album_page_topbar_on">Top bar</string>
++  <string name="album_page_topbar_appear">Appears after (% of cover scrolled)</string>
++  <string name="album_page_topbar_blur">Blur strength</string>
++  <string name="album_page_topbar_tint">Tint (page colour over the blur)</string>
++  <string name="album_page_topbar_height">Blur height (below the status bar)</string>
++  <string name="album_page_topbar_title_size">Title size</string>
++  <string name="album_page_topbar_artist_size">Artist size</string>
++  <string name="album_page_topbar_show_artist">Show artist</string>
+ </resources>
