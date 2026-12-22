@@ -5,6 +5,7 @@ package me.spica27.spicamusic.addons.library
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,6 +45,8 @@ private const val ProgressiveRamp = 0.6f
 internal class AlbumsCardMetrics(
     val panel: Float,
     val textScale: Float,
+    /** Width of a 2 per row card, in dp. */
+    val twoWidth: Float,
 )
 
 /**
@@ -58,10 +61,10 @@ internal fun albumsCardMetrics(style: AlbumsStyle): AlbumsCardMetrics {
     val screen = LocalConfiguration.current.screenWidthDp.dp
     val twoWidth = (screen - style.padding * 2 - style.gapX) / 2
     val panel = ((textHeight + style.textPadV * 2) / twoWidth).coerceIn(0.1f, 0.9f)
-    if (style.columns < 3) return AlbumsCardMetrics(panel, 1f)
+    if (style.columns < 3) return AlbumsCardMetrics(panel, 1f, twoWidth.value)
     val threeWidth = (screen - style.padding * 2 - style.gapX * 2) / 3
     // At most 85%, and smaller only when the two lines would not fit the panel.
-    return AlbumsCardMetrics(panel, minOf(0.85f, threeWidth * panel / textHeight))
+    return AlbumsCardMetrics(panel, minOf(0.85f, threeWidth * panel / textHeight), twoWidth.value)
 }
 
 /**
@@ -83,37 +86,55 @@ internal fun AlbumsBlurPanel(
         remember(style.blur, style.tint, style.progressive, style.textTop, height) {
             albumsBlurStyle(style, height.toFloat())
         }
-    val share = albumsCardMetrics(style).panel
     // Which edge of the cover copy stays on the panel's edge.
     val fromTop = if (flipped) !style.textTop else style.textTop
+    AlbumsPanelFrame(
+        style = style,
+        modifier = modifier.onSizeChanged { height = it.height },
+        backdrop = {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clipToBounds()
+                    .hazeBlur(
+                        input = HazeInput.Content,
+                        style = blurStyle,
+                        // The lower modes can leave see-through edges.
+                        performanceMode = HazePerformanceMode.Quality,
+                        expandLayerBounds = false,
+                    ),
+            ) {
+                AudioCover(
+                    artwork = album.artwork(),
+                    modifier =
+                        Modifier
+                            .align(if (fromTop) Alignment.TopStart else Alignment.BottomStart)
+                            .fillMaxWidth()
+                            .wrapContentHeight(align = if (fromTop) Alignment.Top else Alignment.Bottom, unbounded = true)
+                            .aspectRatio(1f)
+                            .graphicsLayer { scaleY = if (flipped) -1f else 1f },
+                    thumb = ThumbGroup.Album,
+                )
+            }
+        },
+        content = content,
+    )
+}
+
+/** Panel size, strip line and centered text, shared by the live and the saved card. */
+@Composable
+internal fun AlbumsPanelFrame(
+    style: AlbumsStyle,
+    modifier: Modifier,
+    backdrop: @Composable BoxScope.() -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val share = albumsCardMetrics(style).panel
     Box(
-        modifier = modifier.aspectRatio(1f / share).onSizeChanged { height = it.height },
+        modifier = modifier.aspectRatio(1f / share),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .clipToBounds()
-                .hazeBlur(
-                    input = HazeInput.Content,
-                    style = blurStyle,
-                    // The lower modes can leave see-through edges.
-                    performanceMode = HazePerformanceMode.Quality,
-                    expandLayerBounds = false,
-                ),
-        ) {
-            AudioCover(
-                artwork = album.artwork(),
-                modifier =
-                    Modifier
-                        .align(if (fromTop) Alignment.TopStart else Alignment.BottomStart)
-                        .fillMaxWidth()
-                        .wrapContentHeight(align = if (fromTop) Alignment.Top else Alignment.Bottom, unbounded = true)
-                        .aspectRatio(1f)
-                        .graphicsLayer { scaleY = if (flipped) -1f else 1f },
-                thumb = ThumbGroup.Album,
-            )
-        }
+        backdrop()
         // The strip line sits on the edge that faces the picture. Only for the flat blur.
         if (!style.progressive && style.line > 0.dp) {
             Box(

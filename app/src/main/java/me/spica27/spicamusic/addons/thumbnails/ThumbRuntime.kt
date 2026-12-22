@@ -139,6 +139,7 @@ internal object ThumbSource {
                 bytes += f.length()
             }
         }
+        if (group == ThumbGroup.Album) bytes += AlbumBlurBake.bytes(px)
         return ThumbStats(done, items.size, bytes)
     }
 }
@@ -179,11 +180,11 @@ object ThumbBuilder {
     private suspend fun runGroup(group: ThumbGroup) {
         val px = ThumbRuntime.px(group)
         try {
-            val missing = ThumbSource.items(group).filter { !ThumbStore.file(group, px, it).exists() }
-            if (missing.isEmpty()) return
+            val items = ThumbSource.items(group)
+            val missing = items.filter { !ThumbStore.file(group, px, it).exists() }
             val total = missing.size
             val count = AtomicInteger(0)
-            _progress.update { it + (group to GroupProgress(true, 0, total)) }
+            if (total > 0) _progress.update { it + (group to GroupProgress(true, 0, total)) }
             val fetcher = ArtworkLoader.musicFetcher
             val gate = Semaphore(2)
             coroutineScope {
@@ -204,6 +205,15 @@ object ThumbBuilder {
                             }
                         }
                     }.awaitAll()
+            }
+            // Album cards with the blur built in, after the plain thumbnails they are made from.
+            val spec = AlbumBlurBake.current
+            if (group == ThumbGroup.Album && spec != null && spec.px == px) {
+                val todo = items.filter { !AlbumBlurBake.file(spec, it).exists() }
+                todo.forEachIndexed { index, artwork ->
+                    _progress.update { it + (group to GroupProgress(true, index, todo.size)) }
+                    AlbumBlurBake.loadOrBake(spec, artwork)
+                }
             }
         } finally {
             _progress.update { it - group }

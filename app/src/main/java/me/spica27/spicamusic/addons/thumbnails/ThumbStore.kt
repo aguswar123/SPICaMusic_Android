@@ -93,6 +93,7 @@ internal object ThumbStore {
             if (d.name.startsWith(group.id + "_") && d.name != "${group.id}_$keepPx") d.deleteRecursively()
         }
         cache.evictAll()
+        AlbumBlurBake.evict()
     }
 
     /** Saved files of groups that no longer exist (the old Album 3 row group). */
@@ -108,6 +109,7 @@ internal object ThumbStore {
             if (group == null || d.name.startsWith(group.id + "_")) d.deleteRecursively()
         }
         cache.evictAll()
+        AlbumBlurBake.evict()
     }
 
     /** Crop to a square, scale down to [px] and save as WebP. null = not a readable image. */

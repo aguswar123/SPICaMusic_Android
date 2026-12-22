@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.addons.library
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -173,10 +174,24 @@ internal fun AlbumsStyledCard(
     val shape = RoundedRectangle(style.corner * AlbumCornerRef / style.columns, RoundedCornerStyle.Continuous)
     // Inside: a square card. Outside: the square cover plus the panel, so the card is taller.
     val sized = if (style.outside) modifier else modifier.aspectRatio(1f)
+    // With Thumbnails on, the cover and blur come from one saved picture.
+    val bake = rememberAlbumsBake(album, style)
+    val saved = bake.image
+    // Read before the Box, so the placeholder of a loading card has the right height.
+    val panelShare = albumsCardMetrics(style).panel
     Box(
         modifier = sized.cardClip(shape, corner).clickHighlight(onClick = onClick),
     ) {
-        if (style.outside) {
+        if (saved != null) {
+            AlbumsBakedContent(album, style, saved)
+        } else if (bake.loading) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(if (style.outside) 1f / (1f + panelShare) else 1f)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            )
+        } else if (style.outside) {
             // The panel overlaps the cover by 1dp, so no thin line shows where they meet.
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy((-1).dp)) {
                 val cover: @Composable () -> Unit = {
@@ -222,7 +237,7 @@ internal fun AlbumsStyledCard(
 }
 
 @Composable
-private fun AlbumsCardText(
+internal fun AlbumsCardText(
     album: Album,
     style: AlbumsStyle,
 ) {
