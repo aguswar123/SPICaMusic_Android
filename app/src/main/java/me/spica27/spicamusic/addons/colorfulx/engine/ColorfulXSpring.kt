@@ -35,8 +35,12 @@ object ColorfulXSprings {
 class ColorfulXSpring(
     val config: ColorfulXSpringConfig,
     var position: Double = 0.0,
-    var target: Double = position,
+    target: Double = position,
 ) {
+    /** Read it freely; change it with [setTarget] (a public setter would clash with that name). */
+    var target: Double = target
+        private set
+
     var velocity: Double = 0.0
         private set
 
