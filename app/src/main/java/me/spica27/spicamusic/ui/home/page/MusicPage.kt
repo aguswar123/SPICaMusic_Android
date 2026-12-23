@@ -79,6 +79,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.rounded.MusicNote
+import me.spica27.spicamusic.addons.animation.KeepAliveTabs
 import me.spica27.spicamusic.addons.animation.LocalPageVisible
 import me.spica27.spicamusic.addons.animation.LocalStillPages
 import me.spica27.spicamusic.addons.animation.rememberRowsAnimation
@@ -623,6 +624,8 @@ fun MusicPage(
         fun MusicListContent(
             showingSearch: Boolean,
             visibilityScope: AnimatedVisibilityScope,
+            // Set by the kept-alive sub-tab lists (new main screen): which list this is.
+            tabOverride: MusicBrowserTab? = null,
         ) {
             val isTarget = showingSearch == isSearchMode
             // 保留退场画面，但播歌、进详情等触摸操作仅由目标网格接收。
@@ -638,9 +641,16 @@ fun MusicPage(
                         }
                     }
                 }
-            val selectedTab = if (showingSearch) searchTab else browseTab
+            val selectedTab = tabOverride ?: if (showingSearch) searchTab else browseTab
             DebugLog.count("grid:${if (showingSearch) "search" else "browse"}:${selectedTab.name}")
-            val gridState = if (showingSearch) searchGridState else browseGridState
+            val gridState =
+                if (showingSearch) {
+                    searchGridState
+                } else if (tabOverride != null) {
+                    browseStateFor(tabOverride)
+                } else {
+                    browseGridState
+                }
             val filterQuery = if (showingSearch) debouncedQuery else ""
             val filteredSongs = remember(sortedSongs, filterQuery) { sortedSongs.filterSongsBy(filterQuery) }
             val filteredAlbums = remember(sortedAlbums, filterQuery) { sortedAlbums.filterAlbumsBy(filterQuery) }
@@ -654,7 +664,7 @@ fun MusicPage(
 
             // Add-on hook (styled grid): the Albums / Artists tabs use their own column count and gap.
             val styledGrid =
-                when (browseTab) {
+                when (tabOverride ?: browseTab) {
                     MusicBrowserTab.Albums -> albumsStyle
                     MusicBrowserTab.Artists -> artistsStyle
                     else -> null
@@ -666,7 +676,7 @@ fun MusicPage(
             val rowsReduced = LocalReducedMotion.current
             val rows =
                 rememberRowsMotion(
-                    tab = browseTab,
+                    tab = tabOverride ?: browseTab,
                     columns = styledGrid?.columns,
                     anim = rowsAnim,
                     enabled = albumsStyle != null && rowsAnim.on && !rowsReduced,
@@ -1088,7 +1098,16 @@ fun MusicPage(
                 }
             },
         ) { showingSearch ->
-            MusicListContent(showingSearch, this)
+            val contentScope = this
+            if (topBarHost.active && !showingSearch) {
+                // Add-on (new main screen): Songs, Albums and Artists are three lists. Each is built the
+                // first time it is opened and then kept, so switching is an instant snap.
+                KeepAliveTabs(page = browseTab, all = MusicBrowserTab.entries, animate = false) { tab ->
+                    MusicListContent(false, contentScope, tab)
+                }
+            } else {
+                MusicListContent(showingSearch, contentScope)
+            }
         }
     }
 }

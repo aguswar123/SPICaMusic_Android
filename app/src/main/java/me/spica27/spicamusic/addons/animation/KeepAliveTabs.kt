@@ -69,9 +69,12 @@ private fun easeDoneFraction(): Float {
 internal fun <T : Enum<T>> KeepAliveTabs(
     page: T,
     all: List<T>,
+    animate: Boolean = true,
     content: @Composable (T) -> Unit,
 ) {
     val anim = rememberTabsAnimation()
+    // Inside another kept-alive host (the Music sub-tabs), a hidden outer page keeps its inner ones hidden too.
+    val outerVisible = LocalPageVisible.current
     val state = remember { TabState(page) }
     // Pages are built the first time they are opened, then kept.
     val created = remember { HashSet<T>().apply { add(page) } }
@@ -79,7 +82,7 @@ internal fun <T : Enum<T>> KeepAliveTabs(
     if (state.to != page) {
         fresh = created.add(page)
         DebugLog.event("tabs", "switch ${state.to.name} -> ${page.name} newlyBuilt=$fresh tabsAnimation=${anim.on}")
-        state.from = if (anim.on) state.to else null
+        state.from = if (anim.on && animate) state.to else null
         state.to = page
     }
     val builtNow = fresh
@@ -113,7 +116,7 @@ internal fun <T : Enum<T>> KeepAliveTabs(
                         val isTarget = p == state.to
                         val leaving = p == from
                         val shown = isTarget || leaving
-                        CompositionLocalProvider(LocalPageVisible provides isTarget) {
+                        CompositionLocalProvider(LocalPageVisible provides (isTarget && outerVisible)) {
                             Box(
                                 Modifier
                                     .layout { measurable, constraints ->
