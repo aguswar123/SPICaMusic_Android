@@ -23,4 +23,5 @@
     <string name="album_bubble_top">Top light</string>
     <string name="album_bubble_dark_angle">Dark angle</string>
     <string name="album_bubble_dark_falloff">Dark falloff</string>
+    <string name="album_bubble_gap">Space between bubbles</string>
 </resources>

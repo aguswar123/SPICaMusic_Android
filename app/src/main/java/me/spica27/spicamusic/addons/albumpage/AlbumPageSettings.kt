@@ -125,8 +125,9 @@ internal enum class AlbumPageOpt(
         choices = listOf(R.string.album_page_left, R.string.album_page_middle, R.string.album_page_right),
     ),
     BubbleWeight(R.string.album_page_bubble_weight, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 300f, 800f, 100f, 500f),
-    BubbleHeight(R.string.album_page_bubble_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 22f, 44f, 1f, 30f, "dp"),
-    BubbleSide(R.string.album_bubble_side, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 40f, 1f, 13f, "dp"),
+    BubbleHeight(R.string.album_page_bubble_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 12f, 44f, 1f, 30f, "dp"),
+    BubbleSide(R.string.album_bubble_side, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, -12f, 40f, 1f, 13f, "dp"),
+    BubbleGap(R.string.album_bubble_gap, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 32f, 1f, 8f, "dp"),
     BubbleText(R.string.album_page_bubble_text, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
     BubbleCorner(R.string.album_page_bubble_corner, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 4f, 22f, 1f, 15f, "dp"),
 

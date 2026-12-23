@@ -108,20 +108,22 @@ internal fun AlbumPageBubbles(
     // The bubble size comes from its own sliders. Its width is the label at a fixed text size
     // plus the side space, so the "Bubble text size" and weight sliders never resize it.
     val side = values.getValue(AlbumPageOpt.BubbleSide)
+    val gap = values.getValue(AlbumPageOpt.BubbleGap).dp
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val sizingStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
     val widths =
         texts.map { text ->
             val px = measurer.measure(text, sizingStyle, softWrap = false, maxLines = 1).size.width
-            with(density) { px.toDp() } + (side * 2f).dp
+            // A negative side space makes the bubble narrower than its label.
+            (with(density) { px.toDp() } + (side * 2f).dp).coerceAtLeast(1.dp)
         }
 
     val row: @Composable () -> Unit = {
         FlowRow(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp, align),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap, align),
+            verticalArrangement = Arrangement.spacedBy(gap),
         ) {
             texts.forEachIndexed { index, text ->
                 Box(
