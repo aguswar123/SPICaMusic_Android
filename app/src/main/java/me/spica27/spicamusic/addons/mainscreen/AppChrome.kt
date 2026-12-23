@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.addons.mainscreen
 
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
+import me.spica27.spicamusic.addons.albumpage.AlbumPageTopTitle
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
 import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
 import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
@@ -254,6 +255,7 @@ private fun AppBars(
         if (albumId != null) {
             Box(Modifier.fillMaxSize()) {
                 AlbumPageTopBar(hazeBars, albumId, Modifier.align(Alignment.TopCenter))
+                AlbumPageTopTitle(albumId)
             }
         }
         Box(Modifier.fillMaxSize().placedIf(topShown)) {

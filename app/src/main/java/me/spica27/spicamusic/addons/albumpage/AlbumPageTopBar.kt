@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
 private class AlbumTopBarEntry(
     val height: Float,
     val progress: () -> Float,
+    val dock: () -> AlbumTitleDock,
 )
 
 // The pages on screen, by album. The bar is drawn outside the pages, so it looks them up here.
@@ -50,11 +51,13 @@ internal fun albumTopBarProgress(
 internal fun AlbumPageTopBarLink(
     albumId: Long,
     height: Float,
+    dock: AlbumTitleDock,
     progress: () -> Float,
 ) {
     val latest by rememberUpdatedState(progress)
+    val latestDock by rememberUpdatedState(dock)
     DisposableEffect(albumId, height) {
-        val entry = AlbumTopBarEntry(height) { latest() }
+        val entry = AlbumTopBarEntry(height, { latest() }, { latestDock })
         entries[albumId] = entry
         onDispose { if (entries[albumId] === entry) entries.remove(albumId) }
     }
@@ -96,4 +99,11 @@ internal fun AlbumPageTopBar(
     } else {
         Box(modifier.fillMaxWidth().height(height).graphicsLayer { alpha = t }.background(chrome))
     }
+}
+
+/** The title and artist in the bar. */
+@Composable
+internal fun AlbumPageTopTitle(albumId: Long) {
+    val entry = entries[albumId] ?: return
+    AlbumTitleInBar(entry.dock())
 }

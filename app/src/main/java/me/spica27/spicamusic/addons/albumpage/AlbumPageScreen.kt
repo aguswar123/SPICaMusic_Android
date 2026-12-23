@@ -2,20 +2,22 @@ package me.spica27.spicamusic.addons.albumpage
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -24,17 +26,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
 import me.spica27.spicamusic.artwork.artwork
@@ -48,7 +53,6 @@ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.widget.artistDisplay
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import kotlin.math.roundToInt
 
 private val LIST_GAP = 16.dp
 
@@ -132,19 +136,6 @@ fun AlbumPageScreen(album: Album) {
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
     val playingMediaId = currentMediaItem?.mediaId
-    val horizontal =
-        when (place) {
-            0 -> Alignment.Start
-            2 -> Alignment.End
-            else -> Alignment.CenterHorizontally
-        }
-    val textAlign =
-        when (place) {
-            0 -> TextAlign.Start
-            2 -> TextAlign.End
-            else -> TextAlign.Center
-        }
-
     // Keeps the items round the screen made (as the AETHER album page does).
     val listState =
         rememberLazyListState(cacheWindow = LazyLayoutCacheWindow(ahead = 1200.dp, behind = 1200.dp))
@@ -169,8 +160,46 @@ fun AlbumPageScreen(album: Album) {
             }
         }
     var pageWidth by rememberSaveable { mutableIntStateOf(0) }
-    if (v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f) {
-        AlbumPageTopBarLink(album.id, v.getValue(AlbumPageOpt.TopBarHeight)) {
+    val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
+    val look =
+        AlbumTitleLook(
+            title = album.title,
+            artist = if (showArtist) artistName else null,
+            titleSize = nameSize,
+            artistSize = artistSize,
+            gap = nameGap,
+            place = place.coerceIn(0, 2),
+            style = LocalTextStyle.current,
+        )
+    // The title block's place in the page at rest. Saved, for coming back to a scrolled page.
+    var restX by rememberSaveable { mutableIntStateOf(0) }
+    var restY by rememberSaveable { mutableIntStateOf(0) }
+    var restWidth by rememberSaveable { mutableIntStateOf(0) }
+    val titleMeasure = remember { AlbumTitleMeasure() }
+    val headCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val density = LocalDensity.current
+    val statusBar = WindowInsets.statusBars.getTop(density)
+    val titleBar =
+        with(density) {
+            AlbumTitleBar(
+                width = pageWidth.toFloat(),
+                statusBar = statusBar.toFloat(),
+                height = v.getValue(AlbumPageOpt.TopBarHeight).dp.toPx(),
+                offset = v.getValue(AlbumPageOpt.TopBarOffset).dp.toPx(),
+                left = v.getValue(AlbumPageOpt.TopBarLeft).dp.toPx(),
+                right = v.getValue(AlbumPageOpt.TopBarRight).dp.toPx(),
+                scale = v.getValue(AlbumPageOpt.TopBarTextSize) / nameSize,
+                resizeFrom = v.getValue(AlbumPageOpt.TopBarResizeFrom) / 100f,
+                margin = 24.dp.toPx(),
+                guide = v.getValue(AlbumPageOpt.TopBarGuide) >= 0.5f,
+            )
+        }
+    val dock =
+        remember(look, titleBar, titleMeasure, scrolled) {
+            AlbumTitleDock(look, titleBar, titleMeasure, { restX }, { restY }, { restWidth }, scrolled)
+        }
+    if (topBarOn) {
+        AlbumPageTopBarLink(album.id, v.getValue(AlbumPageOpt.TopBarHeight), dock) {
             albumTopBarProgress(scrolled(), pageWidth * COVER_RATIO)
         }
     }
@@ -197,7 +226,10 @@ fun AlbumPageScreen(album: Album) {
             // position slider moves the title block (and so everything below it) from the cover's bottom.
             item(key = "head", contentType = "head") {
                 AlbumPageHead(
-                    modifier = Modifier.onSizeChanged { headHeight = it.height },
+                    modifier =
+                        Modifier
+                            .onSizeChanged { headHeight = it.height }
+                            .onPlaced { headCoordinates[0] = it },
                     titleOffset = titleY.dp,
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
                     onCover = {
@@ -210,28 +242,20 @@ fun AlbumPageScreen(album: Album) {
                     },
                     header = {
                         Column(Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 18.dp),
-                                horizontalAlignment = horizontal,
-                            ) {
-                                Text(
-                                    text = album.title,
-                                    fontSize = nameSize.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    textAlign = textAlign,
-                                    color = MaterialTheme.colorScheme.onBackground,
-                                )
-                                if (showArtist) {
-                                    Text(
-                                        text = album.artistDisplay(),
-                                        fontSize = artistSize.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        textAlign = textAlign,
-                                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
-                                        modifier = Modifier.padding(top = nameGap.dp),
-                                    )
-                                }
-                            }
+                            AlbumTitleBlock(
+                                look,
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 20.dp, end = 20.dp, top = 18.dp)
+                                    .onPlaced { title ->
+                                        headCoordinates[0]?.takeIf { it.isAttached }?.let { head ->
+                                            val at = head.localPositionOf(title, Offset.Zero)
+                                            restX = at.x.roundToInt()
+                                            restY = at.y.roundToInt()
+                                            restWidth = title.size.width
+                                        }
+                                    }.graphicsLayer { alpha = if (topBarOn && dock.inBar()) 0f else 1f },
+                            )
                             if (bubblePos == AlbumBubblePos.AboveButtons) {
                                 AlbumPageBubbles(
                                     album = album,

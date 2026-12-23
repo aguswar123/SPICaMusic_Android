@@ -131,7 +131,13 @@ internal enum class AlbumPageOpt(
 
     // Top bar
     TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
-    TopBarHeight(R.string.album_page_topbar_height, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 40f, 120f, 2f, 56f, "dp"),
+    TopBarHeight(R.string.album_page_topbar_height, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 40f, 120f, 2f, 64f, "dp"),
+    TopBarOffset(R.string.album_page_topbar_offset, AlbumPageGroup.TopBar, AlbumPageKind.Slider, -30f, 30f, 1f, 0f, "dp"),
+    TopBarLeft(R.string.album_page_topbar_left, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 100f, 1f, 24f, "dp"),
+    TopBarRight(R.string.album_page_topbar_right, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 0f, 100f, 1f, 24f, "dp"),
+    TopBarTextSize(R.string.album_page_topbar_size, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 12f, 30f, 1f, 20f, "sp"),
+    TopBarResizeFrom(R.string.album_page_topbar_resize, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 50f, 98f, 1f, 90f, "%"),
+    TopBarGuide(R.string.album_page_topbar_guide, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 0f),
 
     // Scroll animation of the cover
     ScrollAnimOn(R.string.album_page_scroll_on, AlbumPageGroup.ScrollAnim, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
