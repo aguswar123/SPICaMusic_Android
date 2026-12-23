@@ -1,0 +1,164 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 82b1632..cf23afe 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
+ import me.spica27.spicamusic.addons.fonts.LocalFontRoles
+ import me.spica27.spicamusic.addons.fonts.FontRole
+ import androidx.compose.ui.unit.sp
++import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeAlbumTitle
+ import androidx.compose.ui.text.font.FontWeight
+ import com.kyant.backdrop.backdrops.layerBackdrop
+ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+@@ -176,6 +177,7 @@ fun AlbumPageScreen(album: Album) {
+     val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
+     val titleFont = LocalFontRoles.current?.get(FontRole.AlbumTitle)
+     val textStyle = LocalTextStyle.current
++    val titleDodge = rememberColorDodgeAlbumTitle()
+     val look =
+         AlbumTitleLook(
+             title = album.title,
+@@ -197,6 +199,7 @@ fun AlbumPageScreen(album: Album) {
+                     )
+                 },
+             titleWeight = titleFont?.weight ?: FontWeight.Bold,
++            dodge = titleDodge,
+         )
+     // The title block's place in the page at rest. Saved, for coming back to a scrolled page.
+     var restX by rememberSaveable { mutableIntStateOf(0) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+index fadcd84..5a0df2d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+@@ -34,6 +34,9 @@ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
++import me.spica27.spicamusic.addons.colordodge.CdBlend
++import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
++import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
+ import kotlin.math.max
+ import kotlin.math.min
+ 
+@@ -51,6 +54,8 @@ internal data class AlbumTitleLook(
+     /** The title's own font (Fonts add-on, "Album title"). The artist keeps [style]. */
+     val titleStyle: TextStyle = style,
+     val titleWeight: FontWeight = FontWeight.Bold,
++    /** Color Dodge add-on: only its blend mode and opacity are used. Null = off. */
++    val dodge: ColorDodgeSettings? = null,
+ )
+ 
+ /** The bar's text settings, in pixels. [scale] is the wanted size in the bar against the page size. */
+@@ -169,6 +174,9 @@ internal fun AlbumTitleBlock(
+             2 -> TextAlign.End
+             else -> TextAlign.Center
+         }
++    val dodge = look.dodge
++    // These blends only lighten, so black text would disappear: they always get white text.
++    val lightens = dodge != null && dodge.blend in listOf(CdBlend.ColorDodge, CdBlend.Screen, CdBlend.Plus)
+     Column(modifier, horizontalAlignment = horizontal) {
+         Text(
+             text = look.title,
+@@ -176,7 +184,8 @@ internal fun AlbumTitleBlock(
+             fontSize = look.titleSize.sp,
+             fontWeight = look.titleWeight,
+             textAlign = textAlign,
+-            color = albumPageTextColor(),
++            color = if (lightens) Color.White else albumPageTextColor(),
++            modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
+             onTextLayout = { onTitle?.invoke(it) },
+         )
+         if (look.artist != null) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt
+index 1c75748..b9f8ab5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt
+@@ -1,6 +1,7 @@
+ package me.spica27.spicamusic.addons.colordodge
+ 
+ import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Album
+ import androidx.compose.material.icons.filled.Menu
+ import androidx.compose.material3.Switch
+ import androidx.compose.runtime.Composable
+@@ -16,6 +17,7 @@ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.ui.about.AboutItemDivider
+ import me.spica27.spicamusic.ui.about.AboutRow
+ import me.spica27.spicamusic.ui.about.AboutScaffold
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+@@ -24,6 +26,7 @@ import org.koin.compose.koinInject
+ /** Places in the app that can use the Color Dodge look. One switch each. */
+ object ColorDodgeSupport {
+     val TopBarKey = booleanPreferencesKey("colordodge_support_topbar")
++    val AlbumTitleKey = booleanPreferencesKey("colordodge_support_album_title")
+ }
+ 
+ /** [on] is true only when add-ons, Color Dodge and the "Top bar" support switch are all on. */
+@@ -50,12 +53,30 @@ fun rememberColorDodgeTop(): ColorDodgeTop {
+     return state
+ }
+ 
++/** The settings for the album page title, or null while its support switch (or an add-on) is off. */
++@Composable
++internal fun rememberColorDodgeAlbumTitle(): ColorDodgeSettings? {
++    val prefs = koinInject<PreferencesManager>()
++    val manager = rememberAddonManager()
++    val flow =
++        remember(prefs, manager) {
++            combine(
++                manager.isActive(ColorDodgeAddon),
++                prefs.getBoolean(ColorDodgeSupport.AlbumTitleKey, false),
++                ColorDodgeStore(prefs).flow,
++            ) { active, support, settings -> ColorDodgeTop(active && support, settings) }
++        }
++    val state by flow.collectWarm("colordodge_album_title", ColorDodgeTop(false, ColorDodgeSettings()))
++    return state.settings.takeIf { state.on }
++}
++
+ @Composable
+ fun ColorDodgeSupportScreen() {
+     val prefs = koinInject<PreferencesManager>()
+     val manager = rememberAddonManager()
+     val scope = rememberCoroutineScope()
+     val on by prefs.getBoolean(ColorDodgeSupport.TopBarKey, false).collectAsStateWithLifecycle(initialValue = false)
++    val albumTitle by prefs.getBoolean(ColorDodgeSupport.AlbumTitleKey, false).collectAsStateWithLifecycle(initialValue = false)
+     val own by manager.addonSwitch(ColorDodgeAddon).collectAsStateWithLifecycle(initialValue = false)
+     val master by manager.masterEnabled.collectAsStateWithLifecycle(initialValue = false)
+ 
+@@ -80,6 +101,22 @@ fun ColorDodgeSupportScreen() {
+                         )
+                     },
+                 )
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.cdodge_support_album_title),
++                    subtitle =
++                        stringResource(
++                            if (own && master) R.string.cdodge_support_album_title_desc else R.string.cdodge_support_needs_on,
++                        ),
++                    icon = Icons.Default.Album,
++                    onClick = { scope.launch { prefs.setBoolean(ColorDodgeSupport.AlbumTitleKey, !albumTitle) } },
++                    trailingContent = {
++                        Switch(
++                            checked = albumTitle,
++                            onCheckedChange = { scope.launch { prefs.setBoolean(ColorDodgeSupport.AlbumTitleKey, it) } },
++                        )
++                    },
++                )
+             }
+         }
+     }
+diff --git a/app/src/main/res/values/strings_color_dodge_album.xml b/app/src/main/res/values/strings_color_dodge_album.xml
+new file mode 100644
+index 0000000..7ff5d3a
+--- /dev/null
++++ b/app/src/main/res/values/strings_color_dodge_album.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="cdodge_support_album_title">Album view title</string>
++    <string name="cdodge_support_album_title_desc">The album title uses the blend mode and opacity from Color Dodge Settings. Its font and size stay the same.</string>
++</resources>
