@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="colorfulx_title">ColorfulX</string>
+  <string name="colorfulx_desc">Animated cover-art gradient. Still being built: turning it on does nothing yet.</string>
+  <string name="colorfulx_preset_sunrise">Sunrise</string>
+  <string name="colorfulx_preset_sunset">Sunset</string>
+  <string name="colorfulx_preset_love">Love</string>
+  <string name="colorfulx_preset_ocean">Ocean</string>
+  <string name="colorfulx_preset_barbie">Barbie</string>
+  <string name="colorfulx_preset_starry">Starry</string>
+  <string name="colorfulx_preset_jelly">Jelly</string>
+  <string name="colorfulx_preset_lavandula">Lavandula</string>
+  <string name="colorfulx_preset_watermelon">Watermelon</string>
+  <string name="colorfulx_preset_dandelion">Dandelion</string>
+  <string name="colorfulx_preset_lemon">Lemon</string>
+  <string name="colorfulx_preset_spring">Spring</string>
+  <string name="colorfulx_preset_summer">Summer</string>
+  <string name="colorfulx_preset_autumn">Autumn</string>
+  <string name="colorfulx_preset_winter">Winter</string>
+  <string name="colorfulx_preset_neon">Neon</string>
+  <string name="colorfulx_preset_aurora">Aurora</string>
+  <string name="colorfulx_preset_appleintelligence">Apple Intelligence</string>
+  <string name="colorfulx_preset_colorful">Colorful</string>
+</resources>
