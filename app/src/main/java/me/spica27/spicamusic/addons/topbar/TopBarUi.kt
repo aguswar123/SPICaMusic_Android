@@ -330,14 +330,17 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
                 }
             }
             TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir, leftAction)
-            Box(Modifier.weight(1f).height(h), contentAlignment = Alignment.Center) {
+            // Color Dodge blends the whole slot, outside the change animation. Inside it the text would
+            // be in its own layer while it fades, with nothing behind it to blend with.
+            val middleBlend =
+                if (cd.on) Modifier.colorDodgeBlend(cd.settings.blend.mode, cd.settings.opacity) else Modifier
+            Box(Modifier.weight(1f).height(h).then(middleBlend), contentAlignment = Alignment.Center) {
                 TopSwap(middle, style, dur, td.dir, contentKey = { it.kind }) { m ->
                     if (m.search) {
-                        TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper, if (cd.on) cd.settings else null)
+                        TopSearchField(ctrl.query, { ctrl.query = it }, if (upper) hint.uppercase() else hint, midStyle, upper, null)
                     } else {
                         Text(
                             text = if (upper) m.text.uppercase() else m.text,
-                            modifier = if (cd.on) Modifier.colorDodgeBlend(cd.settings.blend.mode, cd.settings.opacity) else Modifier,
                             style = midStyle,
                             fontWeight = FontWeight.Bold,
                             color = colors.onSurface,

@@ -2,6 +2,9 @@ package me.spica27.spicamusic.addons.albumpage
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -258,10 +261,15 @@ fun AlbumPageScreen(album: Album) {
                 }
             }
         }
-        // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
-        // Android 12+). The cover is behind the list, so it does not stretch.
+        // Normally the list uses the system's own overscroll (the stretch on Android 12+).
+        // The cover is behind the list, so it does not stretch.
+        // The system stretch draws the list into its own layer, where the Color Dodge title has
+        // nothing to blend with. With it on, the page bounces instead (it only moves the list).
+        val overscroll =
+            if (titleDodge != null) rememberIOSOverScrollEffect(Orientation.Vertical) else rememberOverscrollEffect()
         LazyColumn(
             state = listState,
+            overscrollEffect = overscroll,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(0.dp),
         ) {
