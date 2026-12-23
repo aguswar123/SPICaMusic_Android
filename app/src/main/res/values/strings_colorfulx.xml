@@ -21,4 +21,14 @@
   <string name="colorfulx_preset_aurora">Aurora</string>
   <string name="colorfulx_preset_appleintelligence">Apple Intelligence</string>
   <string name="colorfulx_preset_colorful">Colorful</string>
+  <string name="colorfulx_preview_title">ColorfulX preview</string>
+  <string name="colorfulx_preview_desc">Test screen for the gradient engine. It will be replaced by the real settings.</string>
+  <string name="colorfulx_preview_back">Back</string>
+  <string name="colorfulx_preview_speed">Speed</string>
+  <string name="colorfulx_preview_scale">Render scale</string>
+  <string name="colorfulx_preview_noise">Noise</string>
+  <string name="colorfulx_preview_unlimited">Unlimited</string>
+  <string name="colorfulx_preview_fps_30">30 fps</string>
+  <string name="colorfulx_preview_fps_60">60 fps</string>
+  <string name="colorfulx_preview_old_android">This Android version needs the fallback renderer. It comes in a later update.</string>
 </resources>

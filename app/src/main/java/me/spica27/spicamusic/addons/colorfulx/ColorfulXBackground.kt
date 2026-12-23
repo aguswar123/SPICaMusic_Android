@@ -1,0 +1,109 @@
+package me.spica27.spicamusic.addons.colorfulx
+
+import android.os.Build
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import me.spica27.spicamusic.addons.colorfulx.engine.ColorfulXEngine
+import me.spica27.spicamusic.addons.colorfulx.engine.ColorfulXShaderRenderer
+
+/**
+ * The animated ColorfulX gradient. Put it behind your content.
+ *
+ * Options have the same names as the original library. [frameLimit] 0 = unlimited.
+ * [renderScale] below 1 draws smaller and stretches (saves battery).
+ * Android 13+ uses the GPU shader. Older versions draw nothing for now
+ * (the fallback renderer comes in a later update).
+ */
+@Composable
+fun ColorfulXBackground(
+    colors: List<ColorfulXColor>,
+    modifier: Modifier = Modifier,
+    speed: Float = 0.2f,
+    bias: Float = 0.01f,
+    noise: Float = 0f,
+    power: Float = 4f,
+    transitionSpeed: Float = 5f,
+    frameLimit: Int = 0,
+    renderScale: Float = 1f,
+    repeats: Boolean = true,
+    enabled: Boolean = true,
+) {
+    val engine = remember { ColorfulXEngine() }
+    val renderer = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ColorfulXShaderRenderer() else null }
+    val layer = rememberGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
+    val applied = remember { AppliedColors() }
+    var tick by remember { mutableIntStateOf(0) }
+
+    // Before the first draw: hand the options and colors to the engine.
+    SideEffect {
+        engine.syncSettings(speed, bias, noise, power, transitionSpeed, frameLimit)
+        if (applied.colors != colors || applied.repeats != repeats) {
+            // The very first colors appear at once, later changes fade.
+            engine.setColors(colors, animated = applied.colors != null, repeats = repeats)
+            applied.colors = colors
+            applied.repeats = repeats
+        }
+    }
+
+    // One tick per screen frame. Stops when the app is in the background.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(engine, enabled, lifecycle) {
+        if (!enabled) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                withFrameNanos {
+                    if (engine.shouldRenderNextFrame()) {
+                        engine.update()
+                        engine.markRendered()
+                        tick++
+                    }
+                }
+            }
+        }
+    }
+
+    Spacer(
+        modifier.fillMaxSize().drawBehind {
+            tick // reading it makes this block run again on every tick
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && renderer != null && renderer.isAvailable) {
+                renderer.draw(this, layer, engine.buildFrame(), renderScale)
+            }
+        },
+    )
+}
+
+private class AppliedColors {
+    var colors: List<ColorfulXColor>? = null
+    var repeats: Boolean = true
+}
+
+private fun ColorfulXEngine.syncSettings(
+    speed: Float,
+    bias: Float,
+    noise: Float,
+    power: Float,
+    transitionSpeed: Float,
+    frameLimit: Int,
+) {
+    if (this.speed != speed.toDouble()) this.speed = speed.toDouble()
+    if (this.bias != bias.toDouble()) this.bias = bias.toDouble()
+    if (this.noise != noise.toDouble()) this.noise = noise.toDouble()
+    if (this.power != power.toDouble()) this.power = power.toDouble()
+    if (this.transitionSpeed != transitionSpeed.toDouble()) this.transitionSpeed = transitionSpeed.toDouble()
+    if (this.frameLimit != frameLimit) this.frameLimit = frameLimit
+}
