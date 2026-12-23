@@ -14,10 +14,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.spica27.spicamusic.addons.library.SongsDuration
 import me.spica27.spicamusic.addons.library.SongsMoreButton
@@ -32,6 +35,9 @@ import kotlin.math.max
  * with three differences: no album cover, one line per song, and no divider under the last song
  * (the first song has no divider above it either, because dividers are drawn under a row).
  * The artist is only written for a duet or a feature, see [albumFeatureArtists].
+ *
+ * [spacingAdjust] is added to the Songs view spacing for this page only; it may make a row smaller
+ * than its content. [outerDividers] adds the line above the first song and under the last one.
  */
 @Composable
 internal fun AlbumPageSongRow(
@@ -43,7 +49,11 @@ internal fun AlbumPageSongRow(
     onClick: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier,
+    isFirst: Boolean = false,
+    spacingAdjust: Dp = 0.dp,
+    outerDividers: Boolean = false,
 ) {
+    val spacing = (style.spacing + spacingAdjust).coerceAtLeast(MIN_SPACING)
     val colors = MaterialTheme.colorScheme
     val highlight by animateColorAsState(
         targetValue = if (isPlaying) colors.primaryContainer.copy(alpha = 0.35f) else colors.primaryContainer.copy(alpha = 0f),
@@ -59,9 +69,16 @@ internal fun AlbumPageSongRow(
             modifier
                 .fillMaxWidth()
                 .drawBehind { drawRect(highlight) }
-                .then(if (isLast) Modifier else style.dividerModifier())
+                .then(if (isLast && !outerDividers) Modifier else style.dividerModifier())
+                .then(if (isFirst && outerDividers) style.topDividerModifier() else Modifier)
                 .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
-                .padding(horizontal = style.padding, vertical = style.verticalPadding),
+                // Like a vertical padding of half the spacing, but it may also be negative.
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val extra = spacing.roundToPx()
+                    val height = (placeable.height + extra).coerceAtLeast(0)
+                    layout(placeable.width, height) { placeable.placeRelative(0, (height - placeable.height) / 2) }
+                }.padding(horizontal = style.padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
@@ -72,6 +89,25 @@ internal fun AlbumPageSongRow(
         SongsMoreButton(style = style, onClick = onMore)
     }
 }
+
+// Keeps the title readable: the row's content is 48dp high.
+private val MIN_SPACING = (-28).dp
+
+private fun SongsStyle.topDividerModifier(): Modifier =
+    if (!showDividers) {
+        Modifier
+    } else {
+        Modifier.drawBehind {
+            val inset = lineInset.toPx()
+            val thickness = lineThickness.toPx()
+            drawLine(
+                color = lineColor.copy(alpha = lineAlpha),
+                start = Offset(inset, thickness / 2f),
+                end = Offset(size.width - inset, thickness / 2f),
+                strokeWidth = thickness,
+            )
+        }
+    }
 
 /** "Title   Feature" on one line. The feature is cut first, never the title. */
 @Composable

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="album_page_group_songs">Song list</string>
+  <string name="album_page_song_spacing">Extra space between songs</string>
+  <string name="album_page_song_outer_lines">First and last divider</string>
+</resources>

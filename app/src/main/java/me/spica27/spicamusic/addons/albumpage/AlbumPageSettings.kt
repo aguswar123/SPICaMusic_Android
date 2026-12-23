@@ -47,6 +47,7 @@ internal enum class AlbumPageGroup(
 ) {
     TopBar(R.string.album_page_group_topbar),
     Title(R.string.album_page_group_title),
+    Songs(R.string.album_page_group_songs),
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
     CoverBlur(R.string.album_page_group_coverblur),
@@ -128,6 +129,10 @@ internal enum class AlbumPageOpt(
     CoverBlurProgressive(R.string.album_page_coverblur_progressive, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
     CoverBlurStart(R.string.album_page_coverblur_start, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 0f, "%"),
     CoverBlurEnd(R.string.album_page_coverblur_end, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
+
+    // Song list (everything else follows the Songs view)
+    SongSpacing(R.string.album_page_song_spacing, AlbumPageGroup.Songs, AlbumPageKind.Slider, -40f, 40f, 1f, 0f, "dp"),
+    SongOuterDividers(R.string.album_page_song_outer_lines, AlbumPageGroup.Songs, AlbumPageKind.Switch, 0f, 1f, 1f, 0f),
 
     // Top bar
     TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
