@@ -1,0 +1,18 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/engine/ColorfulXSpring.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/engine/ColorfulXSpring.kt
+index 4d6eda7..e12812d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/engine/ColorfulXSpring.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/engine/ColorfulXSpring.kt
+@@ -35,8 +35,12 @@ object ColorfulXSprings {
+ class ColorfulXSpring(
+     val config: ColorfulXSpringConfig,
+     var position: Double = 0.0,
+-    var target: Double = position,
++    target: Double = position,
+ ) {
++    /** Read it freely; change it with [setTarget] (a public setter would clash with that name). */
++    var target: Double = target
++        private set
++
+     var velocity: Double = 0.0
+         private set
+ 
