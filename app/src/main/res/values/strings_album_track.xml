@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="album_track_show">Track number</string>
+    <string name="album_track_gap">Space from track number to title</string>
+</resources>

@@ -343,6 +343,8 @@ fun AlbumPageScreen(album: Album) {
                     isFirst = index == 0,
                     spacingAdjust = v.getValue(AlbumPageOpt.SongSpacing).dp,
                     outerDividers = v.getValue(AlbumPageOpt.SongOuterDividers) >= 0.5f,
+                    showTrack = v.getValue(AlbumPageOpt.TrackShow) >= 0.5f,
+                    trackGap = v.getValue(AlbumPageOpt.TrackGap).dp,
                     style = songsStyle,
                     onClick = { viewModel.playSongInList(song) },
                     onMore = { backStack.add(SongMenuRoute(song)) },

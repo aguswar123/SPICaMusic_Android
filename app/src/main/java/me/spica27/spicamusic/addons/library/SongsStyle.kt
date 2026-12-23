@@ -183,7 +183,7 @@ internal fun TextStyle.withSongFont(
  * The line is centered and the empty space above/below the text is trimmed, so title and artist
  * sit in the middle of the row even with fonts that have uneven top/bottom space.
  */
-private fun TextStyle.scaledTo(sizeSp: Float): TextStyle {
+internal fun TextStyle.scaledTo(sizeSp: Float): TextStyle {
     val centered = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
     return if (fontSize.isSpecified && lineHeight.isSpecified && fontSize.value > 0f) {
         copy(fontSize = sizeSp.sp, lineHeight = (lineHeight.value * sizeSp / fontSize.value).sp, lineHeightStyle = centered)

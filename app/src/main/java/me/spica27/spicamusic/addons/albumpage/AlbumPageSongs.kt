@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import me.spica27.spicamusic.addons.library.withSongFont
+import me.spica27.spicamusic.addons.library.scaledTo
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -54,6 +59,8 @@ internal fun AlbumPageSongRow(
     isFirst: Boolean = false,
     spacingAdjust: Dp = 0.dp,
     outerDividers: Boolean = false,
+    showTrack: Boolean = false,
+    trackGap: Dp = 0.dp,
 ) {
     val spacing = (style.spacing + spacingAdjust).coerceAtLeast(MIN_SPACING)
     val colors = MaterialTheme.colorScheme
@@ -85,7 +92,11 @@ internal fun AlbumPageSongRow(
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
-        Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
+        if (showTrack) AlbumPageTrackNumber(style = style, number = song.trackNumber, titleColor = titleColor)
+        // With a track number, its own slider is the space to the title.
+        val textModifier =
+            if (showTrack) Modifier.padding(start = trackGap).offset(y = style.textShiftY) else style.columnModifier()
+        Column(modifier = Modifier.weight(1f).then(textModifier)) {
             AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
         }
         SongsMoreButton(style = style, onClick = onMore)
@@ -110,6 +121,38 @@ private fun SongsStyle.topDividerModifier(): Modifier =
             )
         }
     }
+
+/** The track number from the tags, in the same font, size and colour as the duration. */
+@Composable
+private fun AlbumPageTrackNumber(
+    style: SongsStyle,
+    number: Int,
+    titleColor: Color,
+) {
+    val colors = MaterialTheme.colorScheme
+    val font = style.durationFont
+    val size = style.durationSize * (font?.scale ?: 1f)
+    // Wide enough for two digits, so the titles line up. A song without a number stays blank.
+    Box(Modifier.widthIn(min = (size * 1.6f).dp), contentAlignment = Alignment.Center) {
+        Text(
+            text = if (number > 0) number.toString() else "",
+            style =
+                MaterialTheme.typography.bodySmall
+                    .scaledTo(size)
+                    .withSongFont(font, null)
+                    .copy(shadow = font.textShadow()),
+            color =
+                font.textColor(
+                    title = style.titleFont,
+                    current = colors.onSurfaceVariant.copy(alpha = style.durationAlpha),
+                    base = titleColor,
+                    accent = colors.primary,
+                ),
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
 
 /** "Title   Feature" on one line. The feature is cut first, never the title. */
 @Composable

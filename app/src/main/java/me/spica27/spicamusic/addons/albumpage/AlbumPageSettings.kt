@@ -247,6 +247,9 @@ internal enum class AlbumPageOpt(
     SongSpacing(R.string.album_page_song_spacing, AlbumPageGroup.Songs, AlbumPageKind.Slider, -40f, 40f, 1f, 0f, "dp"),
     SongOuterDividers(R.string.album_page_song_outer_lines, AlbumPageGroup.Songs, AlbumPageKind.Switch, 0f, 1f, 1f, 0f),
 
+    TrackShow(R.string.album_track_show, AlbumPageGroup.Songs, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+    TrackGap(R.string.album_track_gap, AlbumPageGroup.Songs, AlbumPageKind.Slider, 0f, 40f, 1f, 12f, "dp"),
+
     // Top bar
     TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
     TopBarHeight(R.string.album_page_topbar_height, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 40f, 120f, 2f, 64f, "dp"),
