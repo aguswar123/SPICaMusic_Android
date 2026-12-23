@@ -17,6 +17,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import com.kyant.backdrop.Backdrop
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +49,7 @@ internal fun AlbumPageButtons(
     viewModel: AlbumDetailViewModel,
     values: Map<AlbumPageOpt, Float>,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
 ) {
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
@@ -60,9 +66,13 @@ internal fun AlbumPageButtons(
     val iconSize = values.getValue(AlbumPageOpt.ButtonIcon)
     val shape = remember(corner) { RoundedRectangle(corner.dp, RoundedCornerStyle.Continuous) }
 
+    val gap = values.getValue(AlbumPageOpt.ButtonGap).dp
+    // With a backdrop both buttons are the same liquid glass, so there are no two colors.
+    val glass = if (backdrop != null) buttonGlassSpec(values) else null
+
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
     ) {
         AlbumPageButton(
             text = stringResource(R.string.album_page_play),
@@ -71,6 +81,8 @@ internal fun AlbumPageButtons(
             height = height,
             iconSize = iconSize,
             shape = shape,
+            backdrop = backdrop,
+            glass = glass,
             onClick = { if (fromThisAlbum) viewModel.togglePlayPause() else viewModel.playAll() },
             modifier = Modifier.weight(playWeight),
         )
@@ -81,6 +93,8 @@ internal fun AlbumPageButtons(
             height = height,
             iconSize = iconSize,
             shape = shape,
+            backdrop = backdrop,
+            glass = glass,
             onClick = {
                 if (songs.isNotEmpty()) {
                     playerViewModel.updatePlaylistWithSongs(songs.shuffled(), autoStart = true)
@@ -101,7 +115,24 @@ private fun AlbumPageButton(
     shape: androidx.compose.ui.graphics.Shape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
+    glass: AlbumGlassSpec? = null,
 ) {
+    if (backdrop != null && glass != null) {
+        val color = if (isDarkGlassTint(glass.tintMode)) Color.White else Color(0xFF1C1C1C)
+        val glassShape = remember(glass.corner) { RoundedCornerShape(glass.corner.dp) }
+        Box(modifier.height(height.dp)) {
+            Box(Modifier.matchParentSize().albumGlass(backdrop, glass))
+            Row(
+                modifier = Modifier.fillMaxSize().clip(glassShape).clickHighlight(onClick = onClick),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                AlbumPageButtonLabel(text, icon, iconSize, color)
+            }
+        }
+        return
+    }
     val container = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
     val content = if (primary) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer
     Row(
@@ -114,18 +145,28 @@ private fun AlbumPageButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(iconSize.dp),
-            tint = content,
-        )
-        Text(
-            text = text,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = content,
-            maxLines = 1,
-        )
+        AlbumPageButtonLabel(text, icon, iconSize, content)
     }
+}
+
+@Composable
+private fun AlbumPageButtonLabel(
+    text: String,
+    icon: ImageVector,
+    iconSize: Float,
+    color: Color,
+) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        modifier = Modifier.size(iconSize.dp),
+        tint = color,
+    )
+    Text(
+        text = text,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = color,
+        maxLines = 1,
+    )
 }

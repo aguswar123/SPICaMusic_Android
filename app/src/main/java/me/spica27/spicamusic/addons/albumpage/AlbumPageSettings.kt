@@ -88,10 +88,53 @@ internal enum class AlbumPageOpt(
     TitleY(R.string.album_page_title_y, AlbumPageGroup.Title, AlbumPageKind.Slider, -260f, 80f, 1f, 0f, "dp"),
 
     // Play and Shuffle
+    ButtonStyle(
+        R.string.album_button_style,
+        AlbumPageGroup.Buttons,
+        AlbumPageKind.Choice,
+        0f,
+        1f,
+        1f,
+        1f,
+        choices = listOf(R.string.album_bubble_style_classic, R.string.album_bubble_style_glass),
+    ),
     PlayWeight(R.string.album_page_play_weight, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0.5f, 3f, 0.1f, 1f),
     ButtonHeight(R.string.album_page_button_height, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 36f, 76f, 1f, 52f, "dp"),
     ButtonCorner(R.string.album_page_button_corner, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 38f, 1f, 16f, "dp"),
     ButtonIcon(R.string.album_page_button_icon, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 14f, 36f, 1f, 22f, "dp"),
+    ButtonGap(R.string.album_button_gap, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 32f, 1f, 10f, "dp"),
+
+    // Liquid glass buttons (only used by the "Liquid glass" button style)
+    ButtonBlur(R.string.album_bubble_blur, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 30f, 0.5f, 8f, "dp"),
+    ButtonRefractHeight(R.string.album_bubble_refract_height, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 24f, 1f, 8f, "dp"),
+    ButtonRefractAmount(R.string.album_bubble_refract_amount, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 40f, 1f, 12f, "dp"),
+    ButtonTintMode(
+        R.string.album_bubble_tint_mode,
+        AlbumPageGroup.Buttons,
+        AlbumPageKind.Choice,
+        0f,
+        2f,
+        1f,
+        0f,
+        choices =
+            listOf(
+                R.string.album_bubble_tint_auto,
+                R.string.album_bubble_tint_light,
+                R.string.album_bubble_tint_dark,
+            ),
+    ),
+    ButtonTint(R.string.album_bubble_tint, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
+    ButtonEdgeWidth(R.string.album_bubble_edge_width, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0.5f, 4f, 0.1f, 1f, "dp"),
+    ButtonWhite(R.string.album_bubble_white, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
+    ButtonAngle(R.string.album_bubble_angle, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 360f, 5f, 0f, "°"),
+    ButtonFalloff(R.string.album_bubble_falloff, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
+    ButtonTop(R.string.album_bubble_top, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 50f, 200f, 5f, 100f, "%"),
+    ButtonBottom(R.string.album_bubble_bottom, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 50f, 200f, 5f, 130f, "%"),
+    ButtonShade(R.string.album_bubble_shade, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 10f, "%"),
+    ButtonOutlineWidth(R.string.album_bubble_outline_width, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 2f, 0.25f, 0.5f, "dp"),
+    ButtonOutline(R.string.album_bubble_outline, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 35f, "%"),
+    ButtonDarkAngle(R.string.album_bubble_dark_angle, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 360f, 5f, 90f, "°"),
+    ButtonDarkFalloff(R.string.album_bubble_dark_falloff, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
 
     // Info bubbles
     BubbleStyle(

@@ -132,8 +132,9 @@ fun AlbumPageScreen(album: Album) {
     val showArtist = v.getValue(AlbumPageOpt.ShowArtist) >= 0.5f
     val place = v.getValue(AlbumPageOpt.TextAlign).roundToInt()
     val bubblePos = bubblePosOf(v)
-    // What the glass bubbles look through: the page background and the cover, not the list.
-    val bubbleBackdrop = if (isGlassBubbles(v)) rememberLayerBackdrop() else null
+    // What the glass bubbles and buttons look through: the page background and the cover, not the list.
+    val glassBackdrop = if (isGlassBubbles(v) || isGlassButtons(v)) rememberLayerBackdrop() else null
+    val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
     val songsStyle = rememberAlbumSongsStyle()
     val moreFromStyle = rememberMoreFromStyle()
     val artistName = album.artistDisplay()
@@ -219,8 +220,8 @@ fun AlbumPageScreen(album: Album) {
             Modifier
                 .matchParentSize()
                 .then(
-                    if (bubbleBackdrop != null) {
-                        Modifier.layerBackdrop(bubbleBackdrop).background(pageColor)
+                    if (glassBackdrop != null) {
+                        Modifier.layerBackdrop(glassBackdrop).background(pageColor)
                     } else {
                         Modifier
                     },
@@ -285,6 +286,7 @@ fun AlbumPageScreen(album: Album) {
                                 )
                             }
                             AlbumPageButtons(
+                                backdrop = glassBackdrop.takeIf { isGlassButtons(v) },
                                 songs = songs,
                                 viewModel = viewModel,
                                 values = v,

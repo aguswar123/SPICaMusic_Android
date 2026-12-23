@@ -46,17 +46,15 @@ half4 main(float2 coord) {
 }
 """
 
-/** The dark outline of one glass bubble. Below Android 13 it is a plain full ring. */
-internal fun Modifier.albumBubbleOutline(values: Map<AlbumPageOpt, Float>): Modifier {
-    fun v(opt: AlbumPageOpt) = values.getValue(opt)
-
-    val widthDp = v(AlbumPageOpt.BubbleOutlineWidth)
-    val strength = v(AlbumPageOpt.BubbleOutline) / 100f
+/** The dark outline of one glass bubble or button. Below Android 13 it is a plain full ring. */
+internal fun Modifier.albumGlassOutline(spec: AlbumGlassSpec): Modifier {
+    val widthDp = spec.outlineWidth
+    val strength = spec.outline / 100f
     if (widthDp <= 0f || strength <= 0f) return this
 
     return drawWithCache {
         val width = widthDp.dp.toPx()
-        val radius = min(v(AlbumPageOpt.BubbleCorner).dp.toPx(), size.minDimension / 2f)
+        val radius = min(spec.corner.dp.toPx(), size.minDimension / 2f)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val brush =
                 ShaderBrush(
@@ -65,8 +63,8 @@ internal fun Modifier.albumBubbleOutline(values: Map<AlbumPageOpt, Float>): Modi
                         radius = radius,
                         width = width,
                         strength = strength,
-                        angle = v(AlbumPageOpt.BubbleDarkAngle) * (PI / 180f).toFloat(),
-                        falloff = v(AlbumPageOpt.BubbleDarkFalloff) / 50f,
+                        angle = spec.darkAngle * (PI / 180f).toFloat(),
+                        falloff = spec.darkFalloff / 50f,
                     ),
                 )
             val pad = width + 1f

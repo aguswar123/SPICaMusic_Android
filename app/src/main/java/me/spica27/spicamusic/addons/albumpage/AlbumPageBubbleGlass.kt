@@ -25,46 +25,107 @@ import kotlin.math.roundToInt
 internal fun isGlassBubbles(values: Map<AlbumPageOpt, Float>): Boolean =
     values.getValue(AlbumPageOpt.BubbleStyle).roundToInt() == 1
 
+/** The glass settings of one kind of element (bubbles or buttons). */
+internal data class AlbumGlassSpec(
+    val corner: Float,
+    val tintMode: Int,
+    val tint: Float,
+    val blur: Float,
+    val refractHeight: Float,
+    val refractAmount: Float,
+    val edgeWidth: Float,
+    val white: Float,
+    val angle: Float,
+    val falloff: Float,
+    val top: Float,
+    val bottom: Float,
+    val shade: Float,
+    val outlineWidth: Float,
+    val outline: Float,
+    val darkAngle: Float,
+    val darkFalloff: Float,
+)
+
+internal fun bubbleGlassSpec(values: Map<AlbumPageOpt, Float>): AlbumGlassSpec =
+    AlbumGlassSpec(
+        corner = values.getValue(AlbumPageOpt.BubbleCorner),
+        tintMode = values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt(),
+        tint = values.getValue(AlbumPageOpt.BubbleTint),
+        blur = values.getValue(AlbumPageOpt.BubbleBlur),
+        refractHeight = values.getValue(AlbumPageOpt.BubbleRefractHeight),
+        refractAmount = values.getValue(AlbumPageOpt.BubbleRefractAmount),
+        edgeWidth = values.getValue(AlbumPageOpt.BubbleEdgeWidth),
+        white = values.getValue(AlbumPageOpt.BubbleWhite),
+        angle = values.getValue(AlbumPageOpt.BubbleAngle),
+        falloff = values.getValue(AlbumPageOpt.BubbleFalloff),
+        top = values.getValue(AlbumPageOpt.BubbleTop),
+        bottom = values.getValue(AlbumPageOpt.BubbleBottom),
+        shade = values.getValue(AlbumPageOpt.BubbleShade),
+        outlineWidth = values.getValue(AlbumPageOpt.BubbleOutlineWidth),
+        outline = values.getValue(AlbumPageOpt.BubbleOutline),
+        darkAngle = values.getValue(AlbumPageOpt.BubbleDarkAngle),
+        darkFalloff = values.getValue(AlbumPageOpt.BubbleDarkFalloff),
+    )
+
+internal fun buttonGlassSpec(values: Map<AlbumPageOpt, Float>): AlbumGlassSpec =
+    AlbumGlassSpec(
+        corner = values.getValue(AlbumPageOpt.ButtonCorner),
+        tintMode = values.getValue(AlbumPageOpt.ButtonTintMode).roundToInt(),
+        tint = values.getValue(AlbumPageOpt.ButtonTint),
+        blur = values.getValue(AlbumPageOpt.ButtonBlur),
+        refractHeight = values.getValue(AlbumPageOpt.ButtonRefractHeight),
+        refractAmount = values.getValue(AlbumPageOpt.ButtonRefractAmount),
+        edgeWidth = values.getValue(AlbumPageOpt.ButtonEdgeWidth),
+        white = values.getValue(AlbumPageOpt.ButtonWhite),
+        angle = values.getValue(AlbumPageOpt.ButtonAngle),
+        falloff = values.getValue(AlbumPageOpt.ButtonFalloff),
+        top = values.getValue(AlbumPageOpt.ButtonTop),
+        bottom = values.getValue(AlbumPageOpt.ButtonBottom),
+        shade = values.getValue(AlbumPageOpt.ButtonShade),
+        outlineWidth = values.getValue(AlbumPageOpt.ButtonOutlineWidth),
+        outline = values.getValue(AlbumPageOpt.ButtonOutline),
+        darkAngle = values.getValue(AlbumPageOpt.ButtonDarkAngle),
+        darkFalloff = values.getValue(AlbumPageOpt.ButtonDarkFalloff),
+    )
+
+/** true = the "Button style" setting is Liquid glass. */
+internal fun isGlassButtons(values: Map<AlbumPageOpt, Float>): Boolean =
+    values.getValue(AlbumPageOpt.ButtonStyle).roundToInt() == 1
+
 /** true = dark glass with white text. "Auto" follows the app theme. */
 @Composable
-internal fun isDarkBubbleTint(values: Map<AlbumPageOpt, Float>): Boolean =
-    when (values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt()) {
+internal fun isDarkGlassTint(tintMode: Int): Boolean =
+    when (tintMode) {
         1 -> false
         2 -> true
         else -> MaterialTheme.colorScheme.background.luminance() < 0.5f
     }
 
 /**
- * The liquid glass of one info bubble. It has its own settings (in the album page's Bubbles group)
+ * The liquid glass of one bubble or button. It has its own settings (in the album page settings)
  * and does not follow Liquid glass v2. Blur needs Android 12, refraction and the full edge light
  * need Android 13.
  */
 @Composable
-internal fun Modifier.albumBubbleGlass(
+internal fun Modifier.albumGlass(
     backdrop: Backdrop,
-    values: Map<AlbumPageOpt, Float>,
+    spec: AlbumGlassSpec,
 ): Modifier {
-    fun v(opt: AlbumPageOpt) = values.getValue(opt)
-
-    val corner = v(AlbumPageOpt.BubbleCorner)
     // A CornerBasedShape, so the lens and the edge light get the real corner radius.
-    val shape = remember(corner) { RoundedCornerShape(corner.dp) }
-    val dark = isDarkBubbleTint(values)
-    val tintColor = (if (dark) Color(0xFF1A1A1A) else Color(0xFFF7F7F7)).copy(alpha = v(AlbumPageOpt.BubbleTint) / 100f)
-    val blurRadius = v(AlbumPageOpt.BubbleBlur)
-    val refractHeight = v(AlbumPageOpt.BubbleRefractHeight)
-    val refractAmount = v(AlbumPageOpt.BubbleRefractAmount)
+    val shape = remember(spec.corner) { RoundedCornerShape(spec.corner.dp) }
+    val dark = isDarkGlassTint(spec.tintMode)
+    val tintColor = (if (dark) Color(0xFF1A1A1A) else Color(0xFFF7F7F7)).copy(alpha = spec.tint / 100f)
     // Read while drawing, so a theme or setting change always redraws the glass.
     val surface by rememberUpdatedState(tintColor)
-    val highlight by rememberUpdatedState(remember(values) { bubbleHighlight(values) })
+    val highlight by rememberUpdatedState(remember(spec) { glassHighlight(spec) })
 
-    return albumBubbleOutline(values).drawBackdrop(
+    return albumGlassOutline(spec).drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
             vibrancy()
-            blur(blurRadius.dp.toPx())
-            lens(refractHeight.dp.toPx(), refractAmount.dp.toPx())
+            blur(spec.blur.dp.toPx())
+            lens(spec.refractHeight.dp.toPx(), spec.refractAmount.dp.toPx())
         },
         highlight = { highlight },
         shadow = { null },
@@ -72,12 +133,10 @@ internal fun Modifier.albumBubbleGlass(
     )
 }
 
-private fun bubbleHighlight(values: Map<AlbumPageOpt, Float>): Highlight {
-    fun v(opt: AlbumPageOpt) = values.getValue(opt)
-
-    val width = v(AlbumPageOpt.BubbleEdgeWidth)
-    val strength = v(AlbumPageOpt.BubbleWhite) / 100f
-    val angle = v(AlbumPageOpt.BubbleAngle)
+private fun glassHighlight(spec: AlbumGlassSpec): Highlight {
+    val width = spec.edgeWidth
+    val strength = spec.white / 100f
+    val angle = spec.angle
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
         // The library's own highlight. It counts its angle from the side, hence the extra 90.
         return Highlight(
@@ -87,7 +146,7 @@ private fun bubbleHighlight(values: Map<AlbumPageOpt, Float>): Highlight {
             style = HighlightStyle.Default(angle = angle + 90f, falloff = 1f),
         )
     }
-    val shade = v(AlbumPageOpt.BubbleShade) / 100f
+    val shade = spec.shade / 100f
     return Highlight(
         // Wide enough for the soft glow (8x the band) and the inner shade.
         width = maxOf(width * 8f, if (shade > 0f) 19f else 1f).dp,
@@ -96,15 +155,15 @@ private fun bubbleHighlight(values: Map<AlbumPageOpt, Float>): Highlight {
         style =
             EdgeHighlightStyle(
                 angle = angle,
-                falloff = v(AlbumPageOpt.BubbleFalloff) / 100f,
+                falloff = spec.falloff / 100f,
                 heightDp = width,
                 strength = strength,
                 // The library can only draw a full ring. The bubble draws its own dark line.
                 outlineWidthDp = 0f,
                 outlineStrength = 0f,
                 shade = shade,
-                bottom = v(AlbumPageOpt.BubbleBottom) / 100f,
-                upper = v(AlbumPageOpt.BubbleTop) / 100f,
+                bottom = spec.bottom / 100f,
+                upper = spec.top / 100f,
             ),
     )
 }

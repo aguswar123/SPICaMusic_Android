@@ -92,13 +92,13 @@ internal fun AlbumPageBubbles(
     // Glass text follows the glass tint: dark on light glass, white on dark glass.
     val textColor =
         when {
-            backdrop != null -> if (isDarkBubbleTint(values)) Color.White else Color(0xFF1C1C1C)
+            backdrop != null -> if (isDarkGlassTint(values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt())) Color.White else Color(0xFF1C1C1C)
             onCover -> Color.White
             else -> fg
         }
     val look =
         if (backdrop != null) {
-            Modifier.albumBubbleGlass(backdrop, values)
+            Modifier.albumGlass(backdrop, bubbleGlassSpec(values))
         } else {
             Modifier
                 .background(container, shape)

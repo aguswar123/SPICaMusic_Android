@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="album_button_style">Button style</string>
+    <string name="album_button_gap">Space between buttons</string>
+</resources>
