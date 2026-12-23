@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.spica27.spicamusic.R
@@ -68,6 +69,7 @@ internal fun LazyListScope.albumPageMoreFrom(
     artistName: String,
     albums: List<Album>,
     style: AlbumsStyle,
+    titleAlign: TextAlign,
     onAlbumClick: (Album) -> Unit,
 ) {
     if (albums.isEmpty()) return
@@ -81,6 +83,7 @@ internal fun LazyListScope.albumPageMoreFrom(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onBackground,
+            textAlign = titleAlign,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

@@ -40,7 +40,7 @@
   <string name="album_page_button_icon">Button icon size</string>
 
   <string name="album_page_bubble_pos">Bubble position</string>
-  <string name="album_page_pos_cover">On cover</string>
+  <string name="album_page_pos_cover">Top title</string>
   <string name="album_page_pos_above">Above buttons</string>
   <string name="album_page_pos_below">Below buttons</string>
   <string name="album_page_bubble_align">Bubble alignment</string>

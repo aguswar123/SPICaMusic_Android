@@ -2,7 +2,6 @@ package me.spica27.spicamusic.addons.albumpage
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -68,7 +67,7 @@ internal fun AlbumPageInfoLine(
         fontSize = v(AlbumPageOpt.InfoSize).sp,
         fontWeight = FontWeight(v(AlbumPageOpt.InfoWeight).roundToInt()),
         letterSpacing = v(AlbumPageOpt.InfoSpacing).sp,
-        color = MaterialTheme.colorScheme.onBackground.copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
+        color = albumPageTextColor().copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
         textAlign = TextAlign.Center,
     )
 }

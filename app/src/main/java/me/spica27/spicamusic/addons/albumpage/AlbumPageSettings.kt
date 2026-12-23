@@ -51,6 +51,7 @@ internal enum class AlbumPageGroup(
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
     InfoLine(R.string.album_info_group),
+    MoreFrom(R.string.album_more_group),
     CoverBlur(R.string.album_page_group_coverblur),
     ScrollAnim(R.string.album_page_group_scroll),
 }
@@ -138,6 +139,18 @@ internal enum class AlbumPageOpt(
     ButtonDarkFalloff(R.string.album_bubble_dark_falloff, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
 
     // Info bubbles
+    // "More from" heading
+    MoreAlign(
+        R.string.album_more_align,
+        AlbumPageGroup.MoreFrom,
+        AlbumPageKind.Choice,
+        0f,
+        2f,
+        1f,
+        0f,
+        choices = listOf(R.string.album_page_left, R.string.album_page_middle, R.string.album_page_right),
+    ),
+
     GenreMax(R.string.album_info_genre_max, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 1f, 5f, 1f, 3f),
 
     // The "Artist · Songs · Minutes · Year" line below the buttons
@@ -145,7 +158,7 @@ internal enum class AlbumPageOpt(
     InfoCaps(R.string.album_info_caps, AlbumPageGroup.InfoLine, AlbumPageKind.Switch, 0f, 1f, 1f, 0f),
     InfoSize(R.string.album_info_size, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
     InfoWeight(R.string.album_info_weight, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 300f, 800f, 100f, 500f),
-    InfoOpacity(R.string.album_info_opacity, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 20f, 100f, 1f, 65f, "%"),
+    InfoOpacity(R.string.album_info_opacity, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 20f, 100f, 1f, 100f, "%"),
     InfoSpacing(R.string.album_info_spacing, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 0f, 4f, 0.5f, 0.5f, "sp"),
     InfoTop(R.string.album_info_top, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 0f, 40f, 1f, 16f, "dp"),
     InfoBottom(R.string.album_info_bottom, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 0f, 40f, 1f, 14f, "dp"),

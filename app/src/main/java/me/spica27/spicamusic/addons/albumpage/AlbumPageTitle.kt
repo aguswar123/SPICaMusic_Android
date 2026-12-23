@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -140,6 +141,11 @@ internal class AlbumTitleDock(
     }
 }
 
+/** Pure white on a dark theme, pure black on a light one. */
+@Composable
+internal fun albumPageTextColor(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
+
 /** The title and the artist. [onTitle] and [onArtist] get the left and right edge of the letters. */
 @Composable
 internal fun AlbumTitleBlock(
@@ -167,7 +173,7 @@ internal fun AlbumTitleBlock(
             fontSize = look.titleSize.sp,
             fontWeight = FontWeight.Bold,
             textAlign = textAlign,
-            color = MaterialTheme.colorScheme.onBackground,
+            color = albumPageTextColor(),
             onTextLayout = { onTitle?.invoke(it) },
         )
         if (look.artist != null) {

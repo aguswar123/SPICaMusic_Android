@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="album_more_group">More from</string>
+    <string name="album_more_align">Heading position</string>
+</resources>

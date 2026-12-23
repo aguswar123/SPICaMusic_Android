@@ -57,6 +57,8 @@ import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
 private val LIST_GAP = 16.dp
+private val TITLE_TOP_PADDING = 18.dp
+private val BUTTONS_TOP_PADDING = 16.dp
 
 /**
  * The head of the page, one list item: room for the cover (drawn behind the list by
@@ -93,7 +95,9 @@ private fun AlbumPageHead(
         layout(width, height) {
             onCoverPlaceable?.place(
                 (width - onCoverPlaceable.width) / 2,
-                headerY - 10.dp.roundToPx() - onCoverPlaceable.height,
+                // The title has TITLE_TOP_PADDING inside the header. The bubbles end BUTTONS_TOP_PADDING
+                // above its text, the same space as between the title and the buttons.
+                headerY + (TITLE_TOP_PADDING - BUTTONS_TOP_PADDING).roundToPx() - onCoverPlaceable.height,
             )
             headerPlaceable.place(0, headerY)
         }
@@ -264,7 +268,7 @@ fun AlbumPageScreen(album: Album) {
                                 look,
                                 Modifier
                                     .fillMaxWidth()
-                                    .padding(start = 20.dp, end = 20.dp, top = 18.dp)
+                                    .padding(start = 20.dp, end = 20.dp, top = TITLE_TOP_PADDING)
                                     .onPlaced { title ->
                                         headCoordinates[0]?.takeIf { it.isAttached }?.let { head ->
                                             val at = head.localPositionOf(title, Offset.Zero)
@@ -288,7 +292,7 @@ fun AlbumPageScreen(album: Album) {
                                 songs = songs,
                                 viewModel = viewModel,
                                 values = v,
-                                modifier = Modifier.padding(top = 16.dp),
+                                modifier = Modifier.padding(top = BUTTONS_TOP_PADDING),
                             )
                             AlbumPageInfoLine(album, artistName, songs, v)
                             if (bubblePos == AlbumBubblePos.BelowButtons) {
@@ -333,6 +337,12 @@ fun AlbumPageScreen(album: Album) {
                 artistName = artistName,
                 albums = otherAlbums,
                 style = moreFromStyle,
+                titleAlign =
+                    when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
+                        1 -> TextAlign.Center
+                        2 -> TextAlign.End
+                        else -> TextAlign.Start
+                    },
                 onAlbumClick = { backStack.add(AlbumDetailRoute(it)) },
             )
             item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
