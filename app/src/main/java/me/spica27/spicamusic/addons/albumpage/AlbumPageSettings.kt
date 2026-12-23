@@ -94,6 +94,16 @@ internal enum class AlbumPageOpt(
     ButtonIcon(R.string.album_page_button_icon, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 14f, 36f, 1f, 22f, "dp"),
 
     // Info bubbles
+    BubbleStyle(
+        R.string.album_bubble_style,
+        AlbumPageGroup.Bubbles,
+        AlbumPageKind.Choice,
+        0f,
+        1f,
+        1f,
+        1f,
+        choices = listOf(R.string.album_bubble_style_classic, R.string.album_bubble_style_glass),
+    ),
     BubblePos(
         R.string.album_page_bubble_pos,
         AlbumPageGroup.Bubbles,
@@ -118,6 +128,20 @@ internal enum class AlbumPageOpt(
     BubbleHeight(R.string.album_page_bubble_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 22f, 44f, 1f, 30f, "dp"),
     BubbleText(R.string.album_page_bubble_text, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
     BubbleCorner(R.string.album_page_bubble_corner, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 4f, 22f, 1f, 15f, "dp"),
+
+    // Liquid glass bubbles (only used by the "Liquid glass" bubble style)
+    BubbleBlur(R.string.album_bubble_blur, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 30f, 0.5f, 8f, "dp"),
+    BubbleRefractHeight(R.string.album_bubble_refract_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 24f, 1f, 8f, "dp"),
+    BubbleRefractAmount(R.string.album_bubble_refract_amount, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 40f, 1f, 12f, "dp"),
+    BubbleTint(R.string.album_bubble_tint, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
+    BubbleEdgeWidth(R.string.album_bubble_edge_width, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0.5f, 4f, 0.1f, 1f, "dp"),
+    BubbleWhite(R.string.album_bubble_white, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
+    BubbleAngle(R.string.album_bubble_angle, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 360f, 5f, 0f, "°"),
+    BubbleFalloff(R.string.album_bubble_falloff, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
+    BubbleBottom(R.string.album_bubble_bottom, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 50f, 200f, 5f, 130f, "%"),
+    BubbleShade(R.string.album_bubble_shade, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 10f, "%"),
+    BubbleOutlineWidth(R.string.album_bubble_outline_width, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 2f, 0.25f, 0.5f, "dp"),
+    BubbleOutline(R.string.album_bubble_outline, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 35f, "%"),
 
     // Cover blur (one still blurred picture over the bottom of the cover and the background under it)
     CoverBlurOn(R.string.album_page_coverblur_on, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
@@ -257,7 +281,12 @@ private fun AlbumPageOptRow(
         AlbumPageKind.Slider -> {
             var drag by remember(opt) { mutableStateOf<Float?>(null) }
             val value = drag ?: saved
-            val shown = if (opt.step < 1f) "%.1f".format(value) else value.roundToInt().toString()
+            val shown =
+                when {
+                    opt.step == 0.25f -> "%.2f".format(value)
+                    opt.step < 1f -> "%.1f".format(value)
+                    else -> value.roundToInt().toString()
+                }
             val unit = if (opt.unit.isEmpty()) "" else " ${opt.unit}"
             Text("${stringResource(opt.label)}: $shown$unit")
             Slider(

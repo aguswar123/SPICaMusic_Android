@@ -30,6 +30,7 @@ uniform float shade;
 uniform float shadeOffset;
 uniform float shadeSigma;
 uniform float shadeWidth;
+uniform float bottom;
 
 float radiusAt(float2 c, float4 r) {
     if (c.x >= 0.0) {
@@ -90,7 +91,7 @@ half4 main(float2 coord) {
     float m = direct * angular(al, spread) + direct * angular(-al, spread)
         + biasC(diffuse * angular(al, dSpread), 11.333333)
         + biasC(diffuse * angular(-al, dSpread), 11.333333);
-    float w = clamp(m * strength, 0.0, 1.0);
+    float w = clamp(m * strength * mix(1.0, bottom, smoothstep(0.0, 1.0, n.y)), 0.0, 1.0);
 
     float dsh = sdRR(cc - float2(0.0, shadeOffset), hs, r);
     float sa = -dsh / shadeSigma * 0.7071068;
@@ -117,6 +118,8 @@ internal data class EdgeHighlightStyle(
     val outlineStrength: Float,
     /** 0..1, soft dark shade inside the edge. 0 = off. */
     val shade: Float,
+    /** Extra white on the bottom edge. 1 = same as the top. */
+    val bottom: Float = 1f,
 ) : HighlightStyle {
 
     override val color: Color = Color.White
@@ -140,6 +143,7 @@ internal data class EdgeHighlightStyle(
             setFloatUniform("curvature", 0.75f * falloff)
             setFloatUniform("height", heightDp * density)
             setFloatUniform("strength", strength)
+            setFloatUniform("bottom", bottom)
             // Same as the demo: 0.06 * 5 at full strength, 8 dp down, 5 dp soft, 4 dp wide.
             setFloatUniform("shade", shade * 0.3f)
             setFloatUniform("shadeOffset", 8f * density)

@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
@@ -130,6 +132,8 @@ fun AlbumPageScreen(album: Album) {
     val showArtist = v.getValue(AlbumPageOpt.ShowArtist) >= 0.5f
     val place = v.getValue(AlbumPageOpt.TextAlign).roundToInt()
     val bubblePos = bubblePosOf(v)
+    // What the glass bubbles look through: the page background and the cover, not the list.
+    val bubbleBackdrop = if (isGlassBubbles(v)) rememberLayerBackdrop() else null
     val songsStyle = rememberAlbumSongsStyle()
     val moreFromStyle = rememberMoreFromStyle()
     val artistName = album.artistDisplay()
@@ -210,9 +214,22 @@ fun AlbumPageScreen(album: Album) {
             .background(MaterialTheme.colorScheme.background),
     ) {
         // The cover and its blur, behind the list.
-        Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-            AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
-                AlbumPageInstantCover(coverArtwork)
+        val pageColor = MaterialTheme.colorScheme.background
+        Box(
+            Modifier
+                .matchParentSize()
+                .then(
+                    if (bubbleBackdrop != null) {
+                        Modifier.layerBackdrop(bubbleBackdrop).background(pageColor)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
+                    AlbumPageInstantCover(coverArtwork)
+                }
             }
         }
         // No overscrollEffect is given: the list uses the system's own overscroll (the stretch on
@@ -238,6 +255,7 @@ fun AlbumPageScreen(album: Album) {
                             songs = songs,
                             values = v,
                             onCover = true,
+                            backdrop = bubbleBackdrop,
                         )
                     },
                     header = {
@@ -262,6 +280,7 @@ fun AlbumPageScreen(album: Album) {
                                     songs = songs,
                                     values = v,
                                     onCover = false,
+                                    backdrop = bubbleBackdrop,
                                     modifier = Modifier.padding(top = 14.dp),
                                 )
                             }
@@ -277,6 +296,7 @@ fun AlbumPageScreen(album: Album) {
                                     songs = songs,
                                     values = v,
                                     onCover = false,
+                                    backdrop = bubbleBackdrop,
                                     modifier = Modifier.padding(top = 14.dp),
                                 )
                             }

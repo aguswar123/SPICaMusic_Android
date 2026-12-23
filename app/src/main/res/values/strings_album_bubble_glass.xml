@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="album_bubble_style">Bubble style</string>
+    <string name="album_bubble_style_classic">Classic</string>
+    <string name="album_bubble_style_glass">Liquid glass</string>
+    <string name="album_bubble_blur">Glass blur</string>
+    <string name="album_bubble_refract_height">Refraction height</string>
+    <string name="album_bubble_refract_amount">Refraction amount</string>
+    <string name="album_bubble_tint">Glass tint opacity</string>
+    <string name="album_bubble_edge_width">Edge light width</string>
+    <string name="album_bubble_white">White edge strength</string>
+    <string name="album_bubble_angle">Light angle</string>
+    <string name="album_bubble_falloff">Light falloff</string>
+    <string name="album_bubble_bottom">Bottom light</string>
+    <string name="album_bubble_shade">Inner shade</string>
+    <string name="album_bubble_outline_width">Dark outline width</string>
+    <string name="album_bubble_outline">Dark outline strength</string>
+</resources>

@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kyant.backdrop.Backdrop
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
@@ -43,6 +44,7 @@ internal fun bubblePosOf(values: Map<AlbumPageOpt, Float>): AlbumBubblePos =
  * The info bubbles of the new album page: number of songs, total minutes and the year.
  * [onCover] only changes the look (dark glass with white text, readable on any cover). The screen
  * places them at the bottom of the cover room, right above the album name, without moving the name.
+ * With a [backdrop] they are liquid glass (the "Bubble style" setting), without one they are flat.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -52,6 +54,7 @@ internal fun AlbumPageBubbles(
     values: Map<AlbumPageOpt, Float>,
     onCover: Boolean,
     modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
 ) {
     val resources = LocalContext.current.resources
     val texts =
@@ -81,7 +84,17 @@ internal fun AlbumPageBubbles(
     val fg = MaterialTheme.colorScheme.onBackground
     val container = if (onCover) Color.Black.copy(alpha = 0.38f) else fg.copy(alpha = 0.08f)
     val line = if (onCover) Color.White.copy(alpha = 0.3f) else fg.copy(alpha = 0.16f)
-    val textColor = if (onCover) Color.White else fg
+    // Glass follows the theme everywhere: dark text on light, white text on dark.
+    val textColor = if (backdrop == null && onCover) Color.White else fg
+    val look =
+        if (backdrop != null) {
+            Modifier.albumBubbleGlass(backdrop, values)
+        } else {
+            Modifier
+                .clip(shape)
+                .background(container)
+                .border(BorderStroke(1.dp, line), shape)
+        }
 
     val row: @Composable () -> Unit = {
         FlowRow(
@@ -94,9 +107,7 @@ internal fun AlbumPageBubbles(
                     modifier =
                         Modifier
                             .height(height.dp)
-                            .clip(shape)
-                            .background(container)
-                            .border(BorderStroke(1.dp, line), shape)
+                            .then(look)
                             .padding(horizontal = 13.dp),
                     contentAlignment = Alignment.Center,
                 ) {
