@@ -1,0 +1,201 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageInfoLine.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageInfoLine.kt
+index 7d9f545..46d0da6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageInfoLine.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageInfoLine.kt
+@@ -2,7 +2,6 @@ package me.spica27.spicamusic.addons.albumpage
+ 
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+-import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Modifier
+@@ -68,7 +67,7 @@ internal fun AlbumPageInfoLine(
+         fontSize = v(AlbumPageOpt.InfoSize).sp,
+         fontWeight = FontWeight(v(AlbumPageOpt.InfoWeight).roundToInt()),
+         letterSpacing = v(AlbumPageOpt.InfoSpacing).sp,
+-        color = MaterialTheme.colorScheme.onBackground.copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
++        color = albumPageTextColor().copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
+         textAlign = TextAlign.Center,
+     )
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+index 98abece..ced1dbc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+@@ -13,6 +13,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import me.spica27.spicamusic.R
+@@ -68,6 +69,7 @@ internal fun LazyListScope.albumPageMoreFrom(
+     artistName: String,
+     albums: List<Album>,
+     style: AlbumsStyle,
++    titleAlign: TextAlign,
+     onAlbumClick: (Album) -> Unit,
+ ) {
+     if (albums.isEmpty()) return
+@@ -81,6 +83,7 @@ internal fun LazyListScope.albumPageMoreFrom(
+             style = MaterialTheme.typography.titleMedium,
+             fontWeight = FontWeight.SemiBold,
+             color = MaterialTheme.colorScheme.onBackground,
++            textAlign = titleAlign,
+             maxLines = 1,
+             overflow = TextOverflow.Ellipsis,
+         )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 0f335e2..7a0c72e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -57,6 +57,8 @@ import org.koin.compose.viewmodel.koinViewModel
+ import org.koin.core.parameter.parametersOf
+ 
+ private val LIST_GAP = 16.dp
++private val TITLE_TOP_PADDING = 18.dp
++private val BUTTONS_TOP_PADDING = 16.dp
+ 
+ /**
+  * The head of the page, one list item: room for the cover (drawn behind the list by
+@@ -93,7 +95,9 @@ private fun AlbumPageHead(
+         layout(width, height) {
+             onCoverPlaceable?.place(
+                 (width - onCoverPlaceable.width) / 2,
+-                headerY - 10.dp.roundToPx() - onCoverPlaceable.height,
++                // The title has TITLE_TOP_PADDING inside the header. The bubbles end BUTTONS_TOP_PADDING
++                // above its text, the same space as between the title and the buttons.
++                headerY + (TITLE_TOP_PADDING - BUTTONS_TOP_PADDING).roundToPx() - onCoverPlaceable.height,
+             )
+             headerPlaceable.place(0, headerY)
+         }
+@@ -264,7 +268,7 @@ fun AlbumPageScreen(album: Album) {
+                                 look,
+                                 Modifier
+                                     .fillMaxWidth()
+-                                    .padding(start = 20.dp, end = 20.dp, top = 18.dp)
++                                    .padding(start = 20.dp, end = 20.dp, top = TITLE_TOP_PADDING)
+                                     .onPlaced { title ->
+                                         headCoordinates[0]?.takeIf { it.isAttached }?.let { head ->
+                                             val at = head.localPositionOf(title, Offset.Zero)
+@@ -288,7 +292,7 @@ fun AlbumPageScreen(album: Album) {
+                                 songs = songs,
+                                 viewModel = viewModel,
+                                 values = v,
+-                                modifier = Modifier.padding(top = 16.dp),
++                                modifier = Modifier.padding(top = BUTTONS_TOP_PADDING),
+                             )
+                             AlbumPageInfoLine(album, artistName, songs, v)
+                             if (bubblePos == AlbumBubblePos.BelowButtons) {
+@@ -333,6 +337,12 @@ fun AlbumPageScreen(album: Album) {
+                 artistName = artistName,
+                 albums = otherAlbums,
+                 style = moreFromStyle,
++                titleAlign =
++                    when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
++                        1 -> TextAlign.Center
++                        2 -> TextAlign.End
++                        else -> TextAlign.Start
++                    },
+                 onAlbumClick = { backStack.add(AlbumDetailRoute(it)) },
+             )
+             item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+index 3e817fb..a69952e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+@@ -51,6 +51,7 @@ internal enum class AlbumPageGroup(
+     Buttons(R.string.album_page_group_buttons),
+     Bubbles(R.string.album_page_group_bubbles),
+     InfoLine(R.string.album_info_group),
++    MoreFrom(R.string.album_more_group),
+     CoverBlur(R.string.album_page_group_coverblur),
+     ScrollAnim(R.string.album_page_group_scroll),
+ }
+@@ -138,6 +139,18 @@ internal enum class AlbumPageOpt(
+     ButtonDarkFalloff(R.string.album_bubble_dark_falloff, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
+ 
+     // Info bubbles
++    // "More from" heading
++    MoreAlign(
++        R.string.album_more_align,
++        AlbumPageGroup.MoreFrom,
++        AlbumPageKind.Choice,
++        0f,
++        2f,
++        1f,
++        0f,
++        choices = listOf(R.string.album_page_left, R.string.album_page_middle, R.string.album_page_right),
++    ),
++
+     GenreMax(R.string.album_info_genre_max, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 1f, 5f, 1f, 3f),
+ 
+     // The "Artist · Songs · Minutes · Year" line below the buttons
+@@ -145,7 +158,7 @@ internal enum class AlbumPageOpt(
+     InfoCaps(R.string.album_info_caps, AlbumPageGroup.InfoLine, AlbumPageKind.Switch, 0f, 1f, 1f, 0f),
+     InfoSize(R.string.album_info_size, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 9f, 18f, 1f, 12f, "sp"),
+     InfoWeight(R.string.album_info_weight, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 300f, 800f, 100f, 500f),
+-    InfoOpacity(R.string.album_info_opacity, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 20f, 100f, 1f, 65f, "%"),
++    InfoOpacity(R.string.album_info_opacity, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 20f, 100f, 1f, 100f, "%"),
+     InfoSpacing(R.string.album_info_spacing, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 0f, 4f, 0.5f, 0.5f, "sp"),
+     InfoTop(R.string.album_info_top, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 0f, 40f, 1f, 16f, "dp"),
+     InfoBottom(R.string.album_info_bottom, AlbumPageGroup.InfoLine, AlbumPageKind.Slider, 0f, 40f, 1f, 14f, "dp"),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+index 89ec681..673f985 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.layout.onSizeChanged
+@@ -140,6 +141,11 @@ internal class AlbumTitleDock(
+     }
+ }
+ 
++/** Pure white on a dark theme, pure black on a light one. */
++@Composable
++internal fun albumPageTextColor(): Color =
++    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
++
+ /** The title and the artist. [onTitle] and [onArtist] get the left and right edge of the letters. */
+ @Composable
+ internal fun AlbumTitleBlock(
+@@ -167,7 +173,7 @@ internal fun AlbumTitleBlock(
+             fontSize = look.titleSize.sp,
+             fontWeight = FontWeight.Bold,
+             textAlign = textAlign,
+-            color = MaterialTheme.colorScheme.onBackground,
++            color = albumPageTextColor(),
+             onTextLayout = { onTitle?.invoke(it) },
+         )
+         if (look.artist != null) {
+diff --git a/app/src/main/res/values/strings_album_more_from.xml b/app/src/main/res/values/strings_album_more_from.xml
+new file mode 100644
+index 0000000..6d87a38
+--- /dev/null
++++ b/app/src/main/res/values/strings_album_more_from.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="album_more_group">More from</string>
++    <string name="album_more_align">Heading position</string>
++</resources>
+diff --git a/app/src/main/res/values/strings_album_page.xml b/app/src/main/res/values/strings_album_page.xml
+index ecf0828..491898f 100644
+--- a/app/src/main/res/values/strings_album_page.xml
++++ b/app/src/main/res/values/strings_album_page.xml
+@@ -40,7 +40,7 @@
+   <string name="album_page_button_icon">Button icon size</string>
+ 
+   <string name="album_page_bubble_pos">Bubble position</string>
+-  <string name="album_page_pos_cover">On cover</string>
++  <string name="album_page_pos_cover">Top title</string>
+   <string name="album_page_pos_above">Above buttons</string>
+   <string name="album_page_pos_below">Below buttons</string>
+   <string name="album_page_bubble_align">Bubble alignment</string>
