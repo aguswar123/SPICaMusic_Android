@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -66,6 +67,9 @@ internal data class AlbumTitleBar(
 /** Size of the title block and where its letters are, as measured by the bar. */
 internal class AlbumTitleMeasure {
     var height by mutableIntStateOf(0)
+
+    /** Middle of the title's first line, from the top of the block. */
+    var firstLine by mutableFloatStateOf(0f)
     var title by mutableStateOf<Pair<Float, Float>?>(null)
     var artist by mutableStateOf<Pair<Float, Float>?>(null)
 }
@@ -94,8 +98,8 @@ internal class AlbumTitleDock(
 ) {
     private val pinCenter get() = bar.statusBar + bar.height / 2f + bar.offset
 
-    /** How far the list scrolls until the block's centre reaches its place in the bar. */
-    private val travel get() = max(1f, restY() + measure.height / 2f - pinCenter)
+    /** How far the list scrolls until the title's first line reaches its place in the bar. */
+    private val travel get() = max(1f, restY() + measure.firstLine - pinCenter)
 
     fun inBar(): Boolean {
         val s = scrolled()
@@ -129,9 +133,10 @@ internal class AlbumTitleDock(
             }
         val restCenter = restX() + middle
         val centerX = restCenter + (pinnedX - restCenter) * k
-        // Moves exactly with the list until it arrives.
-        val centerY = max(pinCenter, restY() + height / 2f - s)
-        return AlbumTitlePlace(centerX - middle * scale, centerY - height * scale / 2f, scale)
+        // The first line leads, so one and two line titles stop at the same height. It moves exactly
+        // with the list until it arrives, and the block shrinks around it.
+        val lineY = max(pinCenter, restY() + measure.firstLine - s)
+        return AlbumTitlePlace(centerX - middle * scale, lineY - measure.firstLine * scale, scale)
     }
 }
 
@@ -213,7 +218,10 @@ internal fun AlbumTitleInBar(dock: AlbumTitleDock) {
                         alpha = if (dock.inBar()) 1f else 0f
                     }.width(width.toFloat().asDp())
                     .onSizeChanged { dock.measure.height = it.height },
-                onTitle = { dock.measure.title = it.edges(width, dock.look.place) },
+                onTitle = {
+                    dock.measure.title = it.edges(width, dock.look.place)
+                    dock.measure.firstLine = (it.getLineTop(0) + it.getLineBottom(0)) / 2f
+                },
                 onArtist = { dock.measure.artist = it.edges(width, dock.look.place) },
             )
         }

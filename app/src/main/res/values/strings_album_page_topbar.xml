@@ -3,7 +3,7 @@
   <string name="album_page_group_topbar">Top bar</string>
   <string name="album_page_topbar_on">Top bar</string>
   <string name="album_page_topbar_height">Bar height</string>
-  <string name="album_page_topbar_offset">Text position (up or down)</string>
+  <string name="album_page_topbar_offset">First line position (up or down)</string>
   <string name="album_page_topbar_left">Safe zone left</string>
   <string name="album_page_topbar_right">Safe zone right</string>
   <string name="album_page_topbar_size">Size in bar</string>
