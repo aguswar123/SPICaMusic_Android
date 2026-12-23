@@ -7,6 +7,7 @@ import me.spica27.spicamusic.addons.fonts.textColor
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
@@ -616,19 +617,13 @@ fun MusicPage(
             }
         }
 
-        searchTransition.AnimatedContent(
-            transitionSpec = {
-                if (reducedMotion) {
-                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
-                } else {
-                    val enterDelay = if (targetState) SEARCH_REVEAL_DELAY_MILLIS else 30
-                    val enter = fadeIn(tween(SEARCH_TRANSITION_MILLIS - enterDelay, enterDelay, easing = EaseOutEmphasized))
-                    val exit = fadeOut(tween(durationMillis = 150, delayMillis = 24)) + ExitTransition.KeepUntilTransitionsFinished
-                    (enter togetherWith exit).using(null)
-                }
-            },
-        ) { showingSearch ->
-            val visibilityScope = this
+        // The list body is a local function now, so it can be drawn from more than one place
+        // (prepares keeping the Songs / Albums / Artists lists alive). Nothing else changed.
+        @Composable
+        fun MusicListContent(
+            showingSearch: Boolean,
+            visibilityScope: AnimatedVisibilityScope,
+        ) {
             val isTarget = showingSearch == isSearchMode
             // 保留退场画面，但播歌、进详情等触摸操作仅由目标网格接收。
             val inputModifier =
@@ -1079,6 +1074,21 @@ fun MusicPage(
                     }
                 }
             }
+        }
+
+        searchTransition.AnimatedContent(
+            transitionSpec = {
+                if (reducedMotion) {
+                    (EnterTransition.None togetherWith ExitTransition.None).using(null)
+                } else {
+                    val enterDelay = if (targetState) SEARCH_REVEAL_DELAY_MILLIS else 30
+                    val enter = fadeIn(tween(SEARCH_TRANSITION_MILLIS - enterDelay, enterDelay, easing = EaseOutEmphasized))
+                    val exit = fadeOut(tween(durationMillis = 150, delayMillis = 24)) + ExitTransition.KeepUntilTransitionsFinished
+                    (enter togetherWith exit).using(null)
+                }
+            },
+        ) { showingSearch ->
+            MusicListContent(showingSearch, this)
         }
     }
 }
