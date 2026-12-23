@@ -1,0 +1,47 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index e3c79dc..ec730a3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -367,7 +367,25 @@ fun MusicPage(
+     var debouncedQuery by rememberSaveable { mutableStateOf("") }
+ 
+     val selectedTab = if (isSearchMode) searchTab else browseTab
+-    val browseGridState = rememberLazyGridState()
++    val songsGridState = rememberLazyGridState()
++    // Add-on hook (new main screen): Albums and Artists keep their own scroll position, so
++    // switching back to a sub-tab returns to where you were. Without the new UI there is one
++    // shared browse list state, exactly as before.
++    val albumsGridState = rememberLazyGridState()
++    val artistsGridState = rememberLazyGridState()
++
++    fun browseStateFor(tab: MusicBrowserTab): LazyGridState =
++        if (!topBarHost.active) {
++            songsGridState
++        } else {
++            when (tab) {
++                MusicBrowserTab.Albums -> albumsGridState
++                MusicBrowserTab.Artists -> artistsGridState
++                else -> songsGridState
++            }
++        }
++
++    val browseGridState = browseStateFor(browseTab)
+     val searchGridState = rememberLazyGridState()
+     val gridState = if (isSearchMode) searchGridState else browseGridState
+     val scrollScope = key(gridState) { rememberCoroutineScope() }
+@@ -398,8 +416,13 @@ fun MusicPage(
+             searchGridState.requestScrollToItem(0)
+             searchTab = tab
+         } else {
+-            // 工具栏已贴顶时，切换分类也从列表顶部开始浏览。
+-            browseGridState.requestScrollToItem(if (browseGridState.firstVisibleItemIndex > 0) 1 else 0)
++            if (topBarHost.active) {
++                // The new list state of this sub-tab already holds its own position.
++                DebugLog.event("subtab", "keep scroll of ${tab.name}: item ${browseStateFor(tab).firstVisibleItemIndex}")
++            } else {
++                // 工具栏已贴顶时，切换分类也从列表顶部开始浏览。
++                browseGridState.requestScrollToItem(if (browseGridState.firstVisibleItemIndex > 0) 1 else 0)
++            }
+             browseTab = tab
+         }
+     }
