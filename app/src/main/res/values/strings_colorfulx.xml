@@ -30,5 +30,5 @@
   <string name="colorfulx_preview_unlimited">Unlimited</string>
   <string name="colorfulx_preview_fps_30">30 fps</string>
   <string name="colorfulx_preview_fps_60">60 fps</string>
-  <string name="colorfulx_preview_old_android">This Android version needs the fallback renderer. It comes in a later update.</string>
+  <string name="colorfulx_preview_old_android">This Android version uses the simpler fallback: lower detail, no noise, render scale ignored.</string>
 </resources>

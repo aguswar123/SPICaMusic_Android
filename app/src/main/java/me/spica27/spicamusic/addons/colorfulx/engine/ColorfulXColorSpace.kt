@@ -69,9 +69,21 @@ object ColorfulXColorSpace {
 
     /** Returns r, g, b (not clamped). The shader clamps the final color to 0..1. */
     fun labToSrgb(lab: LabColor): DoubleArray {
-        var y = (lab.l + 16.0) / 116.0
-        var x = lab.a / 500.0 + y
-        var z = y - lab.b / 200.0
+        val out = DoubleArray(3)
+        labToSrgb(lab.l, lab.a, lab.b, out)
+        return out
+    }
+
+    /** Same as above without creating objects: writes r, g, b into [out]. */
+    fun labToSrgb(
+        l: Double,
+        a: Double,
+        b: Double,
+        out: DoubleArray,
+    ) {
+        var y = (l + 16.0) / 116.0
+        var x = a / 500.0 + y
+        var z = y - b / 200.0
         y = inverseF(y)
         x = inverseF(x)
         z = inverseF(z)
@@ -80,8 +92,10 @@ object ColorfulXColorSpace {
         val zz = WHITE_Z * z / 100.0
         val r = xx * 3.2406 + yy * -1.5372 + zz * -0.4986
         val g = xx * -0.9689 + yy * 1.8758 + zz * 0.0415
-        val b = xx * 0.0557 + yy * -0.2040 + zz * 1.0570
-        return doubleArrayOf(encode(r), encode(g), encode(b))
+        val bl = xx * 0.0557 + yy * -0.2040 + zz * 1.0570
+        out[0] = encode(r)
+        out[1] = encode(g)
+        out[2] = encode(bl)
     }
 
     private fun decode(v: Double) = if (v > 0.04045) ((v + 0.055) / 1.055).pow(2.4) else v / 12.92

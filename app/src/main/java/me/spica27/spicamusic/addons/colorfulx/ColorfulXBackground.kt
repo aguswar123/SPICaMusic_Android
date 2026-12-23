@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import me.spica27.spicamusic.addons.colorfulx.engine.ColorfulXCpuRenderer
 import me.spica27.spicamusic.addons.colorfulx.engine.ColorfulXEngine
 import me.spica27.spicamusic.addons.colorfulx.engine.ColorfulXShaderRenderer
 
@@ -26,8 +27,8 @@ import me.spica27.spicamusic.addons.colorfulx.engine.ColorfulXShaderRenderer
  *
  * Options have the same names as the original library. [frameLimit] 0 = unlimited.
  * [renderScale] below 1 draws smaller and stretches (saves battery).
- * Android 13+ uses the GPU shader. Older versions draw nothing for now
- * (the fallback renderer comes in a later update).
+ * Android 13+ uses the GPU shader. Android 10-12 (or a shader that fails) uses a CPU
+ * fallback with the same math at low resolution: no noise, [renderScale] ignored.
  */
 @Composable
 fun ColorfulXBackground(
@@ -44,7 +45,11 @@ fun ColorfulXBackground(
     enabled: Boolean = true,
 ) {
     val engine = remember { ColorfulXEngine() }
-    val renderer = remember { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ColorfulXShaderRenderer() else null }
+    val gpu =
+        remember {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ColorfulXShaderRenderer() else null
+        }
+    val cpu = remember { ColorfulXCpuRenderer() }
     val layer = rememberGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
     val applied = remember { AppliedColors() }
     var tick by remember { mutableIntStateOf(0) }
@@ -80,8 +85,11 @@ fun ColorfulXBackground(
     Spacer(
         modifier.fillMaxSize().drawBehind {
             tick // reading it makes this block run again on every tick
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && renderer != null && renderer.isAvailable) {
-                renderer.draw(this, layer, engine.buildFrame(), renderScale)
+            val frame = engine.buildFrame()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && gpu != null && gpu.isAvailable) {
+                gpu.draw(this, layer, frame, renderScale)
+            } else {
+                cpu.draw(this, frame)
             }
         },
     )
