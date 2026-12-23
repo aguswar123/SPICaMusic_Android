@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fonts_group_album">Album page</string>
+    <string name="fonts_role_album_title">Album title</string>
+    <string name="fonts_role_album_title_for">Title on the album page and in its top bar (needs Main screen UI)</string>
+    <string name="fonts_role_album_info">Album info line</string>
+    <string name="fonts_role_album_info_for">Artist, songs, minutes and year on the album page</string>
+    <string name="fonts_sample_album_title">Collapse List</string>
+    <string name="fonts_sample_album_info">Novo Amor · 11 Songs · 33 Minutes · 2024</string>
+</resources>

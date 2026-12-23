@@ -48,6 +48,9 @@ internal data class AlbumTitleLook(
     /** 0 = start, 1 = centre, 2 = end. */
     val place: Int,
     val style: TextStyle,
+    /** The title's own font (Fonts add-on, "Album title"). The artist keeps [style]. */
+    val titleStyle: TextStyle = style,
+    val titleWeight: FontWeight = FontWeight.Bold,
 )
 
 /** The bar's text settings, in pixels. [scale] is the wanted size in the bar against the page size. */
@@ -169,9 +172,9 @@ internal fun AlbumTitleBlock(
     Column(modifier, horizontalAlignment = horizontal) {
         Text(
             text = look.title,
-            style = look.style,
+            style = look.titleStyle,
             fontSize = look.titleSize.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = look.titleWeight,
             textAlign = textAlign,
             color = albumPageTextColor(),
             onTextLayout = { onTitle?.invoke(it) },

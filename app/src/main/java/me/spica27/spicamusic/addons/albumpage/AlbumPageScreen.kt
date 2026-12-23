@@ -38,6 +38,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.spica27.spicamusic.addons.fonts.LocalFontRoles
+import me.spica27.spicamusic.addons.fonts.FontRole
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -170,15 +174,29 @@ fun AlbumPageScreen(album: Album) {
         }
     var pageWidth by rememberSaveable { mutableIntStateOf(0) }
     val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
+    val titleFont = LocalFontRoles.current?.get(FontRole.AlbumTitle)
+    val textStyle = LocalTextStyle.current
     val look =
         AlbumTitleLook(
             title = album.title,
             artist = if (showArtist) artistName else null,
-            titleSize = nameSize,
+            titleSize = nameSize * (titleFont?.scale ?: 1f),
             artistSize = artistSize,
             gap = nameGap,
             place = place.coerceIn(0, 2),
-            style = LocalTextStyle.current,
+            style = textStyle,
+            titleStyle =
+                if (titleFont == null) {
+                    textStyle
+                } else {
+                    textStyle.copy(
+                        fontFamily = titleFont.family,
+                        fontSynthesis = titleFont.synthesis,
+                        // The script font joins its letters, so it is never spaced out.
+                        letterSpacing = if (titleFont.script) 0.sp else textStyle.letterSpacing,
+                    )
+                },
+            titleWeight = titleFont?.weight ?: FontWeight.Bold,
         )
     // The title block's place in the page at rest. Saved, for coming back to a scrolled page.
     var restX by rememberSaveable { mutableIntStateOf(0) }

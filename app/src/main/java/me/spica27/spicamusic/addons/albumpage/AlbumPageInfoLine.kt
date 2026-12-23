@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.albumpage
 
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -11,6 +12,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.fonts.FontRole
+import me.spica27.spicamusic.addons.fonts.LocalFontRoles
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Song
 import kotlin.math.roundToInt
@@ -58,15 +61,19 @@ internal fun AlbumPageInfoLine(
             album.year.takeIf { it > 0 }?.toString(),
         ).joinToString(" · ")
 
+    val font = LocalFontRoles.current?.get(FontRole.AlbumInfo)
+    val base = LocalTextStyle.current
+
     Text(
+        style = if (font == null) base else base.copy(fontFamily = font.family, fontSynthesis = font.synthesis),
         text = if (v(AlbumPageOpt.InfoCaps) >= 0.5f) line.uppercase() else line,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(start = 20.dp, end = 20.dp, top = v(AlbumPageOpt.InfoTop).dp, bottom = v(AlbumPageOpt.InfoBottom).dp),
-        fontSize = v(AlbumPageOpt.InfoSize).sp,
-        fontWeight = FontWeight(v(AlbumPageOpt.InfoWeight).roundToInt()),
-        letterSpacing = v(AlbumPageOpt.InfoSpacing).sp,
+        fontSize = (v(AlbumPageOpt.InfoSize) * (font?.scale ?: 1f)).sp,
+        fontWeight = font?.weight ?: FontWeight(v(AlbumPageOpt.InfoWeight).roundToInt()),
+        letterSpacing = if (font?.script == true) 0.sp else v(AlbumPageOpt.InfoSpacing).sp,
         color = albumPageTextColor().copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
         textAlign = TextAlign.Center,
     )

@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.albumpage.AlbumPageOpt
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.core.AddonManager
 import me.spica27.spicamusic.addons.core.rememberAddonManager
@@ -65,6 +66,9 @@ internal enum class FontRole(
     SongTitle("song_title", R.string.fonts_role_song_title, R.string.fonts_role_song_title_for, R.string.fonts_sample_song_title, FontIds.Montserrat, 400f),
     SongArtist("song_artist", R.string.fonts_role_song_artist, R.string.fonts_role_song_artist_for, R.string.fonts_sample_song_artist, FontIds.Garamond, 400f),
     SongDuration("song_duration", R.string.fonts_role_song_duration, R.string.fonts_role_song_duration_for, R.string.fonts_sample_song_duration, FontIds.Garamond, 400f),
+    // Album page. Both follow the Body font until changed.
+    AlbumTitle("album_title", R.string.fonts_role_album_title, R.string.fonts_role_album_title_for, R.string.fonts_sample_album_title, FontIds.Garamond, 700f),
+    AlbumInfo("album_info", R.string.fonts_role_album_info, R.string.fonts_role_album_info_for, R.string.fonts_sample_album_info, FontIds.Garamond, 500f),
 }
 
 internal object FontIds {
@@ -208,12 +212,20 @@ internal fun fontsSnapshotFlow(
             val font =
                 if (r == FontRole.SongDuration) {
                     combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Small)) { own, details -> own.ifEmpty { details } }
+                } else if (r == FontRole.AlbumTitle || r == FontRole.AlbumInfo) {
+                    combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Body)) { own, body -> own.ifEmpty { body } }
                 } else {
                     fontOf(r)
                 }
             val weight =
                 if (r == FontRole.SongDuration) {
                     combine(prefs.getFloat(FontsKeys.weight(r), -1f), weightOf(FontRole.Small)) { own, details -> if (own < 0f) details else own }
+                } else if (r == FontRole.AlbumInfo) {
+                    // Follows the album page's "Line weight" slider until a weight is picked here.
+                    val slider = AlbumPageOpt.InfoWeight
+                    combine(prefs.getFloat(FontsKeys.weight(r), -1f), prefs.getFloat(slider.key, slider.default)) { own, line ->
+                        if (own < 0f) line else own
+                    }
                 } else {
                     weightOf(r)
                 }
