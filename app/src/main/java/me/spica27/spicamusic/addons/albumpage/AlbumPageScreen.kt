@@ -252,7 +252,6 @@ fun AlbumPageScreen(album: Album) {
                     showOnCover = bubblePos == AlbumBubblePos.OnCover,
                     onCover = {
                         AlbumPageBubbles(
-                            album = album,
                             songs = songs,
                             values = v,
                             onCover = true,
@@ -277,7 +276,6 @@ fun AlbumPageScreen(album: Album) {
                             )
                             if (bubblePos == AlbumBubblePos.AboveButtons) {
                                 AlbumPageBubbles(
-                                    album = album,
                                     songs = songs,
                                     values = v,
                                     onCover = false,
@@ -292,9 +290,9 @@ fun AlbumPageScreen(album: Album) {
                                 values = v,
                                 modifier = Modifier.padding(top = 16.dp),
                             )
+                            AlbumPageInfoLine(album, artistName, songs, v)
                             if (bubblePos == AlbumBubblePos.BelowButtons) {
                                 AlbumPageBubbles(
-                                    album = album,
                                     songs = songs,
                                     values = v,
                                     onCover = false,

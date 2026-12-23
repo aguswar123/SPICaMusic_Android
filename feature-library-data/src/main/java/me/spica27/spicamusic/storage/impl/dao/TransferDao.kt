@@ -15,7 +15,7 @@ import me.spica27.spicamusic.storage.impl.entity.TransferReceiptEntity
 interface TransferDao {
     @Query(
         """SELECT songId, mediaStoreId, path, size, mimeType, dateModified, displayName, artist, album,
-        artistTags, albumArtistTags, composerTags, lyricistTags, trackNumber, discNumber, year, isCompilation,
+        artistTags, albumArtistTags, composerTags, lyricistTags, genreTags, trackNumber, discNumber, year, isCompilation,
         duration, sampleRate, bitRate, channels, digit, codec, tagStatus, tagVersion, albumId, sortName,
         `like`, isIgnore, isImported, sort, NULL AS waveformData FROM Song ORDER BY songId""",
     )

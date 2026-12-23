@@ -45,6 +45,8 @@ data class Song(
     val composer: String = "",
     /** 作词者显示串，多位以 " / " 连接 */
     val lyricist: String = "",
+    /** Genre tags, joined with "; "; empty when the file has none */
+    val genre: String = "",
 ) : Parcelable {
 
     private fun formatTime(millis: Long): String {

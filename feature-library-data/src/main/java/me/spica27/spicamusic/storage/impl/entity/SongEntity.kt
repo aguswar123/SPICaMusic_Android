@@ -54,6 +54,8 @@ data class SongEntity(
     val composerTags: String = "[]",
     @ColumnInfo(defaultValue = "[]")
     val lyricistTags: String = "[]",
+    @ColumnInfo(defaultValue = "[]")
+    val genreTags: String = "[]",
     @ColumnInfo(defaultValue = "0")
     val trackNumber: Int = 0,
     @ColumnInfo(defaultValue = "0")

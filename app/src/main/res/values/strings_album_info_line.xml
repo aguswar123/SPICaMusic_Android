@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="album_info_group">Info line</string>
+    <string name="album_info_genre_max">Most genre bubbles</string>
+    <string name="album_info_show">Show info line</string>
+    <string name="album_info_caps">All caps</string>
+    <string name="album_info_size">Line text size</string>
+    <string name="album_info_weight">Line weight</string>
+    <string name="album_info_opacity">Line opacity</string>
+    <string name="album_info_spacing">Letter spacing</string>
+    <string name="album_info_top">Space above</string>
+    <string name="album_info_bottom">Space below</string>
+</resources>

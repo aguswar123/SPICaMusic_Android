@@ -54,6 +54,7 @@ val storageModule =
                     AppDatabase.MIGRATION_21_22,
                     AppDatabase.MIGRATION_22_23,
                     AppDatabase.MIGRATION_23_24,
+                    AppDatabase.MIGRATION_24_25,
                 )
                 // 版本链在 6→9、10→12 之间仍有缺口（那几版没留下 Migration，
                 // 原始表结构已无从考证），只能保留破坏性回退兜底，

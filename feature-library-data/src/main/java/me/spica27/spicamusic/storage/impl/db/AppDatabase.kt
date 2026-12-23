@@ -40,7 +40,7 @@ import me.spica27.spicamusic.storage.impl.entity.TransferReceiptEntity
         LibraryStateEntity::class, LegacySongCarryOverEntity::class,
         ListeningDailyStatEntity::class,
     ],
-    version = 24,
+    version = 25,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -63,6 +63,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun transferDao(): TransferDao
 
     companion object {
+        /** v24 → v25: genre tags. The rows are filled by the rescan that the new TAG_VERSION starts. */
+        val MIGRATION_24_25 =
+            object : Migration(24, 25) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL("ALTER TABLE Song ADD COLUMN genreTags TEXT NOT NULL DEFAULT '[]'")
+                }
+            }
+
         /** v23 → v24: 从留存明细回填按日统计。已裁剪明细的累计仍由 SongPlayStat 提供。 */
         val MIGRATION_23_24 =
             object : Migration(23, 24) {

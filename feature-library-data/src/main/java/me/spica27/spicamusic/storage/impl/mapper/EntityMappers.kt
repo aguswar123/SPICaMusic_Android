@@ -43,6 +43,7 @@ fun SongEntity.toCommon() = Song(
     year = year,
     composer = TagJson.decode(composerTags).joinToString(" / "),
     lyricist = TagJson.decode(lyricistTags).joinToString(" / "),
+    genre = TagJson.decode(genreTags).joinToString("; "),
 )
 
 fun AlbumDao.AlbumRow.toCommon() = Album(

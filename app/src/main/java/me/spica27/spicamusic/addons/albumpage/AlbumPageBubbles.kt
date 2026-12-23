@@ -20,7 +20,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -30,8 +29,6 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
-import me.spica27.spicamusic.R
-import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Song
 import kotlin.math.roundToInt
 
@@ -46,7 +43,7 @@ internal fun bubblePosOf(values: Map<AlbumPageOpt, Float>): AlbumBubblePos =
     }
 
 /**
- * The info bubbles of the new album page: number of songs, total minutes and the year.
+ * The bubbles of the new album page: the genres of the album. None when no song has a genre tag.
  * [onCover] only changes the look (dark glass with white text, readable on any cover). The screen
  * places them at the bottom of the cover room, right above the album name, without moving the name.
  * With a [backdrop] they are liquid glass (the "Bubble style" setting), without one they are flat.
@@ -54,25 +51,14 @@ internal fun bubblePosOf(values: Map<AlbumPageOpt, Float>): AlbumBubblePos =
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AlbumPageBubbles(
-    album: Album,
     songs: List<Song>,
     values: Map<AlbumPageOpt, Float>,
     onCover: Boolean,
     modifier: Modifier = Modifier,
     backdrop: Backdrop? = null,
 ) {
-    val resources = LocalContext.current.resources
-    val texts =
-        remember(album.year, songs, resources) {
-            val count = if (songs.isNotEmpty()) songs.size else album.numberOfSongs
-            val totalMs = songs.sumOf { it.duration }
-            val minutes = (totalMs / 60_000.0).roundToInt().coerceAtLeast(if (songs.isEmpty()) 0 else 1)
-            buildList {
-                if (count > 0) add(resources.getQuantityString(R.plurals.album_page_bubble_songs, count, count))
-                if (minutes > 0) add(resources.getQuantityString(R.plurals.album_page_bubble_minutes, minutes, minutes))
-                if (album.year > 0) add(album.year.toString())
-            }
-        }
+    val maxGenres = values.getValue(AlbumPageOpt.GenreMax).roundToInt()
+    val texts = remember(songs, maxGenres) { albumGenres(songs, maxGenres) }
     if (texts.isEmpty()) return
 
     val height = values.getValue(AlbumPageOpt.BubbleHeight)

@@ -25,7 +25,7 @@ data class MediaFileRow(
 /** 合并文件事实、TagLib 结果与已有用户状态，生成待写入的歌曲行 */
 object SongRowBuilder {
     /** 提取的字段或解析规则变化时 +1，下次扫描重读受影响的文件 */
-    const val TAG_VERSION = 1
+    const val TAG_VERSION = 2
 
     private const val MEDIA_STORE_UNKNOWN = "<unknown>"
 
@@ -72,6 +72,7 @@ object SongRowBuilder {
             albumArtistTags = TagJson.encode(tags?.albumArtists.orEmpty()),
             composerTags = TagJson.encode(tags?.composers.orEmpty()),
             lyricistTags = TagJson.encode(tags?.lyricists.orEmpty()),
+            genreTags = TagJson.encode(tags?.genres.orEmpty()),
             trackNumber = tags?.trackNumber ?: 0,
             discNumber = tags?.discNumber ?: 0,
             year = tags?.year ?: 0,
