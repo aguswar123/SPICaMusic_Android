@@ -10,16 +10,21 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
@@ -84,16 +89,32 @@ internal fun AlbumPageBubbles(
     val fg = MaterialTheme.colorScheme.onBackground
     val container = if (onCover) Color.Black.copy(alpha = 0.38f) else fg.copy(alpha = 0.08f)
     val line = if (onCover) Color.White.copy(alpha = 0.3f) else fg.copy(alpha = 0.16f)
-    // Glass follows the theme everywhere: dark text on light, white text on dark.
-    val textColor = if (backdrop == null && onCover) Color.White else fg
+    // Glass text follows the glass tint: dark on light glass, white on dark glass.
+    val textColor =
+        when {
+            backdrop != null -> if (isDarkBubbleTint(values)) Color.White else Color(0xFF1C1C1C)
+            onCover -> Color.White
+            else -> fg
+        }
     val look =
         if (backdrop != null) {
             Modifier.albumBubbleGlass(backdrop, values)
         } else {
             Modifier
-                .clip(shape)
-                .background(container)
+                .background(container, shape)
                 .border(BorderStroke(1.dp, line), shape)
+        }
+
+    // The bubble size comes from its own sliders. Its width is the label at a fixed text size
+    // plus the side space, so the "Bubble text size" and weight sliders never resize it.
+    val side = values.getValue(AlbumPageOpt.BubbleSide)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val sizingStyle = LocalTextStyle.current.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
+    val widths =
+        texts.map { text ->
+            val px = measurer.measure(text, sizingStyle, softWrap = false, maxLines = 1).size.width
+            with(density) { px.toDp() } + (side * 2f).dp
         }
 
     val row: @Composable () -> Unit = {
@@ -102,21 +123,22 @@ internal fun AlbumPageBubbles(
             horizontalArrangement = Arrangement.spacedBy(8.dp, align),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            texts.forEach { text ->
+            texts.forEachIndexed { index, text ->
                 Box(
-                    modifier =
-                        Modifier
-                            .height(height.dp)
-                            .then(look)
-                            .padding(horizontal = 13.dp),
+                    modifier = Modifier.width(widths[index]).height(height.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // The glass is its own layer, so large text can spill over it without being cut.
+                    Box(Modifier.matchParentSize().then(look))
                     Text(
                         text = text,
+                        modifier = Modifier.wrapContentSize(unbounded = true),
                         fontSize = textSize.sp,
                         fontWeight = FontWeight(weight),
                         color = textColor,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Visible,
                     )
                 }
             }

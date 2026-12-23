@@ -15,4 +15,12 @@
     <string name="album_bubble_shade">Inner shade</string>
     <string name="album_bubble_outline_width">Dark outline width</string>
     <string name="album_bubble_outline">Dark outline strength</string>
+    <string name="album_bubble_side">Bubble width (side space)</string>
+    <string name="album_bubble_tint_mode">Glass tint color</string>
+    <string name="album_bubble_tint_auto">Auto</string>
+    <string name="album_bubble_tint_light">Light</string>
+    <string name="album_bubble_tint_dark">Dark</string>
+    <string name="album_bubble_top">Top light</string>
+    <string name="album_bubble_dark_angle">Dark angle</string>
+    <string name="album_bubble_dark_falloff">Dark falloff</string>
 </resources>

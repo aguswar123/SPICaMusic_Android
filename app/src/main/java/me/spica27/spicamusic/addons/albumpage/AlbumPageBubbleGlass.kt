@@ -4,7 +4,9 @@ import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -23,6 +25,15 @@ import kotlin.math.roundToInt
 internal fun isGlassBubbles(values: Map<AlbumPageOpt, Float>): Boolean =
     values.getValue(AlbumPageOpt.BubbleStyle).roundToInt() == 1
 
+/** true = dark glass with white text. "Auto" follows the app theme. */
+@Composable
+internal fun isDarkBubbleTint(values: Map<AlbumPageOpt, Float>): Boolean =
+    when (values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt()) {
+        1 -> false
+        2 -> true
+        else -> MaterialTheme.colorScheme.background.luminance() < 0.5f
+    }
+
 /**
  * The liquid glass of one info bubble. It has its own settings (in the album page's Bubbles group)
  * and does not follow Liquid glass v2. Blur needs Android 12, refraction and the full edge light
@@ -38,14 +49,16 @@ internal fun Modifier.albumBubbleGlass(
     val corner = v(AlbumPageOpt.BubbleCorner)
     // A CornerBasedShape, so the lens and the edge light get the real corner radius.
     val shape = remember(corner) { RoundedCornerShape(corner.dp) }
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val surface = (if (dark) Color(0xFF1A1A1A) else Color(0xFFF7F7F7)).copy(alpha = v(AlbumPageOpt.BubbleTint) / 100f)
+    val dark = isDarkBubbleTint(values)
+    val tintColor = (if (dark) Color(0xFF1A1A1A) else Color(0xFFF7F7F7)).copy(alpha = v(AlbumPageOpt.BubbleTint) / 100f)
     val blurRadius = v(AlbumPageOpt.BubbleBlur)
     val refractHeight = v(AlbumPageOpt.BubbleRefractHeight)
     val refractAmount = v(AlbumPageOpt.BubbleRefractAmount)
-    val highlight = remember(values) { bubbleHighlight(values) }
+    // Read while drawing, so a theme or setting change always redraws the glass.
+    val surface by rememberUpdatedState(tintColor)
+    val highlight by rememberUpdatedState(remember(values) { bubbleHighlight(values) })
 
-    return drawBackdrop(
+    return albumBubbleOutline(values).drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
@@ -75,7 +88,6 @@ private fun bubbleHighlight(values: Map<AlbumPageOpt, Float>): Highlight {
         )
     }
     val shade = v(AlbumPageOpt.BubbleShade) / 100f
-    val outlineWidth = v(AlbumPageOpt.BubbleOutlineWidth)
     return Highlight(
         // Wide enough for the soft glow (8x the band) and the inner shade.
         width = maxOf(width * 8f, if (shade > 0f) 19f else 1f).dp,
@@ -87,10 +99,12 @@ private fun bubbleHighlight(values: Map<AlbumPageOpt, Float>): Highlight {
                 falloff = v(AlbumPageOpt.BubbleFalloff) / 100f,
                 heightDp = width,
                 strength = strength,
-                outlineWidthDp = outlineWidth,
-                outlineStrength = if (outlineWidth > 0f) v(AlbumPageOpt.BubbleOutline) / 100f else 0f,
+                // The library can only draw a full ring. The bubble draws its own dark line.
+                outlineWidthDp = 0f,
+                outlineStrength = 0f,
                 shade = shade,
                 bottom = v(AlbumPageOpt.BubbleBottom) / 100f,
+                upper = v(AlbumPageOpt.BubbleTop) / 100f,
             ),
     )
 }
