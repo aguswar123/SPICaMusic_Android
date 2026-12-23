@@ -1,0 +1,197 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageInfoLine.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageInfoLine.kt
+index 46d0da6..1745f04 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageInfoLine.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageInfoLine.kt
+@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.albumpage
+ 
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.LocalTextStyle
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Modifier
+@@ -11,6 +12,8 @@ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.fonts.FontRole
++import me.spica27.spicamusic.addons.fonts.LocalFontRoles
+ import me.spica27.spicamusic.common.entity.Album
+ import me.spica27.spicamusic.common.entity.Song
+ import kotlin.math.roundToInt
+@@ -58,15 +61,19 @@ internal fun AlbumPageInfoLine(
+             album.year.takeIf { it > 0 }?.toString(),
+         ).joinToString(" · ")
+ 
++    val font = LocalFontRoles.current?.get(FontRole.AlbumInfo)
++    val base = LocalTextStyle.current
++
+     Text(
++        style = if (font == null) base else base.copy(fontFamily = font.family, fontSynthesis = font.synthesis),
+         text = if (v(AlbumPageOpt.InfoCaps) >= 0.5f) line.uppercase() else line,
+         modifier =
+             Modifier
+                 .fillMaxWidth()
+                 .padding(start = 20.dp, end = 20.dp, top = v(AlbumPageOpt.InfoTop).dp, bottom = v(AlbumPageOpt.InfoBottom).dp),
+-        fontSize = v(AlbumPageOpt.InfoSize).sp,
+-        fontWeight = FontWeight(v(AlbumPageOpt.InfoWeight).roundToInt()),
+-        letterSpacing = v(AlbumPageOpt.InfoSpacing).sp,
++        fontSize = (v(AlbumPageOpt.InfoSize) * (font?.scale ?: 1f)).sp,
++        fontWeight = font?.weight ?: FontWeight(v(AlbumPageOpt.InfoWeight).roundToInt()),
++        letterSpacing = if (font?.script == true) 0.sp else v(AlbumPageOpt.InfoSpacing).sp,
+         color = albumPageTextColor().copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
+         textAlign = TextAlign.Center,
+     )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 7a0c72e..3ff31fa 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -38,6 +38,10 @@ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.Constraints
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
++import me.spica27.spicamusic.addons.fonts.LocalFontRoles
++import me.spica27.spicamusic.addons.fonts.FontRole
++import androidx.compose.ui.unit.sp
++import androidx.compose.ui.text.font.FontWeight
+ import com.kyant.backdrop.backdrops.layerBackdrop
+ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+@@ -170,15 +174,29 @@ fun AlbumPageScreen(album: Album) {
+         }
+     var pageWidth by rememberSaveable { mutableIntStateOf(0) }
+     val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
++    val titleFont = LocalFontRoles.current?.get(FontRole.AlbumTitle)
++    val textStyle = LocalTextStyle.current
+     val look =
+         AlbumTitleLook(
+             title = album.title,
+             artist = if (showArtist) artistName else null,
+-            titleSize = nameSize,
++            titleSize = nameSize * (titleFont?.scale ?: 1f),
+             artistSize = artistSize,
+             gap = nameGap,
+             place = place.coerceIn(0, 2),
+-            style = LocalTextStyle.current,
++            style = textStyle,
++            titleStyle =
++                if (titleFont == null) {
++                    textStyle
++                } else {
++                    textStyle.copy(
++                        fontFamily = titleFont.family,
++                        fontSynthesis = titleFont.synthesis,
++                        // The script font joins its letters, so it is never spaced out.
++                        letterSpacing = if (titleFont.script) 0.sp else textStyle.letterSpacing,
++                    )
++                },
++            titleWeight = titleFont?.weight ?: FontWeight.Bold,
+         )
+     // The title block's place in the page at rest. Saved, for coming back to a scrolled page.
+     var restX by rememberSaveable { mutableIntStateOf(0) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+index 673f985..fadcd84 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+@@ -48,6 +48,9 @@ internal data class AlbumTitleLook(
+     /** 0 = start, 1 = centre, 2 = end. */
+     val place: Int,
+     val style: TextStyle,
++    /** The title's own font (Fonts add-on, "Album title"). The artist keeps [style]. */
++    val titleStyle: TextStyle = style,
++    val titleWeight: FontWeight = FontWeight.Bold,
+ )
+ 
+ /** The bar's text settings, in pixels. [scale] is the wanted size in the bar against the page size. */
+@@ -169,9 +172,9 @@ internal fun AlbumTitleBlock(
+     Column(modifier, horizontalAlignment = horizontal) {
+         Text(
+             text = look.title,
+-            style = look.style,
++            style = look.titleStyle,
+             fontSize = look.titleSize.sp,
+-            fontWeight = FontWeight.Bold,
++            fontWeight = look.titleWeight,
+             textAlign = textAlign,
+             color = albumPageTextColor(),
+             onTextLayout = { onTitle?.invoke(it) },
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
+index 541dac3..e653cc9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
+@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
+ import kotlinx.coroutines.flow.Flow
+ import kotlinx.coroutines.flow.combine
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.albumpage.AlbumPageOpt
+ import me.spica27.spicamusic.addons.core.Addon
+ import me.spica27.spicamusic.addons.core.AddonManager
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
+@@ -65,6 +66,9 @@ internal enum class FontRole(
+     SongTitle("song_title", R.string.fonts_role_song_title, R.string.fonts_role_song_title_for, R.string.fonts_sample_song_title, FontIds.Montserrat, 400f),
+     SongArtist("song_artist", R.string.fonts_role_song_artist, R.string.fonts_role_song_artist_for, R.string.fonts_sample_song_artist, FontIds.Garamond, 400f),
+     SongDuration("song_duration", R.string.fonts_role_song_duration, R.string.fonts_role_song_duration_for, R.string.fonts_sample_song_duration, FontIds.Garamond, 400f),
++    // Album page. Both follow the Body font until changed.
++    AlbumTitle("album_title", R.string.fonts_role_album_title, R.string.fonts_role_album_title_for, R.string.fonts_sample_album_title, FontIds.Garamond, 700f),
++    AlbumInfo("album_info", R.string.fonts_role_album_info, R.string.fonts_role_album_info_for, R.string.fonts_sample_album_info, FontIds.Garamond, 500f),
+ }
+ 
+ internal object FontIds {
+@@ -208,12 +212,20 @@ internal fun fontsSnapshotFlow(
+             val font =
+                 if (r == FontRole.SongDuration) {
+                     combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Small)) { own, details -> own.ifEmpty { details } }
++                } else if (r == FontRole.AlbumTitle || r == FontRole.AlbumInfo) {
++                    combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Body)) { own, body -> own.ifEmpty { body } }
+                 } else {
+                     fontOf(r)
+                 }
+             val weight =
+                 if (r == FontRole.SongDuration) {
+                     combine(prefs.getFloat(FontsKeys.weight(r), -1f), weightOf(FontRole.Small)) { own, details -> if (own < 0f) details else own }
++                } else if (r == FontRole.AlbumInfo) {
++                    // Follows the album page's "Line weight" slider until a weight is picked here.
++                    val slider = AlbumPageOpt.InfoWeight
++                    combine(prefs.getFloat(FontsKeys.weight(r), -1f), prefs.getFloat(slider.key, slider.default)) { own, line ->
++                        if (own < 0f) line else own
++                    }
+                 } else {
+                     weightOf(r)
+                 }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsScene.kt
+index 2118aa7..540f279 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsScene.kt
+@@ -141,6 +141,7 @@ fun FontsScreen() {
+         (AudioRoles + (FontRole.entries - AudioRoles.toSet())).forEach { role ->
+             if (role == AudioRoles.first()) item(key = "group_audio") { FontGroupTitle(R.string.fonts_group_audio) }
+             if (role == FontRole.Page) item(key = "group_app") { FontGroupTitle(R.string.fonts_group_app) }
++            if (role == FontRole.AlbumTitle) item(key = "group_album") { FontGroupTitle(R.string.fonts_group_album) }
+             item(key = "role_${role.id}") {
+                 val cfg = s.roles.getValue(role)
+                 val def = fonts.firstOrNull { it.id == cfg.fontId } ?: fonts.firstOrNull { it.id == role.defFont } ?: SystemFont
+@@ -397,6 +398,8 @@ private fun sampleBase(
+         FontRole.SongTitle -> t.bodyLarge
+         FontRole.SongArtist -> t.bodySmall
+         FontRole.SongDuration -> t.bodySmall
++        FontRole.AlbumTitle -> t.headlineSmall
++        FontRole.AlbumInfo -> t.bodyMedium
+     }
+ 
+ @Composable
+diff --git a/app/src/main/res/values/strings_fonts_album.xml b/app/src/main/res/values/strings_fonts_album.xml
+new file mode 100644
+index 0000000..7bbe41a
+--- /dev/null
++++ b/app/src/main/res/values/strings_fonts_album.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="fonts_group_album">Album page</string>
++    <string name="fonts_role_album_title">Album title</string>
++    <string name="fonts_role_album_title_for">Title on the album page and in its top bar (needs Main screen UI)</string>
++    <string name="fonts_role_album_info">Album info line</string>
++    <string name="fonts_role_album_info_for">Artist, songs, minutes and year on the album page</string>
++    <string name="fonts_sample_album_title">Collapse List</string>
++    <string name="fonts_sample_album_info">Novo Amor · 11 Songs · 33 Minutes · 2024</string>
++</resources>
