@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.addons.colordodge
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
@@ -16,6 +17,7 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.core.preferences.PreferencesManager
+import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
@@ -24,6 +26,7 @@ import org.koin.compose.koinInject
 /** Places in the app that can use the Color Dodge look. One switch each. */
 object ColorDodgeSupport {
     val TopBarKey = booleanPreferencesKey("colordodge_support_topbar")
+    val AlbumTitleKey = booleanPreferencesKey("colordodge_support_album_title")
 }
 
 /** [on] is true only when add-ons, Color Dodge and the "Top bar" support switch are all on. */
@@ -50,12 +53,30 @@ fun rememberColorDodgeTop(): ColorDodgeTop {
     return state
 }
 
+/** The settings for the album page title, or null while its support switch (or an add-on) is off. */
+@Composable
+internal fun rememberColorDodgeAlbumTitle(): ColorDodgeSettings? {
+    val prefs = koinInject<PreferencesManager>()
+    val manager = rememberAddonManager()
+    val flow =
+        remember(prefs, manager) {
+            combine(
+                manager.isActive(ColorDodgeAddon),
+                prefs.getBoolean(ColorDodgeSupport.AlbumTitleKey, false),
+                ColorDodgeStore(prefs).flow,
+            ) { active, support, settings -> ColorDodgeTop(active && support, settings) }
+        }
+    val state by flow.collectWarm("colordodge_album_title", ColorDodgeTop(false, ColorDodgeSettings()))
+    return state.settings.takeIf { state.on }
+}
+
 @Composable
 fun ColorDodgeSupportScreen() {
     val prefs = koinInject<PreferencesManager>()
     val manager = rememberAddonManager()
     val scope = rememberCoroutineScope()
     val on by prefs.getBoolean(ColorDodgeSupport.TopBarKey, false).collectAsStateWithLifecycle(initialValue = false)
+    val albumTitle by prefs.getBoolean(ColorDodgeSupport.AlbumTitleKey, false).collectAsStateWithLifecycle(initialValue = false)
     val own by manager.addonSwitch(ColorDodgeAddon).collectAsStateWithLifecycle(initialValue = false)
     val master by manager.masterEnabled.collectAsStateWithLifecycle(initialValue = false)
 
@@ -77,6 +98,22 @@ fun ColorDodgeSupportScreen() {
                         Switch(
                             checked = on,
                             onCheckedChange = { scope.launch { prefs.setBoolean(ColorDodgeSupport.TopBarKey, it) } },
+                        )
+                    },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.cdodge_support_album_title),
+                    subtitle =
+                        stringResource(
+                            if (own && master) R.string.cdodge_support_album_title_desc else R.string.cdodge_support_needs_on,
+                        ),
+                    icon = Icons.Default.Album,
+                    onClick = { scope.launch { prefs.setBoolean(ColorDodgeSupport.AlbumTitleKey, !albumTitle) } },
+                    trailingContent = {
+                        Switch(
+                            checked = albumTitle,
+                            onCheckedChange = { scope.launch { prefs.setBoolean(ColorDodgeSupport.AlbumTitleKey, it) } },
                         )
                     },
                 )

@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import me.spica27.spicamusic.addons.fonts.LocalFontRoles
 import me.spica27.spicamusic.addons.fonts.FontRole
 import androidx.compose.ui.unit.sp
+import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeAlbumTitle
 import androidx.compose.ui.text.font.FontWeight
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -176,6 +177,7 @@ fun AlbumPageScreen(album: Album) {
     val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
     val titleFont = LocalFontRoles.current?.get(FontRole.AlbumTitle)
     val textStyle = LocalTextStyle.current
+    val titleDodge = rememberColorDodgeAlbumTitle()
     val look =
         AlbumTitleLook(
             title = album.title,
@@ -197,6 +199,7 @@ fun AlbumPageScreen(album: Album) {
                     )
                 },
             titleWeight = titleFont?.weight ?: FontWeight.Bold,
+            dodge = titleDodge,
         )
     // The title block's place in the page at rest. Saved, for coming back to a scrolled page.
     var restX by rememberSaveable { mutableIntStateOf(0) }

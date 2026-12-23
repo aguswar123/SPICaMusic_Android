@@ -34,6 +34,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.spica27.spicamusic.addons.colordodge.CdBlend
+import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
+import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
 import kotlin.math.max
 import kotlin.math.min
 
@@ -51,6 +54,8 @@ internal data class AlbumTitleLook(
     /** The title's own font (Fonts add-on, "Album title"). The artist keeps [style]. */
     val titleStyle: TextStyle = style,
     val titleWeight: FontWeight = FontWeight.Bold,
+    /** Color Dodge add-on: only its blend mode and opacity are used. Null = off. */
+    val dodge: ColorDodgeSettings? = null,
 )
 
 /** The bar's text settings, in pixels. [scale] is the wanted size in the bar against the page size. */
@@ -169,6 +174,9 @@ internal fun AlbumTitleBlock(
             2 -> TextAlign.End
             else -> TextAlign.Center
         }
+    val dodge = look.dodge
+    // These blends only lighten, so black text would disappear: they always get white text.
+    val lightens = dodge != null && dodge.blend in listOf(CdBlend.ColorDodge, CdBlend.Screen, CdBlend.Plus)
     Column(modifier, horizontalAlignment = horizontal) {
         Text(
             text = look.title,
@@ -176,7 +184,8 @@ internal fun AlbumTitleBlock(
             fontSize = look.titleSize.sp,
             fontWeight = look.titleWeight,
             textAlign = textAlign,
-            color = albumPageTextColor(),
+            color = if (lightens) Color.White else albumPageTextColor(),
+            modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
             onTextLayout = { onTitle?.invoke(it) },
         )
         if (look.artist != null) {
