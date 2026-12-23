@@ -22,6 +22,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import me.spica27.spicamusic.addons.fonts.textColor
+import me.spica27.spicamusic.addons.fonts.textShadow
 import me.spica27.spicamusic.addons.library.SongsDuration
 import me.spica27.spicamusic.addons.library.SongsMoreButton
 import me.spica27.spicamusic.addons.library.SongsStyle
@@ -82,7 +84,7 @@ internal fun AlbumPageSongRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        if (style.showDuration) SongsDuration(style = style, song = song)
+        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
             AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
         }
@@ -120,20 +122,31 @@ private fun AlbumPageOneLineText(
     val gap = style.rowGap
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
     val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
-    val artistColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = style.artistAlpha)
+    // Colour, opacity and shadow from the Fonts add-on, the same way as the Songs view.
+    val colors = MaterialTheme.colorScheme
+    val artistColor =
+        style.artistFont.textColor(
+            title = style.titleFont,
+            current = colors.onSurfaceVariant.copy(alpha = style.artistAlpha),
+            base = titleColor,
+            accent = colors.primary,
+        )
+    val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
+    val titleShadow = style.titleFont.textShadow()
+    val artistShadow = style.artistFont.textShadow()
     Layout(
         content = {
             Text(
                 text = title,
-                style = titleStyle,
-                color = titleColor,
+                style = titleStyle.copy(shadow = titleShadow),
+                color = titleTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             if (featured.isNotEmpty()) {
                 Text(
                     text = featured,
-                    style = artistStyle,
+                    style = artistStyle.copy(shadow = artistShadow),
                     color = artistColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
