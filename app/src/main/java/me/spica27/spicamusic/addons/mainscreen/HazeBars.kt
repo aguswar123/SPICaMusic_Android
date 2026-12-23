@@ -171,6 +171,14 @@ internal fun rememberHazeBars(): HazeBars {
     }
 }
 
+internal fun HazeBars.performanceMode(): HazePerformanceMode =
+    when (quality) {
+        QualityBalanced -> HazePerformanceMode.Balanced
+        QualityPerformance -> HazePerformanceMode.Performance
+        QualityCustom -> HazePerformanceMode.Fixed(scale / 100f)
+        else -> HazePerformanceMode.Quality
+    }
+
 /** Marks the pages as the picture that the bars blur. No-op while the add-on is off. */
 internal fun Modifier.hazeBarsSource(bars: HazeBars): Modifier =
     if (bars.active) hazeSource(bars.state) else this
@@ -191,13 +199,7 @@ internal fun HazeBarLayers(
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = StableNavigationBars.asPaddingValues().calculateBottomPadding()
     val chrome = MaterialTheme.colorScheme.background
-    val mode =
-        when (bars.quality) {
-            QualityBalanced -> HazePerformanceMode.Balanced
-            QualityPerformance -> HazePerformanceMode.Performance
-            QualityCustom -> HazePerformanceMode.Fixed(bars.scale / 100f)
-            else -> HazePerformanceMode.Quality
-        }
+    val mode = bars.performanceMode()
     Box(Modifier.fillMaxSize()) {
         if (drawTop && bars.top.enabled) {
             HazeBand(bars.state, bars.top, chrome, statusTop + topBase, true, mode, Modifier.align(Alignment.TopCenter))

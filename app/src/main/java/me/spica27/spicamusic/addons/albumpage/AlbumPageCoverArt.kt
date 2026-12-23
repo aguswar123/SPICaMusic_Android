@@ -45,8 +45,8 @@ internal fun rememberAlbumCoverMotion(values: Map<AlbumPageOpt, Float>): AlbumCo
 }
 
 // The scroll blur grows from the first to the second share of the cover height, then holds.
-private const val BLUR_FROM = 0.02f
-private const val BLUR_FULL = 0.55f
+internal const val BLUR_FROM = 0.02f
+internal const val BLUR_FULL = 0.55f
 private const val ZOOM_ORIGIN_Y = 0.35f
 
 // The bottom fade comes in over this first share of the cover height, so the page at rest is unchanged.

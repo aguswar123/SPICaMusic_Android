@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
 import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
 import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
@@ -208,7 +209,8 @@ fun AddonAppChrome(
                     LocalAppTopBarHost provides topBarHost,
                 ) { content() }
             }
-            if (active) AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown)
+            val albumId = (route as? AlbumDetailRoute)?.album?.id?.takeIf { shown }
+            if (active) AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown, albumId)
         }
         if (active) {
             CompositionLocalProvider(LocalMochyPlayer provides mochy) { MochyPlayerOverlay(mochy) }
@@ -224,6 +226,7 @@ private fun AppBars(
     hazeBars: HazeBars,
     shown: Boolean,
     topShown: Boolean,
+    albumId: Long?,
 ) {
     // A search field that leaves the screen must not keep the keyboard open.
     val focusManager = LocalFocusManager.current
@@ -246,6 +249,12 @@ private fun AppBars(
             AddonBottomStack(
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { chrome.stackHeight.intValue = it.height },
             )
+        }
+        // The album page has its own top bar.
+        if (albumId != null) {
+            Box(Modifier.fillMaxSize()) {
+                AlbumPageTopBar(hazeBars, albumId, Modifier.align(Alignment.TopCenter))
+            }
         }
         Box(Modifier.fillMaxSize().placedIf(topShown)) {
             HazeBarLayers(

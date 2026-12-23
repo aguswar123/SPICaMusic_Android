@@ -45,6 +45,7 @@ internal enum class AlbumPageKind { Slider, Switch, Choice }
 internal enum class AlbumPageGroup(
     @StringRes val title: Int,
 ) {
+    TopBar(R.string.album_page_group_topbar),
     Title(R.string.album_page_group_title),
     Buttons(R.string.album_page_group_buttons),
     Bubbles(R.string.album_page_group_bubbles),
@@ -127,6 +128,10 @@ internal enum class AlbumPageOpt(
     CoverBlurProgressive(R.string.album_page_coverblur_progressive, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
     CoverBlurStart(R.string.album_page_coverblur_start, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 0f, "%"),
     CoverBlurEnd(R.string.album_page_coverblur_end, AlbumPageGroup.CoverBlur, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
+
+    // Top bar
+    TopBarOn(R.string.album_page_topbar_on, AlbumPageGroup.TopBar, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+    TopBarHeight(R.string.album_page_topbar_height, AlbumPageGroup.TopBar, AlbumPageKind.Slider, 40f, 120f, 2f, 56f, "dp"),
 
     // Scroll animation of the cover
     ScrollAnimOn(R.string.album_page_scroll_on, AlbumPageGroup.ScrollAnim, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),

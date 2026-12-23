@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="album_page_group_topbar">Top bar</string>
+  <string name="album_page_topbar_on">Top bar</string>
+  <string name="album_page_topbar_height">Bar height</string>
+</resources>

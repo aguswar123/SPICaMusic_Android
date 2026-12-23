@@ -168,7 +168,18 @@ fun AlbumPageScreen(album: Album) {
                 before + listState.firstVisibleItemScrollOffset
             }
         }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    var pageWidth by rememberSaveable { mutableIntStateOf(0) }
+    if (v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f) {
+        AlbumPageTopBarLink(album.id, v.getValue(AlbumPageOpt.TopBarHeight)) {
+            albumTopBarProgress(scrolled(), pageWidth * COVER_RATIO)
+        }
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { pageWidth = it.width }
+            .background(MaterialTheme.colorScheme.background),
+    ) {
         // The cover and its blur, behind the list.
         Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
             AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
