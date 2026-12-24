@@ -1,0 +1,310 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+index 6c5811d..16eeacd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+@@ -44,6 +44,8 @@ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+@@ -169,6 +171,8 @@ private fun ArtistPageScreen(artist: Artist) {
+     val songsStyle = rememberAlbumSongsStyle()
+     val showListened = rememberShowListeningTime()
+     val outerDividers = rememberArtistOuterDividers()
++    val titleSpacing = rememberArtistTitleSpacing()
++    var rowHeight by rememberSaveable { mutableIntStateOf(0) }
+     val gridStyle = rememberMoreFromStyle()
+     val listState = rememberLazyListState()
+ 
+@@ -375,32 +379,63 @@ private fun ArtistPageScreen(artist: Artist) {
+                         else -> TextAlign.Start
+                     }
+ 
++                // Song rows and album grids carry empty space of their own. It is taken off the title's
++                // padding, so the gap above and under a title looks the same.
++                val rowInset =
++                if (rowHeight > 0 && songsStyle.albumSize > 0.dp) {
++                    with(density) { (rowHeight.toDp() - songsStyle.albumSize) / 2 }.coerceAtLeast(0.dp)
++                } else {
++                    songsStyle.verticalPadding
++                }
++                var spaceAbove = 0.dp
++
++                fun titleSpace(below: Dp) =
++                PaddingValues(
++                    top = (titleSpacing - spaceAbove).coerceAtLeast(0.dp),
++                    bottom = (titleSpacing - below).coerceAtLeast(0.dp),
++                )
++
+                 fun songSection(
+                     id: String,
+                     title: String?,
+                     list: List<Song>,
+                     open: Boolean,
+                     onToggle: () -> Unit,
+-                ) = songList(
+-                    id = id,
+-                    title = title,
+-                    titleAlign = titleAlign,
+-                    songs = list,
+-                    open = open,
+-                    onToggle = onToggle,
+-                    style = songsStyle,
+-                    playingId = playingId,
+-                    artistName = artist.name,
+-                    // Nothing is shown until the times are loaded.
+-                    listened = listened.takeIf { showListened },
+-                    outerDividers = outerDividers,
+-                    onClick = { viewModel.playSongInList(it, list) },
+-                    onMore = { backStack.add(SongMenuRoute(it)) },
+-                )
++                ) {
++                    songList(
++                        id = id,
++                        titlePadding = titleSpace(rowInset),
++                        onRowHeight = { rowHeight = it },
++                        title = title,
++                        titleAlign = titleAlign,
++                        songs = list,
++                        open = open,
++                        onToggle = onToggle,
++                        style = songsStyle,
++                        playingId = playingId,
++                        artistName = artist.name,
++                        // Nothing is shown until the times are loaded.
++                        listened = listened.takeIf { showListened },
++                        outerDividers = outerDividers,
++                        onClick = { viewModel.playSongInList(it, list) },
++                        onMore = { backStack.add(SongMenuRoute(it)) },
++                    )
++                    // Under a Show all line there is no extra space.
++                    if (list.isNotEmpty()) spaceAbove = if (list.size > SHORT_LIST) 0.dp else rowInset
++                }
++
++                fun gridSection(
++                    id: String,
++                    title: String,
++                    list: List<Album>,
++                ) {
++                    albumGrid(id, title, titleAlign, titleSpace(0.dp), list, gridStyle) { backStack.add(AlbumDetailRoute(it)) }
++                    if (list.isNotEmpty()) spaceAbove = gridStyle.gapY
++                }
+ 
+                 songSection("songs", null, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
+-                albumGrid("albums", titleAlbums, titleAlign, albums.takeIf { ArtistSection.Albums in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+-                albumGrid("appears", titleAppears, titleAlign, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
++                gridSection("albums", titleAlbums, albums.takeIf { ArtistSection.Albums in sections }.orEmpty())
++                gridSection("appears", titleAppears, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty())
+                 songSection("composed", titleComposed, composed.takeIf { ArtistSection.Composed in sections }.orEmpty(), composedOpen) { composedOpen = !composedOpen }
+                 songSection("written", titleWritten, written.takeIf { ArtistSection.Lyrics in sections }.orEmpty(), writtenOpen) { writtenOpen = !writtenOpen }
+ 
+@@ -438,10 +473,11 @@ private fun ArtistInfoLine(
+ private fun ArtistSectionTitle(
+     text: String,
+     align: TextAlign,
++    padding: PaddingValues,
+ ) {
+     Text(
+         text = text,
+-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp),
++        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(padding),
+         style = MaterialTheme.typography.titleMedium,
+         fontWeight = FontWeight.SemiBold,
+         color = MaterialTheme.colorScheme.onBackground,
+@@ -453,6 +489,8 @@ private fun ArtistSectionTitle(
+  * Nothing when the list is empty. */
+ private fun LazyListScope.songList(
+     id: String,
++    titlePadding: PaddingValues,
++    onRowHeight: (Int) -> Unit,
+     title: String?,
+     titleAlign: TextAlign,
+     songs: List<Song>,
+@@ -468,7 +506,7 @@ private fun LazyListScope.songList(
+ ) {
+     if (songs.isEmpty()) return
+     item(key = "${id}_title", contentType = "section_title") {
+-        if (title == null) Spacer(Modifier.height(16.dp)) else ArtistSectionTitle(title, titleAlign)
++        if (title == null) Spacer(Modifier.height(16.dp)) else ArtistSectionTitle(title, titleAlign, titlePadding)
+     }
+     val shown = if (open) songs.size else minOf(songs.size, SHORT_LIST)
+     val hasMore = songs.size > SHORT_LIST
+@@ -494,6 +532,8 @@ private fun LazyListScope.songList(
+             textBelow = hasMore,
+             onClick = { onClick(song) },
+             onMore = { onMore(song) },
++            // The last row can be shorter, so it is not the one measured.
++            modifier = if (index == shown - 1) Modifier else Modifier.onSizeChanged { onRowHeight(it.height) },
+         )
+     }
+     if (hasMore) {
+@@ -517,12 +557,13 @@ private fun LazyListScope.albumGrid(
+     id: String,
+     title: String,
+     titleAlign: TextAlign,
++    titlePadding: PaddingValues,
+     albums: List<Album>,
+     style: AlbumsStyle,
+     onAlbumClick: (Album) -> Unit,
+ ) {
+     if (albums.isEmpty()) return
+-    item(key = "${id}_title", contentType = "section_title") { ArtistSectionTitle(title, titleAlign) }
++    item(key = "${id}_title", contentType = "section_title") { ArtistSectionTitle(title, titleAlign, titlePadding) }
+     val rows = albums.chunked(GRID_COLUMNS)
+     items(
+         count = rows.size,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+index 42fabcc..ed48967 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+@@ -21,6 +21,11 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.alpha
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
++import kotlin.math.roundToInt
++import androidx.compose.ui.unit.Dp
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.material3.Slider
+ import androidx.datastore.preferences.core.stringPreferencesKey
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+@@ -94,6 +99,18 @@ internal fun rememberArtistOuterDividers(): Boolean {
+     return flow.collectWarm("artist_page_song_outer_lines", 0f).value >= 0.5f
+ }
+ 
++private val TitleSpacingKey = stringPreferencesKey("artist_page_title_spacing")
++private const val TITLE_SPACING = 20f
++private const val TITLE_SPACING_MAX = 48f
++
++/** The space above and under the section titles. */
++@Composable
++internal fun rememberArtistTitleSpacing(): Dp {
++    val prefs = koinInject<PreferencesManager>()
++    val flow = remember { prefs.getFloat(TitleSpacingKey, TITLE_SPACING) }
++    return flow.collectWarm("artist_page_title_spacing", TITLE_SPACING).value.dp
++}
++
+ /** Header values of the artist page, as a full album page map so the shared parts can read it. */
+ @Composable
+ internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
+@@ -142,6 +159,7 @@ fun ArtistPageSettingsScreen() {
+     val sections = rememberArtistSections()
+     val showListened = rememberShowListeningTime()
+     val outerDividers = rememberArtistOuterDividers()
++    val titleSpacing = rememberArtistTitleSpacing()
+     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
+         item(key = "intro") {
+             AboutSectionCard(
+@@ -156,6 +174,7 @@ fun ArtistPageSettingsScreen() {
+                             ArtistSection.entries.forEach { prefs.setFloat(it.key, 1f) }
+                             prefs.setFloat(ListeningTimeKey, 0f)
+                             prefs.setFloat(OuterDividersKey, 0f)
++                            prefs.setFloat(TitleSpacingKey, TITLE_SPACING)
+                         }
+                     },
+                 ) {
+@@ -216,6 +235,11 @@ fun ArtistPageSettingsScreen() {
+                                 )
+                             }
+                         }
++                        if (group == AlbumPageGroup.MoreFrom) {
++                            TitleSpacingSlider(titleSpacing.value) { value ->
++                                scope.launch { prefs.setFloat(TitleSpacingKey, value) }
++                            }
++                        }
+                     }
+                 }
+             }
+@@ -238,3 +262,20 @@ private fun SongListSwitch(
+         Switch(checked = checked, onCheckedChange = onChange)
+     }
+ }
++
++@Composable
++private fun TitleSpacingSlider(
++    saved: Float,
++    onSave: (Float) -> Unit,
++) {
++    var value by remember(saved) { mutableFloatStateOf(saved) }
++    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
++        Text(stringResource(R.string.artist_page_title_spacing, value.roundToInt()))
++        Slider(
++            value = value,
++            onValueChange = { value = it.roundToInt().toFloat() },
++            onValueChangeFinished = { onSave(value) },
++            valueRange = 0f..TITLE_SPACING_MAX,
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+index b45d1eb..fd51418 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+@@ -52,6 +52,7 @@ internal fun ArtistPageSongRow(
+     textBelow: Boolean,
+     onClick: () -> Unit,
+     onMore: () -> Unit,
++    modifier: Modifier = Modifier,
+ ) {
+     val colors = MaterialTheme.colorScheme
+     val highlight by animateColorAsState(
+@@ -65,7 +66,7 @@ internal fun ArtistPageSongRow(
+     val featured = remember(song.artist, artistName) { albumFeatureArtists(song.artist, artistName) }
+     Row(
+         modifier =
+-            Modifier
++            modifier
+                 .fillMaxWidth()
+                 .drawBehind { drawRect(highlight) }
+                 // As on the album page: the line above the first song and under the last one is optional.
+@@ -109,9 +110,9 @@ internal fun listeningText(millis: Long?): String {
+ }
+ 
+ /**
+- * "Show all 35 songs" set into the divider under the last song, in the song artist's font. It is
+- * centered on the place of that divider, so it adds hardly any space. The side lines follow the
+- * Songs view divider settings.
++ * "Show all 35 songs" set into the divider under the last song, in the song artist's font. Its
++ * middle is exactly where that divider would be, whatever the song spacing is. The side lines
++ * follow the Songs view divider settings.
+  */
+ @Composable
+ internal fun ArtistShowAllDivider(
+@@ -120,18 +121,16 @@ internal fun ArtistShowAllDivider(
+     onClick: () -> Unit,
+ ) {
+     val colors = MaterialTheme.colorScheme
+-    // How far the text moves up into the last row: never more than that row's own padding.
+-    val lift = style.verticalPadding.coerceAtMost(12.dp)
+     Row(
+         modifier =
+             Modifier
+                 .fillMaxWidth()
+                 .layout { measurable, constraints ->
+                     val placeable = measurable.measure(constraints)
+-                    val height = 24.dp.roundToPx() - lift.roundToPx()
+-                    // The tap area is taller than the space the item takes.
+-                    layout(placeable.width, height) {
+-                        placeable.place(0, 12.dp.roundToPx() - lift.roundToPx() - placeable.height / 2)
++                    // Only the half under the line takes space; the tap area reaches into both sides.
++                    layout(placeable.width, 12.dp.roundToPx()) {
++                        val halfLine = style.lineThickness.roundToPx() / 2
++                        placeable.place(0, -placeable.height / 2 - halfLine)
+                     }
+                 }.height(40.dp)
+                 .clickable(onClick = onClick)
+diff --git a/app/src/main/res/values/strings_artist_page.xml b/app/src/main/res/values/strings_artist_page.xml
+index 640939b..fb900b4 100644
+--- a/app/src/main/res/values/strings_artist_page.xml
++++ b/app/src/main/res/values/strings_artist_page.xml
+@@ -43,4 +43,5 @@
+   <string name="artist_page_listened_hours">%d hr listened</string>
+   <string name="artist_page_listened_hours_minutes">%1$d hr %2$d min listened</string>
+   <string name="artist_page_outer_dividers">First and last divider</string>
++  <string name="artist_page_title_spacing">Title spacing: %d dp</string>
+ </resources>
