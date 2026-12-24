@@ -1,7 +1,6 @@
 package me.spica27.spicamusic.addons.core
 
 import androidx.annotation.StringRes
-import me.spica27.spicamusic.addons.colorfulx.ColorfulXAddon
 import me.spica27.spicamusic.addons.navbar.HideNavBarAddon
 
 /** One optional feature that can be switched on or off by the user. */
@@ -21,5 +20,5 @@ interface Addon {
 
 /** Every simple (switch only) add-on is registered here. Add new ones to [all]. */
 object AddonRegistry {
-    val all: List<Addon> = listOf(HideNavBarAddon, ColorfulXAddon)
+    val all: List<Addon> = listOf(HideNavBarAddon)
 }
