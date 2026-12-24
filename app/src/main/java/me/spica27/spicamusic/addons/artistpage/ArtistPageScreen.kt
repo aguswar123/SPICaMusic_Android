@@ -24,7 +24,6 @@ import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -472,6 +471,7 @@ private fun LazyListScope.songList(
         if (title == null) Spacer(Modifier.height(16.dp)) else ArtistSectionTitle(title, titleAlign)
     }
     val shown = if (open) songs.size else minOf(songs.size, SHORT_LIST)
+    val hasMore = songs.size > SHORT_LIST
     items(
         count = shown,
         key = { index -> "$id:${songs[index].mediaStoreId}" },
@@ -481,24 +481,33 @@ private fun LazyListScope.songList(
         ArtistPageSongRow(
             song = song,
             artistName = artistName,
-            listening = if (listened == null) null else listeningText(listened[song.mediaStoreId]),
+            // Above the Show all line the last row keeps to one line.
+            listening =
+                if (listened == null || (hasMore && index == shown - 1)) null else listeningText(listened[song.mediaStoreId]),
             isPlaying = playingId == song.mediaStoreId.toString(),
             style = style,
             isFirst = index == 0,
             // The last row on screen, so it follows More and Show less.
             isLast = index == shown - 1,
             outerDividers = outerDividers,
+            // With Show all, the divider under the last row is the one holding that text.
+            textBelow = hasMore,
             onClick = { onClick(song) },
             onMore = { onMore(song) },
         )
     }
-    if (songs.size > SHORT_LIST) {
+    if (hasMore) {
         item(key = "${id}_more", contentType = "more") {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                TextButton(onClick = onToggle) {
-                    Text(stringResource(if (open) R.string.artist_page_show_less else R.string.artist_page_more))
-                }
-            }
+            ArtistShowAllDivider(
+                text =
+                    if (open) {
+                        stringResource(R.string.artist_page_show_less)
+                    } else {
+                        stringResource(R.string.artist_page_show_all, songs.size)
+                    },
+                style = style,
+                onClick = onToggle,
+            )
         }
     }
 }

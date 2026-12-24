@@ -5,7 +5,7 @@
   <string name="artist_page_appears_on">Appears on</string>
   <string name="artist_page_composed">Composed</string>
   <string name="artist_page_lyrics_by">Lyrics by</string>
-  <string name="artist_page_more">More</string>
+  <string name="artist_page_show_all">Show all %d songs</string>
   <string name="artist_page_show_less">Show less</string>
   <string name="artist_page_play">Play</string>
   <string name="artist_page_pause">Pause</string>

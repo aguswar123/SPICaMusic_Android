@@ -1,9 +1,13 @@
 package me.spica27.spicamusic.addons.artistpage
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -13,8 +17,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.albumpage.AlbumPageOneLineText
 import me.spica27.spicamusic.addons.albumpage.albumFeatureArtists
@@ -43,6 +49,7 @@ internal fun ArtistPageSongRow(
     isFirst: Boolean,
     isLast: Boolean,
     outerDividers: Boolean,
+    textBelow: Boolean,
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -62,7 +69,7 @@ internal fun ArtistPageSongRow(
                 .fillMaxWidth()
                 .drawBehind { drawRect(highlight) }
                 // As on the album page: the line above the first song and under the last one is optional.
-                .then(if (isLast && !outerDividers) Modifier else style.dividerModifier())
+                .then(if (isLast && (!outerDividers || textBelow)) Modifier else style.dividerModifier())
                 .then(if (isFirst && outerDividers) style.topDividerModifier() else Modifier)
                 .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
                 .padding(horizontal = style.padding, vertical = style.verticalPadding),
@@ -98,5 +105,53 @@ internal fun listeningText(millis: Long?): String {
         minutes < 60 -> stringResource(R.string.artist_page_listened_minutes, minutes)
         minutes % 60 == 0 -> stringResource(R.string.artist_page_listened_hours, minutes / 60)
         else -> stringResource(R.string.artist_page_listened_hours_minutes, minutes / 60, minutes % 60)
+    }
+}
+
+/**
+ * "Show all 35 songs" set into the divider under the last song, in the song artist's font. It is
+ * centered on the place of that divider, so it adds hardly any space. The side lines follow the
+ * Songs view divider settings.
+ */
+@Composable
+internal fun ArtistShowAllDivider(
+    text: String,
+    style: SongsStyle,
+    onClick: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    // How far the text moves up into the last row: never more than that row's own padding.
+    val lift = style.verticalPadding.coerceAtMost(12.dp)
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val height = 24.dp.roundToPx() - lift.roundToPx()
+                    // The tap area is taller than the space the item takes.
+                    layout(placeable.width, height) {
+                        placeable.place(0, 12.dp.roundToPx() - lift.roundToPx() - placeable.height / 2)
+                    }
+                }.height(40.dp)
+                .clickable(onClick = onClick)
+                .padding(horizontal = style.lineInset),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val line =
+            if (style.showDividers) {
+                Modifier.height(style.lineThickness).background(style.lineColor.copy(alpha = style.lineAlpha))
+            } else {
+                Modifier
+            }
+        Box(Modifier.weight(1f).then(line))
+        Text(
+            text = text,
+            style = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow()),
+            color = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, colors.onSurface, colors.primary),
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 14.dp),
+        )
+        Box(Modifier.weight(1f).then(line))
     }
 }
