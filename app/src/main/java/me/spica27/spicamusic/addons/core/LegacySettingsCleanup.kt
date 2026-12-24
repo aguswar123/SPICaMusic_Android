@@ -27,6 +27,14 @@ internal object LegacySettingsCleanup {
         "album_page_ZoomDistance",
         "album_page_SafeMin",
         "album_page_SafeMax",
+        "container_anim_on",
+        "container_anim_damping",
+        "container_anim_stiffness",
+        "container_anim_fade_open",
+        "container_anim_fade_close",
+        "container_anim_screen_corner",
+        "container_anim_home_scale",
+        "container_anim_home_dim",
     )
 
     suspend fun run(prefs: PreferencesManager) {

@@ -1,9 +1,6 @@
 package me.spica27.spicamusic.ui
 
 import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
-import me.spica27.spicamusic.addons.animation.ContainerHostBox
-import me.spica27.spicamusic.addons.animation.ContainerRegistry
-import me.spica27.spicamusic.addons.animation.rememberContainerHost
 import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import me.spica27.spicamusic.addons.animation.instantTransform
 import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
@@ -123,33 +120,26 @@ fun AppScaffold() {
             // Add-on hook: the permanent bottom bar and mini player sit above all pages.
             AddonAppChrome(Modifier.fillMaxSize().liquidGlassSource(dialogHazeState)) {
                 SharedTransitionLayout {
-                    // Add-on hook: album and artist pages open out of their card.
-                    val container = rememberContainerHost(this, navigator)
-                    ContainerHostBox(container, navigator.lastOrNull()) {
-                        // Add-on hook: with the default page animations off, screens change instantly.
-                        // There must be only one NavDisplay: a second one would register the same pages twice.
-                        NavDisplay(
-                            modifier = Modifier.fillMaxSize(),
-                            backStack = navigator.entries,
-                            onBack = { navigator.removeLastOrNull() },
-                            entryDecorators = entryDecorators,
-                            sceneStrategies = sceneStrategies,
-                            entryProvider = entryProvider,
-                            transitionSpec = {
-                                container?.forward(navigator.lastOrNull())
-                                    ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
-                            },
-                            popTransitionSpec = {
-                                container?.back(ContainerRegistry.previousTop)
-                                    ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
-                            },
-                            predictivePopTransitionSpec = {
-                                container?.back(navigator.lastOrNull())
-                                    ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
-                            },
-                            sharedTransitionScope = this@SharedTransitionLayout,
-                        )
-                    }
+                    // Add-on hook: with the default page animations off, screens change instantly.
+                    // There must be only one NavDisplay: a second one would register the same pages twice.
+                    NavDisplay(
+                        modifier = Modifier.fillMaxSize(),
+                        backStack = navigator.entries,
+                        onBack = { navigator.removeLastOrNull() },
+                        entryDecorators = entryDecorators,
+                        sceneStrategies = sceneStrategies,
+                        entryProvider = entryProvider,
+                        transitionSpec = {
+                            if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
+                        },
+                        popTransitionSpec = {
+                            if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                        },
+                        predictivePopTransitionSpec = {
+                            if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                        },
+                        sharedTransitionScope = this@SharedTransitionLayout,
+                    )
                 }
             }
             DebugRecorderOverlay() // add-on hook: floating debug record button
