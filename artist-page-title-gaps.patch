@@ -1,0 +1,56 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+index 16eeacd..14b4c08 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+@@ -387,6 +387,8 @@ private fun ArtistPageScreen(artist: Artist) {
+                 } else {
+                     songsStyle.verticalPadding
+                 }
++                // With the first and last divider on, a song list starts and ends at a line, not at its cover.
++                val listEdge = if (outerDividers && songsStyle.showDividers) 0.dp else rowInset
+                 var spaceAbove = 0.dp
+ 
+                 fun titleSpace(below: Dp) =
+@@ -404,7 +406,7 @@ private fun ArtistPageScreen(artist: Artist) {
+                 ) {
+                     songList(
+                         id = id,
+-                        titlePadding = titleSpace(rowInset),
++                        titlePadding = titleSpace(listEdge),
+                         onRowHeight = { rowHeight = it },
+                         title = title,
+                         titleAlign = titleAlign,
+@@ -420,8 +422,8 @@ private fun ArtistPageScreen(artist: Artist) {
+                         onClick = { viewModel.playSongInList(it, list) },
+                         onMore = { backStack.add(SongMenuRoute(it)) },
+                     )
+-                    // Under a Show all line there is no extra space.
+-                    if (list.isNotEmpty()) spaceAbove = if (list.size > SHORT_LIST) 0.dp else rowInset
++                    // The Show all line has the lower half of its text under it.
++                    if (list.isNotEmpty()) spaceAbove = if (list.size > SHORT_LIST) SHOW_ALL_UNDER_LINE else listEdge
+                 }
+ 
+                 fun gridSection(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+index fd51418..a423e66 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+@@ -109,6 +109,9 @@ internal fun listeningText(millis: Long?): String {
+     }
+ }
+ 
++/** The space the Show all item takes under its line. */
++internal val SHOW_ALL_UNDER_LINE = 12.dp
++
+ /**
+  * "Show all 35 songs" set into the divider under the last song, in the song artist's font. Its
+  * middle is exactly where that divider would be, whatever the song spacing is. The side lines
+@@ -128,7 +131,7 @@ internal fun ArtistShowAllDivider(
+                 .layout { measurable, constraints ->
+                     val placeable = measurable.measure(constraints)
+                     // Only the half under the line takes space; the tap area reaches into both sides.
+-                    layout(placeable.width, 12.dp.roundToPx()) {
++                    layout(placeable.width, SHOW_ALL_UNDER_LINE.roundToPx()) {
+                         val halfLine = style.lineThickness.roundToPx() / 2
+                         placeable.place(0, -placeable.height / 2 - halfLine)
+                     }
