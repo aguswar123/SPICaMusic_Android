@@ -1,0 +1,183 @@
+package me.spica27.spicamusic.addons.artistpage
+
+import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.launch
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.albumpage.AlbumPageGroup
+import me.spica27.spicamusic.addons.albumpage.AlbumPageOpt
+import me.spica27.spicamusic.addons.albumpage.AlbumPageOptRow
+import me.spica27.spicamusic.addons.core.collectWarm
+import me.spica27.spicamusic.core.preferences.PreferencesManager
+import me.spica27.spicamusic.ui.about.AboutRow
+import me.spica27.spicamusic.ui.about.AboutScaffold
+import me.spica27.spicamusic.ui.about.AboutSectionCard
+import me.spica27.spicamusic.ui.navigation.ArtistPageViewRoute
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import org.koin.compose.koinInject
+
+/** The album page options the artist page's header uses. The rest belong to album songs and More from. */
+private val ArtistOpts: List<AlbumPageOpt> =
+    AlbumPageOpt.entries.filter { opt ->
+        opt.group != AlbumPageGroup.Songs &&
+            opt.group != AlbumPageGroup.MoreFrom &&
+            opt != AlbumPageOpt.ArtistSize &&
+            opt != AlbumPageOpt.NameGap &&
+            opt != AlbumPageOpt.ShowArtist
+    }
+
+/** Saved apart from the album page's own values. */
+private val AlbumPageOpt.artistKey get() = stringPreferencesKey("artist_page_$name")
+
+private val AlbumPageOpt.artistDefault: Float
+    get() = if (this == AlbumPageOpt.BubblePos) 1f else default
+
+/** Labels that would say "Album" on the artist page. */
+private val AlbumPageOpt.artistLabel: Int
+    get() =
+        when (this) {
+            AlbumPageOpt.NameSize -> R.string.artist_page_name_size
+            AlbumPageOpt.TextAlign -> R.string.artist_page_name_position
+            else -> label
+        }
+
+internal enum class ArtistSection(
+    @StringRes val title: Int,
+) {
+    Songs(R.string.artist_page_songs),
+    Albums(R.string.artist_page_albums),
+    AppearsOn(R.string.artist_page_appears_on),
+    Composed(R.string.artist_page_composed),
+    Lyrics(R.string.artist_page_lyrics_by),
+    ;
+
+    val key = stringPreferencesKey("artist_page_section_$name")
+}
+
+/** Header values of the artist page, as a full album page map so the shared parts can read it. */
+@Composable
+internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
+    val prefs = koinInject<PreferencesManager>()
+    return AlbumPageOpt.entries.associateWith { opt ->
+        if (opt in ArtistOpts) {
+            val flow = remember(opt) { prefs.getFloat(opt.artistKey, opt.artistDefault) }
+            flow.collectWarm("artist_page_" + opt.name, opt.artistDefault).value
+        } else {
+            opt.artistDefault
+        }
+    }
+}
+
+/** The sections that are switched on. */
+@Composable
+internal fun rememberArtistSections(): Set<ArtistSection> {
+    val prefs = koinInject<PreferencesManager>()
+    return ArtistSection.entries
+        .filter { section ->
+            val flow = remember(section) { prefs.getFloat(section.key, 1f) }
+            flow.collectWarm("artist_page_section_" + section.name, 1f).value >= 0.5f
+        }.toSet()
+}
+
+/** Card in the Main screen UI menu. Only opens the settings while the new main screen is on. */
+@Composable
+internal fun ArtistPageEntryCard(enabled: Boolean) {
+    val backStack = LocalBackStack.current
+    AboutSectionCard(title = stringResource(R.string.artist_page_section)) {
+        AboutRow(
+            title = stringResource(R.string.artist_page_settings_title),
+            subtitle = stringResource(if (enabled) R.string.artist_page_entry_desc else R.string.library_entry_locked),
+            icon = Icons.Default.Person,
+            modifier = if (enabled) Modifier else Modifier.alpha(0.5f),
+            onClick = { if (enabled) backStack.add(ArtistPageViewRoute) },
+        )
+    }
+}
+
+@Composable
+fun ArtistPageSettingsScreen() {
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
+    val values = rememberArtistPageValues()
+    val sections = rememberArtistSections()
+    AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
+        item(key = "intro") {
+            AboutSectionCard(
+                title = stringResource(R.string.artist_page_intro_title),
+                subtitle = stringResource(R.string.artist_page_intro_hint),
+            ) {
+                TextButton(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    onClick = {
+                        scope.launch {
+                            ArtistOpts.forEach { prefs.setFloat(it.artistKey, it.artistDefault) }
+                            ArtistSection.entries.forEach { prefs.setFloat(it.key, 1f) }
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.artist_page_reset))
+                }
+            }
+        }
+        item(key = "sections") {
+            AboutSectionCard(title = stringResource(R.string.artist_page_sections)) {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    ArtistSection.entries.forEach { section ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(stringResource(section.title))
+                            Switch(
+                                checked = section in sections,
+                                onCheckedChange = { on -> scope.launch { prefs.setFloat(section.key, if (on) 1f else 0f) } },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        AlbumPageGroup.entries.forEach { group ->
+            val opts = ArtistOpts.filter { it.group == group }
+            if (opts.isEmpty()) return@forEach
+            item(key = group.name) {
+                val title = if (group == AlbumPageGroup.Title) R.string.artist_page_group_title else group.title
+                AboutSectionCard(title = stringResource(title)) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                        opts.forEach { opt ->
+                            key(opt) {
+                                AlbumPageOptRow(
+                                    opt = opt,
+                                    saved = values.getValue(opt),
+                                    onSave = { value -> scope.launch { prefs.setFloat(opt.artistKey, value) } },
+                                    label = opt.artistLabel,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

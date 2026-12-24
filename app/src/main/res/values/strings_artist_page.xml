@@ -23,4 +23,14 @@
     <item quantity="one">%d Minute</item>
     <item quantity="other">%d Minutes</item>
   </plurals>
+  <string name="artist_page_section">Artist page</string>
+  <string name="artist_page_settings_title">Artist page settings</string>
+  <string name="artist_page_entry_desc">Sections, cover, title, buttons and bubbles</string>
+  <string name="artist_page_intro_title">Artist page style</string>
+  <string name="artist_page_intro_hint">Saved separately from the album page. Song lists follow your Songs view and album grids your Albums view.</string>
+  <string name="artist_page_reset">Reset to defaults</string>
+  <string name="artist_page_sections">Sections</string>
+  <string name="artist_page_group_title">Artist name</string>
+  <string name="artist_page_name_size">Artist name size</string>
+  <string name="artist_page_name_position">Name position</string>
 </resources>

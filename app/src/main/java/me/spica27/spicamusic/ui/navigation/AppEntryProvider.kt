@@ -6,6 +6,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.DialogSceneStrategy
 import me.spica27.spicamusic.addons.artistpage.ArtistPageOrOriginal
+import me.spica27.spicamusic.addons.artistpage.ArtistPageSettingsScreen
 import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeHubScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeScreen
@@ -104,6 +105,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is SongsViewRoute -> NavEntry(key) { SongsSettingsScreen() }
                 is AlbumsViewRoute -> NavEntry(key) { AlbumsSettingsScreen() }
                 is AlbumPageViewRoute -> NavEntry(key) { AlbumPageSettingsScreen() }
+                is ArtistPageViewRoute -> NavEntry(key) { ArtistPageSettingsScreen() }
                 is ArtistsViewRoute -> NavEntry(key) { ArtistsSettingsScreen() }
                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
                 is FontsRoute -> NavEntry(key) { FontsScreen() }

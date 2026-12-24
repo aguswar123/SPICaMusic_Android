@@ -104,10 +104,6 @@ private const val MAX_SUMMED_ITEMS = 40
 /** Key of an artist page in the album page top bar. Far below any album id. */
 internal fun artistTopBarKey(artistId: Long): Long = Long.MIN_VALUE + artistId
 
-/** The album page's default look, with the genre bubbles above the buttons. */
-private val ArtistHeadValues: Map<AlbumPageOpt, Float> =
-    AlbumPageOpt.entries.associateWith { it.default } + (AlbumPageOpt.BubblePos to 1f)
-
 /** Last loaded play counts, so coming back to the page shows the same order at once. */
 private var lastPlayCounts: Map<Long, Long>? = null
 
@@ -175,8 +171,9 @@ private fun ArtistPageScreen(artist: Artist) {
     val gridStyle = rememberMoreFromStyle()
     val listState = rememberLazyListState()
 
-    // Header: the album page's parts with its default look.
-    val v = ArtistHeadValues
+    // Header: the album page's parts, with the artist page's own settings.
+    val v = rememberArtistPageValues()
+    val sections = rememberArtistSections()
     val artistName = artist.displayName()
     val coverArtwork = remember(artist) { artist.artwork() }
     val glassBackdrop = if (isGlassBubbles(v) || isGlassButtons(v)) rememberLayerBackdrop() else null
@@ -386,11 +383,11 @@ private fun ArtistPageScreen(artist: Artist) {
                 onMore = { backStack.add(SongMenuRoute(it)) },
             )
 
-            songSection("songs", titleSongs, songs, songsOpen) { songsOpen = !songsOpen }
-            albumGrid("albums", titleAlbums, albums, gridStyle) { backStack.add(AlbumDetailRoute(it)) }
-            albumGrid("appears", titleAppears, appearances, gridStyle) { backStack.add(AlbumDetailRoute(it)) }
-            songSection("composed", titleComposed, composed, composedOpen) { composedOpen = !composedOpen }
-            songSection("written", titleWritten, written, writtenOpen) { writtenOpen = !writtenOpen }
+            songSection("songs", titleSongs, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
+            albumGrid("albums", titleAlbums, albums.takeIf { ArtistSection.Albums in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+            albumGrid("appears", titleAppears, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+            songSection("composed", titleComposed, composed.takeIf { ArtistSection.Composed in sections }.orEmpty(), composedOpen) { composedOpen = !composedOpen }
+            songSection("written", titleWritten, written.takeIf { ArtistSection.Lyrics in sections }.orEmpty(), writtenOpen) { writtenOpen = !writtenOpen }
 
             item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
         }
@@ -404,6 +401,7 @@ private fun ArtistInfoLine(
     songs: List<Song>,
     values: Map<AlbumPageOpt, Float>,
 ) {
+    if (values.getValue(AlbumPageOpt.InfoShow) < 0.5f) return
     val resources = LocalContext.current.resources
     val minutes = (songs.sumOf { it.duration } / 60_000.0).roundToInt().coerceAtLeast(if (songs.isEmpty()) 0 else 1)
     val line =

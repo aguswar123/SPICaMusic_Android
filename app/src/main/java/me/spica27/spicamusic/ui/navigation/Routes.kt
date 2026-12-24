@@ -98,6 +98,9 @@ data object AlbumsViewRoute : ScreenRoute
 data object AlbumPageViewRoute : ScreenRoute
 
 @Serializable
+data object ArtistPageViewRoute : ScreenRoute
+
+@Serializable
 data object ArtistsViewRoute : ScreenRoute
 
 @Serializable

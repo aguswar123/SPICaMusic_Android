@@ -337,10 +337,11 @@ fun AlbumPageSettingsScreen() {
 }
 
 @Composable
-private fun AlbumPageOptRow(
+internal fun AlbumPageOptRow(
     opt: AlbumPageOpt,
     saved: Float,
     onSave: (Float) -> Unit,
+    @StringRes label: Int = opt.label,
 ) {
     when (opt.kind) {
         AlbumPageKind.Switch ->
@@ -349,13 +350,13 @@ private fun AlbumPageOptRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text(stringResource(opt.label))
+                Text(stringResource(label))
                 Switch(checked = saved >= 0.5f, onCheckedChange = { onSave(if (it) 1f else 0f) })
             }
 
         AlbumPageKind.Choice ->
             Column(Modifier.padding(vertical = 4.dp)) {
-                Text(stringResource(opt.label))
+                Text(stringResource(label))
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -380,7 +381,7 @@ private fun AlbumPageOptRow(
                     else -> value.roundToInt().toString()
                 }
             val unit = if (opt.unit.isEmpty()) "" else " ${opt.unit}"
-            Text("${stringResource(opt.label)}: $shown$unit")
+            Text("${stringResource(label)}: $shown$unit")
             Slider(
                 value = value,
                 onValueChange = { drag = (it / opt.step).roundToInt() * opt.step },

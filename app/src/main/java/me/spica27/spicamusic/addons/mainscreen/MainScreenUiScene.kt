@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.mainscreen
 import me.spica27.spicamusic.addons.topbar.TopBarHost
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.albumpage.AlbumPageEntryCard
+import me.spica27.spicamusic.addons.artistpage.ArtistPageEntryCard
 import me.spica27.spicamusic.addons.animation.AnimationEntryCard
 import me.spica27.spicamusic.addons.animation.KeepAliveTabs
 import me.spica27.spicamusic.addons.library.rememberLibraryStylesReady
@@ -131,6 +132,7 @@ fun MainScreenUiScreen() {
         }
         item(key = "library") { LibraryEntryCard(enabled = on) }
         item(key = "album_page") { AlbumPageEntryCard(enabled = on) }
+        item(key = "artist_page") { ArtistPageEntryCard(enabled = on) }
         item(key = "animation") { AnimationEntryCard() }
         item(key = "icons") { IconsEntryCard() }
         item(key = "top_bar") { TopBarSettingsCard() }
