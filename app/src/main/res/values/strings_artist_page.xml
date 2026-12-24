@@ -33,4 +33,6 @@
   <string name="artist_page_group_title">Artist name</string>
   <string name="artist_page_name_size">Artist name size</string>
   <string name="artist_page_name_position">Name position</string>
+  <string name="artist_page_group_section_titles">Section titles</string>
+  <string name="artist_page_title_position">Albums, Appears on, Composed and Lyrics by position</string>
 </resources>

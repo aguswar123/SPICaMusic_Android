@@ -36,11 +36,10 @@ import me.spica27.spicamusic.ui.navigation.ArtistPageViewRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import org.koin.compose.koinInject
 
-/** The album page options the artist page's header uses. The rest belong to album songs and More from. */
+/** The album page options the artist page uses. MoreAlign places its section titles. */
 private val ArtistOpts: List<AlbumPageOpt> =
     AlbumPageOpt.entries.filter { opt ->
         opt.group != AlbumPageGroup.Songs &&
-            opt.group != AlbumPageGroup.MoreFrom &&
             opt != AlbumPageOpt.ArtistSize &&
             opt != AlbumPageOpt.NameGap &&
             opt != AlbumPageOpt.ShowArtist
@@ -58,6 +57,7 @@ private val AlbumPageOpt.artistLabel: Int
         when (this) {
             AlbumPageOpt.NameSize -> R.string.artist_page_name_size
             AlbumPageOpt.TextAlign -> R.string.artist_page_name_position
+            AlbumPageOpt.MoreAlign -> R.string.artist_page_title_position
             else -> label
         }
 
@@ -162,7 +162,12 @@ fun ArtistPageSettingsScreen() {
             val opts = ArtistOpts.filter { it.group == group }
             if (opts.isEmpty()) return@forEach
             item(key = group.name) {
-                val title = if (group == AlbumPageGroup.Title) R.string.artist_page_group_title else group.title
+                val title =
+                    when (group) {
+                        AlbumPageGroup.Title -> R.string.artist_page_group_title
+                        AlbumPageGroup.MoreFrom -> R.string.artist_page_group_section_titles
+                        else -> group.title
+                    }
                 AboutSectionCard(title = stringResource(title)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         opts.forEach { opt ->
