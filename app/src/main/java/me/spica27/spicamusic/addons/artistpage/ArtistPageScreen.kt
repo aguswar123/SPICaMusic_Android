@@ -70,6 +70,7 @@ import me.spica27.spicamusic.addons.albumpage.isGlassBubbles
 import me.spica27.spicamusic.addons.albumpage.isGlassButtons
 import me.spica27.spicamusic.addons.albumpage.rememberAlbumCoverBlur
 import me.spica27.spicamusic.addons.albumpage.rememberAlbumCoverMotion
+import me.spica27.spicamusic.addons.albumpage.rememberAlbumSongsStyle
 import me.spica27.spicamusic.addons.albumpage.rememberMoreFromStyle
 import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeAlbumTitle
 import me.spica27.spicamusic.addons.fonts.FontRole
@@ -77,7 +78,6 @@ import me.spica27.spicamusic.addons.fonts.LocalFontRoles
 import me.spica27.spicamusic.addons.library.AlbumsStyle
 import me.spica27.spicamusic.addons.library.AlbumsStyledCard
 import me.spica27.spicamusic.addons.library.SongsStyle
-import me.spica27.spicamusic.addons.library.rememberSongsStyle
 import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
 import me.spica27.spicamusic.artwork.artwork
@@ -87,12 +87,10 @@ import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.feature.library.domain.PlayHistoryUseCases
 import me.spica27.spicamusic.ui.artistdetail.ArtistDetailScreen
 import me.spica27.spicamusic.ui.artistdetail.ArtistDetailViewModel
-import me.spica27.spicamusic.ui.home.page.MusicSongRow
 import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.SongMenuRoute
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
-import me.spica27.spicamusic.ui.theme.LayoutTokens
 import me.spica27.spicamusic.ui.widget.displayName
 import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
 import org.koin.compose.koinInject
@@ -106,8 +104,8 @@ private const val MAX_SUMMED_ITEMS = 40
 /** Key of an artist page in the album page top bar. Far below any album id. */
 internal fun artistTopBarKey(artistId: Long): Long = Long.MIN_VALUE + artistId
 
-/** Last loaded play counts, so coming back to the page shows the same order at once. */
-private var lastPlayCounts: Map<Long, Long>? = null
+/** Last loaded listening times, so coming back to the page shows the same order at once. */
+private var lastListened: Map<Long, Long>? = null
 
 /**
  * Hook target for AppEntryProvider: the new artist page while the Main screen UI is on,
@@ -119,7 +117,7 @@ fun ArtistPageOrOriginal(artist: Artist) {
 }
 
 /**
- * New artist page: header, info line, most played songs, Albums, Appears on, Composed and
+ * New artist page: header, info line, most listened songs, Albums, Appears on, Composed and
  * Lyrics by. Song lists use the Songs view settings and album grids the Albums view settings.
  */
 @Composable
@@ -129,21 +127,22 @@ private fun ArtistPageScreen(artist: Artist) {
         koinViewModel(key = "ArtistDetailViewModel_${artist.artistId}") { parametersOf(artist.artistId) }
     val content by viewModel.content.collectAsStateWithLifecycle()
     val history = koinInject<PlayHistoryUseCases>()
-    val playCounts by produceState(lastPlayCounts, history) {
-        val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.playCount }
-        lastPlayCounts = loaded
+    // Time listened per song (ms). A song that is not in the map was never played.
+    val listened by produceState(lastListened, history) {
+        val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.totalDuration }
+        lastListened = loaded
         value = loaded
     }
 
-    // Most played first. The list arrives sorted A-Z and the sort is stable, so songs with the
-    // same count (and never played songs, at the end) stay A-Z.
+    // Longest listened first. The list arrives sorted A-Z and the sort is stable, so ties (and
+    // never played songs, at the end) stay A-Z.
     val songs =
-        remember(content, playCounts) {
-            val counts = playCounts
-            if (counts == null) {
+        remember(content, listened) {
+            val times = listened
+            if (times == null) {
                 emptyList()
             } else {
-                content?.songs.orEmpty().sortedByDescending { counts[it.mediaStoreId] ?: 0L }
+                content?.songs.orEmpty().sortedByDescending { times[it.mediaStoreId] ?: -1L }
             }
         }
     val albums = content?.albums.orEmpty()
@@ -169,7 +168,8 @@ private fun ArtistPageScreen(artist: Artist) {
                 } == true
         }
 
-    val songsStyle = rememberSongsStyle()
+    val songsStyle = rememberAlbumSongsStyle()
+    val showListened = rememberShowListeningTime()
     val gridStyle = rememberMoreFromStyle()
     val listState = rememberLazyListState()
 
@@ -388,6 +388,9 @@ private fun ArtistPageScreen(artist: Artist) {
                 onToggle = onToggle,
                 style = songsStyle,
                 playingId = playingId,
+                artistName = artist.name,
+                // Nothing is shown until the times are loaded.
+                listened = listened.takeIf { showListened },
                 onClick = { viewModel.playSongInList(it, list) },
                 onMore = { backStack.add(SongMenuRoute(it)) },
             )
@@ -446,8 +449,10 @@ private fun LazyListScope.songList(
     songs: List<Song>,
     open: Boolean,
     onToggle: () -> Unit,
-    style: SongsStyle?,
+    style: SongsStyle,
     playingId: String?,
+    artistName: String,
+    listened: Map<Long, Long>?,
     onClick: (Song) -> Unit,
     onMore: (Song) -> Unit,
 ) {
@@ -462,14 +467,14 @@ private fun LazyListScope.songList(
         contentType = { "song" },
     ) { index ->
         val song = songs[index]
-        MusicSongRow(
+        ArtistPageSongRow(
             song = song,
+            artistName = artistName,
+            listening = if (listened == null) null else listeningText(listened[song.mediaStoreId]),
             isPlaying = playingId == song.mediaStoreId.toString(),
-            onClick = { onClick(song) },
-            onLongClick = { onMore(song) },
-            // The row is made to bleed out of this padding, as in the Songs view.
-            modifier = Modifier.padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding),
             style = style,
+            onClick = { onClick(song) },
+            onMore = { onMore(song) },
         )
     }
     if (songs.size > SHORT_LIST) {

@@ -1,0 +1,96 @@
+package me.spica27.spicamusic.addons.artistpage
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.albumpage.AlbumPageOneLineText
+import me.spica27.spicamusic.addons.albumpage.albumFeatureArtists
+import me.spica27.spicamusic.addons.fonts.textColor
+import me.spica27.spicamusic.addons.fonts.textShadow
+import me.spica27.spicamusic.addons.library.SongsCover
+import me.spica27.spicamusic.addons.library.SongsDuration
+import me.spica27.spicamusic.addons.library.SongsGap
+import me.spica27.spicamusic.addons.library.SongsMoreButton
+import me.spica27.spicamusic.addons.library.SongsStyle
+import me.spica27.spicamusic.common.entity.Song
+import me.spica27.spicamusic.ui.widget.combinedClickHighlight
+
+/**
+ * A song of the artist page, in the Songs view style. The text is as on the album page: the title
+ * and only the featured artists. [listening] adds a second line under it.
+ */
+@Composable
+internal fun ArtistPageSongRow(
+    song: Song,
+    artistName: String,
+    listening: String?,
+    isPlaying: Boolean,
+    style: SongsStyle,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val highlight by animateColorAsState(
+        targetValue = if (isPlaying) colors.primaryContainer.copy(alpha = 0.35f) else colors.primaryContainer.copy(alpha = 0f),
+        label = "artistPageSongHighlight",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (isPlaying) colors.primary else colors.onSurface,
+        label = "artistPageSongTitle",
+    )
+    val featured = remember(song.artist, artistName) { albumFeatureArtists(song.artist, artistName) }
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .drawBehind { drawRect(highlight) }
+                .then(style.dividerModifier())
+                .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
+                .padding(horizontal = style.padding, vertical = style.verticalPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
+        SongsCover(style = style, song = song, isPlaying = isPlaying)
+        SongsGap(style.albumGap)
+        Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
+            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
+            if (listening != null) {
+                Text(
+                    text = listening,
+                    style = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow()),
+                    color = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = style.artistModifier(),
+                )
+            }
+        }
+        SongsMoreButton(style = style, onClick = onMore)
+    }
+}
+
+/** "Not played yet", "<1 min listened", "15 min listened" or "2 hr 15 min listened". */
+@Composable
+internal fun listeningText(millis: Long?): String {
+    if (millis == null) return stringResource(R.string.artist_page_not_played)
+    val minutes = (millis / 60_000L).toInt()
+    return when {
+        minutes < 1 -> stringResource(R.string.artist_page_listened_under_minute)
+        minutes < 60 -> stringResource(R.string.artist_page_listened_minutes, minutes)
+        minutes % 60 == 0 -> stringResource(R.string.artist_page_listened_hours, minutes / 60)
+        else -> stringResource(R.string.artist_page_listened_hours_minutes, minutes / 60, minutes % 60)
+    }
+}

@@ -74,6 +74,16 @@ internal enum class ArtistSection(
     val key = stringPreferencesKey("artist_page_section_$name")
 }
 
+private val ListeningTimeKey = stringPreferencesKey("artist_page_listening_time")
+
+/** The "Show listening time" switch, off by default. */
+@Composable
+internal fun rememberShowListeningTime(): Boolean {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(ListeningTimeKey, 0f) }
+    return flow.collectWarm("artist_page_listening_time", 0f).value >= 0.5f
+}
+
 /** Header values of the artist page, as a full album page map so the shared parts can read it. */
 @Composable
 internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
@@ -120,6 +130,7 @@ fun ArtistPageSettingsScreen() {
     val scope = rememberCoroutineScope()
     val values = rememberArtistPageValues()
     val sections = rememberArtistSections()
+    val showListened = rememberShowListeningTime()
     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
         item(key = "intro") {
             AboutSectionCard(
@@ -132,6 +143,7 @@ fun ArtistPageSettingsScreen() {
                         scope.launch {
                             ArtistOpts.forEach { prefs.setFloat(it.artistKey, it.artistDefault) }
                             ArtistSection.entries.forEach { prefs.setFloat(it.key, 1f) }
+                            prefs.setFloat(ListeningTimeKey, 0f)
                         }
                     },
                 ) {
@@ -155,6 +167,21 @@ fun ArtistPageSettingsScreen() {
                             )
                         }
                     }
+                }
+            }
+        }
+        item(key = "song_list") {
+            AboutSectionCard(title = stringResource(R.string.artist_page_song_list)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(stringResource(R.string.artist_page_show_listening_time))
+                    Switch(
+                        checked = showListened,
+                        onCheckedChange = { on -> scope.launch { prefs.setFloat(ListeningTimeKey, if (on) 1f else 0f) } },
+                    )
                 }
             }
         }

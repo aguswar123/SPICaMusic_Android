@@ -156,7 +156,7 @@ private fun AlbumPageTrackNumber(
 
 /** "Title   Feature" on one line. The feature is cut first, never the title. */
 @Composable
-private fun AlbumPageOneLineText(
+internal fun AlbumPageOneLineText(
     style: SongsStyle,
     title: String,
     featured: String,

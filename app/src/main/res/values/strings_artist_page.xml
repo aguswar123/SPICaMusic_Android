@@ -35,4 +35,11 @@
   <string name="artist_page_name_position">Name position</string>
   <string name="artist_page_group_section_titles">Section titles</string>
   <string name="artist_page_title_position">Albums, Appears on, Composed and Lyrics by position</string>
+  <string name="artist_page_song_list">Song list</string>
+  <string name="artist_page_show_listening_time">Show listening time</string>
+  <string name="artist_page_not_played">Not played yet</string>
+  <string name="artist_page_listened_under_minute">&lt;1 min listened</string>
+  <string name="artist_page_listened_minutes">%d min listened</string>
+  <string name="artist_page_listened_hours">%d hr listened</string>
+  <string name="artist_page_listened_hours_minutes">%1$d hr %2$d min listened</string>
 </resources>
