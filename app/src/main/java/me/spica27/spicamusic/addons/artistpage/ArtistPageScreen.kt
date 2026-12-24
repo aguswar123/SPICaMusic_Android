@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -41,6 +40,7 @@ import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -261,10 +261,30 @@ private fun ArtistPageScreen(artist: Artist) {
     val barHaze = rememberHazeBars()
     val barOn = topBarOn && rememberMainScreenUiActive() == true
 
-    val titleAlbums = stringResource(R.string.artist_page_albums)
-    val titleAppears = stringResource(R.string.artist_page_appears_on)
-    val titleComposed = stringResource(R.string.artist_page_composed)
-    val titleWritten = stringResource(R.string.artist_page_lyrics_by)
+    // Section titles are short phrases with their own totals.
+    val years = albums.map { it.year }.filter { it > 0 }
+    val albumsTotal = pluralStringResource(R.plurals.artist_page_album_count, albums.size, albums.size)
+    val titleAlbums =
+        when {
+            years.isEmpty() -> albumsTotal
+            years.min() == years.max() -> stringResource(R.string.artist_page_title_albums_year, albumsTotal, years.min())
+            else -> stringResource(R.string.artist_page_title_albums_years, albumsTotal, years.min(), years.max())
+        }
+    val titleAppears =
+        stringResource(
+            R.string.artist_page_title_appears,
+            pluralStringResource(R.plurals.artist_page_album_count, appearances.size, appearances.size),
+        )
+    val titleComposed =
+        stringResource(
+            R.string.artist_page_title_composed,
+            pluralStringResource(R.plurals.artist_page_song_count, composed.size, composed.size),
+        )
+    val titleWritten =
+        stringResource(
+            R.string.artist_page_title_lyrics,
+            pluralStringResource(R.plurals.artist_page_song_count, written.size, written.size),
+        )
 
     Box(
         Modifier
@@ -474,12 +494,11 @@ private fun ArtistSectionTitle(
     align: TextAlign,
     padding: PaddingValues,
 ) {
-    Text(
-        text = text,
+    // Styled as the info line; its place and spacing come from the Section titles settings.
+    AlbumPageInfoText(
+        line = text,
+        values = rememberArtistPageValues(),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(padding),
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.onBackground,
         textAlign = align,
     )
 }

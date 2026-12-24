@@ -44,4 +44,9 @@
   <string name="artist_page_listened_hours_minutes">%1$d hr %2$d min listened</string>
   <string name="artist_page_outer_dividers">First and last divider</string>
   <string name="artist_page_title_spacing">Title spacing: %d dp</string>
+  <string name="artist_page_title_albums_years">%1$s from %2$d to %3$d</string>
+  <string name="artist_page_title_albums_year">%1$s from %2$d</string>
+  <string name="artist_page_title_appears">Featured on %s</string>
+  <string name="artist_page_title_composed">Composer of %s</string>
+  <string name="artist_page_title_lyrics">Lyricist of %s</string>
 </resources>

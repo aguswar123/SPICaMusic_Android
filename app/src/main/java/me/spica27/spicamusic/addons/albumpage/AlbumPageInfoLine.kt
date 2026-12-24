@@ -69,6 +69,9 @@ internal fun AlbumPageInfoLine(
 internal fun AlbumPageInfoText(
     line: String,
     values: Map<AlbumPageOpt, Float>,
+    // Own place and alignment for the artist page's section titles; null = the info line's.
+    modifier: Modifier? = null,
+    textAlign: TextAlign = TextAlign.Center,
 ) {
     fun v(opt: AlbumPageOpt) = values.getValue(opt)
     val font = LocalFontRoles.current?.get(FontRole.AlbumInfo)
@@ -78,13 +81,13 @@ internal fun AlbumPageInfoText(
         style = if (font == null) base else base.copy(fontFamily = font.family, fontSynthesis = font.synthesis),
         text = if (v(AlbumPageOpt.InfoCaps) >= 0.5f) line.uppercase() else line,
         modifier =
-            Modifier
+            modifier ?: Modifier
                 .fillMaxWidth()
                 .padding(start = 20.dp, end = 20.dp, top = v(AlbumPageOpt.InfoTop).dp, bottom = v(AlbumPageOpt.InfoBottom).dp),
         fontSize = (v(AlbumPageOpt.InfoSize) * (font?.scale ?: 1f)).sp,
         fontWeight = font?.weight ?: FontWeight(v(AlbumPageOpt.InfoWeight).roundToInt()),
         letterSpacing = if (font?.script == true) 0.sp else v(AlbumPageOpt.InfoSpacing).sp,
         color = albumPageTextColor().copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
-        textAlign = TextAlign.Center,
+        textAlign = textAlign,
     )
 }
