@@ -111,6 +111,25 @@ internal fun rememberArtistTitleSpacing(): Dp {
     return flow.collectWarm("artist_page_title_spacing", TITLE_SPACING).value.dp
 }
 
+private val AudioIconSizeKey = stringPreferencesKey("artist_page_audio_icon_size")
+private val DolbyWeightKey = stringPreferencesKey("artist_page_dolby_weight")
+
+/** Audio logo size in percent; 100 is about the height of the capital letters. */
+@Composable
+internal fun rememberAudioIconSize(): Float {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(AudioIconSizeKey, 100f) }
+    return flow.collectWarm("artist_page_audio_icon_size", 100f).value
+}
+
+/** Weight of the word "Dolby", 0 = the same as the text. */
+@Composable
+internal fun rememberDolbyWeight(): Float {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(DolbyWeightKey, 0f) }
+    return flow.collectWarm("artist_page_dolby_weight", 0f).value
+}
+
 /** Header values of the artist page, as a full album page map so the shared parts can read it. */
 @Composable
 internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
@@ -160,6 +179,8 @@ fun ArtistPageSettingsScreen() {
     val showListened = rememberShowListeningTime()
     val outerDividers = rememberArtistOuterDividers()
     val titleSpacing = rememberArtistTitleSpacing()
+    val audioIconSize = rememberAudioIconSize()
+    val dolbyWeight = rememberDolbyWeight()
     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
         item(key = "intro") {
             AboutSectionCard(
@@ -175,6 +196,8 @@ fun ArtistPageSettingsScreen() {
                             prefs.setFloat(ListeningTimeKey, 0f)
                             prefs.setFloat(OuterDividersKey, 0f)
                             prefs.setFloat(TitleSpacingKey, TITLE_SPACING)
+                            prefs.setFloat(AudioIconSizeKey, 100f)
+                            prefs.setFloat(DolbyWeightKey, 0f)
                         }
                     },
                 ) {
@@ -210,6 +233,27 @@ fun ArtistPageSettingsScreen() {
                     SongListSwitch(R.string.artist_page_outer_dividers, outerDividers) { on ->
                         scope.launch { prefs.setFloat(OuterDividersKey, if (on) 1f else 0f) }
                     }
+                    SteppedSlider(
+                        saved = audioIconSize,
+                        range = 50f..200f,
+                        step = 5f,
+                        label = { stringResource(R.string.artist_page_audio_icon_size, it.roundToInt()) },
+                        onSave = { value -> scope.launch { prefs.setFloat(AudioIconSizeKey, value) } },
+                    )
+                    // The far left means "same as text", then 100 to 900.
+                    SteppedSlider(
+                        saved = dolbyWeight,
+                        range = 0f..900f,
+                        step = 100f,
+                        label = {
+                            if (it <= 0f) {
+                                stringResource(R.string.artist_page_dolby_weight_same)
+                            } else {
+                                stringResource(R.string.artist_page_dolby_weight, it.roundToInt())
+                            }
+                        },
+                        onSave = { value -> scope.launch { prefs.setFloat(DolbyWeightKey, value) } },
+                    )
                 }
             }
         }
@@ -276,6 +320,26 @@ private fun TitleSpacingSlider(
             onValueChange = { value = it.roundToInt().toFloat() },
             onValueChangeFinished = { onSave(value) },
             valueRange = 0f..TITLE_SPACING_MAX,
+        )
+    }
+}
+
+@Composable
+private fun SteppedSlider(
+    saved: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    label: @Composable (Float) -> String,
+    onSave: (Float) -> Unit,
+) {
+    var value by remember(saved) { mutableFloatStateOf(saved) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(label(value))
+        Slider(
+            value = value,
+            onValueChange = { value = (it / step).roundToInt() * step },
+            onValueChangeFinished = { onSave(value) },
+            valueRange = range,
         )
     }
 }

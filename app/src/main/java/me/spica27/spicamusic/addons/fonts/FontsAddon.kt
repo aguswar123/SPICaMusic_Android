@@ -188,6 +188,8 @@ internal class RoleStyle(
     val script: Boolean,
     /** Colour, opacity and shadow; only the audio roles have it. Used by the Music tab only. */
     val look: TextLook? = null,
+    /** The picked font, for text that needs another weight of it. */
+    val def: FontDef? = null,
 )
 
 /** Last snapshot in this app process, so the app does not wait again when the theme is rebuilt. */
@@ -268,6 +270,21 @@ internal fun familyOf(
     return FontFamily(font)
 }
 
+/** The weight to ask [def] for when [w] is wanted, and whether the system may fake it. */
+internal fun weightFor(
+    def: FontDef,
+    w: Int,
+): Pair<FontWeight, FontSynthesis> =
+    when {
+        def.isSystem -> FontWeight(w.coerceIn(1, 1000)) to FontSynthesis.All
+        // The nearest weight that has its own file: exact match, no fake bold.
+        def.multiFile -> FontWeight(def.weightSteps.minByOrNull { kotlin.math.abs(it - w) } ?: 400) to FontSynthesis.None
+        // A real weight from the font: no fake bold on top of it.
+        def.variable -> FontWeight(w.coerceIn(def.wMin.roundToInt(), def.wMax.roundToInt())) to FontSynthesis.None
+        // One weight only: from 600 the system makes it bold (a jump, not smooth).
+        else -> FontWeight(w.coerceIn(1, 1000)) to if (w >= 600) FontSynthesis.Weight else FontSynthesis.None
+    }
+
 /** Picks the font of every role (falls back to the role default, then the system font). */
 internal fun buildRoleStyles(
     context: Context,
@@ -278,30 +295,7 @@ internal fun buildRoleStyles(
         val cfg = s.roles.getValue(role)
         val def = fonts[cfg.fontId] ?: fonts[role.defFont] ?: SystemFont
         val w = cfg.weight.roundToInt()
-        val weight: FontWeight
-        val synthesis: FontSynthesis
-        when {
-            def.isSystem -> {
-                weight = FontWeight(w.coerceIn(1, 1000))
-                synthesis = FontSynthesis.All
-            }
-            def.multiFile -> {
-                // The nearest weight that has its own file: exact match, no fake bold.
-                val steps = def.weightSteps
-                weight = FontWeight(steps.minByOrNull { kotlin.math.abs(it - w) } ?: 400)
-                synthesis = FontSynthesis.None
-            }
-            def.variable -> {
-                // A real weight from the font: no fake bold on top of it.
-                weight = FontWeight(w.coerceIn(def.wMin.roundToInt(), def.wMax.roundToInt()))
-                synthesis = FontSynthesis.None
-            }
-            else -> {
-                // One weight only: from 600 the system makes it bold (a jump, not smooth).
-                weight = FontWeight(w.coerceIn(1, 1000))
-                synthesis = if (w >= 600) FontSynthesis.Weight else FontSynthesis.None
-            }
-        }
+        val (weight, synthesis) = weightFor(def, w)
         RoleStyle(
             family = familyOf(def, w),
             weight = weight,
@@ -309,6 +303,7 @@ internal fun buildRoleStyles(
             scale = (s.sizeAll / 100f) * (cfg.size / 100f),
             script = def.id == FontIds.Pinyon,
             look = s.looks[role],
+            def = def,
         )
     }
 }

@@ -132,6 +132,7 @@ internal enum class IconGroup(
     Settings(R.string.icons_group_settings),
     Shared(R.string.icons_group_shared),
     AddOns(R.string.icons_group_addons),
+    AudioLogo(R.string.icons_group_audio_logo),
 }
 
 /**
@@ -164,6 +165,10 @@ private fun e(
 
 internal val IconRegistry: List<IconEntry> by lazy {
     listOf(
+        // Symbols shown before the audio quality names. Their ids are the same as in AudioTag.
+        IconEntry("audio.hires", "Hi-Res", IconGroup.AudioLogo, vector = Icons.Rounded.RHighQuality),
+        IconEntry("audio.lossless", "Lossless", IconGroup.AudioLogo, vector = Icons.Filled.FGraphicEq),
+        IconEntry("audio.atmos", "Dolby Atmos", IconGroup.AudioLogo, vector = Icons.Rounded.RSurroundSound),
         IconEntry("res.ic_bbar_back", "Back (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_back),
         IconEntry("res.ic_bbar_dots", "Menu, 3 dots (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_dots),
         IconEntry("res.ic_bbar_library", "Library (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_library),

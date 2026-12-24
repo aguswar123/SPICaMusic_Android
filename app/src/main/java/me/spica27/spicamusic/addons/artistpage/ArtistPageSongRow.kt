@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -82,14 +84,23 @@ internal fun ArtistPageSongRow(
         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
             AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
             if (listening != null) {
-                Text(
-                    text = listening,
-                    style = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow()),
-                    color = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = style.artistModifier(),
-                )
+                val lineStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
+                val lineColor = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary)
+                Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = listening,
+                        style = lineStyle,
+                        color = lineColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    val tag = remember(song) { audioTagOf(song) }
+                    if (tag != null) {
+                        Spacer(Modifier.width(14.dp))
+                        ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor)
+                    }
+                }
             }
         }
         SongsMoreButton(style = style, onClick = onMore)

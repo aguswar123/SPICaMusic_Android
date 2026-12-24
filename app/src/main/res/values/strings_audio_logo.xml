@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="icons_group_audio_logo">Audio logo</string>
+  <string name="audio_logo_hires">Hi-Res</string>
+  <string name="audio_logo_lossless">Lossless</string>
+  <string name="audio_logo_atmos">Dolby Atmos</string>
+  <string name="artist_page_audio_icon_size">Audio icon size: %d%%</string>
+  <string name="artist_page_dolby_weight">“Dolby” text weight: %d</string>
+  <string name="artist_page_dolby_weight_same">“Dolby” text weight: same as text</string>
+</resources>

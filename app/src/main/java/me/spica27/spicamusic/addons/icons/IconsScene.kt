@@ -231,7 +231,8 @@ private fun IconRow(
                 M3Icon(
                     painter = remember(bmp) { CustomIconPainter(bmp) },
                     contentDescription = null,
-                    modifier = Modifier.size(28.dp),
+                    // Keeps the shape of an audio logo that is not square.
+                    modifier = Modifier.size(width = 28.dp, height = 28.dp * (bmp.height.toFloat() / bmp.width).coerceAtMost(1.4f)),
                     tint = if (tint) LocalContentColor.current else Color.Unspecified,
                 )
             } else if (vector != null) {

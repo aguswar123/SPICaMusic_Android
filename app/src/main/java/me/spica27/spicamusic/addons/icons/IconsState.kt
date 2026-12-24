@@ -27,7 +27,6 @@ import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.core.context.GlobalContext
 import java.io.File
 import java.io.FileOutputStream
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal val IconsTintKey = booleanPreferencesKey("custom_icons_tint")
@@ -121,9 +120,20 @@ internal object IconFiles {
             val bitmap =
                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
                     ?: return SaveOutcome(SaveResult.FAILED)
-            if (bitmap.width != bitmap.height) return SaveOutcome(SaveResult.NOT_SQUARE)
-            val size = min(bitmap.width, MAX_SIZE)
-            val scaled = if (size != bitmap.width) Bitmap.createScaledBitmap(bitmap, size, size, true) else bitmap
+            // Audio logos are drawn in their own shape; every other icon must be square.
+            if (bitmap.width != bitmap.height && !id.startsWith("audio.")) return SaveOutcome(SaveResult.NOT_SQUARE)
+            val longest = maxOf(bitmap.width, bitmap.height)
+            val scaled =
+                if (longest > MAX_SIZE) {
+                    Bitmap.createScaledBitmap(
+                        bitmap,
+                        (bitmap.width * MAX_SIZE / longest).coerceAtLeast(1),
+                        (bitmap.height * MAX_SIZE / longest).coerceAtLeast(1),
+                        true,
+                    )
+                } else {
+                    bitmap
+                }
             val target = file(context, id)
             target.parentFile?.mkdirs()
             FileOutputStream(target).use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
