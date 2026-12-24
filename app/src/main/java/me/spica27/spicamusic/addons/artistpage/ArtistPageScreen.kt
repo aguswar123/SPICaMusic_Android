@@ -387,6 +387,8 @@ private fun ArtistPageScreen(artist: Artist) {
                 } else {
                     songsStyle.verticalPadding
                 }
+                // With the first and last divider on, a song list starts and ends at a line, not at its cover.
+                val listEdge = if (outerDividers && songsStyle.showDividers) 0.dp else rowInset
                 var spaceAbove = 0.dp
 
                 fun titleSpace(below: Dp) =
@@ -404,7 +406,7 @@ private fun ArtistPageScreen(artist: Artist) {
                 ) {
                     songList(
                         id = id,
-                        titlePadding = titleSpace(rowInset),
+                        titlePadding = titleSpace(listEdge),
                         onRowHeight = { rowHeight = it },
                         title = title,
                         titleAlign = titleAlign,
@@ -420,8 +422,8 @@ private fun ArtistPageScreen(artist: Artist) {
                         onClick = { viewModel.playSongInList(it, list) },
                         onMore = { backStack.add(SongMenuRoute(it)) },
                     )
-                    // Under a Show all line there is no extra space.
-                    if (list.isNotEmpty()) spaceAbove = if (list.size > SHORT_LIST) 0.dp else rowInset
+                    // The Show all line has the lower half of its text under it.
+                    if (list.isNotEmpty()) spaceAbove = if (list.size > SHORT_LIST) SHOW_ALL_UNDER_LINE else listEdge
                 }
 
                 fun gridSection(

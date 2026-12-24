@@ -109,6 +109,9 @@ internal fun listeningText(millis: Long?): String {
     }
 }
 
+/** The space the Show all item takes under its line. */
+internal val SHOW_ALL_UNDER_LINE = 12.dp
+
 /**
  * "Show all 35 songs" set into the divider under the last song, in the song artist's font. Its
  * middle is exactly where that divider would be, whatever the song spacing is. The side lines
@@ -128,7 +131,7 @@ internal fun ArtistShowAllDivider(
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     // Only the half under the line takes space; the tap area reaches into both sides.
-                    layout(placeable.width, 12.dp.roundToPx()) {
+                    layout(placeable.width, SHOW_ALL_UNDER_LINE.roundToPx()) {
                         val halfLine = style.lineThickness.roundToPx() / 2
                         placeable.place(0, -placeable.height / 2 - halfLine)
                     }
