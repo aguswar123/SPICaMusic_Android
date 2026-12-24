@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.artistpage
 
+import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
+import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
+import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
@@ -57,7 +60,6 @@ import me.spica27.spicamusic.addons.albumpage.AlbumPageHead
 import me.spica27.spicamusic.addons.albumpage.AlbumPageInfoText
 import me.spica27.spicamusic.addons.albumpage.AlbumPageInstantCover
 import me.spica27.spicamusic.addons.albumpage.AlbumPageOpt
-import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBarLink
 import me.spica27.spicamusic.addons.albumpage.AlbumTitleBar
 import me.spica27.spicamusic.addons.albumpage.AlbumTitleBlock
 import me.spica27.spicamusic.addons.albumpage.AlbumTitleDock
@@ -100,9 +102,6 @@ import org.koin.core.parameter.parametersOf
 private const val SHORT_LIST = 10
 private const val GRID_COLUMNS = 3
 private const val MAX_SUMMED_ITEMS = 40
-
-/** Key of an artist page in the album page top bar. Far below any album id. */
-internal fun artistTopBarKey(artistId: Long): Long = Long.MIN_VALUE + artistId
 
 /** Last loaded listening times, so coming back to the page shows the same order at once. */
 private var lastListened: Map<Long, Long>? = null
@@ -185,7 +184,6 @@ private fun ArtistPageScreen(artist: Artist) {
     val coverMotion = rememberAlbumCoverMotion(v)
     val bubblePos = bubblePosOf(v)
     val headSongs = content?.songs.orEmpty().ifEmpty { playList }
-    val barKey = artistTopBarKey(artist.artistId)
 
     // How far the page has scrolled, from the measured heights of the items above the first one.
     var headHeight by rememberSaveable { mutableIntStateOf(0) }
@@ -259,11 +257,9 @@ private fun ArtistPageScreen(artist: Artist) {
             AlbumTitleDock(look, titleBar, titleMeasure, { restX }, { restY }, { restWidth }, scrolled)
         }
     val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
-    if (topBarOn) {
-        AlbumPageTopBarLink(barKey, v.getValue(AlbumPageOpt.TopBarHeight), dock) {
-            albumTopBarProgress(scrolled(), pageWidth * COVER_RATIO)
-        }
-    }
+    // The page's own picture for the top bar blur.
+    val barHaze = rememberHazeBars()
+    val barOn = topBarOn && rememberMainScreenUiActive() == true
 
     val titleAlbums = stringResource(R.string.artist_page_albums)
     val titleAppears = stringResource(R.string.artist_page_appears_on)
@@ -276,134 +272,146 @@ private fun ArtistPageScreen(artist: Artist) {
             .onSizeChanged { pageWidth = it.width }
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // The cover and its blur, behind the list. Glass bubbles and buttons look through this layer.
-        val pageColor = MaterialTheme.colorScheme.background
         Box(
             Modifier
                 .matchParentSize()
-                .then(
-                    if (glassBackdrop != null) {
-                        Modifier.layerBackdrop(glassBackdrop).background(pageColor)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .then(if (barOn) Modifier.hazeBarsSource(barHaze) else Modifier)
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
-                    AlbumPageInstantCover(coverArtwork)
+            // The cover and its blur, behind the list. Glass bubbles and buttons look through this layer.
+            val pageColor = MaterialTheme.colorScheme.background
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .then(
+                        if (glassBackdrop != null) {
+                            Modifier.layerBackdrop(glassBackdrop).background(pageColor)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
+                        AlbumPageInstantCover(coverArtwork)
+                    }
                 }
+            }
+            val overscroll =
+                if (titleDodge != null) rememberIOSOverScrollEffect(Orientation.Vertical) else rememberOverscrollEffect()
+            LazyColumn(
+                state = listState,
+                overscrollEffect = overscroll,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item(key = "head", contentType = "head") {
+                    AlbumPageHead(
+                        modifier =
+                            Modifier
+                                .onSizeChanged { headHeight = it.height }
+                                .onPlaced { headCoordinates[0] = it },
+                        titleOffset = v.getValue(AlbumPageOpt.TitleY).dp,
+                        showOnCover = bubblePos == AlbumBubblePos.OnCover,
+                        onCover = {
+                            AlbumPageBubbles(songs = headSongs, values = v, onCover = true, backdrop = bubbleBackdrop)
+                        },
+                        header = {
+                            Column(Modifier.fillMaxWidth()) {
+                                AlbumTitleBlock(
+                                    look,
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 20.dp, end = 20.dp, top = 18.dp)
+                                        .onPlaced { title ->
+                                            headCoordinates[0]?.takeIf { it.isAttached }?.let { head ->
+                                                val at = head.localPositionOf(title, Offset.Zero)
+                                                restX = at.x.roundToInt()
+                                                restY = at.y.roundToInt()
+                                                restWidth = title.size.width
+                                            }
+                                        }.graphicsLayer { alpha = if (topBarOn && dock.inBar()) 0f else 1f },
+                                )
+                                if (bubblePos == AlbumBubblePos.AboveButtons) {
+                                    AlbumPageBubbles(
+                                        songs = headSongs,
+                                        values = v,
+                                        onCover = false,
+                                        backdrop = bubbleBackdrop,
+                                        modifier = Modifier.padding(top = 14.dp),
+                                    )
+                                }
+                                AlbumPageButtonsRow(
+                                    songs = playList,
+                                    fromThisPage = fromArtist,
+                                    onPlayClick = {
+                                        if (fromArtist) {
+                                            viewModel.togglePlayPause()
+                                        } else if (playList.isNotEmpty()) {
+                                            playerViewModel.updatePlaylistWithSongs(playList, autoStart = true)
+                                        }
+                                    },
+                                    values = v,
+                                    modifier = Modifier.padding(top = 16.dp),
+                                    backdrop = glassBackdrop.takeIf { isGlassButtons(v) },
+                                )
+                                ArtistInfoLine(albums.size, content?.songs.orEmpty(), v)
+                                if (bubblePos == AlbumBubblePos.BelowButtons) {
+                                    AlbumPageBubbles(
+                                        songs = headSongs,
+                                        values = v,
+                                        onCover = false,
+                                        backdrop = bubbleBackdrop,
+                                        modifier = Modifier.padding(top = 14.dp),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+
+                val titleAlign =
+                    when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
+                        1 -> TextAlign.Center
+                        2 -> TextAlign.End
+                        else -> TextAlign.Start
+                    }
+
+                fun songSection(
+                    id: String,
+                    title: String?,
+                    list: List<Song>,
+                    open: Boolean,
+                    onToggle: () -> Unit,
+                ) = songList(
+                    id = id,
+                    title = title,
+                    titleAlign = titleAlign,
+                    songs = list,
+                    open = open,
+                    onToggle = onToggle,
+                    style = songsStyle,
+                    playingId = playingId,
+                    artistName = artist.name,
+                    // Nothing is shown until the times are loaded.
+                    listened = listened.takeIf { showListened },
+                    outerDividers = outerDividers,
+                    onClick = { viewModel.playSongInList(it, list) },
+                    onMore = { backStack.add(SongMenuRoute(it)) },
+                )
+
+                songSection("songs", null, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
+                albumGrid("albums", titleAlbums, titleAlign, albums.takeIf { ArtistSection.Albums in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+                albumGrid("appears", titleAppears, titleAlign, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+                songSection("composed", titleComposed, composed.takeIf { ArtistSection.Composed in sections }.orEmpty(), composedOpen) { composedOpen = !composedOpen }
+                songSection("written", titleWritten, written.takeIf { ArtistSection.Lyrics in sections }.orEmpty(), writtenOpen) { writtenOpen = !writtenOpen }
+
+                item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
             }
         }
-        val overscroll =
-            if (titleDodge != null) rememberIOSOverScrollEffect(Orientation.Vertical) else rememberOverscrollEffect()
-        LazyColumn(
-            state = listState,
-            overscrollEffect = overscroll,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            item(key = "head", contentType = "head") {
-                AlbumPageHead(
-                    modifier =
-                        Modifier
-                            .onSizeChanged { headHeight = it.height }
-                            .onPlaced { headCoordinates[0] = it },
-                    titleOffset = v.getValue(AlbumPageOpt.TitleY).dp,
-                    showOnCover = bubblePos == AlbumBubblePos.OnCover,
-                    onCover = {
-                        AlbumPageBubbles(songs = headSongs, values = v, onCover = true, backdrop = bubbleBackdrop)
-                    },
-                    header = {
-                        Column(Modifier.fillMaxWidth()) {
-                            AlbumTitleBlock(
-                                look,
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, end = 20.dp, top = 18.dp)
-                                    .onPlaced { title ->
-                                        headCoordinates[0]?.takeIf { it.isAttached }?.let { head ->
-                                            val at = head.localPositionOf(title, Offset.Zero)
-                                            restX = at.x.roundToInt()
-                                            restY = at.y.roundToInt()
-                                            restWidth = title.size.width
-                                        }
-                                    }.graphicsLayer { alpha = if (topBarOn && dock.inBar()) 0f else 1f },
-                            )
-                            if (bubblePos == AlbumBubblePos.AboveButtons) {
-                                AlbumPageBubbles(
-                                    songs = headSongs,
-                                    values = v,
-                                    onCover = false,
-                                    backdrop = bubbleBackdrop,
-                                    modifier = Modifier.padding(top = 14.dp),
-                                )
-                            }
-                            AlbumPageButtonsRow(
-                                songs = playList,
-                                fromThisPage = fromArtist,
-                                onPlayClick = {
-                                    if (fromArtist) {
-                                        viewModel.togglePlayPause()
-                                    } else if (playList.isNotEmpty()) {
-                                        playerViewModel.updatePlaylistWithSongs(playList, autoStart = true)
-                                    }
-                                },
-                                values = v,
-                                modifier = Modifier.padding(top = 16.dp),
-                                backdrop = glassBackdrop.takeIf { isGlassButtons(v) },
-                            )
-                            ArtistInfoLine(albums.size, content?.songs.orEmpty(), v)
-                            if (bubblePos == AlbumBubblePos.BelowButtons) {
-                                AlbumPageBubbles(
-                                    songs = headSongs,
-                                    values = v,
-                                    onCover = false,
-                                    backdrop = bubbleBackdrop,
-                                    modifier = Modifier.padding(top = 14.dp),
-                                )
-                            }
-                        }
-                    },
-                )
+        if (barOn) {
+            AlbumPageTopBar(barHaze, v.getValue(AlbumPageOpt.TopBarHeight), dock) {
+                albumTopBarProgress(scrolled(), pageWidth * COVER_RATIO)
             }
-
-            val titleAlign =
-                when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
-                    1 -> TextAlign.Center
-                    2 -> TextAlign.End
-                    else -> TextAlign.Start
-                }
-
-            fun songSection(
-                id: String,
-                title: String?,
-                list: List<Song>,
-                open: Boolean,
-                onToggle: () -> Unit,
-            ) = songList(
-                id = id,
-                title = title,
-                titleAlign = titleAlign,
-                songs = list,
-                open = open,
-                onToggle = onToggle,
-                style = songsStyle,
-                playingId = playingId,
-                artistName = artist.name,
-                // Nothing is shown until the times are loaded.
-                listened = listened.takeIf { showListened },
-                outerDividers = outerDividers,
-                onClick = { viewModel.playSongInList(it, list) },
-                onMore = { backStack.add(SongMenuRoute(it)) },
-            )
-
-            songSection("songs", null, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
-            albumGrid("albums", titleAlbums, titleAlign, albums.takeIf { ArtistSection.Albums in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
-            albumGrid("appears", titleAppears, titleAlign, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
-            songSection("composed", titleComposed, composed.takeIf { ArtistSection.Composed in sections }.orEmpty(), composedOpen) { composedOpen = !composedOpen }
-            songSection("written", titleWritten, written.takeIf { ArtistSection.Lyrics in sections }.orEmpty(), writtenOpen) { writtenOpen = !writtenOpen }
-
-            item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
         }
     }
 }

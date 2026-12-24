@@ -1,8 +1,5 @@
 package me.spica27.spicamusic.addons.mainscreen
 
-import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
-import me.spica27.spicamusic.addons.albumpage.AlbumPageTopTitle
-import me.spica27.spicamusic.addons.artistpage.artistTopBarKey
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
 import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
 import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
@@ -26,13 +23,9 @@ import androidx.compose.ui.draw.drawWithContent
 import me.spica27.spicamusic.ui.navigation.SettingsRoute
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.unit.Dp
-import me.spica27.spicamusic.addons.topbar.TopBarOverlay
 import me.spica27.spicamusic.addons.topbar.TopBarHost
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -153,6 +146,8 @@ fun rememberAddonSubBarTop(): Dp? {
 /** Pages that open their own bottom toolbar (multi select) ask the bars to step aside. */
 private var coverCount by mutableIntStateOf(0)
 
+internal val barsCovered: Boolean get() = coverCount > 0
+
 @Composable
 fun AddonHideBars(hide: Boolean) {
     if (!hide) return
@@ -193,9 +188,6 @@ fun AddonAppChrome(
     val glassOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
     val hazeBars = rememberHazeBars()
     val topBarHost = rememberTopBarHost(musicView)
-    // The top bar is only on the main screen for now.
-    val topShown = shown && route is HomeRoute
-
     Box(modifier) {
         // The full player is opaque from edge to edge. While it is up, the pages and bars under it
         // are not drawn, so their blur and glass cost no GPU time. They stay composed and current.
@@ -213,11 +205,8 @@ fun AddonAppChrome(
                     LocalAppTopBarHost provides topBarHost,
                 ) { content() }
             }
-            // Album and artist pages share the album page's own top bar.
-            val albumId =
-                ((route as? AlbumDetailRoute)?.album?.id ?: (route as? ArtistDetailRoute)?.artist?.artistId?.let(::artistTopBarKey))
-                    ?.takeIf { shown }
-            if (active) AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown, albumId)
+            // Top bars are part of their own pages, so they move with them.
+            if (active) AppBars(chrome, topBarHost, backdrop, hazeBars, shown)
         }
         if (active) {
             CompositionLocalProvider(LocalMochyPlayer provides mochy) { MochyPlayerOverlay(mochy) }
@@ -232,15 +221,7 @@ private fun AppBars(
     backdrop: LayerBackdrop,
     hazeBars: HazeBars,
     shown: Boolean,
-    topShown: Boolean,
-    albumId: Long?,
 ) {
-    // A search field that leaves the screen must not keep the keyboard open.
-    val focusManager = LocalFocusManager.current
-    var topFocused by remember { mutableStateOf(false) }
-    LaunchedEffect(topShown) {
-        if (!topShown && topFocused) focusManager.clearFocus()
-    }
     CompositionLocalProvider(
         LocalGlassBackdrop provides backdrop,
         LocalTopBarHost provides topBarHost,
@@ -257,28 +238,11 @@ private fun AppBars(
                 Modifier.align(Alignment.BottomCenter).onSizeChanged { chrome.stackHeight.intValue = it.height },
             )
         }
-        // The album page has its own top bar.
-        if (albumId != null) {
-            Box(Modifier.fillMaxSize()) {
-                AlbumPageTopBar(hazeBars, albumId, Modifier.align(Alignment.TopCenter))
-                AlbumPageTopTitle(albumId)
-            }
-        }
-        Box(Modifier.fillMaxSize().placedIf(topShown)) {
-            HazeBarLayers(
-                hazeBars,
-                topBase = if (topBarHost.active) topBarHost.contentTop else 0.dp,
-                bottomBase = 0.dp,
-                drawBottom = false,
-            )
-            TopBarOverlay(Modifier.align(Alignment.TopCenter).onFocusChanged { topFocused = it.hasFocus })
-            AddonSettingsFab(topBarHost)
-        }
     }
 }
 
 // Hidden layers are kept alive but not placed: nothing is drawn and they take no touches.
-private fun Modifier.placedIf(shown: Boolean) =
+internal fun Modifier.placedIf(shown: Boolean) =
     layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { if (shown) placeable.place(0, 0) }

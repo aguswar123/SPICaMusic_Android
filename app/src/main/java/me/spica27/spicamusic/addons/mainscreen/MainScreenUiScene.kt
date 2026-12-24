@@ -1,5 +1,11 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.topbar.TopBarOverlay
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.runtime.LaunchedEffect
 import me.spica27.spicamusic.addons.topbar.TopBarHost
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.albumpage.AlbumPageEntryCard
@@ -150,15 +156,51 @@ internal fun MainScreenUiCanvas() {
     // The original pages (Discover / Music / Library). The page is chosen by the bottom bar tabs.
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val pageStateHolder = rememberSaveableStateHolder()
-    // Both bars, their blur and the player live above all pages (see AppChrome.kt).
+    // The bottom bar and the player live above all pages (see AppChrome.kt).
     val chrome = checkNotNull(LocalAppChrome.current)
     val topBarHost = checkNotNull(LocalAppTopBarHost.current)
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // The top bar is part of this page, so it needs its own picture to blur and to use as glass.
+    val hazeBars = rememberHazeBars()
+    val backdrop = rememberLayerBackdrop()
+    val glassOn = rememberGlassValues(listOf(GlassOpt.Enabled)).getValue(GlassOpt.Enabled) > 0.5f
+    // A search field that leaves the screen must not keep the keyboard open.
+    val focusManager = LocalFocusManager.current
+    var topFocused by remember { mutableStateOf(false) }
+    val onHome = LocalBackStack.current.lastScreenOrNull() is HomeRoute
+    LaunchedEffect(onHome) {
+        if (!onHome && topFocused) focusManager.clearFocus()
+    }
+    val pageColor = MaterialTheme.colorScheme.background
+    Box(Modifier.fillMaxSize().background(pageColor)) {
         val bottomInset = with(LocalDensity.current) { chrome.stackHeight.intValue.toDp() }
-        // Pages wait until the top bar switch is known, so the old headers never flash.
-        if (topBarHost.ready) {
-            CompositionLocalProvider(LocalTopBarHost provides topBarHost, LocalMochyPlayer provides chrome.mochy) {
-                AddonPages(homeViewModel, pageStateHolder, bottomInset)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(if (glassOn) Modifier.layerBackdrop(backdrop) else Modifier)
+                .hazeBarsSource(hazeBars)
+                .background(pageColor),
+        ) {
+            // Pages wait until the top bar switch is known, so the old headers never flash.
+            if (topBarHost.ready) {
+                CompositionLocalProvider(LocalTopBarHost provides topBarHost, LocalMochyPlayer provides chrome.mochy) {
+                    AddonPages(homeViewModel, pageStateHolder, bottomInset)
+                }
+            }
+        }
+        CompositionLocalProvider(
+            LocalGlassBackdrop provides backdrop,
+            LocalTopBarHost provides topBarHost,
+            LocalMochyPlayer provides chrome.mochy,
+        ) {
+            Box(Modifier.fillMaxSize().placedIf(!barsCovered)) {
+                HazeBarLayers(
+                    hazeBars,
+                    topBase = if (topBarHost.active) topBarHost.contentTop else 0.dp,
+                    bottomBase = 0.dp,
+                    drawBottom = false,
+                )
+                TopBarOverlay(Modifier.align(Alignment.TopCenter).onFocusChanged { topFocused = it.hasFocus })
+                AddonSettingsFab(topBarHost, bottomInset)
             }
         }
     }
@@ -193,9 +235,12 @@ private fun AddonPages(
     }
 }
 
-/** The draggable settings button. Drawn by AppChrome, above the blur bands and both bars. */
+/** The draggable settings button. Part of the main screen page, above its top bar. */
 @Composable
-internal fun AddonSettingsFab(topBarHost: TopBarHost) {
+internal fun AddonSettingsFab(
+    topBarHost: TopBarHost,
+    bottomBars: Dp,
+) {
     val prefs = koinInject<PreferencesManager>()
     val backStack = LocalBackStack.current
     val scope = rememberCoroutineScope()
@@ -206,6 +251,9 @@ internal fun AddonSettingsFab(topBarHost: TopBarHost) {
         val density = LocalDensity.current
         val maxX = with(density) { (maxWidth - buttonSize).toPx() }.coerceAtLeast(0f)
         val maxY = with(density) { (maxHeight - buttonSize).toPx() }.coerceAtLeast(0f)
+        // The bottom bar is drawn over this page, so the button stops above it.
+        val covered = with(density) { (bottomBars - 12.dp).toPx() } - StableSafeDrawing.getBottom(density)
+        val lowestY = (maxY - covered.coerceAtLeast(0f)).coerceAtLeast(0f)
         // With the top bar on, the default spot is just under its right button.
         val topDefault = if (topBarHost.active && maxY > 0f) with(density) { (topBarHost.contentTop - 12.dp).toPx() } / maxY else 0f
         // Default spot: top right. Saved as fractions so rotation / other screens still fit.
@@ -215,7 +263,7 @@ internal fun AddonSettingsFab(topBarHost: TopBarHost) {
         )
         val currentBase by rememberUpdatedState(base)
         var drag by remember { mutableStateOf<Offset?>(null) }
-        val pos = drag ?: base
+        val pos = (drag ?: base).let { Offset(it.x, it.y.coerceAtMost(lowestY)) }
 
         Box(
             Modifier
@@ -225,9 +273,9 @@ internal fun AddonSettingsFab(topBarHost: TopBarHost) {
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.primaryContainer)
                 .clickable { backStack.add(SettingsRoute) }
-                .pointerInput(maxX, maxY) {
+                .pointerInput(maxX, maxY, lowestY) {
                     detectDragGestures(
-                        onDragStart = { drag = currentBase },
+                        onDragStart = { drag = Offset(currentBase.x, currentBase.y.coerceAtMost(lowestY)) },
                         onDragCancel = { drag = null },
                         onDragEnd = {
                             val end = drag
@@ -246,7 +294,7 @@ internal fun AddonSettingsFab(topBarHost: TopBarHost) {
                         val cur = drag ?: currentBase
                         drag = Offset(
                             (cur.x + amount.x).coerceIn(0f, maxX),
-                            (cur.y + amount.y).coerceIn(0f, maxY),
+                            (cur.y + amount.y).coerceIn(0f, lowestY),
                         )
                     }
                 },

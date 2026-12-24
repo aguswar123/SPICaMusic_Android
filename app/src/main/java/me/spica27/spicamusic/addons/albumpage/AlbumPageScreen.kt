@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
+import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
@@ -231,152 +233,162 @@ fun AlbumPageScreen(album: Album) {
         remember(look, titleBar, titleMeasure, scrolled) {
             AlbumTitleDock(look, titleBar, titleMeasure, { restX }, { restY }, { restWidth }, scrolled)
         }
-    if (topBarOn) {
-        AlbumPageTopBarLink(album.id, v.getValue(AlbumPageOpt.TopBarHeight), dock) {
-            albumTopBarProgress(scrolled(), pageWidth * COVER_RATIO)
-        }
-    }
+    // The page's own picture for the top bar blur.
+    val barHaze = rememberHazeBars()
+    val barOn = topBarOn && rememberMainScreenUiActive() == true
     Box(
         Modifier
             .fillMaxSize()
             .onSizeChanged { pageWidth = it.width }
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // The cover and its blur, behind the list.
-        val pageColor = MaterialTheme.colorScheme.background
         Box(
             Modifier
                 .matchParentSize()
-                .then(
-                    if (glassBackdrop != null) {
-                        Modifier.layerBackdrop(glassBackdrop).background(pageColor)
-                    } else {
-                        Modifier
-                    },
-                ),
+                .then(if (barOn) Modifier.hazeBarsSource(barHaze) else Modifier)
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
-                    AlbumPageInstantCover(coverArtwork)
+            // The cover and its blur, behind the list.
+            val pageColor = MaterialTheme.colorScheme.background
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .then(
+                        if (glassBackdrop != null) {
+                            Modifier.layerBackdrop(glassBackdrop).background(pageColor)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
+                        AlbumPageInstantCover(coverArtwork)
+                    }
                 }
             }
-        }
-        // Normally the list uses the system's own overscroll (the stretch on Android 12+).
-        // The cover is behind the list, so it does not stretch.
-        // The system stretch draws the list into its own layer, where the Color Dodge title has
-        // nothing to blend with. With it on, the page bounces instead (it only moves the list).
-        val overscroll =
-            if (titleDodge != null) rememberIOSOverScrollEffect(Orientation.Vertical) else rememberOverscrollEffect()
-        LazyColumn(
-            state = listState,
-            overscrollEffect = overscroll,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(0.dp),
-        ) {
-            // The head: room for the cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
-            // position slider moves the title block (and so everything below it) from the cover's bottom.
-            item(key = "head", contentType = "head") {
-                AlbumPageHead(
-                    modifier =
-                        Modifier
-                            .onSizeChanged { headHeight = it.height }
-                            .onPlaced { headCoordinates[0] = it },
-                    titleOffset = titleY.dp,
-                    showOnCover = bubblePos == AlbumBubblePos.OnCover,
-                    onCover = {
-                        AlbumPageBubbles(
-                            songs = songs,
-                            values = v,
-                            onCover = true,
-                            backdrop = bubbleBackdrop,
-                        )
-                    },
-                    header = {
-                        Column(Modifier.fillMaxWidth()) {
-                            AlbumTitleBlock(
-                                look,
-                                Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 20.dp, end = 20.dp, top = TITLE_TOP_PADDING)
-                                    .onPlaced { title ->
-                                        headCoordinates[0]?.takeIf { it.isAttached }?.let { head ->
-                                            val at = head.localPositionOf(title, Offset.Zero)
-                                            restX = at.x.roundToInt()
-                                            restY = at.y.roundToInt()
-                                            restWidth = title.size.width
-                                        }
-                                    }.graphicsLayer { alpha = if (topBarOn && dock.inBar()) 0f else 1f },
-                            )
-                            if (bubblePos == AlbumBubblePos.AboveButtons) {
-                                AlbumPageBubbles(
-                                    songs = songs,
-                                    values = v,
-                                    onCover = false,
-                                    backdrop = bubbleBackdrop,
-                                    modifier = Modifier.padding(top = 14.dp),
-                                )
-                            }
-                            AlbumPageButtons(
-                                backdrop = glassBackdrop.takeIf { isGlassButtons(v) },
+            // Normally the list uses the system's own overscroll (the stretch on Android 12+).
+            // The cover is behind the list, so it does not stretch.
+            // The system stretch draws the list into its own layer, where the Color Dodge title has
+            // nothing to blend with. With it on, the page bounces instead (it only moves the list).
+            val overscroll =
+                if (titleDodge != null) rememberIOSOverScrollEffect(Orientation.Vertical) else rememberOverscrollEffect()
+            LazyColumn(
+                state = listState,
+                overscrollEffect = overscroll,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                // The head: room for the cover + "On cover" bubbles + title + bubbles + buttons, in one item. The title
+                // position slider moves the title block (and so everything below it) from the cover's bottom.
+                item(key = "head", contentType = "head") {
+                    AlbumPageHead(
+                        modifier =
+                            Modifier
+                                .onSizeChanged { headHeight = it.height }
+                                .onPlaced { headCoordinates[0] = it },
+                        titleOffset = titleY.dp,
+                        showOnCover = bubblePos == AlbumBubblePos.OnCover,
+                        onCover = {
+                            AlbumPageBubbles(
                                 songs = songs,
-                                viewModel = viewModel,
                                 values = v,
-                                modifier = Modifier.padding(top = BUTTONS_TOP_PADDING),
+                                onCover = true,
+                                backdrop = bubbleBackdrop,
                             )
-                            AlbumPageInfoLine(album, artistName, songs, v)
-                            if (bubblePos == AlbumBubblePos.BelowButtons) {
-                                AlbumPageBubbles(
-                                    songs = songs,
-                                    values = v,
-                                    onCover = false,
-                                    backdrop = bubbleBackdrop,
-                                    modifier = Modifier.padding(top = 14.dp),
+                        },
+                        header = {
+                            Column(Modifier.fillMaxWidth()) {
+                                AlbumTitleBlock(
+                                    look,
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 20.dp, end = 20.dp, top = TITLE_TOP_PADDING)
+                                        .onPlaced { title ->
+                                            headCoordinates[0]?.takeIf { it.isAttached }?.let { head ->
+                                                val at = head.localPositionOf(title, Offset.Zero)
+                                                restX = at.x.roundToInt()
+                                                restY = at.y.roundToInt()
+                                                restWidth = title.size.width
+                                            }
+                                        }.graphicsLayer { alpha = if (topBarOn && dock.inBar()) 0f else 1f },
                                 )
+                                if (bubblePos == AlbumBubblePos.AboveButtons) {
+                                    AlbumPageBubbles(
+                                        songs = songs,
+                                        values = v,
+                                        onCover = false,
+                                        backdrop = bubbleBackdrop,
+                                        modifier = Modifier.padding(top = 14.dp),
+                                    )
+                                }
+                                AlbumPageButtons(
+                                    backdrop = glassBackdrop.takeIf { isGlassButtons(v) },
+                                    songs = songs,
+                                    viewModel = viewModel,
+                                    values = v,
+                                    modifier = Modifier.padding(top = BUTTONS_TOP_PADDING),
+                                )
+                                AlbumPageInfoLine(album, artistName, songs, v)
+                                if (bubblePos == AlbumBubblePos.BelowButtons) {
+                                    AlbumPageBubbles(
+                                        songs = songs,
+                                        values = v,
+                                        onCover = false,
+                                        backdrop = bubbleBackdrop,
+                                        modifier = Modifier.padding(top = 14.dp),
+                                    )
+                                }
                             }
-                        }
-                    },
+                        },
+                    )
+                }
+                item(key = "list_gap", contentType = "gap") {
+                    Spacer(Modifier.height(LIST_GAP))
+                }
+                items(
+                    count = songs.size,
+                    key = { index -> songs[index].mediaStoreId },
+                    contentType = { "song" },
+                ) { index ->
+                    val song = songs[index]
+                    AlbumPageSongRow(
+                        song = song,
+                        albumArtist = album.artist,
+                        isPlaying = playingMediaId == song.mediaStoreId.toString(),
+                        isLast = index == songs.lastIndex,
+                        isFirst = index == 0,
+                        spacingAdjust = v.getValue(AlbumPageOpt.SongSpacing).dp,
+                        outerDividers = v.getValue(AlbumPageOpt.SongOuterDividers) >= 0.5f,
+                        showTrack = v.getValue(AlbumPageOpt.TrackShow) >= 0.5f,
+                        trackGap = v.getValue(AlbumPageOpt.TrackGap).dp,
+                        style = songsStyle,
+                        onClick = { viewModel.playSongInList(song) },
+                        onMore = { backStack.add(SongMenuRoute(song)) },
+                        // The last row has no divider, so it is not the one measured.
+                        modifier =
+                            if (index == songs.lastIndex) Modifier else Modifier.onSizeChanged { rowHeight = it.height },
+                    )
+                }
+                albumPageMoreFrom(
+                    artistName = artistName,
+                    albums = otherAlbums,
+                    style = moreFromStyle,
+                    titleAlign =
+                        when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
+                            1 -> TextAlign.Center
+                            2 -> TextAlign.End
+                            else -> TextAlign.Start
+                        },
+                    onAlbumClick = { backStack.add(AlbumDetailRoute(it)) },
                 )
+                item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
             }
-            item(key = "list_gap", contentType = "gap") {
-                Spacer(Modifier.height(LIST_GAP))
+        }
+        if (barOn) {
+            AlbumPageTopBar(barHaze, v.getValue(AlbumPageOpt.TopBarHeight), dock) {
+                albumTopBarProgress(scrolled(), pageWidth * COVER_RATIO)
             }
-            items(
-                count = songs.size,
-                key = { index -> songs[index].mediaStoreId },
-                contentType = { "song" },
-            ) { index ->
-                val song = songs[index]
-                AlbumPageSongRow(
-                    song = song,
-                    albumArtist = album.artist,
-                    isPlaying = playingMediaId == song.mediaStoreId.toString(),
-                    isLast = index == songs.lastIndex,
-                    isFirst = index == 0,
-                    spacingAdjust = v.getValue(AlbumPageOpt.SongSpacing).dp,
-                    outerDividers = v.getValue(AlbumPageOpt.SongOuterDividers) >= 0.5f,
-                    showTrack = v.getValue(AlbumPageOpt.TrackShow) >= 0.5f,
-                    trackGap = v.getValue(AlbumPageOpt.TrackGap).dp,
-                    style = songsStyle,
-                    onClick = { viewModel.playSongInList(song) },
-                    onMore = { backStack.add(SongMenuRoute(song)) },
-                    // The last row has no divider, so it is not the one measured.
-                    modifier =
-                        if (index == songs.lastIndex) Modifier else Modifier.onSizeChanged { rowHeight = it.height },
-                )
-            }
-            albumPageMoreFrom(
-                artistName = artistName,
-                albums = otherAlbums,
-                style = moreFromStyle,
-                titleAlign =
-                    when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
-                        1 -> TextAlign.Center
-                        2 -> TextAlign.End
-                        else -> TextAlign.Start
-                    },
-                onAlbumClick = { backStack.add(AlbumDetailRoute(it)) },
-            )
-            item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
         }
     }
 }
