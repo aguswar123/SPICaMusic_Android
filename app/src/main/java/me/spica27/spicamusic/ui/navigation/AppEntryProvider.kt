@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.DialogSceneStrategy
+import me.spica27.spicamusic.addons.artistpage.ArtistPageOrOriginal
 import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeHubScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeScreen
@@ -34,7 +35,6 @@ import me.spica27.spicamusic.ui.about.OpenSourceLicensesScreen
 import me.spica27.spicamusic.ui.about.PrivacyPolicyScreen
 import me.spica27.spicamusic.ui.albumdetail.AlbumDetailScreen
 import me.spica27.spicamusic.ui.albumdetail.AlbumMenuDialogContent
-import me.spica27.spicamusic.ui.artistdetail.ArtistDetailScreen
 import me.spica27.spicamusic.ui.audioeffects.AudioEffectsScreen
 import me.spica27.spicamusic.ui.dialog.ArtistPickerDialogContent
 import me.spica27.spicamusic.ui.dialog.ConfirmationDialogContent
@@ -88,7 +88,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 // ── Stack Routes ─────────────────────────────────────────
                 is HomeRoute -> NavEntry(key) { HomeScreen() }
                 is AlbumDetailRoute -> NavEntry(key) { AlbumPageOrOriginal(album = key.album) }
-                is ArtistDetailRoute -> NavEntry(key) { ArtistDetailScreen(artist = key.artist) }
+                is ArtistDetailRoute -> NavEntry(key) { ArtistPageOrOriginal(artist = key.artist) }
                 is PlaylistDetailRoute -> NavEntry(key) { PlaylistDetailScreen(playlist = key.playlist) }
                 is AllPlaylistsRoute -> NavEntry(key) { AllPlaylistsScreen() }
                 is PlaylistCreatorRoute -> NavEntry(key) { PlaylistCreatorScreen() }
