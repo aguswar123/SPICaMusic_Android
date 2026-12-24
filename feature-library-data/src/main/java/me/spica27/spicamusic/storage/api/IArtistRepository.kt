@@ -39,4 +39,22 @@ interface IArtistRepository {
      * 一首歌的全部署名（按角色、署名顺序）
      */
     suspend fun getSongCredits(mediaStoreId: Long): List<ArtistCredit>
+
+    /*
+     * Every artist's lists at once, as (artist, song or album) pairs, for the artist page index.
+     * Each one has the same content and order as the query of a single artist.
+     */
+    fun getArtistSongLinksFlow(): Flow<List<ArtistLink>>
+
+    fun getRoleSongLinksFlow(role: ArtistRole): Flow<List<ArtistLink>>
+
+    fun getArtistAlbumLinksFlow(): Flow<List<ArtistLink>>
+
+    fun getAppearanceLinksFlow(): Flow<List<ArtistLink>>
 }
+
+/** One entry of an artist's list: [targetId] is a song id or an album id. */
+data class ArtistLink(
+    val artistId: Long,
+    val targetId: Long,
+)

@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.storage.impl.dao
 
 import androidx.paging.PagingSource
+import me.spica27.spicamusic.storage.api.ArtistLink
 import androidx.room.Dao
 import androidx.room.Embedded
 import androidx.room.Query
@@ -108,4 +109,49 @@ interface ArtistDao {
         """,
     )
     suspend fun getSongCredits(mediaStoreId: Long): List<CreditRow>
+
+    // Artist page index: the same lists as above and as AlbumDao's artist queries, for all artists.
+    @Query(
+        """
+        SELECT link.artistId AS artistId, s.songId AS targetId
+        FROM ($ARTIST_SONG_LINKS) AS link
+        JOIN Song AS s ON s.songId = link.songId AND s.isIgnore = 0
+        ORDER BY $SONG_ORDER
+        """,
+    )
+    fun getArtistSongLinksFlow(): Flow<List<ArtistLink>>
+
+    @Query(
+        """
+        SELECT sa.artistId AS artistId, s.songId AS targetId
+        FROM SongArtist AS sa
+        JOIN Song AS s ON s.songId = sa.songId AND s.isIgnore = 0
+        WHERE sa.role = :role
+        ORDER BY $SONG_ORDER
+        """,
+    )
+    fun getRoleSongLinksFlow(role: String): Flow<List<ArtistLink>>
+
+    @Query(
+        """
+        SELECT aa.artistId AS artistId, a.albumId AS targetId
+        FROM AlbumArtist AS aa
+        JOIN Album AS a ON a.albumId = aa.albumId
+        ORDER BY a.year DESC, a.sortName, a.albumId
+        """,
+    )
+    fun getArtistAlbumLinksFlow(): Flow<List<ArtistLink>>
+
+    @Query(
+        """
+        SELECT sa.artistId AS artistId, a.albumId AS targetId
+        FROM Album AS a
+        JOIN Song AS v ON v.albumId = a.albumId AND v.isIgnore = 0
+        JOIN SongArtist AS sa ON sa.songId = v.songId AND sa.role = 'ARTIST'
+        WHERE NOT EXISTS (SELECT 1 FROM AlbumArtist AS aa WHERE aa.albumId = a.albumId AND aa.artistId = sa.artistId)
+        GROUP BY sa.artistId, a.albumId
+        ORDER BY a.year DESC, a.sortName, a.albumId
+        """,
+    )
+    fun getAppearanceLinksFlow(): Flow<List<ArtistLink>>
 }

@@ -5,6 +5,9 @@ import com.lastwave.app.data.local.EqualizerPreferences
 import com.lastwave.app.playback.LoudnessPrefs
 import me.spica27.spicamusic.addons.audio.lastWaveEqModule
 import me.spica27.spicamusic.addons.albumpage.AlbumPageIndex
+import me.spica27.spicamusic.addons.artistpage.ArtistPageIndex
+import me.spica27.spicamusic.storage.api.IAlbumRepository
+import me.spica27.spicamusic.storage.api.IArtistRepository
 import me.spica27.spicamusic.addons.audio.startAudioAddons
 import me.spica27.spicamusic.addons.core.LegacySettingsCleanup
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -113,6 +116,9 @@ class App : Application() {
 
         // Album page add-on hook: album song lists kept in memory
         AlbumPageIndex.start(appScope, get<ISongRepository>())
+
+        // Artist page add-on hook: artist lists and listening times kept in memory
+        ArtistPageIndex.start(appScope, get<ISongRepository>(), get<IAlbumRepository>(), get<IArtistRepository>(), playHistoryUseCases)
 
         // Removes saved values of settings that were deleted (squircle corners)
         appScope.launch { LegacySettingsCleanup.run(get<PreferencesManager>()) }

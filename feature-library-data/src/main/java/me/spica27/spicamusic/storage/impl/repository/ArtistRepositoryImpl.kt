@@ -13,6 +13,7 @@ import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.ArtistCredit
 import me.spica27.spicamusic.common.entity.ArtistRole
 import me.spica27.spicamusic.common.entity.Song
+import me.spica27.spicamusic.storage.api.ArtistLink
 import me.spica27.spicamusic.storage.api.IArtistRepository
 import me.spica27.spicamusic.storage.impl.dao.ArtistDao
 import me.spica27.spicamusic.storage.impl.mapper.toCommon
@@ -46,6 +47,14 @@ class ArtistRepositoryImpl(
         withContext(Dispatchers.IO) {
             artistDao.getSongCredits(mediaStoreId).map { it.toCommon() }
         }
+
+    override fun getArtistSongLinksFlow(): Flow<List<ArtistLink>> = artistDao.getArtistSongLinksFlow()
+
+    override fun getRoleSongLinksFlow(role: ArtistRole): Flow<List<ArtistLink>> = artistDao.getRoleSongLinksFlow(role.name)
+
+    override fun getArtistAlbumLinksFlow(): Flow<List<ArtistLink>> = artistDao.getArtistAlbumLinksFlow()
+
+    override fun getAppearanceLinksFlow(): Flow<List<ArtistLink>> = artistDao.getAppearanceLinksFlow()
 
     private companion object {
         const val PAGE_SIZE = 30

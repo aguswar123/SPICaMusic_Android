@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import me.spica27.spicamusic.addons.artistpage.ArtistPageIndex
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.ArtistRole
 import me.spica27.spicamusic.common.entity.Song
@@ -49,7 +50,7 @@ class ArtistDetailViewModel(
         ).stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
-            initialValue = null,
+            initialValue = ArtistPageIndex.content(artistId), // add-on hook: filled on the first frame
         )
 
     /** 主操作播放的列表：演唱歌曲；只作词 / 作曲的艺人退回到对应作品 */

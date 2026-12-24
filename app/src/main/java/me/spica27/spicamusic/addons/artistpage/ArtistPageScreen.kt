@@ -104,9 +104,6 @@ private const val SHORT_LIST = 10
 private const val GRID_COLUMNS = 3
 private const val MAX_SUMMED_ITEMS = 40
 
-/** Last loaded listening times, so coming back to the page shows the same order at once. */
-private var lastListened: Map<Long, Long>? = null
-
 /**
  * Hook target for AppEntryProvider: the new artist page while the Main screen UI is on,
  * the original artist page otherwise.
@@ -128,9 +125,9 @@ private fun ArtistPageScreen(artist: Artist) {
     val content by viewModel.content.collectAsStateWithLifecycle()
     val history = koinInject<PlayHistoryUseCases>()
     // Time listened per song (ms). A song that is not in the map was never played.
-    val listened by produceState(lastListened, history) {
+    val listened by produceState(ArtistPageIndex.listened, history) {
         val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.totalDuration }
-        lastListened = loaded
+        ArtistPageIndex.listened = loaded
         value = loaded
     }
 
