@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -82,11 +80,26 @@ internal fun ArtistPageSongRow(
         SongsCover(style = style, song = song, isPlaying = isPlaying)
         SongsGap(style.albumGap)
         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
-            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
+            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, separator = true)
             if (listening != null) {
                 val lineStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
                 val lineColor = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary)
+                val tag = remember(song) { audioTagOf(song) }
+                val logoLeft = rememberLogoLeft()
                 Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
+                    val logo: @Composable () -> Unit = {
+                        if (tag != null) {
+                            ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor)
+                        }
+                    }
+                    val dot: @Composable () -> Unit = {
+                        if (tag != null) Text(text = "  ·  ", style = lineStyle, color = lineColor, maxLines = 1)
+                    }
+                    // Left swaps the tag with the listening time.
+                    if (logoLeft) {
+                        logo()
+                        dot()
+                    }
                     Text(
                         text = listening,
                         style = lineStyle,
@@ -95,10 +108,9 @@ internal fun ArtistPageSongRow(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    val tag = remember(song) { audioTagOf(song) }
-                    if (tag != null) {
-                        Spacer(Modifier.width(14.dp))
-                        ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor)
+                    if (!logoLeft) {
+                        dot()
+                        logo()
                     }
                 }
             }

@@ -161,8 +161,11 @@ internal fun AlbumPageOneLineText(
     title: String,
     featured: String,
     titleColor: Color,
+    // A "·" between the title and the featured artists (artist page).
+    separator: Boolean = false,
 ) {
-    val gap = style.rowGap
+    // The dot brings its own space on both sides.
+    val gap = if (separator) 0.dp else style.rowGap
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
     val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
     // Colour, opacity and shadow from the Fonts add-on, the same way as the Songs view.
@@ -188,7 +191,7 @@ internal fun AlbumPageOneLineText(
             )
             if (featured.isNotEmpty()) {
                 Text(
-                    text = featured,
+                    text = if (separator) "  ·  $featured" else featured,
                     style = artistStyle.copy(shadow = artistShadow),
                     color = artistColor,
                     maxLines = 1,

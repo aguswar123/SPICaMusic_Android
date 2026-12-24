@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -78,18 +79,21 @@ internal fun ArtistAudioTag(
     val fontSize = if (textStyle.fontSize.isSpecified) textStyle.fontSize else 14.sp
     // 100 % is about the height of the capital letters.
     val height = with(LocalDensity.current) { fontSize.toDp() } * 0.75f * scale
+    // Moves only the logo, to line it up with fonts that sit high or low.
+    val offset = rememberLogoOffset()
+    val nudge = Modifier.graphicsLayer { translationY = offset.dp.toPx() }
     val custom = if (IconsState.active) IconsState.bitmaps[tag.iconId] else null
     if (custom != null) {
         Image(
             bitmap = custom,
             contentDescription = null,
-            modifier = Modifier.height(height).width(height * (custom.width.toFloat() / custom.height)),
+            modifier = nudge.height(height).width(height * (custom.width.toFloat() / custom.height)),
             contentScale = ContentScale.Fit,
             colorFilter = if (IconsState.tint) ColorFilter.tint(color) else null,
         )
     } else {
         // Material icons carry their own margin, so they are drawn a bit larger.
-        Icon(tag.placeholder, contentDescription = null, modifier = Modifier.size(height * 1.3f), tint = color)
+        Icon(tag.placeholder, contentDescription = null, modifier = nudge.size(height * 1.3f), tint = color)
     }
     Spacer(Modifier.width(5.dp))
 

@@ -25,6 +25,7 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.unit.Dp
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Slider
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.launch
@@ -130,6 +131,25 @@ internal fun rememberDolbyWeight(): Float {
     return flow.collectWarm("artist_page_dolby_weight", 0f).value
 }
 
+private val LogoOffsetKey = stringPreferencesKey("artist_page_logo_offset")
+private val LogoLeftKey = stringPreferencesKey("artist_page_logo_left")
+
+/** How far the audio logo is moved down (negative = up), in dp. */
+@Composable
+internal fun rememberLogoOffset(): Float {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(LogoOffsetKey, 0f) }
+    return flow.collectWarm("artist_page_logo_offset", 0f).value
+}
+
+/** Whether the audio tag comes before the listening time. */
+@Composable
+internal fun rememberLogoLeft(): Boolean {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(LogoLeftKey, 0f) }
+    return flow.collectWarm("artist_page_logo_left", 0f).value >= 0.5f
+}
+
 /** Header values of the artist page, as a full album page map so the shared parts can read it. */
 @Composable
 internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
@@ -181,6 +201,8 @@ fun ArtistPageSettingsScreen() {
     val titleSpacing = rememberArtistTitleSpacing()
     val audioIconSize = rememberAudioIconSize()
     val dolbyWeight = rememberDolbyWeight()
+    val logoOffset = rememberLogoOffset()
+    val logoLeft = rememberLogoLeft()
     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
         item(key = "intro") {
             AboutSectionCard(
@@ -198,6 +220,8 @@ fun ArtistPageSettingsScreen() {
                             prefs.setFloat(TitleSpacingKey, TITLE_SPACING)
                             prefs.setFloat(AudioIconSizeKey, 100f)
                             prefs.setFloat(DolbyWeightKey, 0f)
+                            prefs.setFloat(LogoOffsetKey, 0f)
+                            prefs.setFloat(LogoLeftKey, 0f)
                         }
                     },
                 ) {
@@ -254,6 +278,23 @@ fun ArtistPageSettingsScreen() {
                         },
                         onSave = { value -> scope.launch { prefs.setFloat(DolbyWeightKey, value) } },
                     )
+                    SteppedSlider(
+                        saved = logoOffset,
+                        range = -6f..6f,
+                        step = 0.1f,
+                        label = { stringResource(R.string.artist_page_logo_offset, it) },
+                        onSave = { value -> scope.launch { prefs.setFloat(LogoOffsetKey, value) } },
+                    )
+                    Text(stringResource(R.string.artist_page_logo_position))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(false to R.string.artist_page_logo_right, true to R.string.artist_page_logo_left).forEach { (left, name) ->
+                            FilterChip(
+                                selected = logoLeft == left,
+                                onClick = { scope.launch { prefs.setFloat(LogoLeftKey, if (left) 1f else 0f) } },
+                                label = { Text(stringResource(name)) },
+                            )
+                        }
+                    }
                 }
             }
         }
