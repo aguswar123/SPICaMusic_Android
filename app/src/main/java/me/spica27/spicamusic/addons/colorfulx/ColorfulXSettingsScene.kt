@@ -60,6 +60,7 @@ import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
+import me.spica27.spicamusic.ui.navigation.ColorfulXArtworkRoute
 import me.spica27.spicamusic.ui.navigation.ColorfulXRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.theme.Spacing
@@ -86,6 +87,7 @@ fun ColorfulXEntryRow() {
 @Composable
 fun ColorfulXSettingsScreen() {
     val context = LocalContext.current
+    val backStack = LocalBackStack.current
     val prefs = koinInject<PreferencesManager>()
     val store = remember(prefs) { ColorfulXStore(prefs) }
     val manager = rememberAddonManager()
@@ -164,6 +166,19 @@ fun ColorfulXSettingsScreen() {
                                     onCheckedChange = { scope.launch { manager.setEnabled(ColorfulXAddon, it) } },
                                 )
                             },
+                        )
+                    }
+                }
+                item(key = "artwork") {
+                    AboutSectionCard(
+                        title = stringResource(R.string.colorfulx_artwork_title),
+                        subtitle = stringResource(R.string.colorfulx_artwork_desc),
+                    ) {
+                        AboutRow(
+                            title = stringResource(R.string.colorfulx_artwork_title),
+                            subtitle = stringResource(R.string.colorfulx_artwork_row),
+                            icon = Icons.Default.Palette,
+                            onClick = { backStack.add(ColorfulXArtworkRoute) },
                         )
                     }
                 }
@@ -379,6 +394,27 @@ fun ColorfulXSettingsScreen() {
                         )
                     }
                 }
+                item(key = "apply") {
+                    AboutSectionCard(
+                        title = stringResource(R.string.colorfulx_apply_title),
+                        subtitle = stringResource(R.string.colorfulx_apply_desc),
+                    ) {
+                        listOf(
+                            R.string.colorfulx_apply_album,
+                            R.string.colorfulx_apply_artist,
+                            R.string.colorfulx_apply_player,
+                            R.string.colorfulx_apply_other,
+                        ).forEach {
+                            SwitchRow(
+                                title = stringResource(it),
+                                subtitle = stringResource(R.string.colorfulx_apply_soon),
+                                checked = false,
+                                onChange = {},
+                                enabled = false,
+                            )
+                        }
+                    }
+                }
                 item(key = "reset") {
                     AboutSectionCard(title = stringResource(R.string.colorfulx_reset)) {
                         TextButton(
@@ -492,11 +528,12 @@ private fun SwitchRow(
     subtitle: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable { onChange(!checked) }
+            .clickable(enabled = enabled) { onChange(!checked) }
             .padding(horizontal = Spacing.Large, vertical = Spacing.Medium),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.Medium),
@@ -505,7 +542,7 @@ private fun SwitchRow(
             Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

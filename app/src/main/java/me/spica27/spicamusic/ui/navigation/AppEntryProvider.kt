@@ -11,6 +11,7 @@ import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeHubScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeSupportScreen
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXArtworkScreen
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXSettingsScreen
 import me.spica27.spicamusic.addons.audio.AudioFeaturesScreen
 import me.spica27.spicamusic.addons.albumpage.AlbumPageOrOriginal
@@ -115,6 +116,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is ColorDodgeSettingsRoute -> NavEntry(key) { ColorDodgeScreen() }
                 is ColorDodgeSupportRoute -> NavEntry(key) { ColorDodgeSupportScreen() }
                 is ColorfulXRoute -> NavEntry(key) { ColorfulXSettingsScreen() }
+                is ColorfulXArtworkRoute -> NavEntry(key) { ColorfulXArtworkScreen() }
                 is DebugHistoryRoute -> NavEntry(key) { DebugHistoryScreen() }
                 is AnimationRoute -> NavEntry(key) { AnimationScreen() }
                 is TabsAnimationRoute -> NavEntry(key) { TabsAnimationScreen() }

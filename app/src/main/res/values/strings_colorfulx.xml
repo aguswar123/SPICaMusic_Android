@@ -69,4 +69,45 @@
   <string name="colorfulx_ok">OK</string>
   <string name="colorfulx_cancel">Cancel</string>
   <string name="colorfulx_old_android">This Android version uses the simpler fallback: lower detail, no noise, render scale ignored.</string>
+  <string name="colorfulx_artwork_title">Artwork background</string>
+  <string name="colorfulx_artwork_desc">A cover page with a gradient made from the cover. Tap to see it and change its colors.</string>
+  <string name="colorfulx_artwork_row">Open the artwork background</string>
+  <string name="colorfulx_apply_title">Apply to</string>
+  <string name="colorfulx_apply_desc">Where ColorfulX will be used. These are not active yet.</string>
+  <string name="colorfulx_apply_album">Album page</string>
+  <string name="colorfulx_apply_artist">Artist page</string>
+  <string name="colorfulx_apply_player">Player</string>
+  <string name="colorfulx_apply_other">Everything else</string>
+  <string name="colorfulx_apply_soon">Coming later</string>
+  <string name="colorfulx_back">Back</string>
+  <string name="colorfulx_art_edit">Edit</string>
+  <string name="colorfulx_art_choose_image">Choose image</string>
+  <string name="colorfulx_art_preview_cover">Preview cover</string>
+  <string name="colorfulx_art_tag_album">Album</string>
+  <string name="colorfulx_art_tag_pop">Pop</string>
+  <string name="colorfulx_art_artist">Sample artist</string>
+  <string name="colorfulx_art_undo">Undo</string>
+  <string name="colorfulx_art_redo">Redo</string>
+  <string name="colorfulx_art_reset_colors">Reset</string>
+  <string name="colorfulx_art_tab_color">Color</string>
+  <string name="colorfulx_art_tab_background">Background</string>
+  <string name="colorfulx_art_title">Title</string>
+  <string name="colorfulx_art_body">Body</string>
+  <string name="colorfulx_art_background">Background</string>
+  <string name="colorfulx_art_automatic">Automatic</string>
+  <string name="colorfulx_art_custom">Custom</string>
+  <string name="colorfulx_art_auto">Auto</string>
+  <string-array name="colorfulx_art_sample_names">
+    <item>Golden hour</item>
+    <item>Rose dusk</item>
+    <item>Deep sea</item>
+    <item>Gray day</item>
+  </string-array>
+  <string-array name="colorfulx_art_songs">
+    <item>Slow motion</item>
+    <item>City lights</item>
+    <item>Paper boats</item>
+    <item>Late summer</item>
+    <item>Open window</item>
+  </string-array>
 </resources>

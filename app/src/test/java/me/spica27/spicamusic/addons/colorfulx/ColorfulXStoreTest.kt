@@ -19,4 +19,11 @@ class ColorfulXStoreTest {
         assertNull(ColorfulXStore.decode("ffffff"))
         assertNull(ColorfulXStore.decode(""))
     }
+
+    @Test
+    fun singleColorRoundTrip() {
+        assertEquals("", ColorfulXStore.encodeColor(null))
+        assertNull(ColorfulXStore.decodeColor(""))
+        assertEquals(0xFF123456.toInt(), ColorfulXStore.decodeColor(ColorfulXStore.encodeColor(0xFF123456.toInt())))
+    }
 }

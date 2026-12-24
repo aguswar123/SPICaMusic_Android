@@ -33,6 +33,10 @@ data class ColorfulXSettings(
     /** 0 = unlimited. */
     val frameLimit: Int = 30,
     val batterySaver: Boolean = true,
+    // Artwork background page: colors set by hand (null = automatic from the cover), opaque ARGB
+    val artTitle: Int? = null,
+    val artBody: Int? = null,
+    val artBackground: Int? = null,
 )
 
 /** Allowed ranges for the sliders. */

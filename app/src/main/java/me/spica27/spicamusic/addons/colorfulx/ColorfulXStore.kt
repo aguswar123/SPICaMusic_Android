@@ -31,6 +31,9 @@ internal class ColorfulXStore(
                 prefs.getFloat(K_SCALE, d.renderScale),
                 prefs.getInt(K_FRAME_LIMIT, d.frameLimit),
                 prefs.getBoolean(K_BATTERY, d.batterySaver),
+                prefs.getString(K_ART_TITLE, ""),
+                prefs.getString(K_ART_BODY, ""),
+                prefs.getString(K_ART_BACKGROUND, ""),
             ),
         ) { v ->
             ColorfulXSettings(
@@ -49,6 +52,9 @@ internal class ColorfulXStore(
                 renderScale = (v[12] as Float).coerceIn(ColorfulXLimits.renderScale),
                 frameLimit = (v[13] as Int).takeIf { it in ColorfulXLimits.frameLimits } ?: d.frameLimit,
                 batterySaver = v[14] as Boolean,
+                artTitle = decodeColor(v[15] as String),
+                artBody = decodeColor(v[16] as String),
+                artBackground = decodeColor(v[17] as String),
             )
         }
 
@@ -72,6 +78,9 @@ internal class ColorfulXStore(
         if (old.renderScale != new.renderScale) prefs.setFloat(K_SCALE, new.renderScale)
         if (old.frameLimit != new.frameLimit) prefs.setInt(K_FRAME_LIMIT, new.frameLimit)
         if (old.batterySaver != new.batterySaver) prefs.setBoolean(K_BATTERY, new.batterySaver)
+        if (old.artTitle != new.artTitle) prefs.setString(K_ART_TITLE, encodeColor(new.artTitle))
+        if (old.artBody != new.artBody) prefs.setString(K_ART_BODY, encodeColor(new.artBody))
+        if (old.artBackground != new.artBackground) prefs.setString(K_ART_BACKGROUND, encodeColor(new.artBackground))
     }
 
     suspend fun reset(current: ColorfulXSettings) = save(current, d)
@@ -92,6 +101,14 @@ internal class ColorfulXStore(
         private val K_SCALE = stringPreferencesKey("colorfulx_render_scale")
         private val K_FRAME_LIMIT = intPreferencesKey("colorfulx_frame_limit")
         private val K_BATTERY = booleanPreferencesKey("colorfulx_battery_saver")
+        private val K_ART_TITLE = stringPreferencesKey("colorfulx_art_title")
+        private val K_ART_BODY = stringPreferencesKey("colorfulx_art_body")
+        private val K_ART_BACKGROUND = stringPreferencesKey("colorfulx_art_background")
+
+        /** A single color as "rrggbb"; "" means automatic (null). */
+        fun encodeColor(color: Int?) = if (color == null) "" else "%06x".format(color and 0xFFFFFF)
+
+        fun decodeColor(text: String): Int? = text.trim().toLongOrNull(16)?.let { (0xFF000000L or it).toInt() }
 
         /** Custom colors are saved as "ba8fb5,e79daf,..." (hex, no alpha). */
         fun encode(colors: List<Int>) = colors.joinToString(",") { "%06x".format(it and 0xFFFFFF) }

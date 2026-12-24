@@ -125,6 +125,9 @@ data object ColorDodgeSupportRoute : ScreenRoute
 data object ColorfulXRoute : ScreenRoute
 
 @Serializable
+data object ColorfulXArtworkRoute : ScreenRoute
+
+@Serializable
 data object DebugHistoryRoute : ScreenRoute
 
 @Serializable
