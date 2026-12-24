@@ -1,0 +1,327 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+index 47d49c0..232b547 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+@@ -156,7 +156,7 @@ private fun AlbumPageTrackNumber(
+ 
+ /** "Title   Feature" on one line. The feature is cut first, never the title. */
+ @Composable
+-private fun AlbumPageOneLineText(
++internal fun AlbumPageOneLineText(
+     style: SongsStyle,
+     title: String,
+     featured: String,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+index 26d836d..3bf52a1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+@@ -70,6 +70,7 @@ import me.spica27.spicamusic.addons.albumpage.isGlassBubbles
+ import me.spica27.spicamusic.addons.albumpage.isGlassButtons
+ import me.spica27.spicamusic.addons.albumpage.rememberAlbumCoverBlur
+ import me.spica27.spicamusic.addons.albumpage.rememberAlbumCoverMotion
++import me.spica27.spicamusic.addons.albumpage.rememberAlbumSongsStyle
+ import me.spica27.spicamusic.addons.albumpage.rememberMoreFromStyle
+ import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeAlbumTitle
+ import me.spica27.spicamusic.addons.fonts.FontRole
+@@ -77,7 +78,6 @@ import me.spica27.spicamusic.addons.fonts.LocalFontRoles
+ import me.spica27.spicamusic.addons.library.AlbumsStyle
+ import me.spica27.spicamusic.addons.library.AlbumsStyledCard
+ import me.spica27.spicamusic.addons.library.SongsStyle
+-import me.spica27.spicamusic.addons.library.rememberSongsStyle
+ import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
+ import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
+ import me.spica27.spicamusic.artwork.artwork
+@@ -87,12 +87,10 @@ import me.spica27.spicamusic.common.entity.Song
+ import me.spica27.spicamusic.feature.library.domain.PlayHistoryUseCases
+ import me.spica27.spicamusic.ui.artistdetail.ArtistDetailScreen
+ import me.spica27.spicamusic.ui.artistdetail.ArtistDetailViewModel
+-import me.spica27.spicamusic.ui.home.page.MusicSongRow
+ import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import me.spica27.spicamusic.ui.navigation.SongMenuRoute
+ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+-import me.spica27.spicamusic.ui.theme.LayoutTokens
+ import me.spica27.spicamusic.ui.widget.displayName
+ import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
+ import org.koin.compose.koinInject
+@@ -106,8 +104,8 @@ private const val MAX_SUMMED_ITEMS = 40
+ /** Key of an artist page in the album page top bar. Far below any album id. */
+ internal fun artistTopBarKey(artistId: Long): Long = Long.MIN_VALUE + artistId
+ 
+-/** Last loaded play counts, so coming back to the page shows the same order at once. */
+-private var lastPlayCounts: Map<Long, Long>? = null
++/** Last loaded listening times, so coming back to the page shows the same order at once. */
++private var lastListened: Map<Long, Long>? = null
+ 
+ /**
+  * Hook target for AppEntryProvider: the new artist page while the Main screen UI is on,
+@@ -119,7 +117,7 @@ fun ArtistPageOrOriginal(artist: Artist) {
+ }
+ 
+ /**
+- * New artist page: header, info line, most played songs, Albums, Appears on, Composed and
++ * New artist page: header, info line, most listened songs, Albums, Appears on, Composed and
+  * Lyrics by. Song lists use the Songs view settings and album grids the Albums view settings.
+  */
+ @Composable
+@@ -129,21 +127,22 @@ private fun ArtistPageScreen(artist: Artist) {
+         koinViewModel(key = "ArtistDetailViewModel_${artist.artistId}") { parametersOf(artist.artistId) }
+     val content by viewModel.content.collectAsStateWithLifecycle()
+     val history = koinInject<PlayHistoryUseCases>()
+-    val playCounts by produceState(lastPlayCounts, history) {
+-        val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.playCount }
+-        lastPlayCounts = loaded
++    // Time listened per song (ms). A song that is not in the map was never played.
++    val listened by produceState(lastListened, history) {
++        val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.totalDuration }
++        lastListened = loaded
+         value = loaded
+     }
+ 
+-    // Most played first. The list arrives sorted A-Z and the sort is stable, so songs with the
+-    // same count (and never played songs, at the end) stay A-Z.
++    // Longest listened first. The list arrives sorted A-Z and the sort is stable, so ties (and
++    // never played songs, at the end) stay A-Z.
+     val songs =
+-        remember(content, playCounts) {
+-            val counts = playCounts
+-            if (counts == null) {
++        remember(content, listened) {
++            val times = listened
++            if (times == null) {
+                 emptyList()
+             } else {
+-                content?.songs.orEmpty().sortedByDescending { counts[it.mediaStoreId] ?: 0L }
++                content?.songs.orEmpty().sortedByDescending { times[it.mediaStoreId] ?: -1L }
+             }
+         }
+     val albums = content?.albums.orEmpty()
+@@ -169,7 +168,8 @@ private fun ArtistPageScreen(artist: Artist) {
+                 } == true
+         }
+ 
+-    val songsStyle = rememberSongsStyle()
++    val songsStyle = rememberAlbumSongsStyle()
++    val showListened = rememberShowListeningTime()
+     val gridStyle = rememberMoreFromStyle()
+     val listState = rememberLazyListState()
+ 
+@@ -388,6 +388,9 @@ private fun ArtistPageScreen(artist: Artist) {
+                 onToggle = onToggle,
+                 style = songsStyle,
+                 playingId = playingId,
++                artistName = artist.name,
++                // Nothing is shown until the times are loaded.
++                listened = listened.takeIf { showListened },
+                 onClick = { viewModel.playSongInList(it, list) },
+                 onMore = { backStack.add(SongMenuRoute(it)) },
+             )
+@@ -446,8 +449,10 @@ private fun LazyListScope.songList(
+     songs: List<Song>,
+     open: Boolean,
+     onToggle: () -> Unit,
+-    style: SongsStyle?,
++    style: SongsStyle,
+     playingId: String?,
++    artistName: String,
++    listened: Map<Long, Long>?,
+     onClick: (Song) -> Unit,
+     onMore: (Song) -> Unit,
+ ) {
+@@ -462,14 +467,14 @@ private fun LazyListScope.songList(
+         contentType = { "song" },
+     ) { index ->
+         val song = songs[index]
+-        MusicSongRow(
++        ArtistPageSongRow(
+             song = song,
++            artistName = artistName,
++            listening = if (listened == null) null else listeningText(listened[song.mediaStoreId]),
+             isPlaying = playingId == song.mediaStoreId.toString(),
+-            onClick = { onClick(song) },
+-            onLongClick = { onMore(song) },
+-            // The row is made to bleed out of this padding, as in the Songs view.
+-            modifier = Modifier.padding(horizontal = LayoutTokens.MusicHeaderHorizontalPadding),
+             style = style,
++            onClick = { onClick(song) },
++            onMore = { onMore(song) },
+         )
+     }
+     if (songs.size > SHORT_LIST) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+index ab402f5..76c38fa 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+@@ -74,6 +74,16 @@ internal enum class ArtistSection(
+     val key = stringPreferencesKey("artist_page_section_$name")
+ }
+ 
++private val ListeningTimeKey = stringPreferencesKey("artist_page_listening_time")
++
++/** The "Show listening time" switch, off by default. */
++@Composable
++internal fun rememberShowListeningTime(): Boolean {
++    val prefs = koinInject<PreferencesManager>()
++    val flow = remember { prefs.getFloat(ListeningTimeKey, 0f) }
++    return flow.collectWarm("artist_page_listening_time", 0f).value >= 0.5f
++}
++
+ /** Header values of the artist page, as a full album page map so the shared parts can read it. */
+ @Composable
+ internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
+@@ -120,6 +130,7 @@ fun ArtistPageSettingsScreen() {
+     val scope = rememberCoroutineScope()
+     val values = rememberArtistPageValues()
+     val sections = rememberArtistSections()
++    val showListened = rememberShowListeningTime()
+     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
+         item(key = "intro") {
+             AboutSectionCard(
+@@ -132,6 +143,7 @@ fun ArtistPageSettingsScreen() {
+                         scope.launch {
+                             ArtistOpts.forEach { prefs.setFloat(it.artistKey, it.artistDefault) }
+                             ArtistSection.entries.forEach { prefs.setFloat(it.key, 1f) }
++                            prefs.setFloat(ListeningTimeKey, 0f)
+                         }
+                     },
+                 ) {
+@@ -158,6 +170,21 @@ fun ArtistPageSettingsScreen() {
+                 }
+             }
+         }
++        item(key = "song_list") {
++            AboutSectionCard(title = stringResource(R.string.artist_page_song_list)) {
++                Row(
++                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
++                    verticalAlignment = Alignment.CenterVertically,
++                    horizontalArrangement = Arrangement.SpaceBetween,
++                ) {
++                    Text(stringResource(R.string.artist_page_show_listening_time))
++                    Switch(
++                        checked = showListened,
++                        onCheckedChange = { on -> scope.launch { prefs.setFloat(ListeningTimeKey, if (on) 1f else 0f) } },
++                    )
++                }
++            }
++        }
+         AlbumPageGroup.entries.forEach { group ->
+             val opts = ArtistOpts.filter { it.group == group }
+             if (opts.isEmpty()) return@forEach
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+new file mode 100644
+index 0000000..b549ab5
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+@@ -0,0 +1,96 @@
++package me.spica27.spicamusic.addons.artistpage
++
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.style.TextOverflow
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.albumpage.AlbumPageOneLineText
++import me.spica27.spicamusic.addons.albumpage.albumFeatureArtists
++import me.spica27.spicamusic.addons.fonts.textColor
++import me.spica27.spicamusic.addons.fonts.textShadow
++import me.spica27.spicamusic.addons.library.SongsCover
++import me.spica27.spicamusic.addons.library.SongsDuration
++import me.spica27.spicamusic.addons.library.SongsGap
++import me.spica27.spicamusic.addons.library.SongsMoreButton
++import me.spica27.spicamusic.addons.library.SongsStyle
++import me.spica27.spicamusic.common.entity.Song
++import me.spica27.spicamusic.ui.widget.combinedClickHighlight
++
++/**
++ * A song of the artist page, in the Songs view style. The text is as on the album page: the title
++ * and only the featured artists. [listening] adds a second line under it.
++ */
++@Composable
++internal fun ArtistPageSongRow(
++    song: Song,
++    artistName: String,
++    listening: String?,
++    isPlaying: Boolean,
++    style: SongsStyle,
++    onClick: () -> Unit,
++    onMore: () -> Unit,
++) {
++    val colors = MaterialTheme.colorScheme
++    val highlight by animateColorAsState(
++        targetValue = if (isPlaying) colors.primaryContainer.copy(alpha = 0.35f) else colors.primaryContainer.copy(alpha = 0f),
++        label = "artistPageSongHighlight",
++    )
++    val titleColor by animateColorAsState(
++        targetValue = if (isPlaying) colors.primary else colors.onSurface,
++        label = "artistPageSongTitle",
++    )
++    val featured = remember(song.artist, artistName) { albumFeatureArtists(song.artist, artistName) }
++    Row(
++        modifier =
++            Modifier
++                .fillMaxWidth()
++                .drawBehind { drawRect(highlight) }
++                .then(style.dividerModifier())
++                .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
++                .padding(horizontal = style.padding, vertical = style.verticalPadding),
++        verticalAlignment = Alignment.CenterVertically,
++    ) {
++        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
++        SongsCover(style = style, song = song, isPlaying = isPlaying)
++        SongsGap(style.albumGap)
++        Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
++            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
++            if (listening != null) {
++                Text(
++                    text = listening,
++                    style = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow()),
++                    color = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary),
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                    modifier = style.artistModifier(),
++                )
++            }
++        }
++        SongsMoreButton(style = style, onClick = onMore)
++    }
++}
++
++/** "Not played yet", "<1 min listened", "15 min listened" or "2 hr 15 min listened". */
++@Composable
++internal fun listeningText(millis: Long?): String {
++    if (millis == null) return stringResource(R.string.artist_page_not_played)
++    val minutes = (millis / 60_000L).toInt()
++    return when {
++        minutes < 1 -> stringResource(R.string.artist_page_listened_under_minute)
++        minutes < 60 -> stringResource(R.string.artist_page_listened_minutes, minutes)
++        minutes % 60 == 0 -> stringResource(R.string.artist_page_listened_hours, minutes / 60)
++        else -> stringResource(R.string.artist_page_listened_hours_minutes, minutes / 60, minutes % 60)
++    }
++}
+diff --git a/app/src/main/res/values/strings_artist_page.xml b/app/src/main/res/values/strings_artist_page.xml
+index 3a83919..b4cc709 100644
+--- a/app/src/main/res/values/strings_artist_page.xml
++++ b/app/src/main/res/values/strings_artist_page.xml
+@@ -35,4 +35,11 @@
+   <string name="artist_page_name_position">Name position</string>
+   <string name="artist_page_group_section_titles">Section titles</string>
+   <string name="artist_page_title_position">Albums, Appears on, Composed and Lyrics by position</string>
++  <string name="artist_page_song_list">Song list</string>
++  <string name="artist_page_show_listening_time">Show listening time</string>
++  <string name="artist_page_not_played">Not played yet</string>
++  <string name="artist_page_listened_under_minute">&lt;1 min listened</string>
++  <string name="artist_page_listened_minutes">%d min listened</string>
++  <string name="artist_page_listened_hours">%d hr listened</string>
++  <string name="artist_page_listened_hours_minutes">%1$d hr %2$d min listened</string>
+ </resources>
