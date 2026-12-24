@@ -1,0 +1,438 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt
+new file mode 100644
+index 0000000..d4fd835
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt
+@@ -0,0 +1,123 @@
++package me.spica27.spicamusic.addons.artistpage
++
++import androidx.annotation.StringRes
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.layout.width
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.GraphicEq
++import androidx.compose.material.icons.rounded.HighQuality
++import androidx.compose.material.icons.rounded.SurroundSound
++import androidx.compose.material3.Icon
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.vector.ImageVector
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.SpanStyle
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.buildAnnotatedString
++import androidx.compose.ui.text.font.FontSynthesis
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.withStyle
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.isSpecified
++import androidx.compose.ui.unit.sp
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.fonts.RoleStyle
++import me.spica27.spicamusic.addons.fonts.familyOf
++import me.spica27.spicamusic.addons.fonts.weightFor
++import me.spica27.spicamusic.addons.icons.IconsState
++import me.spica27.spicamusic.common.entity.QualityType
++import me.spica27.spicamusic.common.entity.Song
++import me.spica27.spicamusic.common.entity.getQualityType
++import kotlin.math.roundToInt
++
++/** The audio quality tags of the song lists. [iconId] is the custom icon's stored name. */
++internal enum class AudioTag(
++    val iconId: String,
++    @StringRes val label: Int,
++    val placeholder: ImageVector,
++) {
++    HiRes("audio.hires", R.string.audio_logo_hires, Icons.Rounded.HighQuality),
++    Lossless("audio.lossless", R.string.audio_logo_lossless, Icons.Filled.GraphicEq),
++    Atmos("audio.atmos", R.string.audio_logo_atmos, Icons.Rounded.SurroundSound),
++}
++
++/** One tag per song; null for lossy files and Dolby without Atmos. */
++internal fun audioTagOf(song: Song): AudioTag? =
++    when (song.getQualityType()) {
++        QualityType.DOLBY_LOSSLESS -> AudioTag.Atmos
++        QualityType.CD_QUALITY_LOSSLESS,
++        QualityType.HI_RES_LOSSLESS,
++        QualityType.HI_RES_STUDIO_MASTER,
++        QualityType.FLAC_SURROUND,
++        -> if (song.digit >= 24 && song.sampleRate >= 48_000) AudioTag.HiRes else AudioTag.Lossless
++        else -> null
++    }
++
++/** A logo (symbol only) and the tag's name, in the style of the text it follows. */
++@Composable
++internal fun ArtistAudioTag(
++    tag: AudioTag,
++    textStyle: TextStyle,
++    font: RoleStyle?,
++    color: Color,
++) {
++    IconsState.start(LocalContext.current)
++    val scale = rememberAudioIconSize() / 100f
++    val dolbyWeight = rememberDolbyWeight()
++    val fontSize = if (textStyle.fontSize.isSpecified) textStyle.fontSize else 14.sp
++    // 100 % is about the height of the capital letters.
++    val height = with(LocalDensity.current) { fontSize.toDp() } * 0.75f * scale
++    val custom = if (IconsState.active) IconsState.bitmaps[tag.iconId] else null
++    if (custom != null) {
++        Image(
++            bitmap = custom,
++            contentDescription = null,
++            modifier = Modifier.height(height).width(height * (custom.width.toFloat() / custom.height)),
++            contentScale = ContentScale.Fit,
++            colorFilter = if (IconsState.tint) ColorFilter.tint(color) else null,
++        )
++    } else {
++        // Material icons carry their own margin, so they are drawn a bit larger.
++        Icon(tag.placeholder, contentDescription = null, modifier = Modifier.size(height * 1.3f), tint = color)
++    }
++    Spacer(Modifier.width(5.dp))
++
++    val label = stringResource(tag.label)
++    // Only the word "Dolby" takes its own weight.
++    val dolby =
++        remember(font, dolbyWeight) {
++            if (dolbyWeight <= 0f) {
++                null
++            } else {
++                val weight = dolbyWeight.roundToInt()
++                val def = font?.def
++                if (def == null) {
++                    SpanStyle(fontWeight = FontWeight(weight), fontSynthesis = FontSynthesis.All)
++                } else {
++                    val (fontWeight, synthesis) = weightFor(def, weight)
++                    SpanStyle(fontFamily = familyOf(def, weight), fontWeight = fontWeight, fontSynthesis = synthesis)
++                }
++            }
++        }
++    val text =
++        buildAnnotatedString {
++            if (tag == AudioTag.Atmos && dolby != null && label.startsWith("Dolby")) {
++                withStyle(dolby) { append("Dolby") }
++                append(label.removePrefix("Dolby"))
++            } else {
++                append(label)
++            }
++        }
++    Text(text = text, style = textStyle, color = color, maxLines = 1)
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+index ed48967..d778230 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+@@ -111,6 +111,25 @@ internal fun rememberArtistTitleSpacing(): Dp {
+     return flow.collectWarm("artist_page_title_spacing", TITLE_SPACING).value.dp
+ }
+ 
++private val AudioIconSizeKey = stringPreferencesKey("artist_page_audio_icon_size")
++private val DolbyWeightKey = stringPreferencesKey("artist_page_dolby_weight")
++
++/** Audio logo size in percent; 100 is about the height of the capital letters. */
++@Composable
++internal fun rememberAudioIconSize(): Float {
++    val prefs = koinInject<PreferencesManager>()
++    val flow = remember { prefs.getFloat(AudioIconSizeKey, 100f) }
++    return flow.collectWarm("artist_page_audio_icon_size", 100f).value
++}
++
++/** Weight of the word "Dolby", 0 = the same as the text. */
++@Composable
++internal fun rememberDolbyWeight(): Float {
++    val prefs = koinInject<PreferencesManager>()
++    val flow = remember { prefs.getFloat(DolbyWeightKey, 0f) }
++    return flow.collectWarm("artist_page_dolby_weight", 0f).value
++}
++
+ /** Header values of the artist page, as a full album page map so the shared parts can read it. */
+ @Composable
+ internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
+@@ -160,6 +179,8 @@ fun ArtistPageSettingsScreen() {
+     val showListened = rememberShowListeningTime()
+     val outerDividers = rememberArtistOuterDividers()
+     val titleSpacing = rememberArtistTitleSpacing()
++    val audioIconSize = rememberAudioIconSize()
++    val dolbyWeight = rememberDolbyWeight()
+     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
+         item(key = "intro") {
+             AboutSectionCard(
+@@ -175,6 +196,8 @@ fun ArtistPageSettingsScreen() {
+                             prefs.setFloat(ListeningTimeKey, 0f)
+                             prefs.setFloat(OuterDividersKey, 0f)
+                             prefs.setFloat(TitleSpacingKey, TITLE_SPACING)
++                            prefs.setFloat(AudioIconSizeKey, 100f)
++                            prefs.setFloat(DolbyWeightKey, 0f)
+                         }
+                     },
+                 ) {
+@@ -210,6 +233,27 @@ fun ArtistPageSettingsScreen() {
+                     SongListSwitch(R.string.artist_page_outer_dividers, outerDividers) { on ->
+                         scope.launch { prefs.setFloat(OuterDividersKey, if (on) 1f else 0f) }
+                     }
++                    SteppedSlider(
++                        saved = audioIconSize,
++                        range = 50f..200f,
++                        step = 5f,
++                        label = { stringResource(R.string.artist_page_audio_icon_size, it.roundToInt()) },
++                        onSave = { value -> scope.launch { prefs.setFloat(AudioIconSizeKey, value) } },
++                    )
++                    // The far left means "same as text", then 100 to 900.
++                    SteppedSlider(
++                        saved = dolbyWeight,
++                        range = 0f..900f,
++                        step = 100f,
++                        label = {
++                            if (it <= 0f) {
++                                stringResource(R.string.artist_page_dolby_weight_same)
++                            } else {
++                                stringResource(R.string.artist_page_dolby_weight, it.roundToInt())
++                            }
++                        },
++                        onSave = { value -> scope.launch { prefs.setFloat(DolbyWeightKey, value) } },
++                    )
+                 }
+             }
+         }
+@@ -279,3 +323,23 @@ private fun TitleSpacingSlider(
+         )
+     }
+ }
++
++@Composable
++private fun SteppedSlider(
++    saved: Float,
++    range: ClosedFloatingPointRange<Float>,
++    step: Float,
++    label: @Composable (Float) -> String,
++    onSave: (Float) -> Unit,
++) {
++    var value by remember(saved) { mutableFloatStateOf(saved) }
++    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
++        Text(label(value))
++        Slider(
++            value = value,
++            onValueChange = { value = (it / step).roundToInt() * step },
++            onValueChangeFinished = { onSave(value) },
++            valueRange = range,
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+index a423e66..96def27 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.width
++import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.material3.MaterialTheme
+@@ -82,14 +84,23 @@ internal fun ArtistPageSongRow(
+         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
+             AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
+             if (listening != null) {
+-                Text(
+-                    text = listening,
+-                    style = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow()),
+-                    color = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary),
+-                    maxLines = 1,
+-                    overflow = TextOverflow.Ellipsis,
+-                    modifier = style.artistModifier(),
+-                )
++                val lineStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
++                val lineColor = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary)
++                Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
++                    Text(
++                        text = listening,
++                        style = lineStyle,
++                        color = lineColor,
++                        maxLines = 1,
++                        overflow = TextOverflow.Ellipsis,
++                        modifier = Modifier.weight(1f, fill = false),
++                    )
++                    val tag = remember(song) { audioTagOf(song) }
++                    if (tag != null) {
++                        Spacer(Modifier.width(14.dp))
++                        ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor)
++                    }
++                }
+             }
+         }
+         SongsMoreButton(style = style, onClick = onMore)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
+index e653cc9..a2fcd23 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/fonts/FontsAddon.kt
+@@ -188,6 +188,8 @@ internal class RoleStyle(
+     val script: Boolean,
+     /** Colour, opacity and shadow; only the audio roles have it. Used by the Music tab only. */
+     val look: TextLook? = null,
++    /** The picked font, for text that needs another weight of it. */
++    val def: FontDef? = null,
+ )
+ 
+ /** Last snapshot in this app process, so the app does not wait again when the theme is rebuilt. */
+@@ -268,6 +270,21 @@ internal fun familyOf(
+     return FontFamily(font)
+ }
+ 
++/** The weight to ask [def] for when [w] is wanted, and whether the system may fake it. */
++internal fun weightFor(
++    def: FontDef,
++    w: Int,
++): Pair<FontWeight, FontSynthesis> =
++    when {
++        def.isSystem -> FontWeight(w.coerceIn(1, 1000)) to FontSynthesis.All
++        // The nearest weight that has its own file: exact match, no fake bold.
++        def.multiFile -> FontWeight(def.weightSteps.minByOrNull { kotlin.math.abs(it - w) } ?: 400) to FontSynthesis.None
++        // A real weight from the font: no fake bold on top of it.
++        def.variable -> FontWeight(w.coerceIn(def.wMin.roundToInt(), def.wMax.roundToInt())) to FontSynthesis.None
++        // One weight only: from 600 the system makes it bold (a jump, not smooth).
++        else -> FontWeight(w.coerceIn(1, 1000)) to if (w >= 600) FontSynthesis.Weight else FontSynthesis.None
++    }
++
+ /** Picks the font of every role (falls back to the role default, then the system font). */
+ internal fun buildRoleStyles(
+     context: Context,
+@@ -278,30 +295,7 @@ internal fun buildRoleStyles(
+         val cfg = s.roles.getValue(role)
+         val def = fonts[cfg.fontId] ?: fonts[role.defFont] ?: SystemFont
+         val w = cfg.weight.roundToInt()
+-        val weight: FontWeight
+-        val synthesis: FontSynthesis
+-        when {
+-            def.isSystem -> {
+-                weight = FontWeight(w.coerceIn(1, 1000))
+-                synthesis = FontSynthesis.All
+-            }
+-            def.multiFile -> {
+-                // The nearest weight that has its own file: exact match, no fake bold.
+-                val steps = def.weightSteps
+-                weight = FontWeight(steps.minByOrNull { kotlin.math.abs(it - w) } ?: 400)
+-                synthesis = FontSynthesis.None
+-            }
+-            def.variable -> {
+-                // A real weight from the font: no fake bold on top of it.
+-                weight = FontWeight(w.coerceIn(def.wMin.roundToInt(), def.wMax.roundToInt()))
+-                synthesis = FontSynthesis.None
+-            }
+-            else -> {
+-                // One weight only: from 600 the system makes it bold (a jump, not smooth).
+-                weight = FontWeight(w.coerceIn(1, 1000))
+-                synthesis = if (w >= 600) FontSynthesis.Weight else FontSynthesis.None
+-            }
+-        }
++        val (weight, synthesis) = weightFor(def, w)
+         RoleStyle(
+             family = familyOf(def, w),
+             weight = weight,
+@@ -309,6 +303,7 @@ internal fun buildRoleStyles(
+             scale = (s.sizeAll / 100f) * (cfg.size / 100f),
+             script = def.id == FontIds.Pinyon,
+             look = s.looks[role],
++            def = def,
+         )
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
+index 9becdb2..0ddb244 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
+@@ -132,6 +132,7 @@ internal enum class IconGroup(
+     Settings(R.string.icons_group_settings),
+     Shared(R.string.icons_group_shared),
+     AddOns(R.string.icons_group_addons),
++    AudioLogo(R.string.icons_group_audio_logo),
+ }
+ 
+ /**
+@@ -164,6 +165,10 @@ private fun e(
+ 
+ internal val IconRegistry: List<IconEntry> by lazy {
+     listOf(
++        // Symbols shown before the audio quality names. Their ids are the same as in AudioTag.
++        IconEntry("audio.hires", "Hi-Res", IconGroup.AudioLogo, vector = Icons.Rounded.RHighQuality),
++        IconEntry("audio.lossless", "Lossless", IconGroup.AudioLogo, vector = Icons.Filled.FGraphicEq),
++        IconEntry("audio.atmos", "Dolby Atmos", IconGroup.AudioLogo, vector = Icons.Rounded.RSurroundSound),
+         IconEntry("res.ic_bbar_back", "Back (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_back),
+         IconEntry("res.ic_bbar_dots", "Menu, 3 dots (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_dots),
+         IconEntry("res.ic_bbar_library", "Library (bottom bar)", IconGroup.MainScreenUi, res = R.drawable.ic_bbar_library),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsScene.kt
+index 4310740..6b944ca 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsScene.kt
+@@ -231,7 +231,8 @@ private fun IconRow(
+                 M3Icon(
+                     painter = remember(bmp) { CustomIconPainter(bmp) },
+                     contentDescription = null,
+-                    modifier = Modifier.size(28.dp),
++                    // Keeps the shape of an audio logo that is not square.
++                    modifier = Modifier.size(width = 28.dp, height = 28.dp * (bmp.height.toFloat() / bmp.width).coerceAtMost(1.4f)),
+                     tint = if (tint) LocalContentColor.current else Color.Unspecified,
+                 )
+             } else if (vector != null) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsState.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsState.kt
+index 2277411..3572ac1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsState.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconsState.kt
+@@ -27,7 +27,6 @@ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import org.koin.core.context.GlobalContext
+ import java.io.File
+ import java.io.FileOutputStream
+-import kotlin.math.min
+ import kotlin.math.roundToInt
+ 
+ internal val IconsTintKey = booleanPreferencesKey("custom_icons_tint")
+@@ -121,9 +120,20 @@ internal object IconFiles {
+             val bitmap =
+                 context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                     ?: return SaveOutcome(SaveResult.FAILED)
+-            if (bitmap.width != bitmap.height) return SaveOutcome(SaveResult.NOT_SQUARE)
+-            val size = min(bitmap.width, MAX_SIZE)
+-            val scaled = if (size != bitmap.width) Bitmap.createScaledBitmap(bitmap, size, size, true) else bitmap
++            // Audio logos are drawn in their own shape; every other icon must be square.
++            if (bitmap.width != bitmap.height && !id.startsWith("audio.")) return SaveOutcome(SaveResult.NOT_SQUARE)
++            val longest = maxOf(bitmap.width, bitmap.height)
++            val scaled =
++                if (longest > MAX_SIZE) {
++                    Bitmap.createScaledBitmap(
++                        bitmap,
++                        (bitmap.width * MAX_SIZE / longest).coerceAtLeast(1),
++                        (bitmap.height * MAX_SIZE / longest).coerceAtLeast(1),
++                        true,
++                    )
++                } else {
++                    bitmap
++                }
+             val target = file(context, id)
+             target.parentFile?.mkdirs()
+             FileOutputStream(target).use { scaled.compress(Bitmap.CompressFormat.PNG, 100, it) }
+diff --git a/app/src/main/res/values/strings_audio_logo.xml b/app/src/main/res/values/strings_audio_logo.xml
+new file mode 100644
+index 0000000..57775cf
+--- /dev/null
++++ b/app/src/main/res/values/strings_audio_logo.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="icons_group_audio_logo">Audio logo</string>
++  <string name="audio_logo_hires">Hi-Res</string>
++  <string name="audio_logo_lossless">Lossless</string>
++  <string name="audio_logo_atmos">Dolby Atmos</string>
++  <string name="artist_page_audio_icon_size">Audio icon size: %d%%</string>
++  <string name="artist_page_dolby_weight">“Dolby” text weight: %d</string>
++  <string name="artist_page_dolby_weight_same">“Dolby” text weight: same as text</string>
++</resources>
