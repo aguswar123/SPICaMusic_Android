@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.albumpage.AlbumPageOneLineText
 import me.spica27.spicamusic.addons.albumpage.albumFeatureArtists
+import me.spica27.spicamusic.addons.albumpage.topDividerModifier
 import me.spica27.spicamusic.addons.fonts.textColor
 import me.spica27.spicamusic.addons.fonts.textShadow
 import me.spica27.spicamusic.addons.library.SongsCover
@@ -39,6 +40,9 @@ internal fun ArtistPageSongRow(
     listening: String?,
     isPlaying: Boolean,
     style: SongsStyle,
+    isFirst: Boolean,
+    isLast: Boolean,
+    outerDividers: Boolean,
     onClick: () -> Unit,
     onMore: () -> Unit,
 ) {
@@ -57,7 +61,9 @@ internal fun ArtistPageSongRow(
             Modifier
                 .fillMaxWidth()
                 .drawBehind { drawRect(highlight) }
-                .then(style.dividerModifier())
+                // As on the album page: the line above the first song and under the last one is optional.
+                .then(if (isLast && !outerDividers) Modifier else style.dividerModifier())
+                .then(if (isFirst && outerDividers) style.topDividerModifier() else Modifier)
                 .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
                 .padding(horizontal = style.padding, vertical = style.verticalPadding),
         verticalAlignment = Alignment.CenterVertically,

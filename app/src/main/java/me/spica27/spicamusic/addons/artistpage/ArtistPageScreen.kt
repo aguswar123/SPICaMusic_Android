@@ -170,6 +170,7 @@ private fun ArtistPageScreen(artist: Artist) {
 
     val songsStyle = rememberAlbumSongsStyle()
     val showListened = rememberShowListeningTime()
+    val outerDividers = rememberArtistOuterDividers()
     val gridStyle = rememberMoreFromStyle()
     val listState = rememberLazyListState()
 
@@ -391,6 +392,7 @@ private fun ArtistPageScreen(artist: Artist) {
                 artistName = artist.name,
                 // Nothing is shown until the times are loaded.
                 listened = listened.takeIf { showListened },
+                outerDividers = outerDividers,
                 onClick = { viewModel.playSongInList(it, list) },
                 onMore = { backStack.add(SongMenuRoute(it)) },
             )
@@ -453,6 +455,7 @@ private fun LazyListScope.songList(
     playingId: String?,
     artistName: String,
     listened: Map<Long, Long>?,
+    outerDividers: Boolean,
     onClick: (Song) -> Unit,
     onMore: (Song) -> Unit,
 ) {
@@ -473,6 +476,10 @@ private fun LazyListScope.songList(
             listening = if (listened == null) null else listeningText(listened[song.mediaStoreId]),
             isPlaying = playingId == song.mediaStoreId.toString(),
             style = style,
+            isFirst = index == 0,
+            // The last row on screen, so it follows More and Show less.
+            isLast = index == shown - 1,
+            outerDividers = outerDividers,
             onClick = { onClick(song) },
             onMore = { onMore(song) },
         )

@@ -106,7 +106,7 @@ internal fun AlbumPageSongRow(
 // Keeps the title readable: the row's content is 48dp high.
 private val MIN_SPACING = (-28).dp
 
-private fun SongsStyle.topDividerModifier(): Modifier =
+internal fun SongsStyle.topDividerModifier(): Modifier =
     if (!showDividers) {
         Modifier
     } else {

@@ -84,6 +84,16 @@ internal fun rememberShowListeningTime(): Boolean {
     return flow.collectWarm("artist_page_listening_time", 0f).value >= 0.5f
 }
 
+private val OuterDividersKey = stringPreferencesKey("artist_page_song_outer_lines")
+
+/** The first and last divider switch of the song lists, off by default. */
+@Composable
+internal fun rememberArtistOuterDividers(): Boolean {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(OuterDividersKey, 0f) }
+    return flow.collectWarm("artist_page_song_outer_lines", 0f).value >= 0.5f
+}
+
 /** Header values of the artist page, as a full album page map so the shared parts can read it. */
 @Composable
 internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
@@ -131,6 +141,7 @@ fun ArtistPageSettingsScreen() {
     val values = rememberArtistPageValues()
     val sections = rememberArtistSections()
     val showListened = rememberShowListeningTime()
+    val outerDividers = rememberArtistOuterDividers()
     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
         item(key = "intro") {
             AboutSectionCard(
@@ -144,6 +155,7 @@ fun ArtistPageSettingsScreen() {
                             ArtistOpts.forEach { prefs.setFloat(it.artistKey, it.artistDefault) }
                             ArtistSection.entries.forEach { prefs.setFloat(it.key, 1f) }
                             prefs.setFloat(ListeningTimeKey, 0f)
+                            prefs.setFloat(OuterDividersKey, 0f)
                         }
                     },
                 ) {
@@ -172,16 +184,13 @@ fun ArtistPageSettingsScreen() {
         }
         item(key = "song_list") {
             AboutSectionCard(title = stringResource(R.string.artist_page_song_list)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(stringResource(R.string.artist_page_show_listening_time))
-                    Switch(
-                        checked = showListened,
-                        onCheckedChange = { on -> scope.launch { prefs.setFloat(ListeningTimeKey, if (on) 1f else 0f) } },
-                    )
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    SongListSwitch(R.string.artist_page_show_listening_time, showListened) { on ->
+                        scope.launch { prefs.setFloat(ListeningTimeKey, if (on) 1f else 0f) }
+                    }
+                    SongListSwitch(R.string.artist_page_outer_dividers, outerDividers) { on ->
+                        scope.launch { prefs.setFloat(OuterDividersKey, if (on) 1f else 0f) }
+                    }
                 }
             }
         }
@@ -211,5 +220,21 @@ fun ArtistPageSettingsScreen() {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SongListSwitch(
+    @StringRes label: Int,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(stringResource(label), modifier = Modifier.weight(1f).padding(end = 12.dp))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

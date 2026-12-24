@@ -42,4 +42,5 @@
   <string name="artist_page_listened_minutes">%d min listened</string>
   <string name="artist_page_listened_hours">%d hr listened</string>
   <string name="artist_page_listened_hours_minutes">%1$d hr %2$d min listened</string>
+  <string name="artist_page_outer_dividers">First and last divider</string>
 </resources>
