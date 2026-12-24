@@ -56,6 +56,11 @@ private fun classifyQuality(
     channels: Int,
     bitDepth: Int,
 ): QualityType {
+    // Dolby is named by its codec, whatever the channel count. Atmos (E-AC-3 JOC) comes first.
+    when (format) {
+        "eac3-joc", "eac3joc" -> return QualityType.DOLBY_LOSSLESS
+        "ac3", "eac3", "e-ac-3", "truehd", "ac4" -> return QualityType.DOLBY_DIGITAL
+    }
     // 环绕声格式（channels > 2）
     if (channels > 2) {
         return when (format) {

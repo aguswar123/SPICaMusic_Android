@@ -25,7 +25,7 @@ data class MediaFileRow(
 /** 合并文件事实、TagLib 结果与已有用户状态，生成待写入的歌曲行 */
 object SongRowBuilder {
     /** 提取的字段或解析规则变化时 +1，下次扫描重读受影响的文件 */
-    const val TAG_VERSION = 2
+    const val TAG_VERSION = 3
 
     private const val MEDIA_STORE_UNKNOWN = "<unknown>"
 
@@ -81,9 +81,9 @@ object SongRowBuilder {
             sampleRate = audio?.sampleRate?.coerceAtLeast(0) ?: 0,
             bitRate = bitRate,
             channels = audio?.channels?.coerceAtLeast(0) ?: 0,
-            // taglib 1.0.6 的 AudioProperties 不提供位深
-            digit = 0,
-            codec = resolveCodec(file.mimeType, bitRate),
+            // TagLib gives no bit depth and an m4a's MIME type no codec: both come from the header.
+            digit = extracted.format?.bitDepth ?: 0,
+            codec = extracted.format?.codec ?: resolveCodec(file.mimeType, bitRate),
             tagStatus = if (tags != null) TagStatus.TAGLIB else TagStatus.FALLBACK,
             tagVersion = TAG_VERSION,
             albumId = existing?.albumId,

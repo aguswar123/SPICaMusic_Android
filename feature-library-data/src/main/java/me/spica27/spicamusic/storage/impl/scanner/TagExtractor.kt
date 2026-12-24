@@ -5,11 +5,14 @@ import android.net.Uri
 import com.kyant.taglib.AudioPropertiesReadStyle
 import com.kyant.taglib.TagLib
 import timber.log.Timber
+import java.io.FileInputStream
 
 /** TagLib 读取结果；读取失败的部分为 null */
 data class ExtractedTags(
     val properties: Map<String, List<String>>?,
     val audio: ExtractedAudio?,
+    /** Codec and bit depth from the file's own header, null when it was not recognised. */
+    val format: AudioFormatProbe.Result? = null,
 )
 
 data class ExtractedAudio(
@@ -26,8 +29,12 @@ class TagExtractor(
     fun extract(uri: Uri): ExtractedTags {
         var properties: Map<String, List<String>>? = null
         var audio: ExtractedAudio? = null
+        var format: AudioFormatProbe.Result? = null
         try {
             resolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                // Real codec and bit depth, read at fixed positions before TagLib takes the file.
+                // This stream does not own the descriptor, so it is not closed here.
+                format = AudioFormatProbe.probe(FileInputStream(pfd.fileDescriptor).channel)
                 // dupPfd 包裹在 use{} 中：detachFd() 之前出错时由 use{} 关闭复制出来的 fd；
                 // detachFd() 后 fd 所有权转交 TagLib，由它负责关闭
                 pfd.dup().use { dupPfd ->
@@ -60,7 +67,7 @@ class TagExtractor(
         } catch (e: Exception) {
             Timber.tag(TAG).w(e, "无法打开音频文件: $uri")
         }
-        return ExtractedTags(properties, audio)
+        return ExtractedTags(properties, audio, format)
     }
 
     private companion object {
