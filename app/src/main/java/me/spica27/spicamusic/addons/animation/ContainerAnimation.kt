@@ -13,7 +13,6 @@ internal val ContainerDampingKey = stringPreferencesKey("container_anim_damping"
 internal val ContainerStiffnessKey = stringPreferencesKey("container_anim_stiffness")
 internal val ContainerFadeOpenKey = stringPreferencesKey("container_anim_fade_open")
 internal val ContainerFadeCloseKey = stringPreferencesKey("container_anim_fade_close")
-internal val ContainerCardCornerKey = stringPreferencesKey("container_anim_card_corner")
 internal val ContainerScreenCornerKey = stringPreferencesKey("container_anim_screen_corner")
 internal val ContainerHomeScaleKey = stringPreferencesKey("container_anim_home_scale")
 internal val ContainerHomeDimKey = stringPreferencesKey("container_anim_home_dim")
@@ -23,7 +22,6 @@ internal const val ContainerDefaultDamping = 0.88f
 internal const val ContainerDefaultStiffness = 150f
 internal const val ContainerDefaultFadeOpen = 0.5f
 internal const val ContainerDefaultFadeClose = 0.5f
-internal const val ContainerDefaultCardCorner = 25f
 internal const val ContainerDefaultScreenCorner = 40f
 internal const val ContainerDefaultHomeScale = 0.92f
 internal const val ContainerDefaultHomeDim = 0.55f
@@ -36,7 +34,6 @@ internal data class ContainerAnimation(
     /** Where the card to page fade ends, as a share of the movement time (1 = when the page lands). */
     val fadeOpen: Float,
     val fadeClose: Float,
-    val cardCorner: Float,
     val screenCorner: Float,
     val homeScale: Float,
     val homeDim: Float,
@@ -50,7 +47,6 @@ internal fun rememberContainerAnimation() =
         stiffness = rememberTabsValue(ContainerStiffnessKey, ContainerDefaultStiffness),
         fadeOpen = rememberTabsValue(ContainerFadeOpenKey, ContainerDefaultFadeOpen),
         fadeClose = rememberTabsValue(ContainerFadeCloseKey, ContainerDefaultFadeClose),
-        cardCorner = rememberTabsValue(ContainerCardCornerKey, ContainerDefaultCardCorner),
         screenCorner = rememberTabsValue(ContainerScreenCornerKey, ContainerDefaultScreenCorner),
         homeScale = rememberTabsValue(ContainerHomeScaleKey, ContainerDefaultHomeScale),
         homeDim = rememberTabsValue(ContainerHomeDimKey, ContainerDefaultHomeDim),

@@ -28,6 +28,7 @@ import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2Screen
 import me.spica27.spicamusic.addons.icons.IconsScreen
 import me.spica27.spicamusic.addons.animation.AnimationScreen
 import me.spica27.spicamusic.addons.animation.ContainerAnimationScreen
+import me.spica27.spicamusic.addons.animation.ContainerTarget
 import me.spica27.spicamusic.addons.animation.RowsAnimationScreen
 import me.spica27.spicamusic.addons.animation.TabsAnimationScreen
 import me.spica27.spicamusic.addons.mainscreen.MainScreenUiScreen
@@ -90,8 +91,8 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
             when (key) {
                 // ── Stack Routes ─────────────────────────────────────────
                 is HomeRoute -> NavEntry(key) { HomeScreen() }
-                is AlbumDetailRoute -> NavEntry(key) { AlbumPageOrOriginal(album = key.album) }
-                is ArtistDetailRoute -> NavEntry(key) { ArtistPageOrOriginal(artist = key.artist) }
+                is AlbumDetailRoute -> NavEntry(key) { ContainerTarget("album:${key.album.id}") { AlbumPageOrOriginal(album = key.album) } }
+                is ArtistDetailRoute -> NavEntry(key) { ContainerTarget("artist:${key.artist.artistId}") { ArtistPageOrOriginal(artist = key.artist) } }
                 is PlaylistDetailRoute -> NavEntry(key) { PlaylistDetailScreen(playlist = key.playlist) }
                 is AllPlaylistsRoute -> NavEntry(key) { AllPlaylistsScreen() }
                 is PlaylistCreatorRoute -> NavEntry(key) { PlaylistCreatorScreen() }

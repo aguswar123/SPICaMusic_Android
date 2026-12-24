@@ -7,7 +7,6 @@
   <string name="anim_container_fade_hint">Fade: 0.5 ends in the middle of the movement, 1.0 when the page lands, above 1.0 after it lands.</string>
   <string name="anim_container_fade_open">Opening fade ends</string>
   <string name="anim_container_fade_close">Closing fade ends</string>
-  <string name="anim_container_card_corner">Card corner (dp)</string>
   <string name="anim_container_screen_corner">Screen corner (dp)</string>
   <string name="anim_container_home_scale">Home scale when open</string>
   <string name="anim_container_home_dim">Home dim when open</string>

@@ -80,6 +80,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SortByAlpha
 import androidx.compose.material.icons.rounded.MusicNote
 import me.spica27.spicamusic.addons.animation.KeepAliveTabs
+import me.spica27.spicamusic.addons.animation.containerSource
 import me.spica27.spicamusic.addons.animation.LocalPageVisible
 import me.spica27.spicamusic.addons.animation.LocalStillPages
 import me.spica27.spicamusic.addons.animation.rememberRowsAnimation
@@ -957,7 +958,7 @@ fun MusicPage(
                                                 order = minOf(index / albumsStyle.columns, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
                                                 replayKey = itemEntranceReplayKey,
-                                            ),
+                                            ).containerSource("album:${album.id}", albumsStyle.corner.value * AlbumCornerRef / albumsStyle.columns),
                                 )
                             }
                         } else {
@@ -984,7 +985,7 @@ fun MusicPage(
                                                 order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
                                                 replayKey = itemEntranceReplayKey,
-                                            ),
+                                            ).containerSource("album:${album.id}", 20f),
                                 )
                             }
                         }
@@ -1051,7 +1052,7 @@ fun MusicPage(
                                                 order = minOf(index / artistsStyle.columns, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
                                                 replayKey = itemEntranceReplayKey,
-                                            ),
+                                            ).containerSource("artist:${artist.artistId}", artistsStyle.corner.value * ArtistCornerRef / artistsStyle.columns),
                                 )
                             }
                         } else {
@@ -1077,7 +1078,7 @@ fun MusicPage(
                                                 order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
                                                 play = playItemEntrance,
                                                 replayKey = itemEntranceReplayKey,
-                                            ),
+                                            ).containerSource("artist:${artist.artistId}", 0f),
                                 )
                             }
                         }

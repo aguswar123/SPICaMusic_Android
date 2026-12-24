@@ -65,7 +65,6 @@ fun ContainerAnimationScreen() {
                     Text(stringResource(R.string.anim_container_fade_hint))
                     ContainerSlider(R.string.anim_container_fade_open, anim.fadeOpen, 0.1f..1.5f, 27, times) { save(ContainerFadeOpenKey, it) }
                     ContainerSlider(R.string.anim_container_fade_close, anim.fadeClose, 0.1f..1.5f, 27, times) { save(ContainerFadeCloseKey, it) }
-                    ContainerSlider(R.string.anim_container_card_corner, anim.cardCorner, 0f..48f, 47, whole) { save(ContainerCardCornerKey, it) }
                     ContainerSlider(R.string.anim_container_screen_corner, anim.screenCorner, 0f..56f, 55, whole) { save(ContainerScreenCornerKey, it) }
                     ContainerSlider(R.string.anim_container_home_scale, anim.homeScale, 0.8f..1f, 19, two) { save(ContainerHomeScaleKey, it) }
                     ContainerSlider(R.string.anim_container_home_dim, anim.homeDim, 0f..0.9f, 17, two) { save(ContainerHomeDimKey, it) }
@@ -79,7 +78,6 @@ fun ContainerAnimationScreen() {
                         save(ContainerStiffnessKey, ContainerDefaultStiffness)
                         save(ContainerFadeOpenKey, ContainerDefaultFadeOpen)
                         save(ContainerFadeCloseKey, ContainerDefaultFadeClose)
-                        save(ContainerCardCornerKey, ContainerDefaultCardCorner)
                         save(ContainerScreenCornerKey, ContainerDefaultScreenCorner)
                         save(ContainerHomeScaleKey, ContainerDefaultHomeScale)
                         save(ContainerHomeDimKey, ContainerDefaultHomeDim)
