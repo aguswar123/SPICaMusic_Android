@@ -1,0 +1,441 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerAnimation.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerAnimation.kt
+index 1de17a3..60628f7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerAnimation.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerAnimation.kt
+@@ -13,7 +13,6 @@ internal val ContainerDampingKey = stringPreferencesKey("container_anim_damping"
+ internal val ContainerStiffnessKey = stringPreferencesKey("container_anim_stiffness")
+ internal val ContainerFadeOpenKey = stringPreferencesKey("container_anim_fade_open")
+ internal val ContainerFadeCloseKey = stringPreferencesKey("container_anim_fade_close")
+-internal val ContainerCardCornerKey = stringPreferencesKey("container_anim_card_corner")
+ internal val ContainerScreenCornerKey = stringPreferencesKey("container_anim_screen_corner")
+ internal val ContainerHomeScaleKey = stringPreferencesKey("container_anim_home_scale")
+ internal val ContainerHomeDimKey = stringPreferencesKey("container_anim_home_dim")
+@@ -23,7 +22,6 @@ internal const val ContainerDefaultDamping = 0.88f
+ internal const val ContainerDefaultStiffness = 150f
+ internal const val ContainerDefaultFadeOpen = 0.5f
+ internal const val ContainerDefaultFadeClose = 0.5f
+-internal const val ContainerDefaultCardCorner = 25f
+ internal const val ContainerDefaultScreenCorner = 40f
+ internal const val ContainerDefaultHomeScale = 0.92f
+ internal const val ContainerDefaultHomeDim = 0.55f
+@@ -36,7 +34,6 @@ internal data class ContainerAnimation(
+     /** Where the card to page fade ends, as a share of the movement time (1 = when the page lands). */
+     val fadeOpen: Float,
+     val fadeClose: Float,
+-    val cardCorner: Float,
+     val screenCorner: Float,
+     val homeScale: Float,
+     val homeDim: Float,
+@@ -50,7 +47,6 @@ internal fun rememberContainerAnimation() =
+         stiffness = rememberTabsValue(ContainerStiffnessKey, ContainerDefaultStiffness),
+         fadeOpen = rememberTabsValue(ContainerFadeOpenKey, ContainerDefaultFadeOpen),
+         fadeClose = rememberTabsValue(ContainerFadeCloseKey, ContainerDefaultFadeClose),
+-        cardCorner = rememberTabsValue(ContainerCardCornerKey, ContainerDefaultCardCorner),
+         screenCorner = rememberTabsValue(ContainerScreenCornerKey, ContainerDefaultScreenCorner),
+         homeScale = rememberTabsValue(ContainerHomeScaleKey, ContainerDefaultHomeScale),
+         homeDim = rememberTabsValue(ContainerHomeDimKey, ContainerDefaultHomeDim),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerAnimationScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerAnimationScene.kt
+index cb65eb6..b15cc9b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerAnimationScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerAnimationScene.kt
+@@ -65,7 +65,6 @@ fun ContainerAnimationScreen() {
+                     Text(stringResource(R.string.anim_container_fade_hint))
+                     ContainerSlider(R.string.anim_container_fade_open, anim.fadeOpen, 0.1f..1.5f, 27, times) { save(ContainerFadeOpenKey, it) }
+                     ContainerSlider(R.string.anim_container_fade_close, anim.fadeClose, 0.1f..1.5f, 27, times) { save(ContainerFadeCloseKey, it) }
+-                    ContainerSlider(R.string.anim_container_card_corner, anim.cardCorner, 0f..48f, 47, whole) { save(ContainerCardCornerKey, it) }
+                     ContainerSlider(R.string.anim_container_screen_corner, anim.screenCorner, 0f..56f, 55, whole) { save(ContainerScreenCornerKey, it) }
+                     ContainerSlider(R.string.anim_container_home_scale, anim.homeScale, 0.8f..1f, 19, two) { save(ContainerHomeScaleKey, it) }
+                     ContainerSlider(R.string.anim_container_home_dim, anim.homeDim, 0f..0.9f, 17, two) { save(ContainerHomeDimKey, it) }
+@@ -79,7 +78,6 @@ fun ContainerAnimationScreen() {
+                         save(ContainerStiffnessKey, ContainerDefaultStiffness)
+                         save(ContainerFadeOpenKey, ContainerDefaultFadeOpen)
+                         save(ContainerFadeCloseKey, ContainerDefaultFadeClose)
+-                        save(ContainerCardCornerKey, ContainerDefaultCardCorner)
+                         save(ContainerScreenCornerKey, ContainerDefaultScreenCorner)
+                         save(ContainerHomeScaleKey, ContainerDefaultHomeScale)
+                         save(ContainerHomeDimKey, ContainerDefaultHomeDim)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerTransform.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerTransform.kt
+new file mode 100644
+index 0000000..04c475f
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/ContainerTransform.kt
+@@ -0,0 +1,228 @@
++package me.spica27.spicamusic.addons.animation
++
++import androidx.compose.animation.ContentTransform
++import androidx.compose.animation.EnterTransition
++import androidx.compose.animation.ExitTransition
++import androidx.compose.animation.BoundsTransform
++import androidx.compose.animation.SharedTransitionScope
++import androidx.compose.animation.core.FastOutSlowInEasing
++import androidx.compose.animation.core.VisibilityThreshold
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.spring
++import androidx.compose.animation.core.tween
++import androidx.compose.animation.fadeIn
++import androidx.compose.animation.fadeOut
++import androidx.compose.animation.scaleIn
++import androidx.compose.animation.scaleOut
++import androidx.compose.animation.togetherWith
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.staticCompositionLocalOf
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.layout.onSizeChanged
++import androidx.compose.ui.platform.LocalWindowInfo
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.navigation3.ui.LocalNavAnimatedContentScope
++import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
++import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
++import me.spica27.spicamusic.ui.navigation.AppNavigator
++import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
++import me.spica27.spicamusic.ui.navigation.Route
++
++/**
++ * Album and artist cards open into their page and close back into the card: one solid window
++ * that grows out of the card, while the card fades into the page inside it.
++ * Only with Add-ons and Main screen UI on and the Animation switch on; otherwise [LocalContainerHost] is null.
++ */
++internal class ContainerHost(
++    val scope: SharedTransitionScope,
++    val anim: ContainerAnimation,
++) {
++    /** The home screen behind shrinks while the page opens, only if a card is there to open from. */
++    fun forward(top: Route?): ContentTransform? {
++        val key = containerKeyOf(top) ?: return null
++        if (key !in ContainerRegistry.corners) return null
++        ContainerRegistry.opened.add(key)
++        return EnterTransition.None togetherWith scaleOut(targetScale = anim.homeScale, animationSpec = containerMoveSpec(anim))
++    }
++
++    /** Closing, and the back gesture: the page closes into the card it opened from. */
++    fun back(route: Route?): ContentTransform? {
++        val key = containerKeyOf(route) ?: return null
++        if (key !in ContainerRegistry.opened) return null
++        return scaleIn(initialScale = anim.homeScale, animationSpec = containerMoveSpec(anim)) togetherWith ExitTransition.None
++    }
++}
++
++internal val LocalContainerHost = staticCompositionLocalOf<ContainerHost?> { null }
++
++/** What cards and pages tell each other. Plain maps, because they are read while drawing. */
++internal object ContainerRegistry {
++    /** Cards on screen now: key to card corner in dp (below 0 = a circle). */
++    val corners = HashMap<String, Float>()
++
++    /** Size of each card at rest, in px. */
++    val sizes = HashMap<String, Size>()
++
++    /** Pages that were opened out of a card. */
++    val opened = HashSet<String>()
++
++    /** The page on top before the last change, for the close animation. */
++    var previousTop: Route? = null
++}
++
++internal fun containerKeyOf(route: Route?): String? =
++    when (route) {
++        is AlbumDetailRoute -> "album:${route.album.id}"
++        is ArtistDetailRoute -> "artist:${route.artist.artistId}"
++        else -> null
++    }
++
++@Composable
++internal fun rememberContainerHost(
++    scope: SharedTransitionScope,
++    navigator: AppNavigator,
++): ContainerHost? {
++    val anim = rememberContainerAnimation()
++    val mainUi = rememberMainScreenUiActive() == true
++    val top = navigator.lastOrNull()
++    SideEffect { ContainerRegistry.previousTop = top }
++    return remember(scope, anim, mainUi) { if (anim.on && mainUi) ContainerHost(scope, anim) else null }
++}
++
++/** Provides the host to cards and pages, and dims the home screen while a page is open or closing. */
++@Composable
++internal fun ContainerHostBox(
++    host: ContainerHost?,
++    top: Route?,
++    content: @Composable () -> Unit,
++) {
++    CompositionLocalProvider(LocalContainerHost provides host) {
++        Box(Modifier.fillMaxSize()) {
++            content()
++            if (host != null) {
++                val covered = containerKeyOf(top) != null
++                val dim = animateFloatAsState(if (covered) host.anim.homeDim else 0f, containerMoveSpec(host.anim), label = "containerDim")
++                if (host.scope.isTransitionActive) {
++                    Box(Modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = dim.value.coerceIn(0f, 1f))) })
++                }
++            }
++        }
++    }
++}
++
++/** Wraps an album or artist page so it opens out of its card. */
++@Composable
++internal fun ContainerTarget(
++    key: String,
++    content: @Composable () -> Unit,
++) {
++    val host = LocalContainerHost.current
++    if (host == null) {
++        content()
++        return
++    }
++    DisposableEffect(key) { onDispose { ContainerRegistry.opened.remove(key) } }
++    Box(Modifier.fillMaxSize().containerTarget(key)) { content() }
++}
++
++private fun containerBounds(a: ContainerAnimation) =
++    BoundsTransform { _, _ ->
++        spring(dampingRatio = a.damping, stiffness = a.stiffness, visibilityThreshold = Rect.VisibilityThreshold)
++    }
++
++/** The window corner while it grows: from the card's own corner to the screen corner. */
++private fun containerClip(
++    key: String,
++    host: ContainerHost,
++    windowWidth: Float,
++) = object : SharedTransitionScope.OverlayClip {
++    override fun getClipPath(
++        sharedContentState: SharedTransitionScope.SharedContentState,
++        bounds: Rect,
++        layoutDirection: LayoutDirection,
++        density: Density,
++    ): Path {
++        val size = ContainerRegistry.sizes[key]
++        val cardWidth = size?.width ?: bounds.width
++        val grown = if (windowWidth > cardWidth) ((bounds.width - cardWidth) / (windowWidth - cardWidth)).coerceIn(0f, 1f) else 1f
++        val corner = ContainerRegistry.corners[key] ?: 0f
++        val from = if (corner < 0f) minOf(cardWidth, size?.height ?: cardWidth) / 2f else corner * density.density
++        val to = host.anim.screenCorner * density.density
++        val radius = from + (to - from) * grown
++        val path = Path()
++        path.addRoundRect(RoundRect(Rect(Offset.Zero, bounds.size), CornerRadius(radius, radius)))
++        path.translate(bounds.topLeft)
++        return path
++    }
++}
++
++/** The card: tags itself for its page and fades over the page inside the window. */
++@Composable
++internal fun Modifier.containerSource(
++    key: String,
++    cornerDp: Float,
++): Modifier {
++    val host = LocalContainerHost.current ?: return this
++    DisposableEffect(key, cornerDp) {
++        ContainerRegistry.corners[key] = cornerDp
++        onDispose { ContainerRegistry.corners.remove(key) }
++    }
++    val visibility = LocalNavAnimatedContentScope.current
++    val anim = host.anim
++    val settle = containerSettleMillis(anim)
++    val openFade = (settle * anim.fadeOpen).toInt().coerceAtLeast(1)
++    val closeFade = (settle * anim.fadeClose).toInt().coerceAtLeast(1)
++    val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat()
++    return with(host.scope) {
++        this@containerSource
++            .onSizeChanged {
++                if (!host.scope.isTransitionActive) ContainerRegistry.sizes[key] = Size(it.width.toFloat(), it.height.toFloat())
++            }.sharedBounds(
++                sharedContentState = rememberSharedContentState(key),
++                animatedVisibilityScope = visibility,
++                enter = fadeIn(tween(closeFade, easing = FastOutSlowInEasing)),
++                exit = fadeOut(tween(openFade, easing = FastOutSlowInEasing)),
++                boundsTransform = containerBounds(anim),
++                resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
++                zIndexInOverlay = 2f,
++                clipInOverlayDuringTransition = containerClip(key, host, windowWidth),
++            )
++    }
++}
++
++/** The page: always solid, it never fades. */
++@Composable
++internal fun Modifier.containerTarget(key: String): Modifier {
++    val host = LocalContainerHost.current ?: return this
++    val visibility = LocalNavAnimatedContentScope.current
++    val windowWidth = LocalWindowInfo.current.containerSize.width.toFloat()
++    return with(host.scope) {
++        this@containerTarget.sharedBounds(
++            sharedContentState = rememberSharedContentState(key),
++            animatedVisibilityScope = visibility,
++            enter = EnterTransition.None,
++            exit = ExitTransition.None,
++            boundsTransform = containerBounds(host.anim),
++            resizeMode = SharedTransitionScope.ResizeMode.scaleToBounds(ContentScale.FillWidth, Alignment.TopCenter),
++            zIndexInOverlay = 1f,
++            clipInOverlayDuringTransition = containerClip(key, host, windowWidth),
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+index c534dd4..8216e15 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+@@ -1,6 +1,9 @@
+ package me.spica27.spicamusic.ui
+ 
+ import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
++import me.spica27.spicamusic.addons.animation.ContainerHostBox
++import me.spica27.spicamusic.addons.animation.ContainerRegistry
++import me.spica27.spicamusic.addons.animation.rememberContainerHost
+ import me.spica27.spicamusic.addons.animation.LocalEntranceOff
+ import me.spica27.spicamusic.addons.animation.instantTransform
+ import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
+@@ -120,26 +123,33 @@ fun AppScaffold() {
+             // Add-on hook: the permanent bottom bar and mini player sit above all pages.
+             AddonAppChrome(Modifier.fillMaxSize().liquidGlassSource(dialogHazeState)) {
+                 SharedTransitionLayout {
+-                    // Add-on hook: with the default page animations off, screens change instantly.
+-                    // There must be only one NavDisplay: a second one would register the same pages twice.
+-                    NavDisplay(
+-                        modifier = Modifier.fillMaxSize(),
+-                        backStack = navigator.entries,
+-                        onBack = { navigator.removeLastOrNull() },
+-                        entryDecorators = entryDecorators,
+-                        sceneStrategies = sceneStrategies,
+-                        entryProvider = entryProvider,
+-                        transitionSpec = {
+-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
+-                        },
+-                        popTransitionSpec = {
+-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+-                        },
+-                        predictivePopTransitionSpec = {
+-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+-                        },
+-                        sharedTransitionScope = this,
+-                    )
++                    // Add-on hook: album and artist pages open out of their card.
++                    val container = rememberContainerHost(this, navigator)
++                    ContainerHostBox(container, navigator.lastOrNull()) {
++                        // Add-on hook: with the default page animations off, screens change instantly.
++                        // There must be only one NavDisplay: a second one would register the same pages twice.
++                        NavDisplay(
++                            modifier = Modifier.fillMaxSize(),
++                            backStack = navigator.entries,
++                            onBack = { navigator.removeLastOrNull() },
++                            entryDecorators = entryDecorators,
++                            sceneStrategies = sceneStrategies,
++                            entryProvider = entryProvider,
++                            transitionSpec = {
++                                container?.forward(navigator.lastOrNull())
++                                    ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
++                            },
++                            popTransitionSpec = {
++                                container?.back(ContainerRegistry.previousTop)
++                                    ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
++                            },
++                            predictivePopTransitionSpec = {
++                                container?.back(navigator.lastOrNull())
++                                    ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
++                            },
++                            sharedTransitionScope = this@SharedTransitionLayout,
++                        )
++                    }
+                 }
+             }
+             DebugRecorderOverlay() // add-on hook: floating debug record button
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 21419f1..1c9ae69 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -80,6 +80,7 @@ import androidx.compose.material.icons.filled.Search
+ import androidx.compose.material.icons.filled.SortByAlpha
+ import androidx.compose.material.icons.rounded.MusicNote
+ import me.spica27.spicamusic.addons.animation.KeepAliveTabs
++import me.spica27.spicamusic.addons.animation.containerSource
+ import me.spica27.spicamusic.addons.animation.LocalPageVisible
+ import me.spica27.spicamusic.addons.animation.LocalStillPages
+ import me.spica27.spicamusic.addons.animation.rememberRowsAnimation
+@@ -957,7 +958,7 @@ fun MusicPage(
+                                                 order = minOf(index / albumsStyle.columns, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+                                                 replayKey = itemEntranceReplayKey,
+-                                            ),
++                                            ).containerSource("album:${album.id}", albumsStyle.corner.value * AlbumCornerRef / albumsStyle.columns),
+                                 )
+                             }
+                         } else {
+@@ -984,7 +985,7 @@ fun MusicPage(
+                                                 order = minOf(row, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+                                                 replayKey = itemEntranceReplayKey,
+-                                            ),
++                                            ).containerSource("album:${album.id}", 20f),
+                                 )
+                             }
+                         }
+@@ -1051,7 +1052,7 @@ fun MusicPage(
+                                                 order = minOf(index / artistsStyle.columns, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+                                                 replayKey = itemEntranceReplayKey,
+-                                            ),
++                                            ).containerSource("artist:${artist.artistId}", artistsStyle.corner.value * ArtistCornerRef / artistsStyle.columns),
+                                 )
+                             }
+                         } else {
+@@ -1077,7 +1078,7 @@ fun MusicPage(
+                                                 order = minOf(index, ENTRANCE_MAX_ORDER - ENTRANCE_ORDER_ITEM_BASE) + itemEntranceOrderBase,
+                                                 play = playItemEntrance,
+                                                 replayKey = itemEntranceReplayKey,
+-                                            ),
++                                            ).containerSource("artist:${artist.artistId}", 0f),
+                                 )
+                             }
+                         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index 9f38e6d..aa9da77 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -27,6 +27,7 @@ import me.spica27.spicamusic.addons.mainscreen.LiquidGlassV2Screen
+ import me.spica27.spicamusic.addons.icons.IconsScreen
+ import me.spica27.spicamusic.addons.animation.AnimationScreen
+ import me.spica27.spicamusic.addons.animation.ContainerAnimationScreen
++import me.spica27.spicamusic.addons.animation.ContainerTarget
+ import me.spica27.spicamusic.addons.animation.RowsAnimationScreen
+ import me.spica27.spicamusic.addons.animation.TabsAnimationScreen
+ import me.spica27.spicamusic.addons.mainscreen.MainScreenUiScreen
+@@ -89,8 +90,8 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+             when (key) {
+                 // ── Stack Routes ─────────────────────────────────────────
+                 is HomeRoute -> NavEntry(key) { HomeScreen() }
+-                is AlbumDetailRoute -> NavEntry(key) { AlbumPageOrOriginal(album = key.album) }
+-                is ArtistDetailRoute -> NavEntry(key) { ArtistPageOrOriginal(artist = key.artist) }
++                is AlbumDetailRoute -> NavEntry(key) { ContainerTarget("album:${key.album.id}") { AlbumPageOrOriginal(album = key.album) } }
++                is ArtistDetailRoute -> NavEntry(key) { ContainerTarget("artist:${key.artist.artistId}") { ArtistPageOrOriginal(artist = key.artist) } }
+                 is PlaylistDetailRoute -> NavEntry(key) { PlaylistDetailScreen(playlist = key.playlist) }
+                 is AllPlaylistsRoute -> NavEntry(key) { AllPlaylistsScreen() }
+                 is PlaylistCreatorRoute -> NavEntry(key) { PlaylistCreatorScreen() }
+diff --git a/app/src/main/res/values/strings_anim_container.xml b/app/src/main/res/values/strings_anim_container.xml
+index 84fed33..81eddc6 100644
+--- a/app/src/main/res/values/strings_anim_container.xml
++++ b/app/src/main/res/values/strings_anim_container.xml
+@@ -7,7 +7,6 @@
+   <string name="anim_container_fade_hint">Fade: 0.5 ends in the middle of the movement, 1.0 when the page lands, above 1.0 after it lands.</string>
+   <string name="anim_container_fade_open">Opening fade ends</string>
+   <string name="anim_container_fade_close">Closing fade ends</string>
+-  <string name="anim_container_card_corner">Card corner (dp)</string>
+   <string name="anim_container_screen_corner">Screen corner (dp)</string>
+   <string name="anim_container_home_scale">Home scale when open</string>
+   <string name="anim_container_home_dim">Home dim when open</string>
