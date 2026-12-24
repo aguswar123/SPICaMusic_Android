@@ -52,6 +52,7 @@ internal fun ArtistPageSongRow(
     textBelow: Boolean,
     onClick: () -> Unit,
     onMore: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     val highlight by animateColorAsState(
@@ -65,7 +66,7 @@ internal fun ArtistPageSongRow(
     val featured = remember(song.artist, artistName) { albumFeatureArtists(song.artist, artistName) }
     Row(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
                 .drawBehind { drawRect(highlight) }
                 // As on the album page: the line above the first song and under the last one is optional.
@@ -109,9 +110,9 @@ internal fun listeningText(millis: Long?): String {
 }
 
 /**
- * "Show all 35 songs" set into the divider under the last song, in the song artist's font. It is
- * centered on the place of that divider, so it adds hardly any space. The side lines follow the
- * Songs view divider settings.
+ * "Show all 35 songs" set into the divider under the last song, in the song artist's font. Its
+ * middle is exactly where that divider would be, whatever the song spacing is. The side lines
+ * follow the Songs view divider settings.
  */
 @Composable
 internal fun ArtistShowAllDivider(
@@ -120,18 +121,16 @@ internal fun ArtistShowAllDivider(
     onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    // How far the text moves up into the last row: never more than that row's own padding.
-    val lift = style.verticalPadding.coerceAtMost(12.dp)
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
-                    val height = 24.dp.roundToPx() - lift.roundToPx()
-                    // The tap area is taller than the space the item takes.
-                    layout(placeable.width, height) {
-                        placeable.place(0, 12.dp.roundToPx() - lift.roundToPx() - placeable.height / 2)
+                    // Only the half under the line takes space; the tap area reaches into both sides.
+                    layout(placeable.width, 12.dp.roundToPx()) {
+                        val halfLine = style.lineThickness.roundToPx() / 2
+                        placeable.place(0, -placeable.height / 2 - halfLine)
                     }
                 }.height(40.dp)
                 .clickable(onClick = onClick)

@@ -44,6 +44,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -169,6 +171,8 @@ private fun ArtistPageScreen(artist: Artist) {
     val songsStyle = rememberAlbumSongsStyle()
     val showListened = rememberShowListeningTime()
     val outerDividers = rememberArtistOuterDividers()
+    val titleSpacing = rememberArtistTitleSpacing()
+    var rowHeight by rememberSaveable { mutableIntStateOf(0) }
     val gridStyle = rememberMoreFromStyle()
     val listState = rememberLazyListState()
 
@@ -375,32 +379,63 @@ private fun ArtistPageScreen(artist: Artist) {
                         else -> TextAlign.Start
                     }
 
+                // Song rows and album grids carry empty space of their own. It is taken off the title's
+                // padding, so the gap above and under a title looks the same.
+                val rowInset =
+                if (rowHeight > 0 && songsStyle.albumSize > 0.dp) {
+                    with(density) { (rowHeight.toDp() - songsStyle.albumSize) / 2 }.coerceAtLeast(0.dp)
+                } else {
+                    songsStyle.verticalPadding
+                }
+                var spaceAbove = 0.dp
+
+                fun titleSpace(below: Dp) =
+                PaddingValues(
+                    top = (titleSpacing - spaceAbove).coerceAtLeast(0.dp),
+                    bottom = (titleSpacing - below).coerceAtLeast(0.dp),
+                )
+
                 fun songSection(
                     id: String,
                     title: String?,
                     list: List<Song>,
                     open: Boolean,
                     onToggle: () -> Unit,
-                ) = songList(
-                    id = id,
-                    title = title,
-                    titleAlign = titleAlign,
-                    songs = list,
-                    open = open,
-                    onToggle = onToggle,
-                    style = songsStyle,
-                    playingId = playingId,
-                    artistName = artist.name,
-                    // Nothing is shown until the times are loaded.
-                    listened = listened.takeIf { showListened },
-                    outerDividers = outerDividers,
-                    onClick = { viewModel.playSongInList(it, list) },
-                    onMore = { backStack.add(SongMenuRoute(it)) },
-                )
+                ) {
+                    songList(
+                        id = id,
+                        titlePadding = titleSpace(rowInset),
+                        onRowHeight = { rowHeight = it },
+                        title = title,
+                        titleAlign = titleAlign,
+                        songs = list,
+                        open = open,
+                        onToggle = onToggle,
+                        style = songsStyle,
+                        playingId = playingId,
+                        artistName = artist.name,
+                        // Nothing is shown until the times are loaded.
+                        listened = listened.takeIf { showListened },
+                        outerDividers = outerDividers,
+                        onClick = { viewModel.playSongInList(it, list) },
+                        onMore = { backStack.add(SongMenuRoute(it)) },
+                    )
+                    // Under a Show all line there is no extra space.
+                    if (list.isNotEmpty()) spaceAbove = if (list.size > SHORT_LIST) 0.dp else rowInset
+                }
+
+                fun gridSection(
+                    id: String,
+                    title: String,
+                    list: List<Album>,
+                ) {
+                    albumGrid(id, title, titleAlign, titleSpace(0.dp), list, gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+                    if (list.isNotEmpty()) spaceAbove = gridStyle.gapY
+                }
 
                 songSection("songs", null, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
-                albumGrid("albums", titleAlbums, titleAlign, albums.takeIf { ArtistSection.Albums in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
-                albumGrid("appears", titleAppears, titleAlign, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+                gridSection("albums", titleAlbums, albums.takeIf { ArtistSection.Albums in sections }.orEmpty())
+                gridSection("appears", titleAppears, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty())
                 songSection("composed", titleComposed, composed.takeIf { ArtistSection.Composed in sections }.orEmpty(), composedOpen) { composedOpen = !composedOpen }
                 songSection("written", titleWritten, written.takeIf { ArtistSection.Lyrics in sections }.orEmpty(), writtenOpen) { writtenOpen = !writtenOpen }
 
@@ -438,10 +473,11 @@ private fun ArtistInfoLine(
 private fun ArtistSectionTitle(
     text: String,
     align: TextAlign,
+    padding: PaddingValues,
 ) {
     Text(
         text = text,
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(padding),
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onBackground,
@@ -453,6 +489,8 @@ private fun ArtistSectionTitle(
  * Nothing when the list is empty. */
 private fun LazyListScope.songList(
     id: String,
+    titlePadding: PaddingValues,
+    onRowHeight: (Int) -> Unit,
     title: String?,
     titleAlign: TextAlign,
     songs: List<Song>,
@@ -468,7 +506,7 @@ private fun LazyListScope.songList(
 ) {
     if (songs.isEmpty()) return
     item(key = "${id}_title", contentType = "section_title") {
-        if (title == null) Spacer(Modifier.height(16.dp)) else ArtistSectionTitle(title, titleAlign)
+        if (title == null) Spacer(Modifier.height(16.dp)) else ArtistSectionTitle(title, titleAlign, titlePadding)
     }
     val shown = if (open) songs.size else minOf(songs.size, SHORT_LIST)
     val hasMore = songs.size > SHORT_LIST
@@ -494,6 +532,8 @@ private fun LazyListScope.songList(
             textBelow = hasMore,
             onClick = { onClick(song) },
             onMore = { onMore(song) },
+            // The last row can be shorter, so it is not the one measured.
+            modifier = if (index == shown - 1) Modifier else Modifier.onSizeChanged { onRowHeight(it.height) },
         )
     }
     if (hasMore) {
@@ -517,12 +557,13 @@ private fun LazyListScope.albumGrid(
     id: String,
     title: String,
     titleAlign: TextAlign,
+    titlePadding: PaddingValues,
     albums: List<Album>,
     style: AlbumsStyle,
     onAlbumClick: (Album) -> Unit,
 ) {
     if (albums.isEmpty()) return
-    item(key = "${id}_title", contentType = "section_title") { ArtistSectionTitle(title, titleAlign) }
+    item(key = "${id}_title", contentType = "section_title") { ArtistSectionTitle(title, titleAlign, titlePadding) }
     val rows = albums.chunked(GRID_COLUMNS)
     items(
         count = rows.size,

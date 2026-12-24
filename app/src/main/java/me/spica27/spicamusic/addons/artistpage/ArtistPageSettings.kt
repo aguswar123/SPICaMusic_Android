@@ -21,6 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Dp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material3.Slider
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
@@ -94,6 +99,18 @@ internal fun rememberArtistOuterDividers(): Boolean {
     return flow.collectWarm("artist_page_song_outer_lines", 0f).value >= 0.5f
 }
 
+private val TitleSpacingKey = stringPreferencesKey("artist_page_title_spacing")
+private const val TITLE_SPACING = 20f
+private const val TITLE_SPACING_MAX = 48f
+
+/** The space above and under the section titles. */
+@Composable
+internal fun rememberArtistTitleSpacing(): Dp {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(TitleSpacingKey, TITLE_SPACING) }
+    return flow.collectWarm("artist_page_title_spacing", TITLE_SPACING).value.dp
+}
+
 /** Header values of the artist page, as a full album page map so the shared parts can read it. */
 @Composable
 internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
@@ -142,6 +159,7 @@ fun ArtistPageSettingsScreen() {
     val sections = rememberArtistSections()
     val showListened = rememberShowListeningTime()
     val outerDividers = rememberArtistOuterDividers()
+    val titleSpacing = rememberArtistTitleSpacing()
     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
         item(key = "intro") {
             AboutSectionCard(
@@ -156,6 +174,7 @@ fun ArtistPageSettingsScreen() {
                             ArtistSection.entries.forEach { prefs.setFloat(it.key, 1f) }
                             prefs.setFloat(ListeningTimeKey, 0f)
                             prefs.setFloat(OuterDividersKey, 0f)
+                            prefs.setFloat(TitleSpacingKey, TITLE_SPACING)
                         }
                     },
                 ) {
@@ -216,6 +235,11 @@ fun ArtistPageSettingsScreen() {
                                 )
                             }
                         }
+                        if (group == AlbumPageGroup.MoreFrom) {
+                            TitleSpacingSlider(titleSpacing.value) { value ->
+                                scope.launch { prefs.setFloat(TitleSpacingKey, value) }
+                            }
+                        }
                     }
                 }
             }
@@ -236,5 +260,22 @@ private fun SongListSwitch(
     ) {
         Text(stringResource(label), modifier = Modifier.weight(1f).padding(end = 12.dp))
         Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+private fun TitleSpacingSlider(
+    saved: Float,
+    onSave: (Float) -> Unit,
+) {
+    var value by remember(saved) { mutableFloatStateOf(saved) }
+    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Text(stringResource(R.string.artist_page_title_spacing, value.roundToInt()))
+        Slider(
+            value = value,
+            onValueChange = { value = it.roundToInt().toFloat() },
+            onValueChangeFinished = { onSave(value) },
+            valueRange = 0f..TITLE_SPACING_MAX,
+        )
     }
 }
