@@ -1,0 +1,13 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+index ced1dbc..666a0d3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+@@ -56,6 +56,8 @@ internal fun rememberMoreFromStyle(): AlbumsStyle {
+             tint = albums?.tint ?: 0.25f,
+             line = albums?.line ?: 1.dp,
+             lineAlpha = albums?.lineAlpha ?: 0.35f,
++            titleFont = albums?.titleFont,
++            artistFont = albums?.artistFont,
+             recordBlurSpec = false,
+         )
+     }
