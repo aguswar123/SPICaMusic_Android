@@ -1,0 +1,172 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+index 19ad19b..26d836d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.WindowInsets
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.statusBars
+ import androidx.compose.foundation.layout.wrapContentHeight
+@@ -40,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+@@ -262,7 +264,6 @@ private fun ArtistPageScreen(artist: Artist) {
+         }
+     }
+ 
+-    val titleSongs = stringResource(R.string.artist_page_songs)
+     val titleAlbums = stringResource(R.string.artist_page_albums)
+     val titleAppears = stringResource(R.string.artist_page_appears_on)
+     val titleComposed = stringResource(R.string.artist_page_composed)
+@@ -365,15 +366,23 @@ private fun ArtistPageScreen(artist: Artist) {
+                 )
+             }
+ 
++            val titleAlign =
++                when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
++                    1 -> TextAlign.Center
++                    2 -> TextAlign.End
++                    else -> TextAlign.Start
++                }
++
+             fun songSection(
+                 id: String,
+-                title: String,
++                title: String?,
+                 list: List<Song>,
+                 open: Boolean,
+                 onToggle: () -> Unit,
+             ) = songList(
+                 id = id,
+                 title = title,
++                titleAlign = titleAlign,
+                 songs = list,
+                 open = open,
+                 onToggle = onToggle,
+@@ -383,9 +392,9 @@ private fun ArtistPageScreen(artist: Artist) {
+                 onMore = { backStack.add(SongMenuRoute(it)) },
+             )
+ 
+-            songSection("songs", titleSongs, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
+-            albumGrid("albums", titleAlbums, albums.takeIf { ArtistSection.Albums in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+-            albumGrid("appears", titleAppears, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
++            songSection("songs", null, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
++            albumGrid("albums", titleAlbums, titleAlign, albums.takeIf { ArtistSection.Albums in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
++            albumGrid("appears", titleAppears, titleAlign, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty(), gridStyle) { backStack.add(AlbumDetailRoute(it)) }
+             songSection("composed", titleComposed, composed.takeIf { ArtistSection.Composed in sections }.orEmpty(), composedOpen) { composedOpen = !composedOpen }
+             songSection("written", titleWritten, written.takeIf { ArtistSection.Lyrics in sections }.orEmpty(), writtenOpen) { writtenOpen = !writtenOpen }
+ 
+@@ -414,20 +423,26 @@ private fun ArtistInfoLine(
+ }
+ 
+ @Composable
+-private fun ArtistSectionTitle(text: String) {
++private fun ArtistSectionTitle(
++    text: String,
++    align: TextAlign,
++) {
+     Text(
+         text = text,
+         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp),
+         style = MaterialTheme.typography.titleMedium,
+         fontWeight = FontWeight.SemiBold,
+         color = MaterialTheme.colorScheme.onBackground,
++        textAlign = align,
+     )
+ }
+ 
+-/** A titled song list: 10 rows, and a More button for the rest. Nothing when the list is empty. */
++/** A song list: 10 rows, and a More button for the rest. Without a [title] it starts with a small gap.
++ * Nothing when the list is empty. */
+ private fun LazyListScope.songList(
+     id: String,
+-    title: String,
++    title: String?,
++    titleAlign: TextAlign,
+     songs: List<Song>,
+     open: Boolean,
+     onToggle: () -> Unit,
+@@ -437,7 +452,9 @@ private fun LazyListScope.songList(
+     onMore: (Song) -> Unit,
+ ) {
+     if (songs.isEmpty()) return
+-    item(key = "${id}_title", contentType = "section_title") { ArtistSectionTitle(title) }
++    item(key = "${id}_title", contentType = "section_title") {
++        if (title == null) Spacer(Modifier.height(16.dp)) else ArtistSectionTitle(title, titleAlign)
++    }
+     val shown = if (open) songs.size else minOf(songs.size, SHORT_LIST)
+     items(
+         count = shown,
+@@ -470,12 +487,13 @@ private fun LazyListScope.songList(
+ private fun LazyListScope.albumGrid(
+     id: String,
+     title: String,
++    titleAlign: TextAlign,
+     albums: List<Album>,
+     style: AlbumsStyle,
+     onAlbumClick: (Album) -> Unit,
+ ) {
+     if (albums.isEmpty()) return
+-    item(key = "${id}_title", contentType = "section_title") { ArtistSectionTitle(title) }
++    item(key = "${id}_title", contentType = "section_title") { ArtistSectionTitle(title, titleAlign) }
+     val rows = albums.chunked(GRID_COLUMNS)
+     items(
+         count = rows.size,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+index 9b3d13f..ab402f5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+@@ -36,11 +36,10 @@ import me.spica27.spicamusic.ui.navigation.ArtistPageViewRoute
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import org.koin.compose.koinInject
+ 
+-/** The album page options the artist page's header uses. The rest belong to album songs and More from. */
++/** The album page options the artist page uses. MoreAlign places its section titles. */
+ private val ArtistOpts: List<AlbumPageOpt> =
+     AlbumPageOpt.entries.filter { opt ->
+         opt.group != AlbumPageGroup.Songs &&
+-            opt.group != AlbumPageGroup.MoreFrom &&
+             opt != AlbumPageOpt.ArtistSize &&
+             opt != AlbumPageOpt.NameGap &&
+             opt != AlbumPageOpt.ShowArtist
+@@ -58,6 +57,7 @@ private val AlbumPageOpt.artistLabel: Int
+         when (this) {
+             AlbumPageOpt.NameSize -> R.string.artist_page_name_size
+             AlbumPageOpt.TextAlign -> R.string.artist_page_name_position
++            AlbumPageOpt.MoreAlign -> R.string.artist_page_title_position
+             else -> label
+         }
+ 
+@@ -162,7 +162,12 @@ fun ArtistPageSettingsScreen() {
+             val opts = ArtistOpts.filter { it.group == group }
+             if (opts.isEmpty()) return@forEach
+             item(key = group.name) {
+-                val title = if (group == AlbumPageGroup.Title) R.string.artist_page_group_title else group.title
++                val title =
++                    when (group) {
++                        AlbumPageGroup.Title -> R.string.artist_page_group_title
++                        AlbumPageGroup.MoreFrom -> R.string.artist_page_group_section_titles
++                        else -> group.title
++                    }
+                 AboutSectionCard(title = stringResource(title)) {
+                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                         opts.forEach { opt ->
+diff --git a/app/src/main/res/values/strings_artist_page.xml b/app/src/main/res/values/strings_artist_page.xml
+index 3100493..3a83919 100644
+--- a/app/src/main/res/values/strings_artist_page.xml
++++ b/app/src/main/res/values/strings_artist_page.xml
+@@ -33,4 +33,6 @@
+   <string name="artist_page_group_title">Artist name</string>
+   <string name="artist_page_name_size">Artist name size</string>
+   <string name="artist_page_name_position">Name position</string>
++  <string name="artist_page_group_section_titles">Section titles</string>
++  <string name="artist_page_title_position">Albums, Appears on, Composed and Lyrics by position</string>
+ </resources>
