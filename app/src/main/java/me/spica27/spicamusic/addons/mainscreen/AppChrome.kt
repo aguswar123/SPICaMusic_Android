@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.mainscreen
 
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopTitle
+import me.spica27.spicamusic.addons.artistpage.artistTopBarKey
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
 import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
 import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
@@ -210,7 +211,10 @@ fun AddonAppChrome(
                     LocalAppTopBarHost provides topBarHost,
                 ) { content() }
             }
-            val albumId = (route as? AlbumDetailRoute)?.album?.id?.takeIf { shown }
+            // Album and artist pages share the album page's own top bar.
+            val albumId =
+                ((route as? AlbumDetailRoute)?.album?.id ?: (route as? ArtistDetailRoute)?.artist?.artistId?.let(::artistTopBarKey))
+                    ?.takeIf { shown }
             if (active) AppBars(chrome, topBarHost, backdrop, hazeBars, shown, topShown, albumId)
         }
         if (active) {

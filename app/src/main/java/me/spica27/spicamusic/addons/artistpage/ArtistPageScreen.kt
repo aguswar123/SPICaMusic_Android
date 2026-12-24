@@ -1,38 +1,29 @@
 package me.spica27.spicamusic.addons.artistpage
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.rememberOverscrollEffect
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -40,23 +31,52 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import kotlin.math.roundToInt
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.albumpage.AlbumBubblePos
+import me.spica27.spicamusic.addons.albumpage.AlbumCoverArt
+import me.spica27.spicamusic.addons.albumpage.AlbumPageBubbles
+import me.spica27.spicamusic.addons.albumpage.AlbumPageButtonsRow
+import me.spica27.spicamusic.addons.albumpage.AlbumPageHead
+import me.spica27.spicamusic.addons.albumpage.AlbumPageInfoText
+import me.spica27.spicamusic.addons.albumpage.AlbumPageInstantCover
+import me.spica27.spicamusic.addons.albumpage.AlbumPageOpt
+import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBarLink
+import me.spica27.spicamusic.addons.albumpage.AlbumTitleBar
+import me.spica27.spicamusic.addons.albumpage.AlbumTitleBlock
+import me.spica27.spicamusic.addons.albumpage.AlbumTitleDock
+import me.spica27.spicamusic.addons.albumpage.AlbumTitleLook
+import me.spica27.spicamusic.addons.albumpage.AlbumTitleMeasure
+import me.spica27.spicamusic.addons.albumpage.COVER_RATIO
+import me.spica27.spicamusic.addons.albumpage.albumTopBarProgress
+import me.spica27.spicamusic.addons.albumpage.bubblePosOf
+import me.spica27.spicamusic.addons.albumpage.isGlassBubbles
+import me.spica27.spicamusic.addons.albumpage.isGlassButtons
+import me.spica27.spicamusic.addons.albumpage.rememberAlbumCoverBlur
+import me.spica27.spicamusic.addons.albumpage.rememberAlbumCoverMotion
 import me.spica27.spicamusic.addons.albumpage.rememberMoreFromStyle
+import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeAlbumTitle
+import me.spica27.spicamusic.addons.fonts.FontRole
+import me.spica27.spicamusic.addons.fonts.LocalFontRoles
 import me.spica27.spicamusic.addons.library.AlbumsStyle
 import me.spica27.spicamusic.addons.library.AlbumsStyledCard
 import me.spica27.spicamusic.addons.library.SongsStyle
 import me.spica27.spicamusic.addons.library.rememberSongsStyle
 import me.spica27.spicamusic.addons.mainscreen.AddonBarSpace
-import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Album
@@ -71,15 +91,22 @@ import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.SongMenuRoute
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.theme.LayoutTokens
-import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.displayName
+import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
-import kotlin.math.roundToInt
 
 private const val SHORT_LIST = 10
 private const val GRID_COLUMNS = 3
+private const val MAX_SUMMED_ITEMS = 40
+
+/** Key of an artist page in the album page top bar. Far below any album id. */
+internal fun artistTopBarKey(artistId: Long): Long = Long.MIN_VALUE + artistId
+
+/** The album page's default look, with the genre bubbles above the buttons. */
+private val ArtistHeadValues: Map<AlbumPageOpt, Float> =
+    AlbumPageOpt.entries.associateWith { it.default } + (AlbumPageOpt.BubblePos to 1f)
 
 /** Last loaded play counts, so coming back to the page shows the same order at once. */
 private var lastPlayCounts: Map<Long, Long>? = null
@@ -147,8 +174,96 @@ private fun ArtistPageScreen(artist: Artist) {
     val songsStyle = rememberSongsStyle()
     val gridStyle = rememberMoreFromStyle()
     val listState = rememberLazyListState()
-    val barTop = rememberAddonSubBarTop()
-    val statusBar = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+
+    // Header: the album page's parts with its default look.
+    val v = ArtistHeadValues
+    val artistName = artist.displayName()
+    val coverArtwork = remember(artist) { artist.artwork() }
+    val glassBackdrop = if (isGlassBubbles(v) || isGlassButtons(v)) rememberLayerBackdrop() else null
+    val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
+    val coverBlur = rememberAlbumCoverBlur(v)
+    val coverMotion = rememberAlbumCoverMotion(v)
+    val bubblePos = bubblePosOf(v)
+    val headSongs = content?.songs.orEmpty().ifEmpty { playList }
+    val barKey = artistTopBarKey(artist.artistId)
+
+    // How far the page has scrolled, from the measured heights of the items above the first one.
+    var headHeight by rememberSaveable { mutableIntStateOf(0) }
+    val itemSizes = remember { HashMap<Int, Int>() }
+    val scrolled =
+        remember(listState, itemSizes) {
+            {
+                val first = listState.firstVisibleItemIndex
+                listState.layoutInfo.visibleItemsInfo.forEach { itemSizes[it.index] = it.size }
+                var sum = listState.firstVisibleItemScrollOffset.toFloat()
+                if (first > 0) {
+                    // Far down only "past the cover" matters, so the sum is kept short.
+                    sum += headHeight
+                    for (index in 1 until minOf(first, MAX_SUMMED_ITEMS)) sum += itemSizes[index] ?: 0
+                }
+                sum
+            }
+        }
+
+    var pageWidth by rememberSaveable { mutableIntStateOf(0) }
+    var restX by rememberSaveable { mutableIntStateOf(0) }
+    var restY by rememberSaveable { mutableIntStateOf(0) }
+    var restWidth by rememberSaveable { mutableIntStateOf(0) }
+    val titleMeasure = remember { AlbumTitleMeasure() }
+    val headCoordinates = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val density = LocalDensity.current
+    val statusBar = WindowInsets.statusBars.getTop(density)
+    val nameSize = v.getValue(AlbumPageOpt.NameSize)
+    val titleFont = LocalFontRoles.current?.get(FontRole.AlbumTitle)
+    val textStyle = LocalTextStyle.current
+    val titleDodge = rememberColorDodgeAlbumTitle()
+    val look =
+        AlbumTitleLook(
+            title = artistName,
+            artist = null,
+            titleSize = nameSize * (titleFont?.scale ?: 1f),
+            artistSize = v.getValue(AlbumPageOpt.ArtistSize),
+            gap = v.getValue(AlbumPageOpt.NameGap),
+            place = v.getValue(AlbumPageOpt.TextAlign).roundToInt().coerceIn(0, 2),
+            style = textStyle,
+            titleStyle =
+                if (titleFont == null) {
+                    textStyle
+                } else {
+                    textStyle.copy(
+                        fontFamily = titleFont.family,
+                        fontSynthesis = titleFont.synthesis,
+                        letterSpacing = if (titleFont.script) 0.sp else textStyle.letterSpacing,
+                    )
+                },
+            titleWeight = titleFont?.weight ?: FontWeight.Bold,
+            dodge = titleDodge,
+        )
+    val titleBar =
+        with(density) {
+            AlbumTitleBar(
+                width = pageWidth.toFloat(),
+                statusBar = statusBar.toFloat(),
+                height = v.getValue(AlbumPageOpt.TopBarHeight).dp.toPx(),
+                offset = v.getValue(AlbumPageOpt.TopBarOffset).dp.toPx(),
+                left = v.getValue(AlbumPageOpt.TopBarLeft).dp.toPx(),
+                right = v.getValue(AlbumPageOpt.TopBarRight).dp.toPx(),
+                scale = v.getValue(AlbumPageOpt.TopBarTextSize) / nameSize,
+                resizeFrom = v.getValue(AlbumPageOpt.TopBarResizeFrom) / 100f,
+                margin = 24.dp.toPx(),
+                guide = v.getValue(AlbumPageOpt.TopBarGuide) >= 0.5f,
+            )
+        }
+    val dock =
+        remember(look, titleBar, titleMeasure, scrolled) {
+            AlbumTitleDock(look, titleBar, titleMeasure, { restX }, { restY }, { restWidth }, scrolled)
+        }
+    val topBarOn = v.getValue(AlbumPageOpt.TopBarOn) >= 0.5f
+    if (topBarOn) {
+        AlbumPageTopBarLink(barKey, v.getValue(AlbumPageOpt.TopBarHeight), dock) {
+            albumTopBarProgress(scrolled(), pageWidth * COVER_RATIO)
+        }
+    }
 
     val titleSongs = stringResource(R.string.artist_page_songs)
     val titleAlbums = stringResource(R.string.artist_page_albums)
@@ -156,28 +271,99 @@ private fun ArtistPageScreen(artist: Artist) {
     val titleComposed = stringResource(R.string.artist_page_composed)
     val titleWritten = stringResource(R.string.artist_page_lyrics_by)
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { pageWidth = it.width }
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        // The cover and its blur, behind the list. Glass bubbles and buttons look through this layer.
+        val pageColor = MaterialTheme.colorScheme.background
+        Box(
+            Modifier
+                .matchParentSize()
+                .then(
+                    if (glassBackdrop != null) {
+                        Modifier.layerBackdrop(glassBackdrop).background(pageColor)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
+                    AlbumPageInstantCover(coverArtwork)
+                }
+            }
+        }
+        val overscroll =
+            if (titleDodge != null) rememberIOSOverScrollEffect(Orientation.Vertical) else rememberOverscrollEffect()
         LazyColumn(
             state = listState,
+            overscrollEffect = overscroll,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = statusBar + (barTop ?: 48.dp)),
         ) {
             item(key = "head", contentType = "head") {
-                ArtistPageHead(
-                    artist = artist,
-                    albumCount = albums.size,
-                    songs = content?.songs.orEmpty(),
-                    playing = fromArtist && isPlaying,
-                    enabled = playList.isNotEmpty(),
-                    onPlay = {
-                        if (fromArtist) {
-                            viewModel.togglePlayPause()
-                        } else {
-                            playerViewModel.updatePlaylistWithSongs(playList, autoStart = true)
-                        }
+                AlbumPageHead(
+                    modifier =
+                        Modifier
+                            .onSizeChanged { headHeight = it.height }
+                            .onPlaced { headCoordinates[0] = it },
+                    titleOffset = v.getValue(AlbumPageOpt.TitleY).dp,
+                    showOnCover = bubblePos == AlbumBubblePos.OnCover,
+                    onCover = {
+                        AlbumPageBubbles(songs = headSongs, values = v, onCover = true, backdrop = bubbleBackdrop)
                     },
-                    onShuffle = {
-                        playerViewModel.updatePlaylistWithSongs(playList.shuffled(), autoStart = true)
+                    header = {
+                        Column(Modifier.fillMaxWidth()) {
+                            AlbumTitleBlock(
+                                look,
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 20.dp, end = 20.dp, top = 18.dp)
+                                    .onPlaced { title ->
+                                        headCoordinates[0]?.takeIf { it.isAttached }?.let { head ->
+                                            val at = head.localPositionOf(title, Offset.Zero)
+                                            restX = at.x.roundToInt()
+                                            restY = at.y.roundToInt()
+                                            restWidth = title.size.width
+                                        }
+                                    }.graphicsLayer { alpha = if (topBarOn && dock.inBar()) 0f else 1f },
+                            )
+                            if (bubblePos == AlbumBubblePos.AboveButtons) {
+                                AlbumPageBubbles(
+                                    songs = headSongs,
+                                    values = v,
+                                    onCover = false,
+                                    backdrop = bubbleBackdrop,
+                                    modifier = Modifier.padding(top = 14.dp),
+                                )
+                            }
+                            AlbumPageButtonsRow(
+                                songs = playList,
+                                fromThisPage = fromArtist,
+                                onPlayClick = {
+                                    if (fromArtist) {
+                                        viewModel.togglePlayPause()
+                                    } else if (playList.isNotEmpty()) {
+                                        playerViewModel.updatePlaylistWithSongs(playList, autoStart = true)
+                                    }
+                                },
+                                values = v,
+                                modifier = Modifier.padding(top = 16.dp),
+                                backdrop = glassBackdrop.takeIf { isGlassButtons(v) },
+                            )
+                            ArtistInfoLine(albums.size, content?.songs.orEmpty(), v)
+                            if (bubblePos == AlbumBubblePos.BelowButtons) {
+                                AlbumPageBubbles(
+                                    songs = headSongs,
+                                    values = v,
+                                    onCover = false,
+                                    backdrop = bubbleBackdrop,
+                                    modifier = Modifier.padding(top = 14.dp),
+                                )
+                            }
+                        }
                     },
                 )
             }
@@ -208,93 +394,25 @@ private fun ArtistPageScreen(artist: Artist) {
 
             item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
         }
-
-        // Without the app top bar the page needs its own way back.
-        if (barTop == null) {
-            IconButton(
-                onClick = { backStack.removeLastOrNull() },
-                modifier = Modifier.padding(start = 4.dp, top = statusBar),
-            ) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.artist_page_back),
-                )
-            }
-        }
     }
 }
 
+/** "5 Albums · 33 Songs · 130 Minutes", in the album page's info line style. */
 @Composable
-private fun ArtistPageHead(
-    artist: Artist,
+private fun ArtistInfoLine(
     albumCount: Int,
     songs: List<Song>,
-    playing: Boolean,
-    enabled: Boolean,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
+    values: Map<AlbumPageOpt, Float>,
 ) {
     val resources = LocalContext.current.resources
     val minutes = (songs.sumOf { it.duration } / 60_000.0).roundToInt().coerceAtLeast(if (songs.isEmpty()) 0 else 1)
-    val info =
+    val line =
         listOfNotNull(
             albumCount.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.artist_page_album_count, it, it) },
             songs.size.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.artist_page_song_count, it, it) },
             minutes.takeIf { it > 0 }?.let { resources.getQuantityString(R.plurals.artist_page_minute_count, it, it) },
         ).joinToString(" · ")
-
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        AudioCover(
-            artwork = remember(artist) { artist.artwork() },
-            modifier = Modifier.width(240.dp).aspectRatio(1f).clip(RoundedCornerShape(24.dp)),
-        )
-        Text(
-            text = artist.displayName(),
-            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp),
-            fontSize = 26.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Button(
-                onClick = onPlay,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
-                contentPadding = PaddingValues(vertical = 14.dp),
-            ) {
-                Icon(if (playing) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(if (playing) R.string.artist_page_pause else R.string.artist_page_play))
-            }
-            FilledTonalButton(
-                onClick = onShuffle,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-                shape = RoundedCornerShape(16.dp),
-                contentPadding = PaddingValues(vertical = 14.dp),
-            ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.artist_page_shuffle))
-            }
-        }
-        Text(
-            text = info,
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 0.5.sp,
-            color = MaterialTheme.colorScheme.onBackground,
-            textAlign = TextAlign.Center,
-        )
-    }
+    AlbumPageInfoText(line, values)
 }
 
 @Composable

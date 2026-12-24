@@ -75,7 +75,7 @@ private val BUTTONS_TOP_PADDING = 16.dp
  * The "On cover" bubbles (if any) sit 10dp above the title block.
  */
 @Composable
-private fun AlbumPageHead(
+internal fun AlbumPageHead(
     titleOffset: Dp,
     modifier: Modifier = Modifier,
     showOnCover: Boolean,

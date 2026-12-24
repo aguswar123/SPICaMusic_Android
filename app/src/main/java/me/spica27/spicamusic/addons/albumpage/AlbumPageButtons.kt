@@ -53,12 +53,34 @@ internal fun AlbumPageButtons(
 ) {
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
-    val isPlaying by playerViewModel.isPlaying.collectAsStateWithLifecycle()
     val playingId = currentMediaItem?.mediaId
     val fromThisAlbum =
         remember(playingId, songs) {
             playingId != null && songs.any { it.mediaStoreId.toString() == playingId }
         }
+
+    AlbumPageButtonsRow(
+        songs = songs,
+        fromThisPage = fromThisAlbum,
+        onPlayClick = { if (fromThisAlbum) viewModel.togglePlayPause() else viewModel.playAll() },
+        values = values,
+        modifier = modifier,
+        backdrop = backdrop,
+    )
+}
+
+/** The two buttons themselves, also used by the artist page. */
+@Composable
+internal fun AlbumPageButtonsRow(
+    songs: List<Song>,
+    fromThisPage: Boolean,
+    onPlayClick: () -> Unit,
+    values: Map<AlbumPageOpt, Float>,
+    modifier: Modifier = Modifier,
+    backdrop: Backdrop? = null,
+) {
+    val playerViewModel = LocalPlayerViewModel.current
+    val isPlaying by playerViewModel.isPlaying.collectAsStateWithLifecycle()
 
     val playWeight = values.getValue(AlbumPageOpt.PlayWeight).coerceAtLeast(0.1f)
     val height = values.getValue(AlbumPageOpt.ButtonHeight)
@@ -76,14 +98,14 @@ internal fun AlbumPageButtons(
     ) {
         AlbumPageButton(
             text = stringResource(R.string.album_page_play),
-            icon = if (isPlaying && fromThisAlbum) Icons.Default.Pause else Icons.Default.PlayArrow,
+            icon = if (isPlaying && fromThisPage) Icons.Default.Pause else Icons.Default.PlayArrow,
             primary = true,
             height = height,
             iconSize = iconSize,
             shape = shape,
             backdrop = backdrop,
             glass = glass,
-            onClick = { if (fromThisAlbum) viewModel.togglePlayPause() else viewModel.playAll() },
+            onClick = onPlayClick,
             modifier = Modifier.weight(playWeight),
         )
         AlbumPageButton(

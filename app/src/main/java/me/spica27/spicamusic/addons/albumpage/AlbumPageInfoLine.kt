@@ -61,6 +61,16 @@ internal fun AlbumPageInfoLine(
             album.year.takeIf { it > 0 }?.toString(),
         ).joinToString(" · ")
 
+    AlbumPageInfoText(line, values)
+}
+
+/** The styled info line itself, also used by the artist page. */
+@Composable
+internal fun AlbumPageInfoText(
+    line: String,
+    values: Map<AlbumPageOpt, Float>,
+) {
+    fun v(opt: AlbumPageOpt) = values.getValue(opt)
     val font = LocalFontRoles.current?.get(FontRole.AlbumInfo)
     val base = LocalTextStyle.current
 
