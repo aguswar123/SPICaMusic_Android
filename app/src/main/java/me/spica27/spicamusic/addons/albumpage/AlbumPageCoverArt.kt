@@ -68,15 +68,28 @@ internal const val COVER_RATIO = 7f / 6f
 // With a clear fade, the cover starts to disappear at this share of its height.
 private const val CLEAR_FROM = 0.5f
 
-/** Makes the bottom of the cover (and its blur) transparent. Needs an offscreen layer. */
+// Eased, so neither the start nor the end of the fade can be seen as a line.
+private val ClearStops =
+    arrayOf(
+        0f to Color.Black,
+        0.25f to Color.Black.copy(alpha = 0.84f),
+        0.5f to Color.Black.copy(alpha = 0.5f),
+        0.75f to Color.Black.copy(alpha = 0.16f),
+        1f to Color.Transparent,
+    )
+
+/**
+ * Fades the cover to fully transparent at its bottom edge. The part of the blur below the cover
+ * is hidden, as it is mixed with the page color. Needs an offscreen layer.
+ */
 private fun DrawScope.drawClearFade() {
+    val coverHeight = (size.width * COVER_RATIO).roundToInt().toFloat()
     drawRect(
         brush =
             Brush.verticalGradient(
-                0f to Color.Black,
-                1f to Color.Transparent,
-                startY = size.width * COVER_RATIO * CLEAR_FROM,
-                endY = size.height,
+                colorStops = *ClearStops,
+                startY = coverHeight * CLEAR_FROM,
+                endY = coverHeight,
             ),
         blendMode = BlendMode.DstIn,
     )
@@ -108,6 +121,8 @@ internal fun AlbumCoverArt(
     cover: @Composable () -> Unit,
 ) {
     val background = MaterialTheme.colorScheme.background
+    // A clear fade shows the gradient, so the blur must not tint the cover with the page color.
+    val bandBlur = if (clearFade) blur?.copy(tint = 0f) else blur
     // Outer layer: parallax, the bottom fade, and the clip that keeps the zoom inside the picture's own area.
     val moving =
         if (motion == null) {
@@ -189,9 +204,9 @@ internal fun AlbumCoverArt(
         modifier = moving,
         content = {
             Box(Modifier.layoutId("cover").then(if (live != null) Modifier.hazeSource(live) else Modifier)) { cover() }
-            if (blur != null) {
+            if (bandBlur != null) {
                 Box(Modifier.layoutId("blur")) {
-                    if (live != null) LiveCoverBlur(live, blur) else AlbumCoverBlurBand(artwork, blur)
+                    if (live != null) LiveCoverBlur(live, bandBlur) else AlbumCoverBlurBand(artwork, bandBlur)
                 }
             }
         },

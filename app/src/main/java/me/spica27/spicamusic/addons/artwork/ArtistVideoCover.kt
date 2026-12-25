@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.artwork
 
+import me.spica27.spicamusic.addons.colorfulx.isColorfulXArtist
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -63,14 +64,17 @@ internal fun ArtistVideoCover(
             modifier = Modifier.matchParentSize(),
         )
         // A soft bottom edge, so the live blur has no hard line where the video ends.
-        val page = MaterialTheme.colorScheme.background
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .fillMaxHeight(0.14f)
-                .background(Brush.verticalGradient(listOf(Color.Transparent, page))),
-        )
+        // Not with ColorfulX: there the whole cover fades out, and this would leave a dark strip.
+        if (!isColorfulXArtist()) {
+            val page = MaterialTheme.colorScheme.background
+            Box(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.14f)
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, page))),
+            )
+        }
     }
 }
 
