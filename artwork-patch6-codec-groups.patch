@@ -1,0 +1,60 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
+index c472a05..ad29405 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
+@@ -115,11 +115,6 @@ private fun ArtworkSheet(
+             verticalArrangement = Arrangement.spacedBy(10.dp),
+         ) {
+             Text(stringResource(R.string.artwork_for, artist.name), style = MaterialTheme.typography.titleMedium)
+-            Text(
+-                ArtworkFolder.label ?: stringResource(R.string.artwork_folder_none),
+-                style = MaterialTheme.typography.bodySmall,
+-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+-            )
+             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                 listOf(R.string.artwork_tab_photo, R.string.artwork_tab_video, R.string.artwork_tab_logo).forEachIndexed { index, title ->
+                     FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(stringResource(title)) })
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
+index 2b7b974..74a56e5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
+@@ -58,6 +58,7 @@ internal fun ArtworkVideoTab(
+     val context = LocalContext.current.applicationContext
+     val scope = rememberCoroutineScope()
+     var attempt by remember { mutableIntStateOf(0) }
++    var chosenCodec by remember { mutableStateOf<String?>(null) }
+     var selected by remember { mutableStateOf<MotionVariant?>(null) }
+     var files by remember { mutableStateOf<MotionFiles?>(null) }
+     var own by remember { mutableStateOf<Uri?>(null) }
+@@ -117,7 +118,21 @@ internal fun ArtworkVideoTab(
+     if (preview != null) {
+         LoopingVideo(preview, playing = true, modifier = Modifier.size(220.dp).clip(RoundedCornerShape(16.dp)))
+     }
+-    search.variants.forEach { variant ->
++    // One codec at a time. H.264 comes first as every phone plays it.
++    val codecs = search.variants.map { it.codec }.distinct().sortedBy { it != "H.264" }
++    val codec = chosenCodec?.takeIf { it in codecs } ?: codecs.firstOrNull()
++    if (codecs.isNotEmpty()) {
++        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++            codecs.forEach { option ->
++                FilterChip(
++                    selected = option == codec,
++                    onClick = { chosenCodec = option },
++                    label = { Text("$option (${search.variants.count { it.codec == option }})") },
++                )
++            }
++        }
++    }
++    search.variants.filter { it.codec == codec }.forEach { variant ->
+         key(variant) {
+             val unknown = stringResource(R.string.artwork_size_unknown)
+             val size by produceState("…", variant) {
+@@ -141,7 +156,7 @@ internal fun ArtworkVideoTab(
+                 },
+                 label = {
+                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+-                        Text("${variant.width} × ${variant.height} · ${variant.codec} · ${variant.shape}")
++                        Text("${variant.width} × ${variant.height} · ${variant.shape}")
+                         Text(size)
+                     }
+                 },
