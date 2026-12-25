@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.addons.artistpage
 
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
+import me.spica27.spicamusic.addons.artwork.ArtistArtworkHost
 import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
 import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
 import androidx.compose.foundation.background
@@ -111,6 +112,7 @@ private const val MAX_SUMMED_ITEMS = 40
 @Composable
 fun ArtistPageOrOriginal(artist: Artist) {
     if (rememberMainScreenUiActive() == true) ArtistPageScreen(artist) else ArtistDetailScreen(artist)
+    ArtistArtworkHost(artist)
 }
 
 /**
@@ -177,7 +179,7 @@ private fun ArtistPageScreen(artist: Artist) {
     val v = rememberArtistPageValues()
     val sections = rememberArtistSections()
     val artistName = artist.displayName()
-    val coverArtwork = remember(artist) { artist.artwork() }
+    val coverArtwork = artist.artwork()
     val glassBackdrop = if (isGlassBubbles(v) || isGlassButtons(v)) rememberLayerBackdrop() else null
     val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
     val coverBlur = rememberAlbumCoverBlur(v)

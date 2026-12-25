@@ -1,0 +1,152 @@
+package me.spica27.spicamusic.addons.artwork
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.spica27.spicamusic.addons.core.AddonManager
+import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
+import me.spica27.spicamusic.addons.thumbnails.ThumbStore
+import me.spica27.spicamusic.artwork.MusicArtwork
+import me.spica27.spicamusic.common.entity.Artist
+import me.spica27.spicamusic.core.preferences.AddonPreferences
+import me.spica27.spicamusic.core.preferences.PreferencesManager
+import org.koin.core.context.GlobalContext
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+
+// Far above every MediaStore id, so a custom picture never shares saved thumbnails with a song.
+private const val CUSTOM_ID_BASE = 1L shl 52
+private const val MAX_BYTES = 30 * 1024 * 1024
+private const val MAX_SIDE = 3000
+
+/**
+ * The pictures the user chose for artists. The app keeps its own display copy (so it still works
+ * when the save folder is moved); the original file is also written to the user's folder.
+ */
+internal object ArtistArtworkStore {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val keys = ConcurrentHashMap<String, String>()
+    private lateinit var app: Context
+
+    /** Master AND add-on switch. */
+    var active by mutableStateOf(false)
+        private set
+
+    /** Key of artist -> time the picture was set. */
+    private var saved by mutableStateOf(emptyMap<String, Long>())
+
+    private fun dir() = File(app.filesDir, "artist_art")
+
+    private fun key(name: String): String =
+        keys.getOrPut(name) {
+            MessageDigest.getInstance("SHA-1").digest(name.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+
+    /** Started once from App.onCreate (after Koin). */
+    fun start(context: Context) {
+        app = context.applicationContext
+        ArtworkFolder.load(app)
+        saved =
+            dir()
+                .listFiles()
+                .orEmpty()
+                .filter { !it.name.endsWith(".tmp") }
+                .associate { it.name to it.lastModified() }
+        scope.launch {
+            val manager = AddonManager(AddonPreferences(GlobalContext.get().get<PreferencesManager>()))
+            manager.isActive(ArtworkAddon).collect { active = it }
+        }
+    }
+
+    /** null = use the original picture. Reading this in a composable updates it on changes. */
+    fun override(artist: Artist): MusicArtwork? {
+        if (!active || saved.isEmpty()) return null
+        val key = key(artist.name)
+        val time = saved[key] ?: return null
+        return MusicArtwork(
+            mediaStoreId = CUSTOM_ID_BASE + key.take(10).toLong(16),
+            path = File(dir(), key).path,
+            size = time,
+        )
+    }
+
+    fun has(artist: Artist): Boolean = key(artist.name) in saved
+
+    fun isCustom(artwork: MusicArtwork): Boolean = artwork.mediaStoreId >= CUSTOM_ID_BASE
+
+    fun bytes(artwork: MusicArtwork): ByteArray? = runCatching { File(artwork.path).readBytes() }.getOrNull()
+
+    /** Saves [source] to the user's folder and makes it the picture and thumbnail of [artist]. */
+    suspend fun apply(
+        artist: Artist,
+        source: Uri,
+    ) = withContext(Dispatchers.IO) {
+        val resolver = app.contentResolver
+        val original = resolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) } ?: throw IOException("Cannot read")
+        val mime = resolver.getType(source).orEmpty()
+        val extension =
+            when (mime) {
+                "image/png" -> "png"
+                "image/webp" -> "webp"
+                "image/jpeg" -> "jpg"
+                else -> throw IOException("Use a JPG, PNG or WebP picture")
+            }
+        // ImageDecoder also turns camera photos the right way up.
+        val bitmap =
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, source)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val side = maxOf(info.size.width, info.size.height)
+                if (side > MAX_SIDE) {
+                    decoder.setTargetSize(
+                        maxOf(1, info.size.width * MAX_SIDE / side),
+                        maxOf(1, info.size.height * MAX_SIDE / side),
+                    )
+                }
+            }
+        ArtworkFolder.savePhoto(app, artist.name, extension, mime, original)
+        val key = key(artist.name)
+        dir().mkdirs()
+        val target = File(dir(), key)
+        val temp = File(dir(), "$key.tmp")
+        temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        if (!temp.renameTo(target)) throw IOException("Cannot save")
+        saved = saved + (key to target.lastModified())
+        override(artist)?.let { art ->
+            val px = ThumbRuntime.px(ThumbGroup.Artist)
+            bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
+        }
+        ThumbRuntime.bump()
+    }
+
+    /** Back to the original picture. The file in the user's folder stays. */
+    fun restore(artist: Artist) {
+        val key = key(artist.name)
+        File(dir(), key).delete()
+        saved = saved - key
+        ThumbRuntime.bump()
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val read = read(buffer)
+            if (read < 0) return out.toByteArray()
+            if (out.size() + read > limit) throw IOException("Picture is larger than 30 MB")
+            out.write(buffer, 0, read)
+        }
+    }
+}

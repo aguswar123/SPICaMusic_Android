@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
+import me.spica27.spicamusic.addons.artwork.ArtworkUi
+import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
 import me.spica27.spicamusic.ui.navigation.PlaylistDetailRoute
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.addons.core.collectWarm
@@ -177,10 +180,13 @@ private fun AddonBottomBar() {
     val playlistMenu = chrome?.playlistMenu
     val showPlaylistMenu = playlistMenu != null && backStack.lastScreenOrNull() is PlaylistDetailRoute
     val playlistLabel = stringResource(R.string.addon_bbar_playlist_options)
+    val artworkLabel = stringResource(R.string.artwork_title)
+    val showArtworkMenu = ArtistArtworkStore.active && backStack.lastScreenOrNull() is ArtistDetailRoute
     val dotsItems =
-        remember(settingsLabel, playlistLabel, showPlaylistMenu) {
+        remember(settingsLabel, playlistLabel, showPlaylistMenu, showArtworkMenu) {
             listOfNotNull(
                 if (showPlaylistMenu) BarMenuItem(id = "playlist", title = playlistLabel) else null,
+                if (showArtworkMenu) BarMenuItem(id = "artwork", title = artworkLabel) else null,
                 BarMenuItem(id = "settings", title = settingsLabel),
             )
         }
@@ -233,6 +239,7 @@ private fun AddonBottomBar() {
                     when (it) {
                         "settings" -> if (backStack.lastScreenOrNull() !is SettingsRoute) backStack.add(SettingsRoute)
                         "playlist" -> chrome?.playlistMenu?.invoke()
+                        "artwork" -> ArtworkUi.open = true
                     }
                 },
                 onClick = null,

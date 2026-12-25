@@ -16,6 +16,7 @@ import com.skydoves.landscapist.core.network.ImageFetcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
@@ -54,6 +55,10 @@ class MusicArtworkFetcher(
         if (synchronized(misses) { misses.containsKey(key) }) {
             return FetchResult.Error(NoArtworkException(key))
         }
+        if (ArtistArtworkStore.isCustom(artwork)) {
+            val data = loadArtworkBytes(artwork) ?: return FetchResult.Error(NoArtworkException(key))
+            return FetchResult.Success(data = data, mimeType = null, dataSource = DataSource.LOCAL)
+        }
         return withContext(Dispatchers.IO) {
             val resolved = if (artwork.path.isBlank()) resolveSongFile(artwork) else artwork
             ensureActive()
@@ -79,6 +84,7 @@ class MusicArtworkFetcher(
     /** Raw cover bytes through the same fallback chain as [fetch] (Thumbnails add-on). null = no artwork. */
     suspend fun loadArtworkBytes(artwork: MusicArtwork): ByteArray? =
         withContext(Dispatchers.IO) {
+            if (ArtistArtworkStore.isCustom(artwork)) return@withContext ArtistArtworkStore.bytes(artwork)
             val resolved = if (artwork.path.isBlank()) resolveSongFile(artwork) else artwork
             ensureActive()
             embeddedPicture(resolved)

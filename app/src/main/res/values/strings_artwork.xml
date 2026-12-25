@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artwork_title">Artwork</string>
+    <string name="artwork_desc">Your own artist photos, from the ⋯ button on the artist page</string>
+    <string name="artwork_folder">Artwork folder</string>
+    <string name="artwork_folder_choose">Choose folder</string>
+    <string name="artwork_folder_change">Change folder</string>
+    <string name="artwork_folder_none">No save folder chosen</string>
+    <string name="artwork_folder_failed">Could not use that folder. Try another one.</string>
+    <string name="artwork_for">Artwork for %1$s</string>
+    <string name="artwork_from_files">From your files</string>
+    <string name="artwork_set_folder">Set folder in Thumbnails</string>
+    <string name="artwork_apply">Save and apply</string>
+    <string name="artwork_saving">Saving…</string>
+    <string name="artwork_restore">Restore original</string>
+    <string name="artwork_failed">Could not save.</string>
+</resources>

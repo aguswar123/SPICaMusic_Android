@@ -254,7 +254,7 @@ fun ArtistDetailScreen(artist: Artist) {
     }
 
     val coverUri = remember(artist) { artist.getCoverUri() }
-    val coverArtwork = remember(artist) { artist.artwork() }
+    val coverArtwork = artist.artwork()
     val dominantColor =
         rememberDominantColorFromUri(
             uri = coverUri,

@@ -3,6 +3,7 @@ package me.spica27.spicamusic
 import com.lastwave.app.data.autoeq.AutoEqController
 import com.lastwave.app.data.local.EqualizerPreferences
 import com.lastwave.app.playback.LoudnessPrefs
+import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
 import me.spica27.spicamusic.addons.audio.lastWaveEqModule
 import me.spica27.spicamusic.addons.albumpage.AlbumPageIndex
 import me.spica27.spicamusic.addons.artistpage.ArtistPageIndex
@@ -113,6 +114,7 @@ class App : Application() {
 
         // Thumbnails add-on (does nothing while the add-on is off)
         ThumbRuntime.start(this)
+        ArtistArtworkStore.start(this)
 
         // Album page add-on hook: album song lists kept in memory
         AlbumPageIndex.start(appScope, get<ISongRepository>())

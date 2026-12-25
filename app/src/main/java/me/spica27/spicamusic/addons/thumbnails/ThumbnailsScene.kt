@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.artwork.ArtworkFolderCard
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutItemDivider
@@ -84,6 +85,7 @@ fun ThumbnailsScreen() {
     }
 
     AboutScaffold(title = stringResource(R.string.thumbs_title)) {
+        item(key = "artwork_folder") { ArtworkFolderCard() }
         item(key = "switch") {
             AboutSectionCard(title = stringResource(R.string.thumbs_title)) {
                 AboutRow(

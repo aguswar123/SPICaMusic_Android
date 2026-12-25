@@ -1,0 +1,131 @@
+package me.spica27.spicamusic.addons.artwork
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import java.io.IOException
+
+private const val PREFS = "artwork_folder"
+private const val KEY_TREE = "tree"
+private const val KEY_DIR = "dir"
+private const val KEY_LABEL = "label"
+private const val ROOT_NAME = "SPICa Artwork"
+
+private class Child(
+    val uri: Uri,
+    val name: String,
+)
+
+/**
+ * The user's save folder (system folder picker, no storage permission). Everything goes into
+ * "SPICa Artwork" inside it, with a .nomedia file, so the gallery does not show it.
+ */
+internal object ArtworkFolder {
+    /** Readable path of "SPICa Artwork", null = no folder chosen. */
+    var label by mutableStateOf<String?>(null)
+        private set
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    fun load(context: Context) {
+        label = prefs(context).getString(KEY_LABEL, null)
+    }
+
+    /** Call off the main thread. */
+    fun choose(
+        context: Context,
+        tree: Uri,
+    ) {
+        context.contentResolver.takePersistableUriPermission(
+            tree,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+        )
+        val treeId = DocumentsContract.getTreeDocumentId(tree)
+        val picked = DocumentsContract.buildDocumentUriUsingTree(tree, treeId)
+        val path = treeId.substringAfter(':').trim('/')
+        // Picking "SPICa Artwork" itself does not nest a second one inside.
+        val isRoot = path.substringAfterLast('/') == ROOT_NAME
+        val dir = if (isRoot) picked else directory(context, tree, picked, ROOT_NAME)
+        ensureNoMedia(context, tree, dir)
+        val shown = if (isRoot) path else listOf(path, ROOT_NAME).filter { it.isNotEmpty() }.joinToString("/")
+        prefs(context)
+            .edit()
+            .putString(KEY_TREE, tree.toString())
+            .putString(KEY_DIR, dir.toString())
+            .putString(KEY_LABEL, shown)
+            .apply()
+        label = shown
+    }
+
+    /** Writes `<artist>/photo.<extension>`, replacing the older photo. Throws if the folder is gone. */
+    fun savePhoto(
+        context: Context,
+        artist: String,
+        extension: String,
+        mime: String,
+        bytes: ByteArray,
+    ) {
+        val stored = prefs(context)
+        val tree = Uri.parse(stored.getString(KEY_TREE, null) ?: throw IOException("No folder"))
+        val root = Uri.parse(stored.getString(KEY_DIR, null) ?: throw IOException("No folder"))
+        ensureNoMedia(context, tree, root)
+        val safeName =
+            artist
+                .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+                .trim()
+                .trim('.')
+                .take(80)
+                .ifEmpty { "Unknown artist" }
+        val dir = directory(context, tree, root, safeName)
+        children(context, tree, dir)
+            .filter { it.name.substringBeforeLast('.') == "photo" }
+            .forEach { DocumentsContract.deleteDocument(context.contentResolver, it.uri) }
+        val file =
+            DocumentsContract.createDocument(context.contentResolver, dir, mime, "photo.$extension")
+                ?: throw IOException("Cannot create file")
+        context.contentResolver.openOutputStream(file, "wt")?.use { it.write(bytes) }
+            ?: throw IOException("Cannot write file")
+    }
+
+    private fun ensureNoMedia(
+        context: Context,
+        tree: Uri,
+        dir: Uri,
+    ) {
+        if (children(context, tree, dir).none { it.name == ".nomedia" }) {
+            DocumentsContract.createDocument(context.contentResolver, dir, "application/octet-stream", ".nomedia")
+                ?: throw IOException("Cannot create .nomedia")
+        }
+    }
+
+    private fun directory(
+        context: Context,
+        tree: Uri,
+        parent: Uri,
+        name: String,
+    ): Uri =
+        children(context, tree, parent).firstOrNull { it.name.equals(name, ignoreCase = true) }?.uri
+            ?: DocumentsContract.createDocument(context.contentResolver, parent, DocumentsContract.Document.MIME_TYPE_DIR, name)
+            ?: throw IOException("Cannot create folder")
+
+    private fun children(
+        context: Context,
+        tree: Uri,
+        parent: Uri,
+    ): List<Child> {
+        val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(parent))
+        val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val found = mutableListOf<Child>()
+        val cursor = context.contentResolver.query(uri, columns, null, null, null) ?: throw IOException("Folder not readable")
+        cursor.use {
+            while (it.moveToNext()) {
+                found += Child(DocumentsContract.buildDocumentUriUsingTree(tree, it.getString(0)), it.getString(1).orEmpty())
+            }
+        }
+        return found
+    }
+}

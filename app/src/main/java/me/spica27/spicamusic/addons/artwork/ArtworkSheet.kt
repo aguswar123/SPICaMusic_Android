@@ -1,0 +1,165 @@
+package me.spica27.spicamusic.addons.artwork
+
+import android.graphics.ImageDecoder
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.common.entity.Artist
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import me.spica27.spicamusic.ui.navigation.ThumbnailsRoute
+
+/** Set by the bottom bar menu, read by the artist page. */
+internal object ArtworkUi {
+    var open by mutableStateOf(false)
+}
+
+/** Placed on the artist page: shows the Artwork panel when the menu asks for it. */
+@Composable
+internal fun ArtistArtworkHost(artist: Artist) {
+    DisposableEffect(artist.artistId) { onDispose { ArtworkUi.open = false } }
+    if (ArtworkUi.open && ArtistArtworkStore.active) ArtworkSheet(artist) { ArtworkUi.open = false }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ArtworkSheet(
+    artist: Artist,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    val backStack = LocalBackStack.current
+    var picked by remember { mutableStateOf<Uri?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val failed = stringResource(R.string.artwork_failed)
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                picked = uri
+                error = null
+            }
+        }
+    val preview by produceState<ImageBitmap?>(null, picked) {
+        value = null
+        val uri = picked ?: return@produceState
+        value =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    ImageDecoder
+                        .decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                            val side = maxOf(info.size.width, info.size.height)
+                            if (side > 600) {
+                                decoder.setTargetSize(
+                                    maxOf(1, info.size.width * 600 / side),
+                                    maxOf(1, info.size.height * 600 / side),
+                                )
+                            }
+                        }.asImageBitmap()
+                }.getOrNull()
+            }
+    }
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(stringResource(R.string.artwork_for, artist.name), style = MaterialTheme.typography.titleMedium)
+            Text(
+                ArtworkFolder.label ?: stringResource(R.string.artwork_folder_none),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            preview?.let {
+                Image(
+                    bitmap = it,
+                    contentDescription = null,
+                    modifier = Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)),
+                    contentScale = ContentScale.Crop,
+                )
+            }
+            OutlinedButton(onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !busy) {
+                Text(stringResource(R.string.artwork_from_files))
+            }
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            val source = picked
+            if (ArtworkFolder.label == null) {
+                Button(
+                    onClick = {
+                        onClose()
+                        backStack.add(ThumbnailsRoute)
+                    },
+                ) { Text(stringResource(R.string.artwork_set_folder)) }
+            } else if (source != null) {
+                Button(
+                    enabled = !busy,
+                    onClick = {
+                        busy = true
+                        error = null
+                        scope.launch {
+                            try {
+                                ArtistArtworkStore.apply(artist, source)
+                                onClose()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                error = "$failed ${e.message.orEmpty()}"
+                            } finally {
+                                busy = false
+                            }
+                        }
+                    },
+                ) { Text(stringResource(if (busy) R.string.artwork_saving else R.string.artwork_apply)) }
+            }
+            if (ArtistArtworkStore.has(artist)) {
+                TextButton(
+                    enabled = !busy,
+                    onClick = {
+                        ArtistArtworkStore.restore(artist)
+                        onClose()
+                    },
+                ) { Text(stringResource(R.string.artwork_restore)) }
+            }
+        }
+    }
+}
