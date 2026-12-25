@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="cdodge_support_artist_logo">Artist name logo</string>
+    <string name="cdodge_support_artist_logo">Name logo (artist and album)</string>
     <string name="cdodge_support_bubble_text">Bubble text</string>
     <string name="cdodge_support_blend_desc">Uses the blend mode and opacity from Color Dodge Settings.</string>
 </resources>

@@ -45,7 +45,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.common.entity.Artist
 import java.io.IOException
 
 private const val APPLE_SOURCE = "Apple"
@@ -128,7 +127,7 @@ private fun logoSearch(
 /** Name logo: from Apple or TheAudioDB, or the user's own transparent picture. */
 @Composable
 internal fun ArtworkLogoTab(
-    artist: Artist,
+    target: ArtworkTarget,
     onClose: () -> Unit,
     onSetFolder: () -> Unit,
 ) {
@@ -147,8 +146,9 @@ internal fun ArtworkLogoTab(
                 error = null
             }
         }
-    val apple = logoSearch(APPLE_SOURCE, artist.name, attempt)
-    val audioDb = logoSearch(AUDIO_DB_SOURCE, artist.name, attempt)
+    // No service has album logos, so nothing is searched for them.
+    val apple = if (target.isAlbum) LogoSearch(loading = false) else logoSearch(APPLE_SOURCE, target.name, attempt)
+    val audioDb = if (target.isAlbum) LogoSearch(loading = false) else logoSearch(AUDIO_DB_SOURCE, target.name, attempt)
     var chosen by remember { mutableStateOf<String?>(null) }
     // Until the user picks, the first source that has a logo is shown.
     val source = chosen ?: if (apple.image == null && audioDb.image != null) AUDIO_DB_SOURCE else APPLE_SOURCE
@@ -172,16 +172,18 @@ internal fun ArtworkLogoTab(
         FilterChip(selected = !light, onClick = { light = false }, label = { Text(stringResource(R.string.artwork_preview_dark)) })
         FilterChip(selected = light, onClick = { light = true }, label = { Text(stringResource(R.string.artwork_preview_light)) })
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(APPLE_SOURCE, AUDIO_DB_SOURCE).forEach { option ->
-            FilterChip(
-                selected = own == null && source == option,
-                onClick = {
-                    chosen = option
-                    own = null
-                },
-                label = { Text(option) },
-            )
+    if (!target.isAlbum) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(APPLE_SOURCE, AUDIO_DB_SOURCE).forEach { option ->
+                FilterChip(
+                    selected = own == null && source == option,
+                    onClick = {
+                        chosen = option
+                        own = null
+                    },
+                    label = { Text(option) },
+                )
+            }
         }
     }
     val shown = if (own != null) ownImage else search.image
@@ -194,12 +196,12 @@ internal fun ArtworkLogoTab(
         contentAlignment = Alignment.Center,
     ) {
         if (shown != null) {
-            Image(shown, contentDescription = artist.name, modifier = Modifier.fillMaxSize().padding(14.dp))
+            Image(shown, contentDescription = target.name, modifier = Modifier.fillMaxSize().padding(14.dp))
         } else if (own == null && search.loading) {
             CircularProgressIndicator()
         }
     }
-    if (own == null) {
+    if (own == null && !target.isAlbum) {
         val note =
             when {
                 search.loading -> stringResource(R.string.artwork_searching, source)
@@ -236,9 +238,9 @@ internal fun ArtworkLogoTab(
                 scope.launch {
                     try {
                         if (uri != null) {
-                            ArtistArtworkStore.applyLogo(artist, uri)
+                            ArtistArtworkStore.applyLogo(target, uri)
                         } else if (bytes != null) {
-                            ArtistArtworkStore.applyLogo(artist, bytes)
+                            ArtistArtworkStore.applyLogo(target, bytes)
                         }
                         onClose()
                     } catch (e: CancellationException) {
@@ -252,11 +254,11 @@ internal fun ArtworkLogoTab(
             },
         ) { Text(stringResource(if (busy) R.string.artwork_saving else R.string.artwork_apply)) }
     }
-    if (ArtistArtworkStore.logoStamp(artist.name) != null) {
+    if (ArtistArtworkStore.logoStamp(target) != null) {
         TextButton(
             enabled = !busy,
             onClick = {
-                ArtistArtworkStore.removeLogo(artist)
+                ArtistArtworkStore.removeLogo(target)
                 onClose()
             },
         ) { Text(stringResource(R.string.artwork_use_text)) }

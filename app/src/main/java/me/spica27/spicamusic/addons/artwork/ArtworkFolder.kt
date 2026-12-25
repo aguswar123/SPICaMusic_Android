@@ -62,20 +62,20 @@ internal object ArtworkFolder {
         label = shown
     }
 
-    /** Writes `<artist>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
+    /** Writes `<path>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
     fun save(
         context: Context,
-        artist: String,
+        path: List<String>,
         base: String,
         extension: String,
         mime: String,
         bytes: ByteArray,
-    ) = save(context, artist, base, extension, mime) { it.write(bytes) }
+    ) = save(context, path, base, extension, mime) { it.write(bytes) }
 
     /** As above, for large files. */
     fun save(
         context: Context,
-        artist: String,
+        path: List<String>,
         base: String,
         extension: String,
         mime: String,
@@ -85,14 +85,7 @@ internal object ArtworkFolder {
         val tree = Uri.parse(stored.getString(KEY_TREE, null) ?: throw IOException("No folder"))
         val root = Uri.parse(stored.getString(KEY_DIR, null) ?: throw IOException("No folder"))
         ensureNoMedia(context, tree, root)
-        val safeName =
-            artist
-                .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
-                .trim()
-                .trim('.')
-                .take(80)
-                .ifEmpty { "Unknown artist" }
-        val dir = directory(context, tree, root, safeName)
+        val dir = path.fold(root) { parent, name -> directory(context, tree, parent, safeName(name)) }
         children(context, tree, dir)
             .filter { it.name.substringBeforeLast('.') == base }
             .forEach { DocumentsContract.deleteDocument(context.contentResolver, it.uri) }
@@ -102,6 +95,14 @@ internal object ArtworkFolder {
         context.contentResolver.openOutputStream(file, "wt")?.use(write)
             ?: throw IOException("Cannot write file")
     }
+
+    private fun safeName(name: String): String =
+        name
+            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+            .trim()
+            .trim('.')
+            .take(80)
+            .ifEmpty { "Unknown" }
 
     private fun ensureNoMedia(
         context: Context,

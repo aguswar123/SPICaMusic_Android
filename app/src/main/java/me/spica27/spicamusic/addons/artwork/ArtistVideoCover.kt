@@ -31,9 +31,9 @@ import java.io.File
 
 /** The artist's video file, null = show the still picture. */
 @Composable
-internal fun rememberArtistVideo(name: String): File? {
-    val stamp = ArtistArtworkStore.videoStamp(name)
-    return remember(name, stamp) { stamp?.let { ArtistArtworkStore.videoFile(name) } }
+internal fun rememberArtistVideo(target: ArtworkTarget): File? {
+    val stamp = ArtistArtworkStore.videoStamp(target)
+    return remember(target, stamp) { stamp?.let { ArtistArtworkStore.videoFile(target) } }
 }
 
 /**

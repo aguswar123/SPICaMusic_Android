@@ -3,6 +3,7 @@ package me.spica27.spicamusic.artwork
 import androidx.compose.runtime.Immutable
 import androidx.media3.common.MediaMetadata
 import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
+import me.spica27.spicamusic.addons.artwork.artworkTarget
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
@@ -30,9 +31,9 @@ fun Song.artwork(): MusicArtwork =
         size = size,
     )
 
-fun Album.artwork(): MusicArtwork? = songArtwork(coverMediaStoreId)
+fun Album.artwork(): MusicArtwork? = ArtistArtworkStore.override(artworkTarget()) ?: songArtwork(coverMediaStoreId)
 
-fun Artist.artwork(): MusicArtwork? = ArtistArtworkStore.override(this) ?: songArtwork(coverMediaStoreId)
+fun Artist.artwork(): MusicArtwork? = ArtistArtworkStore.override(artworkTarget()) ?: songArtwork(coverMediaStoreId)
 
 /** 按代表曲取图（路径由 fetcher 补全） */
 fun songArtwork(mediaStoreId: Long): MusicArtwork? = if (mediaStoreId > 0L) MusicArtwork(mediaStoreId = mediaStoreId) else null

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="artwork_title">Artwork</string>
-    <string name="artwork_desc">Artist photos from Apple, Deezer or your files, from the ⋯ button on the artist page</string>
+    <string name="artwork_desc">Artist and album artwork, from the ⋯ button on their pages</string>
     <string name="artwork_folder">Artwork folder</string>
     <string name="artwork_folder_choose">Choose folder</string>
     <string name="artwork_folder_change">Change folder</string>
@@ -31,4 +31,6 @@
     <string name="artwork_tab_video">Animated</string>
     <string name="artwork_no_video">Apple has no animated picture for this artist.</string>
     <string name="artwork_apple_fields">Apple sent these picture types: %1$s</string>
+    <string name="artwork_link">Apple Music album link (optional)</string>
+    <string name="artwork_no_album_video">Apple has no animated cover for this album.</string>
 </resources>

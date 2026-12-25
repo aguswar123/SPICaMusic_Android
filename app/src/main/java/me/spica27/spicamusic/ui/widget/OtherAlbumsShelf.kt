@@ -76,7 +76,7 @@ private fun OtherAlbumCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val coverArtwork = remember(album.id) { album.artwork() }
+    val coverArtwork = album.artwork()
     Column(
         modifier =
             modifier

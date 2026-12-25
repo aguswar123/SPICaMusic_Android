@@ -19,7 +19,6 @@ import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
 import me.spica27.spicamusic.addons.thumbnails.ThumbStore
 import me.spica27.spicamusic.artwork.MusicArtwork
-import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.core.preferences.AddonPreferences
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.core.context.GlobalContext
@@ -35,7 +34,7 @@ private const val MAX_BYTES = 30 * 1024 * 1024
 private const val MAX_SIDE = 3000
 
 /**
- * The pictures the user chose for artists. The app keeps its own display copy (so it still works
+ * The pictures, videos and logos the user chose for artists and albums. The app keeps its own display copy (so it still works
  * when the save folder is moved); the original file is also written to the user's folder.
  */
 internal object ArtistArtworkStore {
@@ -68,12 +67,12 @@ internal object ArtistArtworkStore {
             .associate { it.name to it.lastModified() }
 
     /** null = no logo, show the name as text. */
-    fun logoStamp(name: String): Long? = if (!active || logos.isEmpty()) null else logos[key(name)]
+    fun logoStamp(target: ArtworkTarget): Long? = if (!active || logos.isEmpty()) null else logos[key(target.identity)]
 
-    fun logoFile(name: String): File = File(logoDir(), key(name))
+    fun logoFile(target: ArtworkTarget): File = File(logoDir(), key(target.identity))
 
     suspend fun applyLogo(
-        artist: Artist,
+        target: ArtworkTarget,
         source: Uri,
     ) {
         val bytes =
@@ -81,12 +80,12 @@ internal object ArtistArtworkStore {
                 app.contentResolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) }
                     ?: throw IOException("Cannot read")
             }
-        applyLogo(artist, bytes)
+        applyLogo(target, bytes)
     }
 
     /** Saves [original] to the user's folder and shows it in place of the artist's name. */
     suspend fun applyLogo(
-        artist: Artist,
+        target: ArtworkTarget,
         original: ByteArray,
     ): Unit =
         withContext(Dispatchers.IO) {
@@ -99,19 +98,19 @@ internal object ArtistArtworkStore {
                     "image/webp" -> "webp"
                     else -> throw IOException("Use a PNG or WebP picture with a clear background")
                 }
-            ArtworkFolder.save(app, artist.name, "logo", extension, mime, original)
-            val key = key(artist.name)
+            ArtworkFolder.save(app, target.folder, "logo", extension, mime, original)
+            val key = key(target.identity)
             logoDir().mkdirs()
             val temp = File(logoDir(), "$key.tmp")
             temp.writeBytes(original)
-            val target = File(logoDir(), key)
-            if (!temp.renameTo(target)) throw IOException("Cannot save")
-            logos = logos + (key to target.lastModified())
+            val file = File(logoDir(), key)
+            if (!temp.renameTo(file)) throw IOException("Cannot save")
+            logos = logos + (key to file.lastModified())
         }
 
     /** Back to the name as text. The file in the user's folder stays. */
-    fun removeLogo(artist: Artist) {
-        val key = key(artist.name)
+    fun removeLogo(target: ArtworkTarget) {
+        val key = key(target.identity)
         File(logoDir(), key).delete()
         logos = logos - key
     }
@@ -141,9 +140,9 @@ internal object ArtistArtworkStore {
     }
 
     /** null = use the original picture. Reading this in a composable updates it on changes. */
-    fun override(artist: Artist): MusicArtwork? {
+    fun override(target: ArtworkTarget): MusicArtwork? {
         if (!active || saved.isEmpty()) return null
-        val key = key(artist.name)
+        val key = key(target.identity)
         val time = saved[key] ?: return null
         return MusicArtwork(
             mediaStoreId = CUSTOM_ID_BASE + key.take(10).toLong(16),
@@ -152,7 +151,7 @@ internal object ArtistArtworkStore {
         )
     }
 
-    fun has(artist: Artist): Boolean = key(artist.name) in saved
+    fun has(target: ArtworkTarget): Boolean = key(target.identity) in saved
 
     fun isCustom(artwork: MusicArtwork): Boolean = artwork.mediaStoreId >= CUSTOM_ID_BASE
 
@@ -160,7 +159,7 @@ internal object ArtistArtworkStore {
 
     /** A picture from the user's files. */
     suspend fun apply(
-        artist: Artist,
+        target: ArtworkTarget,
         source: Uri,
     ) {
         val bytes =
@@ -168,15 +167,15 @@ internal object ArtistArtworkStore {
                 app.contentResolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) }
                     ?: throw IOException("Cannot read")
             }
-        apply(artist, bytes)
+        apply(target, bytes)
     }
 
     /**
-     * Saves [original] to the user's folder and makes it the picture and thumbnail of [artist].
+     * Saves [original] to the user's folder and makes it the picture and thumbnail of [target].
      * Returns the picture's width and height.
      */
     suspend fun apply(
-        artist: Artist,
+        target: ArtworkTarget,
         original: ByteArray,
     ): Pair<Int, Int> =
         withContext(Dispatchers.IO) {
@@ -202,28 +201,29 @@ internal object ArtistArtworkStore {
                         )
                     }
                 }
-            ArtworkFolder.save(app, artist.name, "photo", extension, mime, original)
-            removeVideo(artist)
-            setPicture(artist, bitmap)
+            ArtworkFolder.save(app, target.folder, "photo", extension, mime, original)
+            removeVideo(target)
+            setPicture(target, bitmap)
             info.outWidth to info.outHeight
         }
 
-    /** Makes [bitmap] the picture and thumbnail of [artist], then recycles it. */
+    /** Makes [bitmap] the picture and thumbnail of [target], then recycles it. */
     private fun setPicture(
-        artist: Artist,
+        target: ArtworkTarget,
         bitmap: Bitmap,
     ) {
-        val key = key(artist.name)
+        val key = key(target.identity)
         dir().mkdirs()
-        val target = File(dir(), key)
+        val file = File(dir(), key)
         val temp = File(dir(), "$key.tmp")
         temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
         bitmap.recycle()
-        if (!temp.renameTo(target)) throw IOException("Cannot save")
-        saved = saved + (key to target.lastModified())
-        override(artist)?.let { art ->
-            val px = ThumbRuntime.px(ThumbGroup.Artist)
-            bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
+        if (!temp.renameTo(file)) throw IOException("Cannot save")
+        saved = saved + (key to file.lastModified())
+        override(target)?.let { art ->
+            val group = if (target.isAlbum) ThumbGroup.Album else ThumbGroup.Artist
+            val px = ThumbRuntime.px(group)
+            bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(group, px, art, it) }
         }
         ThumbRuntime.bump()
     }
@@ -231,21 +231,21 @@ internal object ArtistArtworkStore {
     private fun videoDir() = File(app.filesDir, "artist_video")
 
     /** null = no video. */
-    fun videoStamp(name: String): Long? = if (!active || videos.isEmpty()) null else videos[key(name)]
+    fun videoStamp(target: ArtworkTarget): Long? = if (!active || videos.isEmpty()) null else videos[key(target.identity)]
 
-    fun videoFile(name: String): File = File(videoDir(), key(name))
+    fun videoFile(target: ArtworkTarget): File = File(videoDir(), key(target.identity))
 
-    private fun removeVideo(artist: Artist) {
-        val key = key(artist.name)
+    private fun removeVideo(target: ArtworkTarget) {
+        val key = key(target.identity)
         File(videoDir(), key).delete()
         videos = videos - key
     }
 
     /** A downloaded preview, or an MP4 from the user's files. */
     suspend fun applyVideo(
-        artist: Artist,
+        target: ArtworkTarget,
         source: Uri,
-    ) = installVideo(artist) { temp ->
+    ) = installVideo(target) { temp ->
         val input = app.contentResolver.openInputStream(source) ?: throw IOException("Cannot read")
         input.use { from -> temp.outputStream().use { from.copyTo(it) } }
     }
@@ -255,11 +255,11 @@ internal object ArtistArtworkStore {
      * the artist's picture and thumbnail.
      */
     private suspend fun installVideo(
-        artist: Artist,
+        target: ArtworkTarget,
         fetch: suspend (File) -> Unit,
     ): Unit =
         withContext(Dispatchers.IO) {
-            val key = key(artist.name)
+            val key = key(target.identity)
             videoDir().mkdirs()
             val temp = File(videoDir(), "$key.tmp")
             try {
@@ -275,24 +275,24 @@ internal object ArtistArtworkStore {
                     } finally {
                         retriever.release()
                     } ?: throw IOException("This phone cannot read that video. Try an H.264 one.")
-                ArtworkFolder.save(app, artist.name, "animated", "mp4", "video/mp4") { out ->
+                ArtworkFolder.save(app, target.folder, "animated", "mp4", "video/mp4") { out ->
                     temp.inputStream().use { it.copyTo(out) }
                 }
-                val target = File(videoDir(), key)
-                if (!temp.renameTo(target)) throw IOException("Cannot save")
-                videos = videos + (key to target.lastModified())
-                setPicture(artist, frame)
+                val file = File(videoDir(), key)
+                if (!temp.renameTo(file)) throw IOException("Cannot save")
+                videos = videos + (key to file.lastModified())
+                setPicture(target, frame)
             } finally {
                 temp.delete()
             }
         }
 
     /** Back to the original picture. The file in the user's folder stays. */
-    fun restore(artist: Artist) {
-        val key = key(artist.name)
+    fun restore(target: ArtworkTarget) {
+        val key = key(target.identity)
         File(dir(), key).delete()
         saved = saved - key
-        removeVideo(artist)
+        removeVideo(target)
         ThumbRuntime.bump()
     }
 

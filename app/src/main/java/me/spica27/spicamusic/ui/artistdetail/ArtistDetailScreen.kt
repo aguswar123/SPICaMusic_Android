@@ -2,6 +2,7 @@ package me.spica27.spicamusic.ui.artistdetail
 
 import me.spica27.spicamusic.addons.artwork.ArtistLogo
 import me.spica27.spicamusic.addons.artwork.ArtistLogoImage
+import me.spica27.spicamusic.addons.artwork.artworkTarget
 import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
 import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import androidx.compose.animation.AnimatedContent
@@ -236,7 +237,7 @@ fun ArtistDetailScreen(artist: Artist) {
     val composedSongs = content?.composedSongs.orEmpty()
     val writtenSongs = content?.writtenSongs.orEmpty()
     val artistName = artist.displayName()
-    val nameLogo = rememberArtistLogo(artist.name)
+    val nameLogo = rememberArtistLogo(artist.artworkTarget())
 
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
@@ -929,7 +930,7 @@ private fun ArtistAlbumRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val artwork = remember(album.id) { album.artwork() }
+    val artwork = album.artwork()
     Row(
         modifier =
             modifier

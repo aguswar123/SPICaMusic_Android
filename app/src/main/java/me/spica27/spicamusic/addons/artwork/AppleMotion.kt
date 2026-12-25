@@ -50,10 +50,37 @@ internal object AppleMotion {
     private const val MAX_VIDEO = 300L * 1024 * 1024
     private var token: String? = null
 
-    suspend fun search(name: String): List<MotionVariant> =
+    suspend fun search(
+        target: ArtworkTarget,
+        link: AppleAlbumLink? = null,
+    ): List<MotionVariant> =
         withContext(Dispatchers.IO) {
-            artists(name).flatMap { (id, artist) -> variants(id, artist) }
+            if (!target.isAlbum) {
+                artists(target.name).flatMap { (id, artist) -> variants("artists", id, artist, "us") }
+            } else if (link != null) {
+                variants("albums", link.id, target.name, link.country)
+            } else {
+                // Editions differ: take the first one that has a video.
+                albums(target)
+                    .asSequence()
+                    .map { (id, label) -> variants("albums", id, label, "us") }
+                    .firstOrNull { it.isNotEmpty() }
+                    .orEmpty()
+            }
         }
+
+    /** Ids and labels of albums with exactly this title, or else Apple's first answer. */
+    private fun albums(target: ArtworkTarget): List<Pair<Long, String>> {
+        val query = URLEncoder.encode(target.query, "UTF-8")
+        val results =
+            JSONObject(text("https://itunes.apple.com/search?media=music&entity=album&limit=8&term=$query"))
+                .getJSONArray("results")
+        val items = (0 until results.length()).map { results.getJSONObject(it) }
+        val exact = items.filter { it.optString("collectionName").equals(target.name, ignoreCase = true) }
+        return exact.ifEmpty { items.take(1) }.take(4).map {
+            it.optLong("collectionId") to "${it.optString("collectionName")} · ${it.optString("artistName")}"
+        }
+    }
 
     /** Ids and names: only artists with exactly this name, or else Apple's first answer. */
     private fun artists(name: String): List<Pair<Long, String>> {
@@ -76,7 +103,7 @@ internal object AppleMotion {
         withContext(Dispatchers.IO) {
             val fields = LinkedHashSet<String>()
             artists(name).forEach { (id, artist) ->
-                val attributes = attributes(id, "editorialArtwork,editorialVideo") ?: return@forEach
+                val attributes = attributes("artists", id, "editorialArtwork,editorialVideo") ?: return@forEach
                 attributes.optJSONObject("editorialArtwork")?.keys()?.forEach { fields.add(it) }
                 val found = ArrayList<AppleLogoCandidate>()
                 findLogos(attributes, "", found)
@@ -106,10 +133,12 @@ internal object AppleMotion {
     }
 
     private fun attributes(
+        kind: String,
         id: Long,
         extend: String,
+        country: String = "us",
     ): JSONObject? {
-        val url = "https://amp-api.music.apple.com/v1/catalog/us/artists/$id?extend=$extend"
+        val url = "https://amp-api.music.apple.com/v1/catalog/$country/$kind/$id?extend=$extend"
         val body =
             try {
                 text(url, mapOf("Authorization" to "Bearer ${token()}", "Origin" to ORIGIN))
@@ -124,10 +153,12 @@ internal object AppleMotion {
     }
 
     private fun variants(
+        kind: String,
         id: Long,
         artist: String,
+        country: String,
     ): List<MotionVariant> {
-        val videos = attributes(id, "editorialVideo")?.optJSONObject("editorialVideo") ?: return emptyList()
+        val videos = attributes(kind, id, "editorialVideo", country)?.optJSONObject("editorialVideo") ?: return emptyList()
         val streams = LinkedHashMap<String, String>()
         videos.keys().forEach { key ->
             val video = videos.optJSONObject(key)?.optString("video").orEmpty()

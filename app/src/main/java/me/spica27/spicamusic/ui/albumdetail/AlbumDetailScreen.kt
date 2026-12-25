@@ -132,7 +132,7 @@ fun AlbumDetailScreen(album: Album) {
     }
 
     val coverUri = remember(album) { album.getCoverUri() }
-    val coverArtwork = remember(album) { album.artwork() }
+    val coverArtwork = album.artwork()
     val dominantColor =
         rememberDominantColorFromUri(uri = coverUri, fallbackColor = Color(0xFF1E1E2E))
     val animatedDominantColor =

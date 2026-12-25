@@ -4,6 +4,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
 import me.spica27.spicamusic.addons.artwork.ArtistArtworkHost
 import me.spica27.spicamusic.addons.artwork.ArtistVideoCover
+import me.spica27.spicamusic.addons.artwork.artworkTarget
 import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
 import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
 import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeArtistLogo
@@ -191,7 +192,7 @@ private fun ArtistPageScreen(artist: Artist) {
     val v = rememberArtistPageValues()
     val sections = rememberArtistSections()
     val artistName = artist.displayName()
-    val nameLogo = rememberArtistLogo(artist.name)
+    val nameLogo = rememberArtistLogo(artist.artworkTarget())
     val coverArtwork = artist.artwork()
     val glassBackdrop = if (isGlassBubbles(v) || isGlassButtons(v)) rememberLayerBackdrop() else null
     val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
@@ -331,7 +332,7 @@ private fun ArtistPageScreen(artist: Artist) {
             ) {
                 ColorfulXArtistGradient(Modifier.matchParentSize()) // add-on hook
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                    val video = rememberArtistVideo(artist.name)
+                    val video = rememberArtistVideo(artist.artworkTarget())
                     val videoHaze = rememberHazeState()
                     AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }, clearFade = isColorfulXArtist()) {
                         if (video == null) {

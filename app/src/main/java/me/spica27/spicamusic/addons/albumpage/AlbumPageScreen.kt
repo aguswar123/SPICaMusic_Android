@@ -1,5 +1,12 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import dev.chrisbanes.haze.rememberHazeState
+import me.spica27.spicamusic.addons.artwork.AlbumArtworkHost
+import me.spica27.spicamusic.addons.artwork.ArtistVideoCover
+import me.spica27.spicamusic.addons.artwork.artworkTarget
+import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
+import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
+import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeArtistLogo
 import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
 import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -121,6 +128,7 @@ internal fun AlbumPageHead(
 @Composable
 fun AlbumPageOrOriginal(album: Album) {
     if (rememberMainScreenUiActive() == true) AlbumPageScreen(album) else AlbumDetailScreen(album)
+    AlbumArtworkHost(album)
 }
 
 /**
@@ -138,7 +146,10 @@ fun AlbumPageScreen(album: Album) {
     val otherAlbums by viewModel.otherAlbums.collectAsStateWithLifecycle()
     val v = rememberAlbumPageValues()
 
-    val coverArtwork = remember(album) { album.artwork() }
+    val coverArtwork = album.artwork()
+    val artworkTarget = album.artworkTarget()
+    val nameLogo = rememberArtistLogo(artworkTarget)
+    val logoDodge = rememberColorDodgeArtistLogo()
     val nameSize = v.getValue(AlbumPageOpt.NameSize)
     val artistSize = v.getValue(AlbumPageOpt.ArtistSize)
     val nameGap = v.getValue(AlbumPageOpt.NameGap)
@@ -206,6 +217,8 @@ fun AlbumPageScreen(album: Album) {
                 },
             titleWeight = titleFont?.weight ?: FontWeight.Bold,
             dodge = titleDodge,
+            logo = nameLogo,
+            logoDodge = logoDodge,
         )
     // The title block's place in the page at rest. Saved, for coming back to a scrolled page.
     var restX by rememberSaveable { mutableIntStateOf(0) }
@@ -263,8 +276,16 @@ fun AlbumPageScreen(album: Album) {
                     ),
             ) {
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
-                        AlbumPageInstantCover(coverArtwork)
+                    val video = rememberArtistVideo(artworkTarget)
+                    val videoHaze = rememberHazeState()
+                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }) {
+                        if (video == null) {
+                            AlbumPageInstantCover(coverArtwork)
+                        } else {
+                            ArtistVideoCover(video, scrolled, pageWidth, coverMotion?.parallax ?: 0f) {
+                                AlbumPageInstantCover(coverArtwork)
+                            }
+                        }
                     }
                 }
             }

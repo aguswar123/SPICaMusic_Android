@@ -5,6 +5,7 @@ import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
 import me.spica27.spicamusic.addons.artwork.ArtworkUi
 import me.spica27.spicamusic.addons.colorfulx.ArtistViewUi
+import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
 import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
 import me.spica27.spicamusic.ui.navigation.PlaylistDetailRoute
 import me.spica27.spicamusic.ui.navigation.HomeRoute
@@ -187,7 +188,9 @@ private fun AddonBottomBar() {
     val showPlaylistMenu = playlistMenu != null && backStack.lastScreenOrNull() is PlaylistDetailRoute
     val playlistLabel = stringResource(R.string.addon_bbar_playlist_options)
     val artworkLabel = stringResource(R.string.artwork_title)
-    val showArtworkMenu = ArtistArtworkStore.active && backStack.lastScreenOrNull() is ArtistDetailRoute
+    val showArtworkMenu =
+        ArtistArtworkStore.active &&
+            backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute }
     val editViewLabel = stringResource(R.string.colorfulx_edit_view)
     val showEditView = ArtistViewUi.pages > 0 && backStack.lastScreenOrNull() is ArtistDetailRoute // ColorfulX add-on
     val dotsItems =

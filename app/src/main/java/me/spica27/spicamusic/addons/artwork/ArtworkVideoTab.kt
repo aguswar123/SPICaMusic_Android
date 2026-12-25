@@ -38,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.common.entity.Artist
 
 private const val APPLE = "Apple"
 
@@ -51,7 +50,8 @@ private class VideoSearch(
 /** Animated artwork: Apple's variants (preview, download) or the user's own MP4. */
 @Composable
 internal fun ArtworkVideoTab(
-    artist: Artist,
+    target: ArtworkTarget,
+    link: AppleAlbumLink?,
     onClose: () -> Unit,
     onSetFolder: () -> Unit,
 ) {
@@ -75,11 +75,13 @@ internal fun ArtworkVideoTab(
                 error = null
             }
         }
-    val search by produceState(VideoSearch(), artist.name, attempt) {
+    val search by produceState(VideoSearch(), target, link, attempt) {
         value = VideoSearch()
+        selected = null
+        files = null
         value =
             try {
-                VideoSearch(loading = false, variants = AppleMotion.search(artist.name))
+                VideoSearch(loading = false, variants = AppleMotion.search(target, link))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -93,7 +95,7 @@ internal fun ArtworkVideoTab(
             Text(stringResource(R.string.artwork_search_failed, APPLE) + " " + search.error.orEmpty())
             TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.artwork_retry)) }
         }
-        search.variants.isEmpty() -> Text(stringResource(R.string.artwork_no_video))
+        search.variants.isEmpty() -> Text(stringResource(if (target.isAlbum) R.string.artwork_no_album_video else R.string.artwork_no_video))
     }
     // An Apple video is downloaded first: streamed, it would show the 10 second gap.
     var downloaded by remember { mutableStateOf<File?>(null) }
@@ -206,7 +208,7 @@ internal fun ArtworkVideoTab(
                 error = null
                 scope.launch {
                     try {
-                        ArtistArtworkStore.applyVideo(artist, uri)
+                        ArtistArtworkStore.applyVideo(target, uri)
                         onClose()
                     } catch (e: CancellationException) {
                         throw e
@@ -222,11 +224,11 @@ internal fun ArtworkVideoTab(
         }
     }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (ArtistArtworkStore.has(artist)) {
+    if (ArtistArtworkStore.has(target)) {
         TextButton(
             enabled = !busy,
             onClick = {
-                ArtistArtworkStore.restore(artist)
+                ArtistArtworkStore.restore(target)
                 onClose()
             },
         ) { Text(stringResource(R.string.artwork_restore)) }

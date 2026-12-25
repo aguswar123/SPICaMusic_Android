@@ -74,9 +74,9 @@ private fun decodeLogo(file: File): ArtistLogo? =
 
 /** The logo to show in place of the artist's name, null = show the text. */
 @Composable
-internal fun rememberArtistLogo(name: String): ArtistLogo? {
-    val stamp = ArtistArtworkStore.logoStamp(name)
-    return remember(name, stamp) { stamp?.let { decodeLogo(ArtistArtworkStore.logoFile(name)) } }
+internal fun rememberArtistLogo(target: ArtworkTarget): ArtistLogo? {
+    val stamp = ArtistArtworkStore.logoStamp(target)
+    return remember(target, stamp) { stamp?.let { decodeLogo(ArtistArtworkStore.logoFile(target)) } }
 }
 
 /** The logo at [height], shrunk to fit when it is wider than the space. */

@@ -50,14 +50,15 @@ private class Search(
 @Composable
 private fun search(
     source: PhotoSource,
-    name: String,
+    target: ArtworkTarget,
+    link: AppleAlbumLink?,
     attempt: Int,
 ): Search {
-    val state by produceState(Search(), source, name, attempt) {
+    val state by produceState(Search(), keys = arrayOf<Any?>(source, target, link, attempt)) {
         value = Search()
         value =
             try {
-                Search(loading = false, photos = OnlinePhotos.search(source, name))
+                Search(loading = false, photos = OnlinePhotos.search(source, target, link))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -70,7 +71,8 @@ private fun search(
 /** Source filter, result grid and the quality list of the chosen photo. */
 @Composable
 internal fun OnlinePhotoPicker(
-    name: String,
+    target: ArtworkTarget,
+    link: AppleAlbumLink?,
     selected: OnlinePhoto?,
     size: Int,
     enabled: Boolean,
@@ -79,7 +81,7 @@ internal fun OnlinePhotoPicker(
 ) {
     var filter by rememberSaveable { mutableStateOf<PhotoSource?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    val results = PhotoSource.entries.associateWith { key(it) { search(it, name, attempt) } }
+    val results = PhotoSource.entries.associateWith { key(it) { search(it, target, link, attempt) } }
     val shown = PhotoSource.entries.filter { filter == null || filter == it }
 
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -172,7 +174,7 @@ private fun PhotoCell(
                 Image(it, contentDescription = photo.artist, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             }
         }
-        Text(photo.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(photo.artist, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(photo.source.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

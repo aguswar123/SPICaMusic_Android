@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.artwork
 import android.graphics.ImageDecoder
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LinearProgressIndicator
 import android.widget.Toast
@@ -48,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.ThumbnailsRoute
@@ -61,13 +63,20 @@ internal object ArtworkUi {
 @Composable
 internal fun ArtistArtworkHost(artist: Artist) {
     DisposableEffect(artist.artistId) { onDispose { ArtworkUi.open = false } }
-    if (ArtworkUi.open && ArtistArtworkStore.active) ArtworkSheet(artist) { ArtworkUi.open = false }
+    if (ArtworkUi.open && ArtistArtworkStore.active) ArtworkSheet(artist.artworkTarget()) { ArtworkUi.open = false }
+}
+
+/** The same on the album page. */
+@Composable
+internal fun AlbumArtworkHost(album: Album) {
+    DisposableEffect(album.id) { onDispose { ArtworkUi.open = false } }
+    if (ArtworkUi.open && ArtistArtworkStore.active) ArtworkSheet(album.artworkTarget()) { ArtworkUi.open = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ArtworkSheet(
-    artist: Artist,
+    target: ArtworkTarget,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current.applicationContext
@@ -78,6 +87,8 @@ private fun ArtworkSheet(
     var size by remember { mutableIntStateOf(0) }
     var progress by remember { mutableStateOf<Float?>(null) }
     var tab by remember { mutableIntStateOf(0) }
+    var linkText by remember { mutableStateOf("") }
+    val link = AppleAlbumLink.parse(linkText)
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val failed = stringResource(R.string.artwork_failed)
@@ -114,11 +125,25 @@ private fun ArtworkSheet(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(stringResource(R.string.artwork_for, artist.name), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.artwork_for, target.name), style = MaterialTheme.typography.titleMedium)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(R.string.artwork_tab_photo, R.string.artwork_tab_video, R.string.artwork_tab_logo).forEachIndexed { index, title ->
                     FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(stringResource(title)) })
                 }
+            }
+            // For the exact edition of an album.
+            if (target.isAlbum && tab != 2) {
+                OutlinedTextField(
+                    value = linkText,
+                    onValueChange = {
+                        linkText = it
+                        online = null
+                    },
+                    label = { Text(stringResource(R.string.artwork_link)) },
+                    singleLine = true,
+                    isError = linkText.isNotBlank() && link == null,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             val setFolder = {
                 onClose()
@@ -126,12 +151,13 @@ private fun ArtworkSheet(
                 Unit
             }
             if (tab == 1) {
-                ArtworkVideoTab(artist, onClose, setFolder)
+                ArtworkVideoTab(target, link, onClose, setFolder)
             } else if (tab == 2) {
-                ArtworkLogoTab(artist, onClose, setFolder)
+                ArtworkLogoTab(target, onClose, setFolder)
             } else {
                 OnlinePhotoPicker(
-                    name = artist.name,
+                    target = target,
+                    link = link,
                     selected = online,
                     size = size,
                     enabled = !busy,
@@ -175,10 +201,10 @@ private fun ArtworkSheet(
                                     val photo = online
                                     if (photo != null) {
                                         val bytes = OnlinePhotos.download(photo.url(size)) { progress = it }
-                                        val (width, height) = ArtistArtworkStore.apply(artist, bytes)
+                                        val (width, height) = ArtistArtworkStore.apply(target, bytes)
                                         Toast.makeText(context, "$width × $height", Toast.LENGTH_SHORT).show()
                                     } else if (source != null) {
-                                        ArtistArtworkStore.apply(artist, source)
+                                        ArtistArtworkStore.apply(target, source)
                                     }
                                     onClose()
                                 } catch (e: CancellationException) {
@@ -208,11 +234,11 @@ private fun ArtworkSheet(
                         }
                     }
                 }
-                if (ArtistArtworkStore.has(artist)) {
+                if (ArtistArtworkStore.has(target)) {
                     TextButton(
                         enabled = !busy,
                         onClick = {
-                            ArtistArtworkStore.restore(artist)
+                            ArtistArtworkStore.restore(target)
                             onClose()
                         },
                     ) { Text(stringResource(R.string.artwork_restore)) }

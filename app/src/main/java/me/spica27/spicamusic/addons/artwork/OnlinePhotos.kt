@@ -33,25 +33,68 @@ internal data class OnlinePhoto(
         }
 }
 
-/** Artist photos from Apple and Deezer. No key or account. Both only get the artist's name. */
+/** Artist photos and album covers from Apple and Deezer. No key or account. Both only get the names. */
 internal object OnlinePhotos {
+    private const val SEPARATOR = " · "
     private const val MAX_BYTES = 30 * 1024 * 1024
     private const val AGENT = "Mozilla/5.0 (Linux; Android) SPICaMusic"
 
     suspend fun search(
         source: PhotoSource,
-        name: String,
+        target: ArtworkTarget,
+        link: AppleAlbumLink? = null,
     ): List<OnlinePhoto> =
         withContext(Dispatchers.IO) {
-            val query = URLEncoder.encode(name, "UTF-8")
-            val found =
-                when (source) {
-                    PhotoSource.Apple -> apple(query)
-                    PhotoSource.Deezer -> deezer(query)
-                }
-            // Exact name matches first.
-            found.sortedBy { !it.artist.equals(name, ignoreCase = true) }
+            val query = URLEncoder.encode(target.query, "UTF-8")
+            if (target.isAlbum) {
+                val found = if (source == PhotoSource.Apple) appleAlbums(query, link) else deezerAlbums(query)
+                // Exact titles first.
+                found.sortedBy { !it.artist.substringBefore(SEPARATOR).equals(target.name, ignoreCase = true) }
+            } else {
+                val found = if (source == PhotoSource.Apple) apple(query) else deezer(query)
+                // Exact name matches first.
+                found.sortedBy { !it.artist.equals(target.name, ignoreCase = true) }
+            }
         }
+
+    private suspend fun appleAlbums(
+        query: String,
+        link: AppleAlbumLink?,
+    ): List<OnlinePhoto> {
+        val address =
+            if (link != null) {
+                "https://itunes.apple.com/lookup?id=${link.id}&country=${link.country}"
+            } else {
+                "https://itunes.apple.com/search?media=music&entity=album&limit=8&term=$query"
+            }
+        val results = JSONObject(text(address)).getJSONArray("results")
+        return (0 until results.length()).mapNotNull { index ->
+            val item = results.getJSONObject(index)
+            val picture = item.optString("artworkUrl100")
+            if (!picture.startsWith("https://")) {
+                null
+            } else {
+                val label = item.optString("collectionName") + SEPARATOR + item.optString("artistName")
+                OnlinePhoto(PhotoSource.Apple, label, picture.substringBeforeLast('/'))
+            }
+        }
+    }
+
+    private suspend fun deezerAlbums(query: String): List<OnlinePhoto> {
+        val data =
+            JSONObject(text("https://api.deezer.com/search/album?limit=8&q=$query")).optJSONArray("data")
+                ?: throw IOException("Deezer did not answer")
+        return (0 until data.length()).mapNotNull { index ->
+            val item = data.getJSONObject(index)
+            val picture = item.optString("cover_xl")
+            if (!picture.startsWith("https://") || "/cover//" in picture) {
+                null
+            } else {
+                val label = item.optString("title") + SEPARATOR + item.optJSONObject("artist")?.optString("name").orEmpty()
+                OnlinePhoto(PhotoSource.Deezer, label, picture.substringBeforeLast('/'))
+            }
+        }
+    }
 
     private suspend fun deezer(query: String): List<OnlinePhoto> {
         val data =
