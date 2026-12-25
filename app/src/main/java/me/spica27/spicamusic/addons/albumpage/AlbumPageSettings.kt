@@ -310,12 +310,18 @@ fun AlbumPageSettingsScreen() {
             ) {
                 TextButton(
                     modifier = Modifier.padding(horizontal = 8.dp),
-                    onClick = { scope.launch { AlbumPageOpt.entries.forEach { prefs.setFloat(it.key, it.default) } } },
+                    onClick = {
+                        scope.launch {
+                            AlbumPageOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
+                            resetAlbumListening(prefs)
+                        }
+                    },
                 ) {
                     Text(stringResource(R.string.album_page_reset))
                 }
             }
         }
+        item(key = "listening") { AlbumListeningSettings() }
         AlbumPageGroup.entries.forEach { group ->
             item(key = group.name) {
                 AboutSectionCard(title = stringResource(group.title)) {

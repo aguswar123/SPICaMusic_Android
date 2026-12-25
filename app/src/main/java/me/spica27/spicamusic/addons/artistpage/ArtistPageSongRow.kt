@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.albumpage.AlbumPageOneLineText
@@ -82,37 +81,19 @@ internal fun ArtistPageSongRow(
         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
             AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, separator = true)
             if (listening != null) {
-                val lineStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
-                val lineColor = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary)
-                val tag = remember(song) { audioTagOf(song) }
-                val logoLeft = rememberLogoLeft()
-                Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
-                    val logo: @Composable () -> Unit = {
-                        if (tag != null) {
-                            ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor)
-                        }
-                    }
-                    val dot: @Composable () -> Unit = {
-                        if (tag != null) Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
-                    }
-                    // Left swaps the tag with the listening time.
-                    if (logoLeft) {
-                        logo()
-                        dot()
-                    }
-                    Text(
-                        text = listening,
-                        style = lineStyle,
-                        color = lineColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (!logoLeft) {
-                        dot()
-                        logo()
-                    }
-                }
+                SongListeningLine(
+                    song = song,
+                    listening = listening,
+                    style = style,
+                    titleColor = titleColor,
+                    look =
+                        AudioLineLook(
+                            iconSize = rememberAudioIconSize(),
+                            dolbyWeight = rememberDolbyWeight(),
+                            logoOffset = rememberLogoOffset(),
+                            logoLeft = rememberLogoLeft(),
+                        ),
+                )
             }
         }
         SongsMoreButton(style = style, onClick = onMore)

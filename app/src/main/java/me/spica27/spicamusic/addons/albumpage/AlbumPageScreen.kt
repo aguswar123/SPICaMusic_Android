@@ -162,6 +162,7 @@ fun AlbumPageScreen(album: Album) {
     val coverMotion = rememberAlbumCoverMotion(v)
     // Saved, so the cover is placed right when you come back to a scrolled page.
     var headHeight by rememberSaveable { mutableIntStateOf(0) }
+    val listening = rememberAlbumListening()
     var rowHeight by rememberSaveable { mutableIntStateOf(0) }
     val gapPx = with(LocalDensity.current) { LIST_GAP.toPx() }
     // How far the page has scrolled: the head, then the gap, then song rows of one height.
@@ -354,6 +355,7 @@ fun AlbumPageScreen(album: Album) {
                     val song = songs[index]
                     AlbumPageSongRow(
                         song = song,
+                        listening = listening,
                         albumArtist = album.artist,
                         isPlaying = playingMediaId == song.mediaStoreId.toString(),
                         isLast = index == songs.lastIndex,

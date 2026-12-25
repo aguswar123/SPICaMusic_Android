@@ -333,7 +333,7 @@ fun ArtistPageSettingsScreen() {
 }
 
 @Composable
-private fun SongListSwitch(
+internal fun SongListSwitch(
     @StringRes label: Int,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
@@ -366,7 +366,7 @@ private fun TitleSpacingSlider(
 }
 
 @Composable
-private fun SteppedSlider(
+internal fun SteppedSlider(
     saved: Float,
     range: ClosedFloatingPointRange<Float>,
     step: Float,

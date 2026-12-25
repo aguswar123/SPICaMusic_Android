@@ -1,5 +1,13 @@
 package me.spica27.spicamusic.addons.artistpage
 
+import me.spica27.spicamusic.addons.library.SongsStyle
+import me.spica27.spicamusic.addons.fonts.textShadow
+import me.spica27.spicamusic.addons.fonts.textColor
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.layout.layout
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Spacer
@@ -72,16 +80,22 @@ internal fun ArtistAudioTag(
     textStyle: TextStyle,
     font: RoleStyle?,
     color: Color,
+    look: AudioLineLook,
 ) {
     IconsState.start(LocalContext.current)
-    val scale = rememberAudioIconSize() / 100f
-    val dolbyWeight = rememberDolbyWeight()
+    val scale = look.iconSize / 100f
+    val dolbyWeight = look.dolbyWeight
     val fontSize = if (textStyle.fontSize.isSpecified) textStyle.fontSize else 14.sp
     // 100 % is about the height of the capital letters.
     val height = with(LocalDensity.current) { fontSize.toDp() } * 0.75f * scale
     // Moves only the logo, to line it up with fonts that sit high or low.
-    val offset = rememberLogoOffset()
-    val nudge = Modifier.graphicsLayer { translationY = offset.dp.toPx() }
+    // The logo takes no height of its own, so a big one does not make the row taller.
+    val nudge =
+        Modifier
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                layout(placeable.width, 0) { placeable.placeRelative(0, -placeable.height / 2) }
+            }.graphicsLayer { translationY = look.logoOffset.dp.toPx() }
     val custom = if (IconsState.active) IconsState.bitmaps[tag.iconId] else null
     if (custom != null) {
         Image(
@@ -124,4 +138,54 @@ internal fun ArtistAudioTag(
             }
         }
     Text(text = text, style = textStyle, color = color, maxLines = 1)
+}
+
+/** How the audio tag looks on one page. */
+internal data class AudioLineLook(
+    val iconSize: Float,
+    val dolbyWeight: Float,
+    val logoOffset: Float,
+    val logoLeft: Boolean,
+)
+
+/** The second row of a song: "15 min listened · [logo] Lossless", in the second text row's font. */
+@Composable
+internal fun SongListeningLine(
+    song: Song,
+    listening: String,
+    style: SongsStyle,
+    titleColor: Color,
+    look: AudioLineLook,
+) {
+    val colors = MaterialTheme.colorScheme
+    val lineStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
+    val lineColor = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary)
+    val tag = remember(song) { audioTagOf(song) }
+    Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
+        val logo: @Composable () -> Unit = {
+            if (tag != null) {
+                ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor, look = look)
+            }
+        }
+        val dot: @Composable () -> Unit = {
+            if (tag != null) Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
+        }
+        // Left swaps the tag with the listening time.
+        if (look.logoLeft) {
+            logo()
+            dot()
+        }
+        Text(
+            text = listening,
+            style = lineStyle,
+            color = lineColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        if (!look.logoLeft) {
+            dot()
+            logo()
+        }
+    }
 }

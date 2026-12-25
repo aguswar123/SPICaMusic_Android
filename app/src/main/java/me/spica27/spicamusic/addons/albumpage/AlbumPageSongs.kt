@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.artistpage.listeningText
+import me.spica27.spicamusic.addons.artistpage.SongListeningLine
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,8 +40,8 @@ import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import kotlin.math.max
 
 /**
- * The song rows of the new album page. They use your Songs view settings ([SongsStyle]) directly,
- * with three differences: no album cover, one line per song, and no divider under the last song
+ * The song rows of the new album page. The listening time can add a second row. They use your Songs view settings ([SongsStyle]) directly,
+ * with three differences: no album cover, its own second row, and no divider under the last song
  * (the first song has no divider above it either, because dividers are drawn under a row).
  * The artist is only written for a duet or a feature, see [albumFeatureArtists].
  *
@@ -61,6 +63,8 @@ internal fun AlbumPageSongRow(
     outerDividers: Boolean = false,
     showTrack: Boolean = false,
     trackGap: Dp = 0.dp,
+    // The second row (listening time and tag), or null for one-line rows.
+    listening: AlbumListening? = null,
 ) {
     val spacing = (style.spacing + spacingAdjust).coerceAtLeast(MIN_SPACING)
     val colors = MaterialTheme.colorScheme
@@ -97,7 +101,16 @@ internal fun AlbumPageSongRow(
         val textModifier =
             if (showTrack) Modifier.padding(start = trackGap).offset(y = style.textShiftY) else style.columnModifier()
         Column(modifier = Modifier.weight(1f).then(textModifier)) {
-            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
+            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, separator = true)
+            if (listening != null) {
+                SongListeningLine(
+                    song = song,
+                    listening = listeningText(listening.times[song.mediaStoreId]),
+                    style = style,
+                    titleColor = titleColor,
+                    look = listening.look,
+                )
+            }
         }
         SongsMoreButton(style = style, onClick = onMore)
     }

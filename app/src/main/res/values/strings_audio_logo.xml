@@ -11,4 +11,5 @@
   <string name="artist_page_logo_position">Logo position</string>
   <string name="artist_page_logo_left">Left</string>
   <string name="artist_page_logo_right">Right</string>
+  <string name="album_page_listening_title">Listening time and quality</string>
 </resources>
