@@ -93,7 +93,7 @@ internal fun ArtistPageSongRow(
                         }
                     }
                     val dot: @Composable () -> Unit = {
-                        if (tag != null) Text(text = "  ·  ", style = lineStyle, color = lineColor, maxLines = 1)
+                        if (tag != null) Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
                     }
                     // Left swaps the tag with the listening time.
                     if (logoLeft) {

@@ -38,9 +38,9 @@
   <string name="fonts_role_small_for">Hints, captions, small notes and durations</string>
   <string name="fonts_role_label">Labels</string>
   <string name="fonts_role_label_for">Buttons, tabs and chips</string>
-  <string name="fonts_role_song_title">Song title</string>
+  <string name="fonts_role_song_title">First text row</string>
   <string name="fonts_role_song_title_for">Songs list, album titles and artist names (needs Main screen UI)</string>
-  <string name="fonts_role_song_artist">Song artist</string>
+  <string name="fonts_role_song_artist">Second text row</string>
   <string name="fonts_role_song_artist_for">Songs list artists, album details and artist song counts (needs Main screen UI)</string>
 
   <string name="fonts_sample_page">Listen</string>

@@ -167,19 +167,10 @@ internal fun AlbumPageOneLineText(
     // The dot brings its own space on both sides.
     val gap = if (separator) 0.dp else style.rowGap
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
-    val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
-    // Colour, opacity and shadow from the Fonts add-on, the same way as the Songs view.
+    // The whole first row, featured artists included, uses the first row's font settings.
     val colors = MaterialTheme.colorScheme
-    val artistColor =
-        style.artistFont.textColor(
-            title = style.titleFont,
-            current = colors.onSurfaceVariant.copy(alpha = style.artistAlpha),
-            base = titleColor,
-            accent = colors.primary,
-        )
     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
     val titleShadow = style.titleFont.textShadow()
-    val artistShadow = style.artistFont.textShadow()
     Layout(
         content = {
             Text(
@@ -191,9 +182,9 @@ internal fun AlbumPageOneLineText(
             )
             if (featured.isNotEmpty()) {
                 Text(
-                    text = if (separator) "  ·  $featured" else featured,
-                    style = artistStyle.copy(shadow = artistShadow),
-                    color = artistColor,
+                    text = if (separator) " · $featured" else featured,
+                    style = titleStyle.copy(shadow = titleShadow),
+                    color = titleTextColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
