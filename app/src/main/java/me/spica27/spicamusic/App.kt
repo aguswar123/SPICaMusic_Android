@@ -7,6 +7,7 @@ import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
 import me.spica27.spicamusic.addons.audio.lastWaveEqModule
 import me.spica27.spicamusic.addons.albumpage.AlbumPageIndex
 import me.spica27.spicamusic.addons.artistpage.ArtistPageIndex
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXLookIndex
 import me.spica27.spicamusic.storage.api.IAlbumRepository
 import me.spica27.spicamusic.storage.api.IArtistRepository
 import me.spica27.spicamusic.addons.audio.startAudioAddons
@@ -118,6 +119,9 @@ class App : Application() {
 
         // Album page add-on hook: album song lists kept in memory
         AlbumPageIndex.start(appScope, get<ISongRepository>())
+
+        // ColorfulX add-on hook: page colors ready before a page opens
+        ColorfulXLookIndex.start(appScope, this, get<IAlbumRepository>(), get<IArtistRepository>())
 
         // Artist page add-on hook: artist lists and listening times kept in memory
         ArtistPageIndex.start(appScope, get<ISongRepository>(), get<IAlbumRepository>(), get<IArtistRepository>(), playHistoryUseCases)

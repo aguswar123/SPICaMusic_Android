@@ -152,6 +152,9 @@ internal object ArtistArtworkStore {
         )
     }
 
+    /** Changes whenever some picture changes. For snapshotFlow. */
+    fun pictureState(): Any = active to saved
+
     fun has(target: ArtworkTarget): Boolean = key(target.identity) in saved
 
     fun isCustom(artwork: MusicArtwork): Boolean = artwork.mediaStoreId >= CUSTOM_ID_BASE

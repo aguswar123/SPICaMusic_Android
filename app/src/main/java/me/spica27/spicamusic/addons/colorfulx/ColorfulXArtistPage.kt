@@ -8,9 +8,6 @@ import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.SideEffect
 import android.app.Activity
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.util.LruCache
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -34,12 +31,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.coroutines.cancellation.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.fonts.LocalFontRoles
@@ -47,9 +40,6 @@ import me.spica27.spicamusic.addons.fonts.LookColour
 import me.spica27.spicamusic.addons.fonts.LookOpt
 import me.spica27.spicamusic.addons.fonts.RoleStyle
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
-import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
-import me.spica27.spicamusic.addons.thumbnails.ThumbStore
-import me.spica27.spicamusic.artwork.ArtworkLoader
 import me.spica27.spicamusic.artwork.MusicArtwork
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Artist
@@ -90,17 +80,6 @@ private val Placeholder =
         textSwatches = emptyList(),
         backgroundSwatches = emptyList(),
     )
-
-private data class LookKey(
-    val artwork: String,
-    val maxColors: Int,
-    val saturation: Float,
-    val brightness: Float,
-    val repeats: Boolean,
-)
-
-/** So a page that is opened again has its colors on the first frame. */
-private val looks = LruCache<LookKey, ColorfulXArtworkLook>(64)
 
 /**
  * Wraps the new artist page. While "Apply to: Artist page" is on, every color of the page comes
@@ -400,46 +379,16 @@ private fun rememberCoverLook(
     s: ColorfulXSettings,
     thumb: ThumbGroup,
 ): ColorfulXArtworkLook {
-    val config by ThumbRuntime.config.collectAsStateWithLifecycle()
-    val thumbPx = if (config.active) config.choice[thumb] else null
-    val key = LookKey(artwork?.toString().orEmpty(), s.maxColors, s.saturationBoost, s.brightnessLimit, s.repeats)
-    val result by produceState(looks.get(key) ?: Placeholder, key) {
-        val cached = looks.get(key)
-        if (cached != null) {
-            value = cached
-            return@produceState
-        }
-        if (artwork == null || artwork.isEmpty) {
-            value = Placeholder
-            return@produceState
-        }
-        val found =
-            withContext(Dispatchers.Default) {
-                try {
-                    // The saved thumbnail if there is one, else the cover itself, read small.
-                    val bitmap =
-                        thumbPx?.let { ThumbStore.load(thumb, it, artwork) }
-                            ?: ArtworkLoader.musicFetcher?.loadArtworkBytes(artwork)?.let { decodeSmall(it) }
-                    bitmap?.let {
-                        ColorfulXArtworkPalette.lookFromBitmap(it, s.maxColors, s.saturationBoost, s.brightnessLimit, s.repeats)
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    null
-                }
+    val key = LookKey.of(artwork, s)
+    // Usually prepared ahead by the index: then there is no placeholder and no color change.
+    val ready = ColorfulXLookIndex.get(key)
+    val result by produceState(ready ?: Placeholder, key) {
+        value =
+            if (artwork == null || artwork.isEmpty) {
+                Placeholder
+            } else {
+                ColorfulXLookIndex.compute(artwork, s, thumb) ?: Placeholder
             }
-        if (found != null) looks.put(key, found)
-        value = found ?: Placeholder
     }
-    return result
-}
-
-private fun decodeSmall(data: ByteArray): Bitmap? {
-    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-    BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
-    var sample = 1
-    while (bounds.outWidth / (sample * 2) >= 128 && bounds.outHeight / (sample * 2) >= 128) sample *= 2
-    val options = BitmapFactory.Options().apply { inSampleSize = sample }
-    return BitmapFactory.decodeByteArray(data, 0, data.size, options)
+    return ready ?: result
 }
