@@ -46,17 +46,56 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.common.entity.Artist
 import java.io.IOException
 
-private const val LOGO_SOURCE = "TheAudioDB"
+private const val APPLE_SOURCE = "Apple"
+private const val AUDIO_DB_SOURCE = "TheAudioDB"
 
 private class LogoSearch(
     val loading: Boolean = true,
     val image: ImageBitmap? = null,
     val bytes: ByteArray? = null,
     val artist: String = "",
-    val failed: Boolean = false,
+    val error: String? = null,
+    /** Apple only: the picture types it sent when there was no logo. */
+    val fields: List<String> = emptyList(),
 )
 
-/** Name logo: one result from TheAudioDB, or the user's own transparent picture. */
+private suspend fun loadLogo(
+    url: String,
+    artist: String,
+): LogoSearch {
+    val bytes = OnlinePhotos.download(url)
+    val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Bad picture")
+    return LogoSearch(loading = false, image = image.asImageBitmap(), bytes = bytes, artist = artist)
+}
+
+@Composable
+private fun logoSearch(
+    source: String,
+    name: String,
+    attempt: Int,
+): LogoSearch {
+    val state by produceState(LogoSearch(), source, name, attempt) {
+        value = LogoSearch()
+        value =
+            try {
+                if (source == APPLE_SOURCE) {
+                    val found = AppleMotion.logo(name)
+                    val url = found.url
+                    if (url == null) LogoSearch(loading = false, fields = found.fields) else loadLogo(url, found.artist)
+                } else {
+                    val found = OnlinePhotos.logo(name)
+                    if (found == null) LogoSearch(loading = false) else loadLogo(found.second, found.first)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LogoSearch(loading = false, error = e.message.orEmpty())
+            }
+    }
+    return state
+}
+
+/** Name logo: from Apple or TheAudioDB, or the user's own transparent picture. */
 @Composable
 internal fun ArtworkLogoTab(
     artist: Artist,
@@ -78,24 +117,12 @@ internal fun ArtworkLogoTab(
                 error = null
             }
         }
-    val search by produceState(LogoSearch(), artist.name, attempt) {
-        value = LogoSearch()
-        value =
-            try {
-                val found = OnlinePhotos.logo(artist.name)
-                if (found == null) {
-                    LogoSearch(loading = false)
-                } else {
-                    val bytes = OnlinePhotos.download(found.second)
-                    val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Bad picture")
-                    LogoSearch(loading = false, image = image.asImageBitmap(), bytes = bytes, artist = found.first)
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                LogoSearch(loading = false, failed = true)
-            }
-    }
+    val apple = logoSearch(APPLE_SOURCE, artist.name, attempt)
+    val audioDb = logoSearch(AUDIO_DB_SOURCE, artist.name, attempt)
+    var chosen by remember { mutableStateOf<String?>(null) }
+    // Until the user picks, the first source that has a logo is shown.
+    val source = chosen ?: if (apple.image == null && audioDb.image != null) AUDIO_DB_SOURCE else APPLE_SOURCE
+    val search = if (source == APPLE_SOURCE) apple else audioDb
     val ownImage by produceState<ImageBitmap?>(null, own) {
         value = null
         val uri = own ?: return@produceState
@@ -115,6 +142,18 @@ internal fun ArtworkLogoTab(
         FilterChip(selected = !light, onClick = { light = false }, label = { Text(stringResource(R.string.artwork_preview_dark)) })
         FilterChip(selected = light, onClick = { light = true }, label = { Text(stringResource(R.string.artwork_preview_light)) })
     }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(APPLE_SOURCE, AUDIO_DB_SOURCE).forEach { option ->
+            FilterChip(
+                selected = own == null && source == option,
+                onClick = {
+                    chosen = option
+                    own = null
+                },
+                label = { Text(option) },
+            )
+        }
+    }
     val shown = if (own != null) ownImage else search.image
     Box(
         Modifier
@@ -133,13 +172,20 @@ internal fun ArtworkLogoTab(
     if (own == null) {
         val note =
             when {
-                search.loading -> stringResource(R.string.artwork_searching, LOGO_SOURCE)
-                search.failed -> stringResource(R.string.artwork_search_failed, LOGO_SOURCE)
+                search.loading -> stringResource(R.string.artwork_searching, source)
+                search.error != null -> stringResource(R.string.artwork_search_failed, source) + " " + search.error
                 search.image == null -> stringResource(R.string.artwork_no_logo)
-                else -> "$LOGO_SOURCE · ${search.artist} · ${search.image?.width} × ${search.image?.height} PNG"
+                else -> "$source · ${search.artist} · ${search.image.width} × ${search.image.height} PNG"
             }
         Text(note, style = MaterialTheme.typography.bodySmall)
-        if (search.failed) {
+        if (source == APPLE_SOURCE && !search.loading && search.error == null && search.image == null) {
+            Text(
+                stringResource(R.string.artwork_apple_fields, search.fields.joinToString().ifEmpty { "-" }),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (search.error != null) {
             TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.artwork_retry)) }
         }
     }

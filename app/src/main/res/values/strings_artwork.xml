@@ -30,4 +30,5 @@
     <string name="artwork_use_text">Use text name</string>
     <string name="artwork_tab_video">Animated</string>
     <string name="artwork_no_video">Apple has no animated picture for this artist.</string>
+    <string name="artwork_apple_fields">Apple sent these picture types: %1$s</string>
 </resources>

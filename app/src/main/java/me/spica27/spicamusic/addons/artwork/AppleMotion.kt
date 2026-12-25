@@ -27,8 +27,15 @@ internal data class MotionFiles(
     val urls: List<String>,
 )
 
+/** [url] is null when Apple sent no logo. */
+internal data class AppleLogo(
+    val artist: String,
+    val url: String?,
+    val fields: List<String>,
+)
+
 /**
- * Apple Music's moving artist pictures. Unofficial: it borrows the public token of Apple's web
+ * Apple Music's moving artist pictures and logos. Unofficial: it borrows the public token of Apple's web
  * player (the method of the coverpy tool), so Apple can break it at any time.
  */
 internal object AppleMotion {
@@ -38,24 +45,66 @@ internal object AppleMotion {
 
     suspend fun search(name: String): List<MotionVariant> =
         withContext(Dispatchers.IO) {
-            val query = URLEncoder.encode(name, "UTF-8")
-            val results =
-                JSONObject(text("https://itunes.apple.com/search?media=music&entity=musicArtist&limit=4&term=$query"))
-                    .getJSONArray("results")
-            val artists =
-                (0 until results.length())
-                    .map { results.getJSONObject(it) }
-                    .sortedBy { !it.optString("artistName").equals(name, ignoreCase = true) }
-            // Only artists with exactly this name, or else Apple's first answer.
-            val exact = artists.filter { it.optString("artistName").equals(name, ignoreCase = true) }
-            exact.ifEmpty { artists.take(1) }.flatMap { variants(it.optLong("artistId"), it.optString("artistName")) }
+            artists(name).flatMap { (id, artist) -> variants(id, artist) }
         }
 
-    private fun variants(
+    /** Ids and names: only artists with exactly this name, or else Apple's first answer. */
+    private fun artists(name: String): List<Pair<Long, String>> {
+        val query = URLEncoder.encode(name, "UTF-8")
+        val results =
+            JSONObject(text("https://itunes.apple.com/search?media=music&entity=musicArtist&limit=4&term=$query"))
+                .getJSONArray("results")
+        val found =
+            (0 until results.length())
+                .map { results.getJSONObject(it) }
+                .map { it.optLong("artistId") to it.optString("artistName") }
+        return found.filter { it.second.equals(name, ignoreCase = true) }.ifEmpty { found.take(1) }
+    }
+
+    /**
+     * The name logo from Apple's artist data. Apple does not document where it is, so every field
+     * with "logo" in its name is accepted. [AppleLogo.fields] lists what came back, for when none does.
+     */
+    suspend fun logo(name: String): AppleLogo =
+        withContext(Dispatchers.IO) {
+            val fields = LinkedHashSet<String>()
+            artists(name).forEach { (id, artist) ->
+                val attributes = attributes(id, "editorialArtwork,editorialVideo") ?: return@forEach
+                attributes.optJSONObject("editorialArtwork")?.keys()?.forEach { fields.add(it) }
+                val art = findLogo(attributes, false)
+                if (art != null) {
+                    val width = art.optInt("width", 1200).coerceIn(1, 1600)
+                    val height = maxOf(1, width * art.optInt("height", 600) / maxOf(1, art.optInt("width", 1200)))
+                    val url =
+                        art
+                            .getString("url")
+                            .replace("{w}", width.toString())
+                            .replace("{h}", height.toString())
+                            .replace("{c}", "bb")
+                            .replace("{f}", "png")
+                    return@withContext AppleLogo(artist, url, fields.toList())
+                }
+            }
+            AppleLogo("", null, fields.toList())
+        }
+
+    private fun findLogo(
+        node: JSONObject,
+        insideLogo: Boolean,
+    ): JSONObject? {
+        if (insideLogo && node.optString("url").startsWith("https://")) return node
+        node.keys().forEach { key ->
+            val child = node.optJSONObject(key) ?: return@forEach
+            findLogo(child, insideLogo || key.contains("logo", ignoreCase = true))?.let { return it }
+        }
+        return null
+    }
+
+    private fun attributes(
         id: Long,
-        artist: String,
-    ): List<MotionVariant> {
-        val url = "https://amp-api.music.apple.com/v1/catalog/us/artists/$id?extend=editorialVideo"
+        extend: String,
+    ): JSONObject? {
+        val url = "https://amp-api.music.apple.com/v1/catalog/us/artists/$id?extend=$extend"
         val body =
             try {
                 text(url, mapOf("Authorization" to "Bearer ${token()}", "Origin" to ORIGIN))
@@ -63,12 +112,17 @@ internal object AppleMotion {
                 token = null
                 throw e
             }
-        val videos =
-            JSONObject(body)
-                .optJSONArray("data")
-                ?.optJSONObject(0)
-                ?.optJSONObject("attributes")
-                ?.optJSONObject("editorialVideo") ?: return emptyList()
+        return JSONObject(body)
+            .optJSONArray("data")
+            ?.optJSONObject(0)
+            ?.optJSONObject("attributes")
+    }
+
+    private fun variants(
+        id: Long,
+        artist: String,
+    ): List<MotionVariant> {
+        val videos = attributes(id, "editorialVideo")?.optJSONObject("editorialVideo") ?: return emptyList()
         val streams = LinkedHashMap<String, String>()
         videos.keys().forEach { key ->
             val video = videos.optJSONObject(key)?.optString("video").orEmpty()
