@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
   <string name="colorfulx_title">ColorfulX</string>
-  <string name="colorfulx_desc">Animated cover-art gradient. Turning it on does not change the app yet. The Appearance option comes in a later update.</string>
+  <string name="colorfulx_desc">Animated cover-art gradient. Choose where it is used under \"Apply to\".</string>
   <string name="colorfulx_preset_sunrise">Sunrise</string>
   <string name="colorfulx_preset_sunset">Sunset</string>
   <string name="colorfulx_preset_love">Love</string>
@@ -73,12 +73,13 @@
   <string name="colorfulx_artwork_desc">A cover page with a gradient made from the cover. Tap to see it and change its colors.</string>
   <string name="colorfulx_artwork_row">Open the artwork background</string>
   <string name="colorfulx_apply_title">Apply to</string>
-  <string name="colorfulx_apply_desc">Where ColorfulX will be used. These are not active yet.</string>
+  <string name="colorfulx_apply_desc">Where ColorfulX is used.</string>
   <string name="colorfulx_apply_album">Album page</string>
   <string name="colorfulx_apply_artist">Artist page</string>
   <string name="colorfulx_apply_player">Player</string>
   <string name="colorfulx_apply_other">Everything else</string>
   <string name="colorfulx_apply_soon">Coming later</string>
+  <string name="colorfulx_apply_artist_desc">Gradient from the artist cover. Needs the new Main screen UI</string>
   <string name="colorfulx_back">Back</string>
   <string name="colorfulx_art_edit">Edit</string>
   <string name="colorfulx_art_choose_image">Choose image</string>

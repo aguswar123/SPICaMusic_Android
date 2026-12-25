@@ -37,6 +37,8 @@ data class ColorfulXSettings(
     val artTitle: Int? = null,
     val artBody: Int? = null,
     val artBackground: Int? = null,
+    /** "Apply to": the new artist page. */
+    val applyArtist: Boolean = false,
 )
 
 /** Allowed ranges for the sliders. */

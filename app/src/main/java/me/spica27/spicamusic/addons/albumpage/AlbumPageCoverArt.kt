@@ -9,11 +9,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
@@ -62,6 +65,23 @@ private const val EDGE_OVER = 2f
 /** Cover height divided by its width: the cover is 7/6 as tall as it is wide. */
 internal const val COVER_RATIO = 7f / 6f
 
+// With a clear fade, the cover starts to disappear at this share of its height.
+private const val CLEAR_FROM = 0.5f
+
+/** Makes the bottom of the cover (and its blur) transparent. Needs an offscreen layer. */
+private fun DrawScope.drawClearFade() {
+    drawRect(
+        brush =
+            Brush.verticalGradient(
+                0f to Color.Black,
+                1f to Color.Transparent,
+                startY = size.width * COVER_RATIO * CLEAR_FROM,
+                endY = size.height,
+            ),
+        blendMode = BlendMode.DstIn,
+    )
+}
+
 /** Height of the cover together with its bottom blur, which may end below the cover. */
 internal fun albumCoverArtHeight(
     coverHeight: Int,
@@ -83,6 +103,8 @@ internal fun AlbumCoverArt(
     scrolled: () -> Float,
     /** Artwork add-on: set for a moving cover, which is then blurred live. */
     live: HazeState? = null,
+    /** ColorfulX add-on: fade to transparent instead of into the page color. */
+    clearFade: Boolean = false,
     cover: @Composable () -> Unit,
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -90,8 +112,15 @@ internal fun AlbumCoverArt(
     val moving =
         if (motion == null) {
             Modifier
-                .graphicsLayer { translationY = -scrolled() }
-                .drawWithContent { if (size.height - scrolled() > 0f) drawContent() }
+                .graphicsLayer {
+                    translationY = -scrolled()
+                    if (clearFade) compositingStrategy = CompositingStrategy.Offscreen
+                }.drawWithContent {
+                    if (size.height - scrolled() > 0f) {
+                        drawContent()
+                        if (clearFade) drawClearFade()
+                    }
+                }
         } else {
             Modifier
                 .graphicsLayer {
@@ -99,11 +128,16 @@ internal fun AlbumCoverArt(
                     val y = scrolled()
                     // Whole pixels, so the bottom edge never lands between two screen pixels.
                     translationY = (min(y, coverHeight) * motion.parallax).roundToInt() - y
+                    if (clearFade) compositingStrategy = CompositingStrategy.Offscreen
                 }.drawWithContent {
                     val y = scrolled()
                     val coverHeight = size.width * COVER_RATIO
                     if (size.height + min(y, coverHeight) * motion.parallax - y > 0f) {
                         drawContent()
+                        if (clearFade) {
+                            drawClearFade()
+                            return@drawWithContent
+                        }
                         // Drawn over the zoomed and blurred picture, so its cut edge always ends
                         // in the page background.
                         val fadeHeight = min(coverHeight * motion.fade, size.height)

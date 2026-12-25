@@ -405,12 +405,19 @@ fun ColorfulXSettingsScreen() {
                             R.string.colorfulx_apply_player,
                             R.string.colorfulx_apply_other,
                         ).forEach {
+                            val artist = it == R.string.colorfulx_apply_artist
                             SwitchRow(
                                 title = stringResource(it),
-                                subtitle = stringResource(R.string.colorfulx_apply_soon),
-                                checked = false,
-                                onChange = {},
-                                enabled = false,
+                                subtitle =
+                                    stringResource(
+                                        if (artist) R.string.colorfulx_apply_artist_desc else R.string.colorfulx_apply_soon,
+                                    ),
+                                checked = artist && live.applyArtist,
+                                onChange = { on ->
+                                    live = live.copy(applyArtist = on)
+                                    finish()
+                                },
+                                enabled = artist,
                             )
                         }
                     }
