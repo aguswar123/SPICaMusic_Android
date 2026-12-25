@@ -35,6 +35,7 @@ private val IconSizeKey = stringPreferencesKey("album_page_audio_icon_size")
 private val DolbyWeightKey = stringPreferencesKey("album_page_dolby_weight")
 private val LogoOffsetKey = stringPreferencesKey("album_page_logo_offset")
 private val LogoLeftKey = stringPreferencesKey("album_page_logo_left")
+private val LogoOnlyKey = stringPreferencesKey("album_page_logo_only")
 
 @Composable
 private fun warm(
@@ -56,6 +57,7 @@ private fun rememberAlbumAudioLook() =
         dolbyWeight = warm(DolbyWeightKey, 0f),
         logoOffset = warm(LogoOffsetKey, 0f),
         logoLeft = warm(LogoLeftKey, 0f) >= 0.5f,
+        logoOnly = warm(LogoOnlyKey, 0f) >= 0.5f,
     )
 
 /** What the album page's second row needs: time listened per song and how the tag looks. */
@@ -84,6 +86,7 @@ internal suspend fun resetAlbumListening(prefs: PreferencesManager) {
     prefs.setFloat(DolbyWeightKey, 0f)
     prefs.setFloat(LogoOffsetKey, 0f)
     prefs.setFloat(LogoLeftKey, 0f)
+    prefs.setFloat(LogoOnlyKey, 0f)
 }
 
 /** The settings card on Album page settings. */
@@ -97,6 +100,9 @@ internal fun AlbumListeningSettings() {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             SongListSwitch(R.string.artist_page_show_listening_time, show) { on ->
                 scope.launch { prefs.setFloat(ShowKey, if (on) 1f else 0f) }
+            }
+            SongListSwitch(R.string.audio_logo_only, look.logoOnly) { on ->
+                scope.launch { prefs.setFloat(LogoOnlyKey, if (on) 1f else 0f) }
             }
             SteppedSlider(
                 saved = look.iconSize,

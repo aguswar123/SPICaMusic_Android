@@ -92,6 +92,7 @@ internal fun ArtistPageSongRow(
                             dolbyWeight = rememberDolbyWeight(),
                             logoOffset = rememberLogoOffset(),
                             logoLeft = rememberLogoLeft(),
+                            logoOnly = rememberLogoOnly(),
                         ),
                 )
             }

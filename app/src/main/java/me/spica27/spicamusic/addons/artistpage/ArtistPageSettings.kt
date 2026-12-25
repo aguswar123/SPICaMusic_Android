@@ -150,6 +150,16 @@ internal fun rememberLogoLeft(): Boolean {
     return flow.collectWarm("artist_page_logo_left", 0f).value >= 0.5f
 }
 
+private val LogoOnlyKey = stringPreferencesKey("artist_page_logo_only")
+
+/** Whether the audio tag is its logo alone, without the name. */
+@Composable
+internal fun rememberLogoOnly(): Boolean {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(LogoOnlyKey, 0f) }
+    return flow.collectWarm("artist_page_logo_only", 0f).value >= 0.5f
+}
+
 /** Header values of the artist page, as a full album page map so the shared parts can read it. */
 @Composable
 internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
@@ -203,6 +213,7 @@ fun ArtistPageSettingsScreen() {
     val dolbyWeight = rememberDolbyWeight()
     val logoOffset = rememberLogoOffset()
     val logoLeft = rememberLogoLeft()
+    val logoOnly = rememberLogoOnly()
     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
         item(key = "intro") {
             AboutSectionCard(
@@ -222,6 +233,7 @@ fun ArtistPageSettingsScreen() {
                             prefs.setFloat(DolbyWeightKey, 0f)
                             prefs.setFloat(LogoOffsetKey, 0f)
                             prefs.setFloat(LogoLeftKey, 0f)
+                            prefs.setFloat(LogoOnlyKey, 0f)
                         }
                     },
                 ) {
@@ -256,6 +268,9 @@ fun ArtistPageSettingsScreen() {
                     }
                     SongListSwitch(R.string.artist_page_outer_dividers, outerDividers) { on ->
                         scope.launch { prefs.setFloat(OuterDividersKey, if (on) 1f else 0f) }
+                    }
+                    SongListSwitch(R.string.audio_logo_only, logoOnly) { on ->
+                        scope.launch { prefs.setFloat(LogoOnlyKey, if (on) 1f else 0f) }
                     }
                     SteppedSlider(
                         saved = audioIconSize,

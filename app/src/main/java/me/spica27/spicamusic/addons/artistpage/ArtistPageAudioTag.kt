@@ -96,19 +96,21 @@ internal fun ArtistAudioTag(
                 val placeable = measurable.measure(constraints)
                 layout(placeable.width, 0) { placeable.placeRelative(0, -placeable.height / 2) }
             }.graphicsLayer { translationY = look.logoOffset.dp.toPx() }
+    val description = if (look.logoOnly) stringResource(tag.label) else null
     val custom = if (IconsState.active) IconsState.bitmaps[tag.iconId] else null
     if (custom != null) {
         Image(
             bitmap = custom,
-            contentDescription = null,
+            contentDescription = description,
             modifier = nudge.height(height).width(height * (custom.width.toFloat() / custom.height)),
             contentScale = ContentScale.Fit,
             colorFilter = if (IconsState.tint) ColorFilter.tint(color) else null,
         )
     } else {
         // Material icons carry their own margin, so they are drawn a bit larger.
-        Icon(tag.placeholder, contentDescription = null, modifier = nudge.size(height * 1.3f), tint = color)
+        Icon(tag.placeholder, contentDescription = description, modifier = nudge.size(height * 1.3f), tint = color)
     }
+    if (look.logoOnly) return
     Spacer(Modifier.width(5.dp))
 
     val label = stringResource(tag.label)
@@ -146,6 +148,7 @@ internal data class AudioLineLook(
     val dolbyWeight: Float,
     val logoOffset: Float,
     val logoLeft: Boolean,
+    val logoOnly: Boolean,
 )
 
 /** The second row of a song: "15 min listened · [logo] Lossless", in the second text row's font. */
@@ -168,7 +171,14 @@ internal fun SongListeningLine(
             }
         }
         val dot: @Composable () -> Unit = {
-            if (tag != null) Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
+            if (tag != null) {
+                // With the logo only, a plain space takes the place of the dot.
+                if (look.logoOnly) {
+                    Spacer(Modifier.width(8.dp))
+                } else {
+                    Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
+                }
+            }
         }
         // Left swaps the tag with the listening time.
         if (look.logoLeft) {
