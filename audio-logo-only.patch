@@ -1,0 +1,159 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt
+index c7b122d..6afb8dd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt
+@@ -35,6 +35,7 @@ private val IconSizeKey = stringPreferencesKey("album_page_audio_icon_size")
+ private val DolbyWeightKey = stringPreferencesKey("album_page_dolby_weight")
+ private val LogoOffsetKey = stringPreferencesKey("album_page_logo_offset")
+ private val LogoLeftKey = stringPreferencesKey("album_page_logo_left")
++private val LogoOnlyKey = stringPreferencesKey("album_page_logo_only")
+ 
+ @Composable
+ private fun warm(
+@@ -56,6 +57,7 @@ private fun rememberAlbumAudioLook() =
+         dolbyWeight = warm(DolbyWeightKey, 0f),
+         logoOffset = warm(LogoOffsetKey, 0f),
+         logoLeft = warm(LogoLeftKey, 0f) >= 0.5f,
++        logoOnly = warm(LogoOnlyKey, 0f) >= 0.5f,
+     )
+ 
+ /** What the album page's second row needs: time listened per song and how the tag looks. */
+@@ -84,6 +86,7 @@ internal suspend fun resetAlbumListening(prefs: PreferencesManager) {
+     prefs.setFloat(DolbyWeightKey, 0f)
+     prefs.setFloat(LogoOffsetKey, 0f)
+     prefs.setFloat(LogoLeftKey, 0f)
++    prefs.setFloat(LogoOnlyKey, 0f)
+ }
+ 
+ /** The settings card on Album page settings. */
+@@ -98,6 +101,9 @@ internal fun AlbumListeningSettings() {
+             SongListSwitch(R.string.artist_page_show_listening_time, show) { on ->
+                 scope.launch { prefs.setFloat(ShowKey, if (on) 1f else 0f) }
+             }
++            SongListSwitch(R.string.audio_logo_only, look.logoOnly) { on ->
++                scope.launch { prefs.setFloat(LogoOnlyKey, if (on) 1f else 0f) }
++            }
+             SteppedSlider(
+                 saved = look.iconSize,
+                 range = 50f..200f,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt
+index 4bcd9cb..32aa022 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt
+@@ -96,19 +96,21 @@ internal fun ArtistAudioTag(
+                 val placeable = measurable.measure(constraints)
+                 layout(placeable.width, 0) { placeable.placeRelative(0, -placeable.height / 2) }
+             }.graphicsLayer { translationY = look.logoOffset.dp.toPx() }
++    val description = if (look.logoOnly) stringResource(tag.label) else null
+     val custom = if (IconsState.active) IconsState.bitmaps[tag.iconId] else null
+     if (custom != null) {
+         Image(
+             bitmap = custom,
+-            contentDescription = null,
++            contentDescription = description,
+             modifier = nudge.height(height).width(height * (custom.width.toFloat() / custom.height)),
+             contentScale = ContentScale.Fit,
+             colorFilter = if (IconsState.tint) ColorFilter.tint(color) else null,
+         )
+     } else {
+         // Material icons carry their own margin, so they are drawn a bit larger.
+-        Icon(tag.placeholder, contentDescription = null, modifier = nudge.size(height * 1.3f), tint = color)
++        Icon(tag.placeholder, contentDescription = description, modifier = nudge.size(height * 1.3f), tint = color)
+     }
++    if (look.logoOnly) return
+     Spacer(Modifier.width(5.dp))
+ 
+     val label = stringResource(tag.label)
+@@ -146,6 +148,7 @@ internal data class AudioLineLook(
+     val dolbyWeight: Float,
+     val logoOffset: Float,
+     val logoLeft: Boolean,
++    val logoOnly: Boolean,
+ )
+ 
+ /** The second row of a song: "15 min listened · [logo] Lossless", in the second text row's font. */
+@@ -168,7 +171,14 @@ internal fun SongListeningLine(
+             }
+         }
+         val dot: @Composable () -> Unit = {
+-            if (tag != null) Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
++            if (tag != null) {
++                // With the logo only, a plain space takes the place of the dot.
++                if (look.logoOnly) {
++                    Spacer(Modifier.width(8.dp))
++                } else {
++                    Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
++                }
++            }
+         }
+         // Left swaps the tag with the listening time.
+         if (look.logoLeft) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+index 4d84cc4..8e1f9ab 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+@@ -150,6 +150,16 @@ internal fun rememberLogoLeft(): Boolean {
+     return flow.collectWarm("artist_page_logo_left", 0f).value >= 0.5f
+ }
+ 
++private val LogoOnlyKey = stringPreferencesKey("artist_page_logo_only")
++
++/** Whether the audio tag is its logo alone, without the name. */
++@Composable
++internal fun rememberLogoOnly(): Boolean {
++    val prefs = koinInject<PreferencesManager>()
++    val flow = remember { prefs.getFloat(LogoOnlyKey, 0f) }
++    return flow.collectWarm("artist_page_logo_only", 0f).value >= 0.5f
++}
++
+ /** Header values of the artist page, as a full album page map so the shared parts can read it. */
+ @Composable
+ internal fun rememberArtistPageValues(): Map<AlbumPageOpt, Float> {
+@@ -203,6 +213,7 @@ fun ArtistPageSettingsScreen() {
+     val dolbyWeight = rememberDolbyWeight()
+     val logoOffset = rememberLogoOffset()
+     val logoLeft = rememberLogoLeft()
++    val logoOnly = rememberLogoOnly()
+     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
+         item(key = "intro") {
+             AboutSectionCard(
+@@ -222,6 +233,7 @@ fun ArtistPageSettingsScreen() {
+                             prefs.setFloat(DolbyWeightKey, 0f)
+                             prefs.setFloat(LogoOffsetKey, 0f)
+                             prefs.setFloat(LogoLeftKey, 0f)
++                            prefs.setFloat(LogoOnlyKey, 0f)
+                         }
+                     },
+                 ) {
+@@ -257,6 +269,9 @@ fun ArtistPageSettingsScreen() {
+                     SongListSwitch(R.string.artist_page_outer_dividers, outerDividers) { on ->
+                         scope.launch { prefs.setFloat(OuterDividersKey, if (on) 1f else 0f) }
+                     }
++                    SongListSwitch(R.string.audio_logo_only, logoOnly) { on ->
++                        scope.launch { prefs.setFloat(LogoOnlyKey, if (on) 1f else 0f) }
++                    }
+                     SteppedSlider(
+                         saved = audioIconSize,
+                         range = 50f..200f,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+index 8acffb8..c670deb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+@@ -92,6 +92,7 @@ internal fun ArtistPageSongRow(
+                             dolbyWeight = rememberDolbyWeight(),
+                             logoOffset = rememberLogoOffset(),
+                             logoLeft = rememberLogoLeft(),
++                            logoOnly = rememberLogoOnly(),
+                         ),
+                 )
+             }
+diff --git a/app/src/main/res/values/strings_audio_logo.xml b/app/src/main/res/values/strings_audio_logo.xml
+index b21fb28..6a65350 100644
+--- a/app/src/main/res/values/strings_audio_logo.xml
++++ b/app/src/main/res/values/strings_audio_logo.xml
+@@ -12,4 +12,5 @@
+   <string name="artist_page_logo_left">Left</string>
+   <string name="artist_page_logo_right">Right</string>
+   <string name="album_page_listening_title">Listening time and quality</string>
++  <string name="audio_logo_only">Logo only</string>
+ </resources>
