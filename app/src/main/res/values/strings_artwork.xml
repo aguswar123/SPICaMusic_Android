@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="artwork_title">Artwork</string>
-    <string name="artwork_desc">Your own artist photos, from the ⋯ button on the artist page</string>
+    <string name="artwork_desc">Artist photos from Apple, Deezer or your files, from the ⋯ button on the artist page</string>
     <string name="artwork_folder">Artwork folder</string>
     <string name="artwork_folder_choose">Choose folder</string>
     <string name="artwork_folder_change">Change folder</string>
@@ -14,4 +14,12 @@
     <string name="artwork_saving">Saving…</string>
     <string name="artwork_restore">Restore original</string>
     <string name="artwork_failed">Could not save.</string>
+    <string name="artwork_all">All</string>
+    <string name="artwork_download_apply">Download and apply</string>
+    <string name="artwork_searching">Searching %1$s…</string>
+    <string name="artwork_none">No photo found on %1$s</string>
+    <string name="artwork_search_failed">Could not reach %1$s</string>
+    <string name="artwork_retry">Retry</string>
+    <string name="artwork_quality">Quality</string>
+    <string name="artwork_size_unknown">size unknown</string>
 </resources>

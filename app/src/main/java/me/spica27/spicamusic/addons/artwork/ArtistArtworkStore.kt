@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.artwork
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.compose.runtime.getValue
@@ -23,6 +24,7 @@ import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.core.context.GlobalContext
 import java.io.File
 import java.io.IOException
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -88,48 +90,67 @@ internal object ArtistArtworkStore {
 
     fun bytes(artwork: MusicArtwork): ByteArray? = runCatching { File(artwork.path).readBytes() }.getOrNull()
 
-    /** Saves [source] to the user's folder and makes it the picture and thumbnail of [artist]. */
+    /** A picture from the user's files. */
     suspend fun apply(
         artist: Artist,
         source: Uri,
-    ) = withContext(Dispatchers.IO) {
-        val resolver = app.contentResolver
-        val original = resolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) } ?: throw IOException("Cannot read")
-        val mime = resolver.getType(source).orEmpty()
-        val extension =
-            when (mime) {
-                "image/png" -> "png"
-                "image/webp" -> "webp"
-                "image/jpeg" -> "jpg"
-                else -> throw IOException("Use a JPG, PNG or WebP picture")
+    ) {
+        val bytes =
+            withContext(Dispatchers.IO) {
+                app.contentResolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) }
+                    ?: throw IOException("Cannot read")
             }
-        // ImageDecoder also turns camera photos the right way up.
-        val bitmap =
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, source)) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val side = maxOf(info.size.width, info.size.height)
-                if (side > MAX_SIDE) {
-                    decoder.setTargetSize(
-                        maxOf(1, info.size.width * MAX_SIDE / side),
-                        maxOf(1, info.size.height * MAX_SIDE / side),
-                    )
-                }
-            }
-        ArtworkFolder.savePhoto(app, artist.name, extension, mime, original)
-        val key = key(artist.name)
-        dir().mkdirs()
-        val target = File(dir(), key)
-        val temp = File(dir(), "$key.tmp")
-        temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-        bitmap.recycle()
-        if (!temp.renameTo(target)) throw IOException("Cannot save")
-        saved = saved + (key to target.lastModified())
-        override(artist)?.let { art ->
-            val px = ThumbRuntime.px(ThumbGroup.Artist)
-            bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
-        }
-        ThumbRuntime.bump()
+        apply(artist, bytes)
     }
+
+    /**
+     * Saves [original] to the user's folder and makes it the picture and thumbnail of [artist].
+     * Returns the picture's width and height.
+     */
+    suspend fun apply(
+        artist: Artist,
+        original: ByteArray,
+    ): Pair<Int, Int> =
+        withContext(Dispatchers.IO) {
+            val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(original, 0, original.size, info)
+            val mime = info.outMimeType.orEmpty()
+            val extension =
+                when (mime) {
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    "image/jpeg" -> "jpg"
+                    else -> throw IOException("Use a JPG, PNG or WebP picture")
+                }
+            // ImageDecoder also turns camera photos the right way up.
+            val bitmap =
+                ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(original))) { decoder, header, _ ->
+                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    val side = maxOf(header.size.width, header.size.height)
+                    if (side > MAX_SIDE) {
+                        decoder.setTargetSize(
+                            maxOf(1, header.size.width * MAX_SIDE / side),
+                            maxOf(1, header.size.height * MAX_SIDE / side),
+                        )
+                    }
+                }
+            ArtworkFolder.savePhoto(app, artist.name, extension, mime, original)
+            val key = key(artist.name)
+            dir().mkdirs()
+            val target = File(dir(), key)
+            val temp = File(dir(), "$key.tmp")
+            temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            val size = info.outWidth to info.outHeight
+            bitmap.recycle()
+            if (!temp.renameTo(target)) throw IOException("Cannot save")
+            saved = saved + (key to target.lastModified())
+            override(artist)?.let { art ->
+                val px = ThumbRuntime.px(ThumbGroup.Artist)
+                bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
+            }
+            ThumbRuntime.bump()
+            size
+        }
 
     /** Back to the original picture. The file in the user's folder stays. */
     fun restore(artist: Artist) {

@@ -1,6 +1,9 @@
 package me.spica27.spicamusic.addons.artwork
 
 import android.graphics.ImageDecoder
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.material3.LinearProgressIndicator
+import android.widget.Toast
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -69,6 +72,9 @@ private fun ArtworkSheet(
     val scope = rememberCoroutineScope()
     val backStack = LocalBackStack.current
     var picked by remember { mutableStateOf<Uri?>(null) }
+    var online by remember { mutableStateOf<OnlinePhoto?>(null) }
+    var size by remember { mutableIntStateOf(0) }
+    var progress by remember { mutableStateOf<Float?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val failed = stringResource(R.string.artwork_failed)
@@ -76,6 +82,7 @@ private fun ArtworkSheet(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 picked = uri
+                online = null
                 error = null
             }
         }
@@ -110,6 +117,19 @@ private fun ArtworkSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            OnlinePhotoPicker(
+                name = artist.name,
+                selected = online,
+                size = size,
+                enabled = !busy,
+                onSelect = {
+                    online = it
+                    size = it.source.sizes.last()
+                    picked = null
+                    error = null
+                },
+                onSize = { size = it },
+            )
             preview?.let {
                 Image(
                     bitmap = it,
@@ -130,15 +150,23 @@ private fun ArtworkSheet(
                         backStack.add(ThumbnailsRoute)
                     },
                 ) { Text(stringResource(R.string.artwork_set_folder)) }
-            } else if (source != null) {
+            } else if (source != null || online != null) {
                 Button(
                     enabled = !busy,
                     onClick = {
                         busy = true
                         error = null
+                        progress = null
                         scope.launch {
                             try {
-                                ArtistArtworkStore.apply(artist, source)
+                                val photo = online
+                                if (photo != null) {
+                                    val bytes = OnlinePhotos.download(photo.url(size)) { progress = it }
+                                    val (width, height) = ArtistArtworkStore.apply(artist, bytes)
+                                    Toast.makeText(context, "$width × $height", Toast.LENGTH_SHORT).show()
+                                } else if (source != null) {
+                                    ArtistArtworkStore.apply(artist, source)
+                                }
                                 onClose()
                             } catch (e: CancellationException) {
                                 throw e
@@ -149,7 +177,23 @@ private fun ArtworkSheet(
                             }
                         }
                     },
-                ) { Text(stringResource(if (busy) R.string.artwork_saving else R.string.artwork_apply)) }
+                ) {
+                    val label =
+                        when {
+                            busy -> R.string.artwork_saving
+                            online != null -> R.string.artwork_download_apply
+                            else -> R.string.artwork_apply
+                        }
+                    Text(stringResource(label))
+                }
+                if (busy && online != null) {
+                    val value = progress
+                    if (value == null) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
             }
             if (ArtistArtworkStore.has(artist)) {
                 TextButton(
