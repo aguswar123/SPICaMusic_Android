@@ -1,0 +1,1129 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 3ffe835..32c99a6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -1,5 +1,12 @@
+ package me.spica27.spicamusic.addons.albumpage
+ 
++import dev.chrisbanes.haze.rememberHazeState
++import me.spica27.spicamusic.addons.artwork.AlbumArtworkHost
++import me.spica27.spicamusic.addons.artwork.ArtistVideoCover
++import me.spica27.spicamusic.addons.artwork.artworkTarget
++import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
++import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
++import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeArtistLogo
+ import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
+ import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
+ import androidx.compose.foundation.ExperimentalFoundationApi
+@@ -121,6 +128,7 @@ internal fun AlbumPageHead(
+ @Composable
+ fun AlbumPageOrOriginal(album: Album) {
+     if (rememberMainScreenUiActive() == true) AlbumPageScreen(album) else AlbumDetailScreen(album)
++    AlbumArtworkHost(album)
+ }
+ 
+ /**
+@@ -138,7 +146,10 @@ fun AlbumPageScreen(album: Album) {
+     val otherAlbums by viewModel.otherAlbums.collectAsStateWithLifecycle()
+     val v = rememberAlbumPageValues()
+ 
+-    val coverArtwork = remember(album) { album.artwork() }
++    val coverArtwork = album.artwork()
++    val artworkTarget = album.artworkTarget()
++    val nameLogo = rememberArtistLogo(artworkTarget)
++    val logoDodge = rememberColorDodgeArtistLogo()
+     val nameSize = v.getValue(AlbumPageOpt.NameSize)
+     val artistSize = v.getValue(AlbumPageOpt.ArtistSize)
+     val nameGap = v.getValue(AlbumPageOpt.NameGap)
+@@ -206,6 +217,8 @@ fun AlbumPageScreen(album: Album) {
+                 },
+             titleWeight = titleFont?.weight ?: FontWeight.Bold,
+             dodge = titleDodge,
++            logo = nameLogo,
++            logoDodge = logoDodge,
+         )
+     // The title block's place in the page at rest. Saved, for coming back to a scrolled page.
+     var restX by rememberSaveable { mutableIntStateOf(0) }
+@@ -263,8 +276,16 @@ fun AlbumPageScreen(album: Album) {
+                     ),
+             ) {
+                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+-                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
+-                        AlbumPageInstantCover(coverArtwork)
++                    val video = rememberArtistVideo(artworkTarget)
++                    val videoHaze = rememberHazeState()
++                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }) {
++                        if (video == null) {
++                            AlbumPageInstantCover(coverArtwork)
++                        } else {
++                            ArtistVideoCover(video, scrolled, pageWidth, coverMotion?.parallax ?: 0f) {
++                                AlbumPageInstantCover(coverArtwork)
++                            }
++                        }
+                     }
+                 }
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+index d894ce5..c0eb4c1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+@@ -4,6 +4,7 @@ import dev.chrisbanes.haze.rememberHazeState
+ import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
+ import me.spica27.spicamusic.addons.artwork.ArtistArtworkHost
+ import me.spica27.spicamusic.addons.artwork.ArtistVideoCover
++import me.spica27.spicamusic.addons.artwork.artworkTarget
+ import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
+ import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
+ import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeArtistLogo
+@@ -191,7 +192,7 @@ private fun ArtistPageScreen(artist: Artist) {
+     val v = rememberArtistPageValues()
+     val sections = rememberArtistSections()
+     val artistName = artist.displayName()
+-    val nameLogo = rememberArtistLogo(artist.name)
++    val nameLogo = rememberArtistLogo(artist.artworkTarget())
+     val coverArtwork = artist.artwork()
+     val glassBackdrop = if (isGlassBubbles(v) || isGlassButtons(v)) rememberLayerBackdrop() else null
+     val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
+@@ -331,7 +332,7 @@ private fun ArtistPageScreen(artist: Artist) {
+             ) {
+                 ColorfulXArtistGradient(Modifier.matchParentSize()) // add-on hook
+                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+-                    val video = rememberArtistVideo(artist.name)
++                    val video = rememberArtistVideo(artist.artworkTarget())
+                     val videoHaze = rememberHazeState()
+                     AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }, clearFade = isColorfulXArtist()) {
+                         if (video == null) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/AppleMotion.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/AppleMotion.kt
+index 6a72ff9..4fe9794 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/AppleMotion.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/AppleMotion.kt
+@@ -50,10 +50,37 @@ internal object AppleMotion {
+     private const val MAX_VIDEO = 300L * 1024 * 1024
+     private var token: String? = null
+ 
+-    suspend fun search(name: String): List<MotionVariant> =
++    suspend fun search(
++        target: ArtworkTarget,
++        link: AppleAlbumLink? = null,
++    ): List<MotionVariant> =
+         withContext(Dispatchers.IO) {
+-            artists(name).flatMap { (id, artist) -> variants(id, artist) }
++            if (!target.isAlbum) {
++                artists(target.name).flatMap { (id, artist) -> variants("artists", id, artist, "us") }
++            } else if (link != null) {
++                variants("albums", link.id, target.name, link.country)
++            } else {
++                // Editions differ: take the first one that has a video.
++                albums(target)
++                    .asSequence()
++                    .map { (id, label) -> variants("albums", id, label, "us") }
++                    .firstOrNull { it.isNotEmpty() }
++                    .orEmpty()
++            }
++        }
++
++    /** Ids and labels of albums with exactly this title, or else Apple's first answer. */
++    private fun albums(target: ArtworkTarget): List<Pair<Long, String>> {
++        val query = URLEncoder.encode(target.query, "UTF-8")
++        val results =
++            JSONObject(text("https://itunes.apple.com/search?media=music&entity=album&limit=8&term=$query"))
++                .getJSONArray("results")
++        val items = (0 until results.length()).map { results.getJSONObject(it) }
++        val exact = items.filter { it.optString("collectionName").equals(target.name, ignoreCase = true) }
++        return exact.ifEmpty { items.take(1) }.take(4).map {
++            it.optLong("collectionId") to "${it.optString("collectionName")} · ${it.optString("artistName")}"
+         }
++    }
+ 
+     /** Ids and names: only artists with exactly this name, or else Apple's first answer. */
+     private fun artists(name: String): List<Pair<Long, String>> {
+@@ -76,7 +103,7 @@ internal object AppleMotion {
+         withContext(Dispatchers.IO) {
+             val fields = LinkedHashSet<String>()
+             artists(name).forEach { (id, artist) ->
+-                val attributes = attributes(id, "editorialArtwork,editorialVideo") ?: return@forEach
++                val attributes = attributes("artists", id, "editorialArtwork,editorialVideo") ?: return@forEach
+                 attributes.optJSONObject("editorialArtwork")?.keys()?.forEach { fields.add(it) }
+                 val found = ArrayList<AppleLogoCandidate>()
+                 findLogos(attributes, "", found)
+@@ -106,10 +133,12 @@ internal object AppleMotion {
+     }
+ 
+     private fun attributes(
++        kind: String,
+         id: Long,
+         extend: String,
++        country: String = "us",
+     ): JSONObject? {
+-        val url = "https://amp-api.music.apple.com/v1/catalog/us/artists/$id?extend=$extend"
++        val url = "https://amp-api.music.apple.com/v1/catalog/$country/$kind/$id?extend=$extend"
+         val body =
+             try {
+                 text(url, mapOf("Authorization" to "Bearer ${token()}", "Origin" to ORIGIN))
+@@ -124,10 +153,12 @@ internal object AppleMotion {
+     }
+ 
+     private fun variants(
++        kind: String,
+         id: Long,
+         artist: String,
++        country: String,
+     ): List<MotionVariant> {
+-        val videos = attributes(id, "editorialVideo")?.optJSONObject("editorialVideo") ?: return emptyList()
++        val videos = attributes(kind, id, "editorialVideo", country)?.optJSONObject("editorialVideo") ?: return emptyList()
+         val streams = LinkedHashMap<String, String>()
+         videos.keys().forEach { key ->
+             val video = videos.optJSONObject(key)?.optString("video").orEmpty()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+index 7b3566e..bae1601 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+@@ -19,7 +19,6 @@ import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+ import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
+ import me.spica27.spicamusic.addons.thumbnails.ThumbStore
+ import me.spica27.spicamusic.artwork.MusicArtwork
+-import me.spica27.spicamusic.common.entity.Artist
+ import me.spica27.spicamusic.core.preferences.AddonPreferences
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import org.koin.core.context.GlobalContext
+@@ -35,7 +34,7 @@ private const val MAX_BYTES = 30 * 1024 * 1024
+ private const val MAX_SIDE = 3000
+ 
+ /**
+- * The pictures the user chose for artists. The app keeps its own display copy (so it still works
++ * The pictures, videos and logos the user chose for artists and albums. The app keeps its own display copy (so it still works
+  * when the save folder is moved); the original file is also written to the user's folder.
+  */
+ internal object ArtistArtworkStore {
+@@ -68,12 +67,12 @@ internal object ArtistArtworkStore {
+             .associate { it.name to it.lastModified() }
+ 
+     /** null = no logo, show the name as text. */
+-    fun logoStamp(name: String): Long? = if (!active || logos.isEmpty()) null else logos[key(name)]
++    fun logoStamp(target: ArtworkTarget): Long? = if (!active || logos.isEmpty()) null else logos[key(target.identity)]
+ 
+-    fun logoFile(name: String): File = File(logoDir(), key(name))
++    fun logoFile(target: ArtworkTarget): File = File(logoDir(), key(target.identity))
+ 
+     suspend fun applyLogo(
+-        artist: Artist,
++        target: ArtworkTarget,
+         source: Uri,
+     ) {
+         val bytes =
+@@ -81,12 +80,12 @@ internal object ArtistArtworkStore {
+                 app.contentResolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) }
+                     ?: throw IOException("Cannot read")
+             }
+-        applyLogo(artist, bytes)
++        applyLogo(target, bytes)
+     }
+ 
+     /** Saves [original] to the user's folder and shows it in place of the artist's name. */
+     suspend fun applyLogo(
+-        artist: Artist,
++        target: ArtworkTarget,
+         original: ByteArray,
+     ): Unit =
+         withContext(Dispatchers.IO) {
+@@ -99,19 +98,19 @@ internal object ArtistArtworkStore {
+                     "image/webp" -> "webp"
+                     else -> throw IOException("Use a PNG or WebP picture with a clear background")
+                 }
+-            ArtworkFolder.save(app, artist.name, "logo", extension, mime, original)
+-            val key = key(artist.name)
++            ArtworkFolder.save(app, target.folder, "logo", extension, mime, original)
++            val key = key(target.identity)
+             logoDir().mkdirs()
+             val temp = File(logoDir(), "$key.tmp")
+             temp.writeBytes(original)
+-            val target = File(logoDir(), key)
+-            if (!temp.renameTo(target)) throw IOException("Cannot save")
+-            logos = logos + (key to target.lastModified())
++            val file = File(logoDir(), key)
++            if (!temp.renameTo(file)) throw IOException("Cannot save")
++            logos = logos + (key to file.lastModified())
+         }
+ 
+     /** Back to the name as text. The file in the user's folder stays. */
+-    fun removeLogo(artist: Artist) {
+-        val key = key(artist.name)
++    fun removeLogo(target: ArtworkTarget) {
++        val key = key(target.identity)
+         File(logoDir(), key).delete()
+         logos = logos - key
+     }
+@@ -141,9 +140,9 @@ internal object ArtistArtworkStore {
+     }
+ 
+     /** null = use the original picture. Reading this in a composable updates it on changes. */
+-    fun override(artist: Artist): MusicArtwork? {
++    fun override(target: ArtworkTarget): MusicArtwork? {
+         if (!active || saved.isEmpty()) return null
+-        val key = key(artist.name)
++        val key = key(target.identity)
+         val time = saved[key] ?: return null
+         return MusicArtwork(
+             mediaStoreId = CUSTOM_ID_BASE + key.take(10).toLong(16),
+@@ -152,7 +151,7 @@ internal object ArtistArtworkStore {
+         )
+     }
+ 
+-    fun has(artist: Artist): Boolean = key(artist.name) in saved
++    fun has(target: ArtworkTarget): Boolean = key(target.identity) in saved
+ 
+     fun isCustom(artwork: MusicArtwork): Boolean = artwork.mediaStoreId >= CUSTOM_ID_BASE
+ 
+@@ -160,7 +159,7 @@ internal object ArtistArtworkStore {
+ 
+     /** A picture from the user's files. */
+     suspend fun apply(
+-        artist: Artist,
++        target: ArtworkTarget,
+         source: Uri,
+     ) {
+         val bytes =
+@@ -168,15 +167,15 @@ internal object ArtistArtworkStore {
+                 app.contentResolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) }
+                     ?: throw IOException("Cannot read")
+             }
+-        apply(artist, bytes)
++        apply(target, bytes)
+     }
+ 
+     /**
+-     * Saves [original] to the user's folder and makes it the picture and thumbnail of [artist].
++     * Saves [original] to the user's folder and makes it the picture and thumbnail of [target].
+      * Returns the picture's width and height.
+      */
+     suspend fun apply(
+-        artist: Artist,
++        target: ArtworkTarget,
+         original: ByteArray,
+     ): Pair<Int, Int> =
+         withContext(Dispatchers.IO) {
+@@ -202,28 +201,29 @@ internal object ArtistArtworkStore {
+                         )
+                     }
+                 }
+-            ArtworkFolder.save(app, artist.name, "photo", extension, mime, original)
+-            removeVideo(artist)
+-            setPicture(artist, bitmap)
++            ArtworkFolder.save(app, target.folder, "photo", extension, mime, original)
++            removeVideo(target)
++            setPicture(target, bitmap)
+             info.outWidth to info.outHeight
+         }
+ 
+-    /** Makes [bitmap] the picture and thumbnail of [artist], then recycles it. */
++    /** Makes [bitmap] the picture and thumbnail of [target], then recycles it. */
+     private fun setPicture(
+-        artist: Artist,
++        target: ArtworkTarget,
+         bitmap: Bitmap,
+     ) {
+-        val key = key(artist.name)
++        val key = key(target.identity)
+         dir().mkdirs()
+-        val target = File(dir(), key)
++        val file = File(dir(), key)
+         val temp = File(dir(), "$key.tmp")
+         temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+         bitmap.recycle()
+-        if (!temp.renameTo(target)) throw IOException("Cannot save")
+-        saved = saved + (key to target.lastModified())
+-        override(artist)?.let { art ->
+-            val px = ThumbRuntime.px(ThumbGroup.Artist)
+-            bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
++        if (!temp.renameTo(file)) throw IOException("Cannot save")
++        saved = saved + (key to file.lastModified())
++        override(target)?.let { art ->
++            val group = if (target.isAlbum) ThumbGroup.Album else ThumbGroup.Artist
++            val px = ThumbRuntime.px(group)
++            bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(group, px, art, it) }
+         }
+         ThumbRuntime.bump()
+     }
+@@ -231,21 +231,21 @@ internal object ArtistArtworkStore {
+     private fun videoDir() = File(app.filesDir, "artist_video")
+ 
+     /** null = no video. */
+-    fun videoStamp(name: String): Long? = if (!active || videos.isEmpty()) null else videos[key(name)]
++    fun videoStamp(target: ArtworkTarget): Long? = if (!active || videos.isEmpty()) null else videos[key(target.identity)]
+ 
+-    fun videoFile(name: String): File = File(videoDir(), key(name))
++    fun videoFile(target: ArtworkTarget): File = File(videoDir(), key(target.identity))
+ 
+-    private fun removeVideo(artist: Artist) {
+-        val key = key(artist.name)
++    private fun removeVideo(target: ArtworkTarget) {
++        val key = key(target.identity)
+         File(videoDir(), key).delete()
+         videos = videos - key
+     }
+ 
+     /** A downloaded preview, or an MP4 from the user's files. */
+     suspend fun applyVideo(
+-        artist: Artist,
++        target: ArtworkTarget,
+         source: Uri,
+-    ) = installVideo(artist) { temp ->
++    ) = installVideo(target) { temp ->
+         val input = app.contentResolver.openInputStream(source) ?: throw IOException("Cannot read")
+         input.use { from -> temp.outputStream().use { from.copyTo(it) } }
+     }
+@@ -255,11 +255,11 @@ internal object ArtistArtworkStore {
+      * the artist's picture and thumbnail.
+      */
+     private suspend fun installVideo(
+-        artist: Artist,
++        target: ArtworkTarget,
+         fetch: suspend (File) -> Unit,
+     ): Unit =
+         withContext(Dispatchers.IO) {
+-            val key = key(artist.name)
++            val key = key(target.identity)
+             videoDir().mkdirs()
+             val temp = File(videoDir(), "$key.tmp")
+             try {
+@@ -275,24 +275,24 @@ internal object ArtistArtworkStore {
+                     } finally {
+                         retriever.release()
+                     } ?: throw IOException("This phone cannot read that video. Try an H.264 one.")
+-                ArtworkFolder.save(app, artist.name, "animated", "mp4", "video/mp4") { out ->
++                ArtworkFolder.save(app, target.folder, "animated", "mp4", "video/mp4") { out ->
+                     temp.inputStream().use { it.copyTo(out) }
+                 }
+-                val target = File(videoDir(), key)
+-                if (!temp.renameTo(target)) throw IOException("Cannot save")
+-                videos = videos + (key to target.lastModified())
+-                setPicture(artist, frame)
++                val file = File(videoDir(), key)
++                if (!temp.renameTo(file)) throw IOException("Cannot save")
++                videos = videos + (key to file.lastModified())
++                setPicture(target, frame)
+             } finally {
+                 temp.delete()
+             }
+         }
+ 
+     /** Back to the original picture. The file in the user's folder stays. */
+-    fun restore(artist: Artist) {
+-        val key = key(artist.name)
++    fun restore(target: ArtworkTarget) {
++        val key = key(target.identity)
+         File(dir(), key).delete()
+         saved = saved - key
+-        removeVideo(artist)
++        removeVideo(target)
+         ThumbRuntime.bump()
+     }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt
+index b49ddde..a9b283d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt
+@@ -74,9 +74,9 @@ private fun decodeLogo(file: File): ArtistLogo? =
+ 
+ /** The logo to show in place of the artist's name, null = show the text. */
+ @Composable
+-internal fun rememberArtistLogo(name: String): ArtistLogo? {
+-    val stamp = ArtistArtworkStore.logoStamp(name)
+-    return remember(name, stamp) { stamp?.let { decodeLogo(ArtistArtworkStore.logoFile(name)) } }
++internal fun rememberArtistLogo(target: ArtworkTarget): ArtistLogo? {
++    val stamp = ArtistArtworkStore.logoStamp(target)
++    return remember(target, stamp) { stamp?.let { decodeLogo(ArtistArtworkStore.logoFile(target)) } }
+ }
+ 
+ /** The logo at [height], shrunk to fit when it is wider than the space. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistVideoCover.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistVideoCover.kt
+index 6d2fbc4..548a69b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistVideoCover.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistVideoCover.kt
+@@ -31,9 +31,9 @@ import java.io.File
+ 
+ /** The artist's video file, null = show the still picture. */
+ @Composable
+-internal fun rememberArtistVideo(name: String): File? {
+-    val stamp = ArtistArtworkStore.videoStamp(name)
+-    return remember(name, stamp) { stamp?.let { ArtistArtworkStore.videoFile(name) } }
++internal fun rememberArtistVideo(target: ArtworkTarget): File? {
++    val stamp = ArtistArtworkStore.videoStamp(target)
++    return remember(target, stamp) { stamp?.let { ArtistArtworkStore.videoFile(target) } }
+ }
+ 
+ /**
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
+index f6f5657..be1e258 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
+@@ -62,20 +62,20 @@ internal object ArtworkFolder {
+         label = shown
+     }
+ 
+-    /** Writes `<artist>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
++    /** Writes `<path>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
+     fun save(
+         context: Context,
+-        artist: String,
++        path: List<String>,
+         base: String,
+         extension: String,
+         mime: String,
+         bytes: ByteArray,
+-    ) = save(context, artist, base, extension, mime) { it.write(bytes) }
++    ) = save(context, path, base, extension, mime) { it.write(bytes) }
+ 
+     /** As above, for large files. */
+     fun save(
+         context: Context,
+-        artist: String,
++        path: List<String>,
+         base: String,
+         extension: String,
+         mime: String,
+@@ -85,14 +85,7 @@ internal object ArtworkFolder {
+         val tree = Uri.parse(stored.getString(KEY_TREE, null) ?: throw IOException("No folder"))
+         val root = Uri.parse(stored.getString(KEY_DIR, null) ?: throw IOException("No folder"))
+         ensureNoMedia(context, tree, root)
+-        val safeName =
+-            artist
+-                .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+-                .trim()
+-                .trim('.')
+-                .take(80)
+-                .ifEmpty { "Unknown artist" }
+-        val dir = directory(context, tree, root, safeName)
++        val dir = path.fold(root) { parent, name -> directory(context, tree, parent, safeName(name)) }
+         children(context, tree, dir)
+             .filter { it.name.substringBeforeLast('.') == base }
+             .forEach { DocumentsContract.deleteDocument(context.contentResolver, it.uri) }
+@@ -103,6 +96,14 @@ internal object ArtworkFolder {
+             ?: throw IOException("Cannot write file")
+     }
+ 
++    private fun safeName(name: String): String =
++        name
++            .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
++            .trim()
++            .trim('.')
++            .take(80)
++            .ifEmpty { "Unknown" }
++
+     private fun ensureNoMedia(
+         context: Context,
+         tree: Uri,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkLogoTab.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkLogoTab.kt
+index 994d7cf..64ab34e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkLogoTab.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkLogoTab.kt
+@@ -45,7 +45,6 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.common.entity.Artist
+ import java.io.IOException
+ 
+ private const val APPLE_SOURCE = "Apple"
+@@ -128,7 +127,7 @@ private fun logoSearch(
+ /** Name logo: from Apple or TheAudioDB, or the user's own transparent picture. */
+ @Composable
+ internal fun ArtworkLogoTab(
+-    artist: Artist,
++    target: ArtworkTarget,
+     onClose: () -> Unit,
+     onSetFolder: () -> Unit,
+ ) {
+@@ -147,8 +146,9 @@ internal fun ArtworkLogoTab(
+                 error = null
+             }
+         }
+-    val apple = logoSearch(APPLE_SOURCE, artist.name, attempt)
+-    val audioDb = logoSearch(AUDIO_DB_SOURCE, artist.name, attempt)
++    // No service has album logos, so nothing is searched for them.
++    val apple = if (target.isAlbum) LogoSearch(loading = false) else logoSearch(APPLE_SOURCE, target.name, attempt)
++    val audioDb = if (target.isAlbum) LogoSearch(loading = false) else logoSearch(AUDIO_DB_SOURCE, target.name, attempt)
+     var chosen by remember { mutableStateOf<String?>(null) }
+     // Until the user picks, the first source that has a logo is shown.
+     val source = chosen ?: if (apple.image == null && audioDb.image != null) AUDIO_DB_SOURCE else APPLE_SOURCE
+@@ -172,16 +172,18 @@ internal fun ArtworkLogoTab(
+         FilterChip(selected = !light, onClick = { light = false }, label = { Text(stringResource(R.string.artwork_preview_dark)) })
+         FilterChip(selected = light, onClick = { light = true }, label = { Text(stringResource(R.string.artwork_preview_light)) })
+     }
+-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-        listOf(APPLE_SOURCE, AUDIO_DB_SOURCE).forEach { option ->
+-            FilterChip(
+-                selected = own == null && source == option,
+-                onClick = {
+-                    chosen = option
+-                    own = null
+-                },
+-                label = { Text(option) },
+-            )
++    if (!target.isAlbum) {
++        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++            listOf(APPLE_SOURCE, AUDIO_DB_SOURCE).forEach { option ->
++                FilterChip(
++                    selected = own == null && source == option,
++                    onClick = {
++                        chosen = option
++                        own = null
++                    },
++                    label = { Text(option) },
++                )
++            }
+         }
+     }
+     val shown = if (own != null) ownImage else search.image
+@@ -194,12 +196,12 @@ internal fun ArtworkLogoTab(
+         contentAlignment = Alignment.Center,
+     ) {
+         if (shown != null) {
+-            Image(shown, contentDescription = artist.name, modifier = Modifier.fillMaxSize().padding(14.dp))
++            Image(shown, contentDescription = target.name, modifier = Modifier.fillMaxSize().padding(14.dp))
+         } else if (own == null && search.loading) {
+             CircularProgressIndicator()
+         }
+     }
+-    if (own == null) {
++    if (own == null && !target.isAlbum) {
+         val note =
+             when {
+                 search.loading -> stringResource(R.string.artwork_searching, source)
+@@ -236,9 +238,9 @@ internal fun ArtworkLogoTab(
+                 scope.launch {
+                     try {
+                         if (uri != null) {
+-                            ArtistArtworkStore.applyLogo(artist, uri)
++                            ArtistArtworkStore.applyLogo(target, uri)
+                         } else if (bytes != null) {
+-                            ArtistArtworkStore.applyLogo(artist, bytes)
++                            ArtistArtworkStore.applyLogo(target, bytes)
+                         }
+                         onClose()
+                     } catch (e: CancellationException) {
+@@ -252,11 +254,11 @@ internal fun ArtworkLogoTab(
+             },
+         ) { Text(stringResource(if (busy) R.string.artwork_saving else R.string.artwork_apply)) }
+     }
+-    if (ArtistArtworkStore.logoStamp(artist.name) != null) {
++    if (ArtistArtworkStore.logoStamp(target) != null) {
+         TextButton(
+             enabled = !busy,
+             onClick = {
+-                ArtistArtworkStore.removeLogo(artist)
++                ArtistArtworkStore.removeLogo(target)
+                 onClose()
+             },
+         ) { Text(stringResource(R.string.artwork_use_text)) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
+index ad29405..697de16 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
+@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.artwork
+ import android.graphics.ImageDecoder
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.material3.FilterChip
++import androidx.compose.material3.OutlinedTextField
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.material3.LinearProgressIndicator
+ import android.widget.Toast
+@@ -48,6 +49,7 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.common.entity.Album
+ import me.spica27.spicamusic.common.entity.Artist
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import me.spica27.spicamusic.ui.navigation.ThumbnailsRoute
+@@ -61,13 +63,20 @@ internal object ArtworkUi {
+ @Composable
+ internal fun ArtistArtworkHost(artist: Artist) {
+     DisposableEffect(artist.artistId) { onDispose { ArtworkUi.open = false } }
+-    if (ArtworkUi.open && ArtistArtworkStore.active) ArtworkSheet(artist) { ArtworkUi.open = false }
++    if (ArtworkUi.open && ArtistArtworkStore.active) ArtworkSheet(artist.artworkTarget()) { ArtworkUi.open = false }
++}
++
++/** The same on the album page. */
++@Composable
++internal fun AlbumArtworkHost(album: Album) {
++    DisposableEffect(album.id) { onDispose { ArtworkUi.open = false } }
++    if (ArtworkUi.open && ArtistArtworkStore.active) ArtworkSheet(album.artworkTarget()) { ArtworkUi.open = false }
+ }
+ 
+ @OptIn(ExperimentalMaterial3Api::class)
+ @Composable
+ private fun ArtworkSheet(
+-    artist: Artist,
++    target: ArtworkTarget,
+     onClose: () -> Unit,
+ ) {
+     val context = LocalContext.current.applicationContext
+@@ -78,6 +87,8 @@ private fun ArtworkSheet(
+     var size by remember { mutableIntStateOf(0) }
+     var progress by remember { mutableStateOf<Float?>(null) }
+     var tab by remember { mutableIntStateOf(0) }
++    var linkText by remember { mutableStateOf("") }
++    val link = AppleAlbumLink.parse(linkText)
+     var busy by remember { mutableStateOf(false) }
+     var error by remember { mutableStateOf<String?>(null) }
+     val failed = stringResource(R.string.artwork_failed)
+@@ -114,24 +125,39 @@ private fun ArtworkSheet(
+             horizontalAlignment = Alignment.CenterHorizontally,
+             verticalArrangement = Arrangement.spacedBy(10.dp),
+         ) {
+-            Text(stringResource(R.string.artwork_for, artist.name), style = MaterialTheme.typography.titleMedium)
++            Text(stringResource(R.string.artwork_for, target.name), style = MaterialTheme.typography.titleMedium)
+             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                 listOf(R.string.artwork_tab_photo, R.string.artwork_tab_video, R.string.artwork_tab_logo).forEachIndexed { index, title ->
+                     FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(stringResource(title)) })
+                 }
+             }
++            // For the exact edition of an album.
++            if (target.isAlbum && tab != 2) {
++                OutlinedTextField(
++                    value = linkText,
++                    onValueChange = {
++                        linkText = it
++                        online = null
++                    },
++                    label = { Text(stringResource(R.string.artwork_link)) },
++                    singleLine = true,
++                    isError = linkText.isNotBlank() && link == null,
++                    modifier = Modifier.fillMaxWidth(),
++                )
++            }
+             val setFolder = {
+                 onClose()
+                 backStack.add(ThumbnailsRoute)
+                 Unit
+             }
+             if (tab == 1) {
+-                ArtworkVideoTab(artist, onClose, setFolder)
++                ArtworkVideoTab(target, link, onClose, setFolder)
+             } else if (tab == 2) {
+-                ArtworkLogoTab(artist, onClose, setFolder)
++                ArtworkLogoTab(target, onClose, setFolder)
+             } else {
+                 OnlinePhotoPicker(
+-                    name = artist.name,
++                    target = target,
++                    link = link,
+                     selected = online,
+                     size = size,
+                     enabled = !busy,
+@@ -175,10 +201,10 @@ private fun ArtworkSheet(
+                                     val photo = online
+                                     if (photo != null) {
+                                         val bytes = OnlinePhotos.download(photo.url(size)) { progress = it }
+-                                        val (width, height) = ArtistArtworkStore.apply(artist, bytes)
++                                        val (width, height) = ArtistArtworkStore.apply(target, bytes)
+                                         Toast.makeText(context, "$width × $height", Toast.LENGTH_SHORT).show()
+                                     } else if (source != null) {
+-                                        ArtistArtworkStore.apply(artist, source)
++                                        ArtistArtworkStore.apply(target, source)
+                                     }
+                                     onClose()
+                                 } catch (e: CancellationException) {
+@@ -208,11 +234,11 @@ private fun ArtworkSheet(
+                         }
+                     }
+                 }
+-                if (ArtistArtworkStore.has(artist)) {
++                if (ArtistArtworkStore.has(target)) {
+                     TextButton(
+                         enabled = !busy,
+                         onClick = {
+-                            ArtistArtworkStore.restore(artist)
++                            ArtistArtworkStore.restore(target)
+                             onClose()
+                         },
+                     ) { Text(stringResource(R.string.artwork_restore)) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkTarget.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkTarget.kt
+new file mode 100644
+index 0000000..be0d86c
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkTarget.kt
+@@ -0,0 +1,42 @@
++package me.spica27.spicamusic.addons.artwork
++
++import me.spica27.spicamusic.common.entity.Album
++import me.spica27.spicamusic.common.entity.Artist
++
++/** What the artwork belongs to: an artist, or one album. */
++internal data class ArtworkTarget(
++    val isAlbum: Boolean,
++    /** Artist name, or album title. */
++    val name: String,
++    /** The album's artist. Empty for artists and when unknown. */
++    val artist: String = "",
++) {
++    /** What saved artwork is found by. Artists keep the name alone, as saved before albums existed. */
++    val identity: String get() = if (isAlbum) "album\u0000$name\u0000$artist" else name
++
++    /** Folders below "SPICa Artwork". */
++    val folder: List<String>
++        get() = if (isAlbum) listOf("Albums", "${artist.ifBlank { "Unknown artist" }} - $name") else listOf(name)
++
++    val query: String get() = if (isAlbum) "$artist $name".trim() else name
++}
++
++internal fun Artist.artworkTarget() = ArtworkTarget(isAlbum = false, name = name)
++
++internal fun Album.artworkTarget() = ArtworkTarget(isAlbum = true, name = title, artist = artist)
++
++/** An Apple Music album link: its country and album number. */
++internal data class AppleAlbumLink(
++    val country: String,
++    val id: Long,
++) {
++    companion object {
++        private val PATTERN = Regex("music\\.apple\\.com/([a-z]{2})/album/(?:[^/?]+/)?(\\d+)")
++
++        fun parse(text: String): AppleAlbumLink? {
++            val match = PATTERN.find(text) ?: return null
++            val id = match.groupValues[2].toLongOrNull() ?: return null
++            return AppleAlbumLink(match.groupValues[1], id)
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
+index 74a56e5..f424c57 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
+@@ -38,7 +38,6 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.common.entity.Artist
+ 
+ private const val APPLE = "Apple"
+ 
+@@ -51,7 +50,8 @@ private class VideoSearch(
+ /** Animated artwork: Apple's variants (preview, download) or the user's own MP4. */
+ @Composable
+ internal fun ArtworkVideoTab(
+-    artist: Artist,
++    target: ArtworkTarget,
++    link: AppleAlbumLink?,
+     onClose: () -> Unit,
+     onSetFolder: () -> Unit,
+ ) {
+@@ -75,11 +75,13 @@ internal fun ArtworkVideoTab(
+                 error = null
+             }
+         }
+-    val search by produceState(VideoSearch(), artist.name, attempt) {
++    val search by produceState(VideoSearch(), target, link, attempt) {
+         value = VideoSearch()
++        selected = null
++        files = null
+         value =
+             try {
+-                VideoSearch(loading = false, variants = AppleMotion.search(artist.name))
++                VideoSearch(loading = false, variants = AppleMotion.search(target, link))
+             } catch (e: CancellationException) {
+                 throw e
+             } catch (e: Exception) {
+@@ -93,7 +95,7 @@ internal fun ArtworkVideoTab(
+             Text(stringResource(R.string.artwork_search_failed, APPLE) + " " + search.error.orEmpty())
+             TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.artwork_retry)) }
+         }
+-        search.variants.isEmpty() -> Text(stringResource(R.string.artwork_no_video))
++        search.variants.isEmpty() -> Text(stringResource(if (target.isAlbum) R.string.artwork_no_album_video else R.string.artwork_no_video))
+     }
+     // An Apple video is downloaded first: streamed, it would show the 10 second gap.
+     var downloaded by remember { mutableStateOf<File?>(null) }
+@@ -206,7 +208,7 @@ internal fun ArtworkVideoTab(
+                 error = null
+                 scope.launch {
+                     try {
+-                        ArtistArtworkStore.applyVideo(artist, uri)
++                        ArtistArtworkStore.applyVideo(target, uri)
+                         onClose()
+                     } catch (e: CancellationException) {
+                         throw e
+@@ -222,11 +224,11 @@ internal fun ArtworkVideoTab(
+         }
+     }
+     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+-    if (ArtistArtworkStore.has(artist)) {
++    if (ArtistArtworkStore.has(target)) {
+         TextButton(
+             enabled = !busy,
+             onClick = {
+-                ArtistArtworkStore.restore(artist)
++                ArtistArtworkStore.restore(target)
+                 onClose()
+             },
+         ) { Text(stringResource(R.string.artwork_restore)) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotoPicker.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotoPicker.kt
+index a03d15b..a4d7543 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotoPicker.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotoPicker.kt
+@@ -50,14 +50,15 @@ private class Search(
+ @Composable
+ private fun search(
+     source: PhotoSource,
+-    name: String,
++    target: ArtworkTarget,
++    link: AppleAlbumLink?,
+     attempt: Int,
+ ): Search {
+-    val state by produceState(Search(), source, name, attempt) {
++    val state by produceState(Search(), keys = arrayOf<Any?>(source, target, link, attempt)) {
+         value = Search()
+         value =
+             try {
+-                Search(loading = false, photos = OnlinePhotos.search(source, name))
++                Search(loading = false, photos = OnlinePhotos.search(source, target, link))
+             } catch (e: CancellationException) {
+                 throw e
+             } catch (e: Exception) {
+@@ -70,7 +71,8 @@ private fun search(
+ /** Source filter, result grid and the quality list of the chosen photo. */
+ @Composable
+ internal fun OnlinePhotoPicker(
+-    name: String,
++    target: ArtworkTarget,
++    link: AppleAlbumLink?,
+     selected: OnlinePhoto?,
+     size: Int,
+     enabled: Boolean,
+@@ -79,7 +81,7 @@ internal fun OnlinePhotoPicker(
+ ) {
+     var filter by rememberSaveable { mutableStateOf<PhotoSource?>(null) }
+     var attempt by remember { mutableIntStateOf(0) }
+-    val results = PhotoSource.entries.associateWith { key(it) { search(it, name, attempt) } }
++    val results = PhotoSource.entries.associateWith { key(it) { search(it, target, link, attempt) } }
+     val shown = PhotoSource.entries.filter { filter == null || filter == it }
+ 
+     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+@@ -172,7 +174,7 @@ private fun PhotoCell(
+                 Image(it, contentDescription = photo.artist, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+             }
+         }
+-        Text(photo.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
++        Text(photo.artist, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+         Text(photo.source.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt
+index cd11bc7..2e5795f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt
+@@ -33,26 +33,69 @@ internal data class OnlinePhoto(
+         }
+ }
+ 
+-/** Artist photos from Apple and Deezer. No key or account. Both only get the artist's name. */
++/** Artist photos and album covers from Apple and Deezer. No key or account. Both only get the names. */
+ internal object OnlinePhotos {
++    private const val SEPARATOR = " · "
+     private const val MAX_BYTES = 30 * 1024 * 1024
+     private const val AGENT = "Mozilla/5.0 (Linux; Android) SPICaMusic"
+ 
+     suspend fun search(
+         source: PhotoSource,
+-        name: String,
++        target: ArtworkTarget,
++        link: AppleAlbumLink? = null,
+     ): List<OnlinePhoto> =
+         withContext(Dispatchers.IO) {
+-            val query = URLEncoder.encode(name, "UTF-8")
+-            val found =
+-                when (source) {
+-                    PhotoSource.Apple -> apple(query)
+-                    PhotoSource.Deezer -> deezer(query)
+-                }
+-            // Exact name matches first.
+-            found.sortedBy { !it.artist.equals(name, ignoreCase = true) }
++            val query = URLEncoder.encode(target.query, "UTF-8")
++            if (target.isAlbum) {
++                val found = if (source == PhotoSource.Apple) appleAlbums(query, link) else deezerAlbums(query)
++                // Exact titles first.
++                found.sortedBy { !it.artist.substringBefore(SEPARATOR).equals(target.name, ignoreCase = true) }
++            } else {
++                val found = if (source == PhotoSource.Apple) apple(query) else deezer(query)
++                // Exact name matches first.
++                found.sortedBy { !it.artist.equals(target.name, ignoreCase = true) }
++            }
+         }
+ 
++    private suspend fun appleAlbums(
++        query: String,
++        link: AppleAlbumLink?,
++    ): List<OnlinePhoto> {
++        val address =
++            if (link != null) {
++                "https://itunes.apple.com/lookup?id=${link.id}&country=${link.country}"
++            } else {
++                "https://itunes.apple.com/search?media=music&entity=album&limit=8&term=$query"
++            }
++        val results = JSONObject(text(address)).getJSONArray("results")
++        return (0 until results.length()).mapNotNull { index ->
++            val item = results.getJSONObject(index)
++            val picture = item.optString("artworkUrl100")
++            if (!picture.startsWith("https://")) {
++                null
++            } else {
++                val label = item.optString("collectionName") + SEPARATOR + item.optString("artistName")
++                OnlinePhoto(PhotoSource.Apple, label, picture.substringBeforeLast('/'))
++            }
++        }
++    }
++
++    private suspend fun deezerAlbums(query: String): List<OnlinePhoto> {
++        val data =
++            JSONObject(text("https://api.deezer.com/search/album?limit=8&q=$query")).optJSONArray("data")
++                ?: throw IOException("Deezer did not answer")
++        return (0 until data.length()).mapNotNull { index ->
++            val item = data.getJSONObject(index)
++            val picture = item.optString("cover_xl")
++            if (!picture.startsWith("https://") || "/cover//" in picture) {
++                null
++            } else {
++                val label = item.optString("title") + SEPARATOR + item.optJSONObject("artist")?.optString("name").orEmpty()
++                OnlinePhoto(PhotoSource.Deezer, label, picture.substringBeforeLast('/'))
++            }
++        }
++    }
++
+     private suspend fun deezer(query: String): List<OnlinePhoto> {
+         val data =
+             JSONObject(text("https://api.deezer.com/search/artist?limit=6&q=$query")).optJSONArray("data")
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index c15b94d..fd99b98 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -5,6 +5,7 @@ import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
+ import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
+ import me.spica27.spicamusic.addons.artwork.ArtworkUi
+ import me.spica27.spicamusic.addons.colorfulx.ArtistViewUi
++import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
+ import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
+ import me.spica27.spicamusic.ui.navigation.PlaylistDetailRoute
+ import me.spica27.spicamusic.ui.navigation.HomeRoute
+@@ -187,7 +188,9 @@ private fun AddonBottomBar() {
+     val showPlaylistMenu = playlistMenu != null && backStack.lastScreenOrNull() is PlaylistDetailRoute
+     val playlistLabel = stringResource(R.string.addon_bbar_playlist_options)
+     val artworkLabel = stringResource(R.string.artwork_title)
+-    val showArtworkMenu = ArtistArtworkStore.active && backStack.lastScreenOrNull() is ArtistDetailRoute
++    val showArtworkMenu =
++        ArtistArtworkStore.active &&
++            backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute }
+     val editViewLabel = stringResource(R.string.colorfulx_edit_view)
+     val showEditView = ArtistViewUi.pages > 0 && backStack.lastScreenOrNull() is ArtistDetailRoute // ColorfulX add-on
+     val dotsItems =
+diff --git a/app/src/main/java/me/spica27/spicamusic/artwork/MusicArtwork.kt b/app/src/main/java/me/spica27/spicamusic/artwork/MusicArtwork.kt
+index 184bf0a..6329050 100644
+--- a/app/src/main/java/me/spica27/spicamusic/artwork/MusicArtwork.kt
++++ b/app/src/main/java/me/spica27/spicamusic/artwork/MusicArtwork.kt
+@@ -3,6 +3,7 @@ package me.spica27.spicamusic.artwork
+ import androidx.compose.runtime.Immutable
+ import androidx.media3.common.MediaMetadata
+ import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
++import me.spica27.spicamusic.addons.artwork.artworkTarget
+ import me.spica27.spicamusic.common.entity.Album
+ import me.spica27.spicamusic.common.entity.Artist
+ import me.spica27.spicamusic.common.entity.Song
+@@ -30,9 +31,9 @@ fun Song.artwork(): MusicArtwork =
+         size = size,
+     )
+ 
+-fun Album.artwork(): MusicArtwork? = songArtwork(coverMediaStoreId)
++fun Album.artwork(): MusicArtwork? = ArtistArtworkStore.override(artworkTarget()) ?: songArtwork(coverMediaStoreId)
+ 
+-fun Artist.artwork(): MusicArtwork? = ArtistArtworkStore.override(this) ?: songArtwork(coverMediaStoreId)
++fun Artist.artwork(): MusicArtwork? = ArtistArtworkStore.override(artworkTarget()) ?: songArtwork(coverMediaStoreId)
+ 
+ /** 按代表曲取图（路径由 fetcher 补全） */
+ fun songArtwork(mediaStoreId: Long): MusicArtwork? = if (mediaStoreId > 0L) MusicArtwork(mediaStoreId = mediaStoreId) else null
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/albumdetail/AlbumDetailScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/albumdetail/AlbumDetailScreen.kt
+index 48f5bd1..678bb25 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/albumdetail/AlbumDetailScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/albumdetail/AlbumDetailScreen.kt
+@@ -132,7 +132,7 @@ fun AlbumDetailScreen(album: Album) {
+     }
+ 
+     val coverUri = remember(album) { album.getCoverUri() }
+-    val coverArtwork = remember(album) { album.artwork() }
++    val coverArtwork = album.artwork()
+     val dominantColor =
+         rememberDominantColorFromUri(uri = coverUri, fallbackColor = Color(0xFF1E1E2E))
+     val animatedDominantColor =
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
+index 70cec3e..eec4456 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
+@@ -2,6 +2,7 @@ package me.spica27.spicamusic.ui.artistdetail
+ 
+ import me.spica27.spicamusic.addons.artwork.ArtistLogo
+ import me.spica27.spicamusic.addons.artwork.ArtistLogoImage
++import me.spica27.spicamusic.addons.artwork.artworkTarget
+ import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
+ import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
+ import androidx.compose.animation.AnimatedContent
+@@ -236,7 +237,7 @@ fun ArtistDetailScreen(artist: Artist) {
+     val composedSongs = content?.composedSongs.orEmpty()
+     val writtenSongs = content?.writtenSongs.orEmpty()
+     val artistName = artist.displayName()
+-    val nameLogo = rememberArtistLogo(artist.name)
++    val nameLogo = rememberArtistLogo(artist.artworkTarget())
+ 
+     val playerViewModel = LocalPlayerViewModel.current
+     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
+@@ -929,7 +930,7 @@ private fun ArtistAlbumRow(
+     onClick: () -> Unit,
+     modifier: Modifier = Modifier,
+ ) {
+-    val artwork = remember(album.id) { album.artwork() }
++    val artwork = album.artwork()
+     Row(
+         modifier =
+             modifier
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/widget/OtherAlbumsShelf.kt b/app/src/main/java/me/spica27/spicamusic/ui/widget/OtherAlbumsShelf.kt
+index d44b72a..2c89784 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/widget/OtherAlbumsShelf.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/widget/OtherAlbumsShelf.kt
+@@ -76,7 +76,7 @@ private fun OtherAlbumCard(
+     onClick: () -> Unit,
+     modifier: Modifier = Modifier,
+ ) {
+-    val coverArtwork = remember(album.id) { album.artwork() }
++    val coverArtwork = album.artwork()
+     Column(
+         modifier =
+             modifier
+diff --git a/app/src/main/res/values/strings_artwork.xml b/app/src/main/res/values/strings_artwork.xml
+index e363233..e3620a8 100644
+--- a/app/src/main/res/values/strings_artwork.xml
++++ b/app/src/main/res/values/strings_artwork.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="artwork_title">Artwork</string>
+-    <string name="artwork_desc">Artist photos from Apple, Deezer or your files, from the ⋯ button on the artist page</string>
++    <string name="artwork_desc">Artist and album artwork, from the ⋯ button on their pages</string>
+     <string name="artwork_folder">Artwork folder</string>
+     <string name="artwork_folder_choose">Choose folder</string>
+     <string name="artwork_folder_change">Change folder</string>
+@@ -31,4 +31,6 @@
+     <string name="artwork_tab_video">Animated</string>
+     <string name="artwork_no_video">Apple has no animated picture for this artist.</string>
+     <string name="artwork_apple_fields">Apple sent these picture types: %1$s</string>
++    <string name="artwork_link">Apple Music album link (optional)</string>
++    <string name="artwork_no_album_video">Apple has no animated cover for this album.</string>
+ </resources>
+diff --git a/app/src/main/res/values/strings_color_dodge_more.xml b/app/src/main/res/values/strings_color_dodge_more.xml
+index 2476e29..598b8c6 100644
+--- a/app/src/main/res/values/strings_color_dodge_more.xml
++++ b/app/src/main/res/values/strings_color_dodge_more.xml
+@@ -1,6 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+-    <string name="cdodge_support_artist_logo">Artist name logo</string>
++    <string name="cdodge_support_artist_logo">Name logo (artist and album)</string>
+     <string name="cdodge_support_bubble_text">Bubble text</string>
+     <string name="cdodge_support_blend_desc">Uses the blend mode and opacity from Color Dodge Settings.</string>
+ </resources>
