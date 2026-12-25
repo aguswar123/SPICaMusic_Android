@@ -129,6 +129,12 @@ internal object ArtistArtworkStore {
         logos = stamps(logoDir())
         videos = stamps(videoDir())
         scope.launch {
+            // Videos saved by the earlier version still have the 10 second gap.
+            videoDir().listFiles().orEmpty().filter { !it.name.endsWith(".tmp") }.forEach { file ->
+                if (runCatching { VideoStartFix.apply(file) }.getOrDefault(false)) {
+                    videos = videos + (file.name to file.lastModified())
+                }
+            }
             val manager = AddonManager(AddonPreferences(GlobalContext.get().get<PreferencesManager>()))
             manager.isActive(ArtworkAddon).collect { active = it }
         }
@@ -235,14 +241,7 @@ internal object ArtistArtworkStore {
         videos = videos - key
     }
 
-    /** A downloaded Apple video. */
-    suspend fun applyVideo(
-        artist: Artist,
-        files: MotionFiles,
-        onProgress: (Float?) -> Unit,
-    ) = installVideo(artist) { temp -> AppleMotion.download(files, temp, onProgress) }
-
-    /** An MP4 from the user's files. */
+    /** A downloaded preview, or an MP4 from the user's files. */
     suspend fun applyVideo(
         artist: Artist,
         source: Uri,
@@ -265,6 +264,7 @@ internal object ArtistArtworkStore {
             val temp = File(videoDir(), "$key.tmp")
             try {
                 fetch(temp)
+                VideoStartFix.apply(temp)
                 val retriever = MediaMetadataRetriever()
                 val frame =
                     try {

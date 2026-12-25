@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -31,8 +32,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.io.File
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.common.entity.Artist
 
@@ -90,7 +94,26 @@ internal fun ArtworkVideoTab(
         }
         search.variants.isEmpty() -> Text(stringResource(R.string.artwork_no_video))
     }
-    val preview = own?.toString() ?: files?.urls?.singleOrNull()
+    // An Apple video is downloaded first: streamed, it would show the 10 second gap.
+    var downloaded by remember { mutableStateOf<File?>(null) }
+    LaunchedEffect(files) {
+        downloaded = null
+        progress = null
+        val wanted = files ?: return@LaunchedEffect
+        val target = File(context.cacheDir, "artwork_preview_${wanted.urls.hashCode()}.mp4")
+        try {
+            AppleMotion.download(wanted, target) { progress = it }
+            withContext(Dispatchers.IO) { VideoStartFix.apply(target) }
+            downloaded = target
+        } catch (e: CancellationException) {
+            target.delete()
+            throw e
+        } catch (e: Exception) {
+            target.delete()
+            error = "$failed ${e.message.orEmpty()}"
+        }
+    }
+    val preview = (own ?: downloaded?.let { Uri.fromFile(it) })?.toString()
     if (preview != null) {
         LoopingVideo(preview, playing = true, modifier = Modifier.size(220.dp).clip(RoundedCornerShape(16.dp)))
     }
@@ -148,11 +171,18 @@ internal fun ArtworkVideoTab(
         Text(stringResource(R.string.artwork_from_files))
     }
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-    val uri = own
-    val download = files
+    val uri = own ?: downloaded?.let { Uri.fromFile(it) }
+    if (files != null && downloaded == null && error == null) {
+        val value = progress
+        if (value == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
+        }
+    }
     if (ArtworkFolder.label == null) {
         Button(onClick = onSetFolder) { Text(stringResource(R.string.artwork_set_folder)) }
-    } else if (uri != null || download != null) {
+    } else if (uri != null) {
         Button(
             enabled = !busy,
             onClick = {
@@ -161,11 +191,7 @@ internal fun ArtworkVideoTab(
                 error = null
                 scope.launch {
                     try {
-                        if (uri != null) {
-                            ArtistArtworkStore.applyVideo(artist, uri)
-                        } else if (download != null) {
-                            ArtistArtworkStore.applyVideo(artist, download) { progress = it }
-                        }
+                        ArtistArtworkStore.applyVideo(artist, uri)
                         onClose()
                     } catch (e: CancellationException) {
                         throw e
@@ -177,23 +203,10 @@ internal fun ArtworkVideoTab(
                 }
             },
         ) {
-            val label =
-                when {
-                    busy -> R.string.artwork_saving
-                    uri != null -> R.string.artwork_apply
-                    else -> R.string.artwork_download_apply
-                }
-            Text(stringResource(label))
+            Text(stringResource(if (busy) R.string.artwork_saving else R.string.artwork_apply))
         }
     }
-    if (busy) {
-        val value = progress
-        if (value == null) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-        } else {
-            LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
-        }
-    }
+    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (ArtistArtworkStore.has(artist)) {
         TextButton(
             enabled = !busy,
