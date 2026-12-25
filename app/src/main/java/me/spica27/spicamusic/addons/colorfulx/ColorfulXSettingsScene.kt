@@ -406,18 +406,23 @@ fun ColorfulXSettingsScreen() {
                             R.string.colorfulx_apply_other,
                         ).forEach {
                             val artist = it == R.string.colorfulx_apply_artist
+                            val album = it == R.string.colorfulx_apply_album
                             SwitchRow(
                                 title = stringResource(it),
                                 subtitle =
                                     stringResource(
-                                        if (artist) R.string.colorfulx_apply_artist_desc else R.string.colorfulx_apply_soon,
+                                        when {
+                                            artist -> R.string.colorfulx_apply_artist_desc
+                                            album -> R.string.colorfulx_apply_album_desc
+                                            else -> R.string.colorfulx_apply_soon
+                                        },
                                     ),
-                                checked = artist && live.applyArtist,
+                                checked = (artist && live.applyArtist) || (album && live.applyAlbum),
                                 onChange = { on ->
-                                    live = live.copy(applyArtist = on)
+                                    live = if (album) live.copy(applyAlbum = on) else live.copy(applyArtist = on)
                                     finish()
                                 },
-                                enabled = artist,
+                                enabled = artist || album,
                             )
                         }
                     }

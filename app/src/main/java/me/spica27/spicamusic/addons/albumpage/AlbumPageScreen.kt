@@ -7,6 +7,9 @@ import me.spica27.spicamusic.addons.artwork.artworkTarget
 import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
 import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
 import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeArtistLogo
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXAlbumTheme
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXArtistGradient
+import me.spica27.spicamusic.addons.colorfulx.isColorfulXArtist
 import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
 import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -127,7 +130,11 @@ internal fun AlbumPageHead(
  */
 @Composable
 fun AlbumPageOrOriginal(album: Album) {
-    if (rememberMainScreenUiActive() == true) AlbumPageScreen(album) else AlbumDetailScreen(album)
+    if (rememberMainScreenUiActive() == true) {
+        ColorfulXAlbumTheme(album) { AlbumPageScreen(album) } // add-on hook
+    } else {
+        AlbumDetailScreen(album)
+    }
     AlbumArtworkHost(album)
 }
 
@@ -275,10 +282,11 @@ fun AlbumPageScreen(album: Album) {
                         },
                     ),
             ) {
+                ColorfulXArtistGradient(Modifier.matchParentSize()) // add-on hook
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
                     val video = rememberArtistVideo(artworkTarget)
                     val videoHaze = rememberHazeState()
-                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }) {
+                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }, clearFade = isColorfulXArtist()) {
                         if (video == null) {
                             AlbumPageInstantCover(coverArtwork)
                         } else {

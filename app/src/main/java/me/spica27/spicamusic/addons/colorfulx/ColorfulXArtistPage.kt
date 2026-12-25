@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.colorfulx
 
+import androidx.datastore.preferences.core.Preferences
+import me.spica27.spicamusic.common.entity.Album
+import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
 import androidx.compose.runtime.mutableStateMapOf
@@ -108,6 +111,34 @@ private val looks = LruCache<LookKey, ColorfulXArtworkLook>(64)
 internal fun ColorfulXArtistTheme(
     artist: Artist,
     content: @Composable () -> Unit,
+) = ColorfulXPageTheme(
+    pageId = ArtistViewUi.artistPage(artist.artistId),
+    viewKey = remember(artist.name) { ArtistView.key(artist.name) },
+    applies = { it.applyArtist },
+    artwork = { artist.artwork() },
+    content = content,
+)
+
+/** The same for the new album page, while "Apply to: Album page" is on. */
+@Composable
+internal fun ColorfulXAlbumTheme(
+    album: Album,
+    content: @Composable () -> Unit,
+) = ColorfulXPageTheme(
+    pageId = ArtistViewUi.albumPage(album.id),
+    viewKey = remember(album.title, album.artist) { ArtistView.albumKey(album.title, album.artist) },
+    applies = { it.applyAlbum },
+    artwork = { album.artwork() },
+    content = content,
+)
+
+@Composable
+private fun ColorfulXPageTheme(
+    pageId: String,
+    viewKey: Preferences.Key<String>,
+    applies: (ColorfulXSettings) -> Boolean,
+    artwork: () -> MusicArtwork?,
+    content: @Composable () -> Unit,
 ) {
     val manager = rememberAddonManager()
     val prefs = koinInject<PreferencesManager>()
@@ -115,11 +146,10 @@ internal fun ColorfulXArtistTheme(
     val active by activeFlow.collectWarm("warm_colorfulx_active", false)
     val settingsFlow = remember(prefs) { ColorfulXStore(prefs).flow }
     val settings by settingsFlow.collectWarm("warm_colorfulx_settings", ColorfulXSettings())
-    val on = active && settings.applyArtist
+    val on = active && applies(settings)
 
-    // This artist's own settings ("Edit view"). [edit] follows the editor before it is saved.
+    // This page's own settings ("Edit view"). [edit] follows the editor before it is saved.
     val scope = rememberCoroutineScope()
-    val viewKey = remember(artist.name) { ArtistView.key(artist.name) }
     val savedFlow = remember(prefs, viewKey) { prefs.getString(viewKey, "") }
     val savedText by savedFlow.collectWarm(viewKey.name, "")
     var edit by remember(viewKey) { mutableStateOf<ArtistView?>(null) }
@@ -137,7 +167,7 @@ internal fun ColorfulXArtistTheme(
         }
     }
 
-    val look = if (on) rememberCoverLook(artist.artwork(), live) else null
+    val look = if (on) rememberCoverLook(artwork(), live) else null
     val gradient =
         look?.let { found ->
             val colors = remember(found, live.artBackground) { live.artBackground?.let { backgroundVariants(it) } ?: found.colors }
@@ -165,10 +195,10 @@ internal fun ColorfulXArtistTheme(
 
     if (on) LightStatusIcons(lightTheme = current.background.luminance() >= 0.5f)
 
-    // The bottom bar and mini player take the same colors while this artist's page is on top.
+    // The bottom bar and mini player take the same colors while this page is on top.
     if (on) {
-        DisposableEffect(artist.artistId) {
-            val id = artist.artistId
+        DisposableEffect(pageId) {
+            val id = pageId
             ArtistViewUi.users[id] = (ArtistViewUi.users[id] ?: 0) + 1
             onDispose {
                 val left = (ArtistViewUi.users[id] ?: 1) - 1
@@ -183,9 +213,9 @@ internal fun ColorfulXArtistTheme(
         SideEffect {
             if (palette != null) {
                 val colors = BarColors(palette, scheme)
-                val old = ArtistViewUi.bars[artist.artistId]
+                val old = ArtistViewUi.bars[pageId]
                 if (old?.palette != palette || old?.scheme?.background != scheme.background) {
-                    ArtistViewUi.bars[artist.artistId] = colors
+                    ArtistViewUi.bars[pageId] = colors
                 }
             }
         }
@@ -232,9 +262,13 @@ internal object ArtistViewUi {
     var pages by mutableIntStateOf(0)
     var open by mutableStateOf(false)
 
-    /** Colors of the open artist pages, by artist id. */
-    val bars = mutableStateMapOf<Long, BarColors>()
-    val users = HashMap<Long, Int>()
+    /** Colors of the open artist and album pages, by page. */
+    val bars = mutableStateMapOf<String, BarColors>()
+    val users = HashMap<String, Int>()
+
+    fun artistPage(id: Long) = "artist:$id"
+
+    fun albumPage(id: Long) = "album:$id"
 }
 
 internal class BarColors(
@@ -242,11 +276,16 @@ internal class BarColors(
     val scheme: ColorScheme,
 )
 
-/** Gives the bottom bar and mini player the artist page's colors while that page is on top. */
+/** Gives the bottom bar and mini player the artist or album page's colors while that page is on top. */
 @Composable
 internal fun ColorfulXBarTheme(content: @Composable () -> Unit) {
-    val route = LocalBackStack.current.lastScreenOrNull() as? ArtistDetailRoute
-    val bar = route?.let { ArtistViewUi.bars[it.artist.artistId] }
+    val page =
+        when (val route = LocalBackStack.current.lastScreenOrNull()) {
+            is ArtistDetailRoute -> ArtistViewUi.artistPage(route.artist.artistId)
+            is AlbumDetailRoute -> ArtistViewUi.albumPage(route.album.id)
+            else -> null
+        }
+    val bar = page?.let { ArtistViewUi.bars[it] }
     val contentColor = bar?.palette?.first ?: LocalContentColor.current
     MaterialTheme(colorScheme = bar?.scheme ?: MaterialTheme.colorScheme) {
         CompositionLocalProvider(

@@ -192,7 +192,9 @@ private fun AddonBottomBar() {
         ArtistArtworkStore.active &&
             backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute }
     val editViewLabel = stringResource(R.string.colorfulx_edit_view)
-    val showEditView = ArtistViewUi.pages > 0 && backStack.lastScreenOrNull() is ArtistDetailRoute // ColorfulX add-on
+    val showEditView =
+        ArtistViewUi.pages > 0 &&
+            backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute } // ColorfulX add-on
     val dotsItems =
         remember(settingsLabel, playlistLabel, showPlaylistMenu, showArtworkMenu, showEditView) {
             listOfNotNull(

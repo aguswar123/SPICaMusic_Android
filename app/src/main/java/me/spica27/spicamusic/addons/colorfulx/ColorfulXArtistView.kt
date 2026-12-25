@@ -43,6 +43,11 @@ internal data class ArtistView(
         /** By name, so the settings stay after a rescan of the library. */
         fun key(artistName: String) = stringPreferencesKey("colorfulx_artist_view_$artistName")
 
+        fun albumKey(
+            title: String,
+            artist: String,
+        ) = stringPreferencesKey("colorfulx_album_view_${artist}_$title")
+
         fun decode(text: String): ArtistView {
             val parts = text.split(";")
             // Settings saved before the third color have 5 parts.

@@ -43,6 +43,8 @@ data class ColorfulXSettings(
     val tintLogo: Boolean = true,
     /** "Apply to": the new artist page. */
     val applyArtist: Boolean = false,
+    /** "Apply to": the new album page. */
+    val applyAlbum: Boolean = false,
 )
 
 /** Allowed ranges for the sliders. */
