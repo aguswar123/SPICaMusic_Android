@@ -62,6 +62,8 @@ internal data class AlbumTitleLook(
     val dodge: ColorDodgeSettings? = null,
     /** Artwork add-on: drawn in place of the title text (artist page only). */
     val logo: ArtistLogo? = null,
+    /** Color Dodge on the logo. Null = off. */
+    val logoDodge: ColorDodgeSettings? = null,
 )
 
 /** The bar's text settings, in pixels. [scale] is the wanted size in the bar against the page size. */
@@ -163,6 +165,8 @@ internal fun albumPageTextColor(): Color =
 /** A logo is this many times as tall as the title's text size. */
 private const val LOGO_HEIGHT = 2.2f
 
+internal val LIGHTENING = listOf(CdBlend.ColorDodge, CdBlend.Screen, CdBlend.Plus)
+
 /** The title and the artist. [onTitle] and [onArtist] get the left and right edge of the letters. */
 @Composable
 internal fun AlbumTitleBlock(
@@ -187,19 +191,29 @@ internal fun AlbumTitleBlock(
         }
     val dodge = look.dodge
     // These blends only lighten, so black text would disappear: they always get white text.
-    val lightens = dodge != null && dodge.blend in listOf(CdBlend.ColorDodge, CdBlend.Screen, CdBlend.Plus)
+    val lightens = dodge != null && dodge.blend in LIGHTENING
     Column(modifier, horizontalAlignment = horizontal) {
         val logo = look.logo
         if (logo != null) {
+            val logoDodge = look.logoDodge
             ArtistLogoImage(
                 logo,
                 look.title,
                 height = look.titleSize * LOGO_HEIGHT,
                 modifier =
-                    Modifier.onPlaced {
-                        val at = it.positionInParent()
-                        onLogo?.invoke(at.x, at.x + it.size.width, at.y + it.size.height / 2f)
-                    },
+                    Modifier
+                        .onPlaced {
+                            val at = it.positionInParent()
+                            onLogo?.invoke(at.x, at.x + it.size.width, at.y + it.size.height / 2f)
+                        }.then(
+                            if (logoDodge != null) {
+                                Modifier.colorDodgeBlend(logoDodge.blend.mode, logoDodge.opacity)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                // These blends only lighten, so a black logo would disappear.
+                lightens = logoDodge != null && logoDodge.blend in LIGHTENING,
             )
         } else {
             Text(

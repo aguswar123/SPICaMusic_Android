@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import com.kyant.shapes.RoundedCornerStyle
 import com.kyant.shapes.RoundedRectangle
+import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
+import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeBubbleText
 import me.spica27.spicamusic.common.entity.Song
 import kotlin.math.roundToInt
 
@@ -76,8 +78,10 @@ internal fun AlbumPageBubbles(
     val container = if (onCover) Color.Black.copy(alpha = 0.38f) else fg.copy(alpha = 0.08f)
     val line = if (onCover) Color.White.copy(alpha = 0.3f) else fg.copy(alpha = 0.16f)
     // Glass text follows the glass tint: dark on light glass, white on dark glass.
+    val dodge = rememberColorDodgeBubbleText()
     val textColor =
         when {
+            dodge != null && dodge.blend in LIGHTENING -> Color.White
             backdrop != null -> if (isDarkGlassTint(values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt())) Color.White else Color(0xFF1C1C1C)
             onCover -> Color.White
             else -> fg
@@ -120,7 +124,16 @@ internal fun AlbumPageBubbles(
                     Box(Modifier.matchParentSize().then(look))
                     Text(
                         text = text,
-                        modifier = Modifier.wrapContentSize(unbounded = true),
+                        modifier =
+                            Modifier
+                                .wrapContentSize(unbounded = true)
+                                .then(
+                                    if (dodge != null) {
+                                        Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
                         fontSize = textSize.sp,
                         fontWeight = FontWeight(weight),
                         color = textColor,

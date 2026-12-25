@@ -85,12 +85,14 @@ internal fun ArtistLogoImage(
     name: String,
     height: Float,
     modifier: Modifier = Modifier,
+    /** Keeps the logo light, as for a dark theme. */
+    lightens: Boolean = false,
 ) {
     Image(
         bitmap = logo.image,
         contentDescription = name,
         modifier = modifier.height(height.dp).aspectRatio(logo.ratio, matchHeightConstraintsFirst = true),
         contentScale = ContentScale.Fit,
-        colorFilter = logo.tint(MaterialTheme.colorScheme.background.luminance() < 0.5f),
+        colorFilter = logo.tint(lightens || MaterialTheme.colorScheme.background.luminance() < 0.5f),
     )
 }

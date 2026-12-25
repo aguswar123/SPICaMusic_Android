@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.artwork
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -34,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -68,6 +70,36 @@ private suspend fun loadLogo(
     return LogoSearch(loading = false, image = image.asImageBitmap(), bytes = bytes, artist = artist)
 }
 
+/** The first of Apple's logo pictures that really has a clear background. */
+private suspend fun appleLogo(name: String): LogoSearch {
+    val found = AppleMotion.logo(name)
+    val rejected = ArrayList<String>()
+    found.candidates.forEach { candidate ->
+        val logo =
+            try {
+                loadLogo(candidate.url, found.artist)
+            } catch (e: IOException) {
+                null
+            }
+        if (logo?.image != null && hasClearBackground(logo.image.asAndroidBitmap())) return logo
+        rejected += "${candidate.field} (${candidate.source})"
+    }
+    return LogoSearch(loading = false, fields = found.fields + rejected)
+}
+
+/** Some pixels see-through and some visible: not a flat box. */
+private fun hasClearBackground(bitmap: Bitmap): Boolean {
+    var clear = false
+    var visible = false
+    for (x in 0 until bitmap.width step maxOf(1, bitmap.width / 100)) {
+        for (y in 0 until bitmap.height step maxOf(1, bitmap.height / 100)) {
+            if (android.graphics.Color.alpha(bitmap.getPixel(x, y)) < 128) clear = true else visible = true
+            if (clear && visible) return true
+        }
+    }
+    return false
+}
+
 @Composable
 private fun logoSearch(
     source: String,
@@ -79,9 +111,7 @@ private fun logoSearch(
         value =
             try {
                 if (source == APPLE_SOURCE) {
-                    val found = AppleMotion.logo(name)
-                    val url = found.url
-                    if (url == null) LogoSearch(loading = false, fields = found.fields) else loadLogo(url, found.artist)
+                    appleLogo(name)
                 } else {
                     val found = OnlinePhotos.logo(name)
                     if (found == null) LogoSearch(loading = false) else loadLogo(found.second, found.first)

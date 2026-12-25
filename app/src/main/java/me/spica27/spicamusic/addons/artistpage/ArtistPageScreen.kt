@@ -6,6 +6,7 @@ import me.spica27.spicamusic.addons.artwork.ArtistArtworkHost
 import me.spica27.spicamusic.addons.artwork.ArtistVideoCover
 import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
 import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
+import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeArtistLogo
 import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
 import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
 import androidx.compose.foundation.background
@@ -222,6 +223,7 @@ private fun ArtistPageScreen(artist: Artist) {
     val titleFont = LocalFontRoles.current?.get(FontRole.AlbumTitle)
     val textStyle = LocalTextStyle.current
     val titleDodge = rememberColorDodgeAlbumTitle()
+    val logoDodge = rememberColorDodgeArtistLogo()
     val look =
         AlbumTitleLook(
             title = artistName,
@@ -244,6 +246,7 @@ private fun ArtistPageScreen(artist: Artist) {
             titleWeight = titleFont?.weight ?: FontWeight.Bold,
             dodge = titleDodge,
             logo = nameLogo,
+            logoDodge = logoDodge,
         )
     val titleBar =
         with(density) {

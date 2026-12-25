@@ -30,8 +30,15 @@ internal data class MotionFiles(
 /** [url] is null when Apple sent no logo. */
 internal data class AppleLogo(
     val artist: String,
-    val url: String?,
+    val candidates: List<AppleLogoCandidate>,
     val fields: List<String>,
+)
+
+internal data class AppleLogoCandidate(
+    val field: String,
+    /** The end of Apple's own address, to tell what kind of picture it is. */
+    val source: String,
+    val url: String,
 )
 
 /**
@@ -71,33 +78,31 @@ internal object AppleMotion {
             artists(name).forEach { (id, artist) ->
                 val attributes = attributes(id, "editorialArtwork,editorialVideo") ?: return@forEach
                 attributes.optJSONObject("editorialArtwork")?.keys()?.forEach { fields.add(it) }
-                val art = findLogo(attributes, false)
-                if (art != null) {
-                    val width = art.optInt("width", 1200).coerceIn(1, 1600)
-                    val height = maxOf(1, width * art.optInt("height", 600) / maxOf(1, art.optInt("width", 1200)))
-                    val url =
-                        art
-                            .getString("url")
-                            .replace("{w}", width.toString())
-                            .replace("{h}", height.toString())
-                            .replace("{c}", "bb")
-                            .replace("{f}", "png")
-                    return@withContext AppleLogo(artist, url, fields.toList())
-                }
+                val found = ArrayList<AppleLogoCandidate>()
+                findLogos(attributes, "", found)
+                if (found.isNotEmpty()) return@withContext AppleLogo(artist, found, fields.toList())
             }
-            AppleLogo("", null, fields.toList())
+            AppleLogo("", emptyList(), fields.toList())
         }
 
-    private fun findLogo(
+    private fun findLogos(
         node: JSONObject,
-        insideLogo: Boolean,
-    ): JSONObject? {
-        if (insideLogo && node.optString("url").startsWith("https://")) return node
-        node.keys().forEach { key ->
-            val child = node.optJSONObject(key) ?: return@forEach
-            findLogo(child, insideLogo || key.contains("logo", ignoreCase = true))?.let { return it }
+        path: String,
+        found: MutableList<AppleLogoCandidate>,
+    ) {
+        val template = node.optString("url")
+        if (path.contains("logo", ignoreCase = true) && template.startsWith("https://")) {
+            val fullWidth = maxOf(1, node.optInt("width", 1200))
+            val width = fullWidth.coerceAtMost(1600)
+            val height = maxOf(1, width * node.optInt("height", 600) / fullWidth)
+            // The last part picks size and format. Apple often writes "jpg" there, which has no
+            // clear background, so it is replaced to get a PNG.
+            val url = template.substringBeforeLast('/') + "/${width}x${height}bb.png"
+            found += AppleLogoCandidate(path, template.substringAfterLast('/'), url)
         }
-        return null
+        node.keys().forEach { key ->
+            node.optJSONObject(key)?.let { findLogos(it, if (path.isEmpty()) key else "$path.$key", found) }
+        }
     }
 
     private fun attributes(
