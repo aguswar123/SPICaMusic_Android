@@ -115,11 +115,6 @@ private fun ArtworkSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text(stringResource(R.string.artwork_for, artist.name), style = MaterialTheme.typography.titleMedium)
-            Text(
-                ArtworkFolder.label ?: stringResource(R.string.artwork_folder_none),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(R.string.artwork_tab_photo, R.string.artwork_tab_video, R.string.artwork_tab_logo).forEachIndexed { index, title ->
                     FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(stringResource(title)) })
