@@ -1,0 +1,482 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbles.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbles.kt
+index 2d427ac..0a7ae20 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbles.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbles.kt
+@@ -75,7 +75,7 @@ internal fun AlbumPageBubbles(
+             2 -> Alignment.End
+             else -> Alignment.CenterHorizontally
+         }
+-    val fg = MaterialTheme.colorScheme.onBackground
++    val fg = LocalPageTextPalette.current?.third ?: MaterialTheme.colorScheme.onBackground
+     val container = if (onCover) Color.Black.copy(alpha = 0.38f) else fg.copy(alpha = 0.08f)
+     val line = if (onCover) Color.White.copy(alpha = 0.3f) else fg.copy(alpha = 0.16f)
+     // Glass text follows the glass tint: dark on light glass, white on dark glass.
+@@ -83,7 +83,7 @@ internal fun AlbumPageBubbles(
+     val palette = LocalPageTextPalette.current
+     val textColor =
+         when {
+-            palette != null -> palette.first
++            palette != null -> palette.third
+             dodge != null && dodge.blend in LIGHTENING -> Color.White
+             backdrop != null -> if (isDarkGlassTint(values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt())) Color.White else Color(0xFF1C1C1C)
+             onCover -> Color.White
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+index 8be4ea2..fe6d0b6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+@@ -185,7 +185,7 @@ internal fun AlbumPageOneLineText(
+     val colors = MaterialTheme.colorScheme
+     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
+     val titleShadow = style.titleFont.textShadow()
+-    val featuredColor = LocalPageTextPalette.current?.second ?: titleTextColor
++    val featuredColor = LocalPageTextPalette.current?.featured ?: titleTextColor
+     Layout(
+         content = {
+             Text(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+index 3f85075..afb21fc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+@@ -223,7 +223,9 @@ internal fun AlbumTitleBlock(
+                 fontSize = look.titleSize.sp,
+                 fontWeight = look.titleWeight,
+                 textAlign = textAlign,
+-                color = if (lightens && LocalPageTextPalette.current == null) Color.White else albumPageTextColor(),
++                color =
++                    LocalPageTextPalette.current?.third
++                        ?: if (lightens) Color.White else albumPageTextColor(),
+                 modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
+                 onTextLayout = { onTitle?.invoke(it) },
+             )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt
+index 38aeb77..b49ddde 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.artwork
+ 
++import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
+ import android.graphics.Bitmap
+ import android.graphics.ImageDecoder
+ import androidx.compose.foundation.Image
+@@ -93,6 +94,9 @@ internal fun ArtistLogoImage(
+         contentDescription = name,
+         modifier = modifier.height(height.dp).aspectRatio(logo.ratio, matchHeightConstraintsFirst = true),
+         contentScale = ContentScale.Fit,
+-        colorFilter = logo.tint(lightens || MaterialTheme.colorScheme.background.luminance() < 0.5f),
++        // ColorfulX: the whole logo takes the third color, as tinted custom icons do.
++        colorFilter =
++            LocalPageTextPalette.current?.logo?.let { ColorFilter.tint(it) }
++                ?: logo.tint(lightens || MaterialTheme.colorScheme.background.luminance() < 0.5f),
+     )
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+index 77c4137..07ef3d7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+@@ -1,5 +1,9 @@
+ package me.spica27.spicamusic.addons.colorfulx
+ 
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
++import androidx.compose.runtime.mutableStateMapOf
++import androidx.compose.runtime.SideEffect
+ import android.app.Activity
+ import android.graphics.Bitmap
+ import android.graphics.BitmapFactory
+@@ -59,10 +63,16 @@ private class ArtistGradient(
+ /** null = ColorfulX is not used on this page. */
+ private val LocalArtistGradient = staticCompositionLocalOf<ArtistGradient?> { null }
+ 
+-/** The page's own text and icon colors: [first] for main text and icons, [second] for second lines. */
+-internal class PageTextPalette(
++/**
++ * The page's own colors: [first] for main text and icons, [second] for second lines, [third] for the
++ * artist name and bubbles. [featured] is for featured artists, [logo] tints the logo (null = not).
++ */
++internal data class PageTextPalette(
+     val first: Color,
+     val second: Color,
++    val third: Color,
++    val featured: Color,
++    val logo: Color?,
+ )
+ 
+ /** null = the page keeps its normal colors. */
+@@ -135,9 +145,15 @@ internal fun ColorfulXArtistTheme(
+         }
+     val palette =
+         look?.let {
++            val first = live.artTitle?.let { argb -> Color(argb) } ?: it.title.toColor()
++            // Automatic third color = the First color.
++            val third = live.artThird?.let { argb -> Color(argb) } ?: first
+             PageTextPalette(
+-                first = live.artTitle?.let { argb -> Color(argb) } ?: it.title.toColor(),
++                first = first,
+                 second = live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor(),
++                third = third,
++                featured = first.copy(alpha = live.featuredAlpha),
++                logo = third.takeIf { live.tintLogo },
+             )
+         }
+ 
+@@ -149,6 +165,32 @@ internal fun ColorfulXArtistTheme(
+ 
+     if (on) LightStatusIcons(lightTheme = current.background.luminance() >= 0.5f)
+ 
++    // The bottom bar and mini player take the same colors while this artist's page is on top.
++    if (on) {
++        DisposableEffect(artist.artistId) {
++            val id = artist.artistId
++            ArtistViewUi.users[id] = (ArtistViewUi.users[id] ?: 0) + 1
++            onDispose {
++                val left = (ArtistViewUi.users[id] ?: 1) - 1
++                if (left > 0) {
++                    ArtistViewUi.users[id] = left
++                } else {
++                    ArtistViewUi.users.remove(id)
++                    ArtistViewUi.bars.remove(id)
++                }
++            }
++        }
++        SideEffect {
++            if (palette != null) {
++                val colors = BarColors(palette, scheme)
++                val old = ArtistViewUi.bars[artist.artistId]
++                if (old?.palette != palette || old?.scheme?.background != scheme.background) {
++                    ArtistViewUi.bars[artist.artistId] = colors
++                }
++            }
++        }
++    }
++
+     // Always the same tree, so switching it on or off does not rebuild the page.
+     MaterialTheme(colorScheme = scheme) {
+         CompositionLocalProvider(
+@@ -176,6 +218,7 @@ internal fun ColorfulXArtistTheme(
+             live = live,
+             look = look,
+             onChange = { edit = ArtistView.of(it, settings) },
++            artistView = true,
+             onDismiss = {
+                 save()
+                 ArtistViewUi.open = false
+@@ -188,6 +231,30 @@ internal fun ColorfulXArtistTheme(
+ internal object ArtistViewUi {
+     var pages by mutableIntStateOf(0)
+     var open by mutableStateOf(false)
++
++    /** Colors of the open artist pages, by artist id. */
++    val bars = mutableStateMapOf<Long, BarColors>()
++    val users = HashMap<Long, Int>()
++}
++
++internal class BarColors(
++    val palette: PageTextPalette,
++    val scheme: ColorScheme,
++)
++
++/** Gives the bottom bar and mini player the artist page's colors while that page is on top. */
++@Composable
++internal fun ColorfulXBarTheme(content: @Composable () -> Unit) {
++    val route = LocalBackStack.current.lastScreenOrNull() as? ArtistDetailRoute
++    val bar = route?.let { ArtistViewUi.bars[it.artist.artistId] }
++    val contentColor = bar?.palette?.first ?: LocalContentColor.current
++    MaterialTheme(colorScheme = bar?.scheme ?: MaterialTheme.colorScheme) {
++        CompositionLocalProvider(
++            LocalContentColor provides contentColor,
++            LocalPageTextPalette provides bar?.palette,
++            content = content,
++        )
++    }
+ }
+ 
+ private fun ColorfulXColor.toColor() = Color(r, g, b)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistView.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistView.kt
+index 385c9f2..da44333 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistView.kt
+@@ -9,6 +9,9 @@ internal data class ArtistView(
+     val background: Int? = null,
+     val speed: Float? = null,
+     val brightness: Float? = null,
++    val third: Int? = null,
++    val featured: Float? = null,
++    val tintLogo: Boolean = true,
+ ) {
+     /** The general settings with this artist's choices on top. */
+     fun applyTo(general: ColorfulXSettings) =
+@@ -18,9 +21,12 @@ internal data class ArtistView(
+             artBackground = background,
+             speed = speed ?: general.speed,
+             brightnessLimit = brightness ?: general.brightnessLimit,
++            artThird = third,
++            featuredAlpha = featured ?: general.featuredAlpha,
++            tintLogo = tintLogo,
+         )
+ 
+-    /** "first;second;background;speed;brightness", empty parts mean null. */
++    /** "first;second;background;speed;brightness;third;featured;logo", empty parts mean the default. */
+     fun encode() =
+         listOf(
+             ColorfulXStore.encodeColor(first),
+@@ -28,6 +34,9 @@ internal data class ArtistView(
+             ColorfulXStore.encodeColor(background),
+             speed?.toString().orEmpty(),
+             brightness?.toString().orEmpty(),
++            ColorfulXStore.encodeColor(third),
++            featured?.toString().orEmpty(),
++            if (tintLogo) "" else "0",
+         ).joinToString(";")
+ 
+     companion object {
+@@ -36,13 +45,17 @@ internal data class ArtistView(
+ 
+         fun decode(text: String): ArtistView {
+             val parts = text.split(";")
+-            if (parts.size != 5) return ArtistView()
++            // Settings saved before the third color have 5 parts.
++            if (parts.size < 5) return ArtistView()
+             return ArtistView(
+                 first = ColorfulXStore.decodeColor(parts[0]),
+                 second = ColorfulXStore.decodeColor(parts[1]),
+                 background = ColorfulXStore.decodeColor(parts[2]),
+                 speed = parts[3].toFloatOrNull()?.coerceIn(ColorfulXLimits.speed),
+                 brightness = parts[4].toFloatOrNull()?.coerceIn(ColorfulXLimits.brightnessLimit),
++                third = parts.getOrNull(5)?.let { ColorfulXStore.decodeColor(it) },
++                featured = parts.getOrNull(6)?.toFloatOrNull()?.coerceIn(ColorfulXLimits.featuredAlpha),
++                tintLogo = parts.getOrNull(7) != "0",
+             )
+         }
+ 
+@@ -56,6 +69,9 @@ internal data class ArtistView(
+             background = edited.artBackground,
+             speed = edited.speed.takeIf { it != general.speed },
+             brightness = edited.brightnessLimit.takeIf { it != general.brightnessLimit },
++            third = edited.artThird,
++            featured = edited.featuredAlpha.takeIf { it != general.featuredAlpha },
++            tintLogo = edited.tintLogo,
+         )
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtworkScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtworkScene.kt
+index 9e8b945..c31e23b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtworkScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtworkScene.kt
+@@ -1,5 +1,8 @@
+ package me.spica27.spicamusic.addons.colorfulx
+ 
++import kotlin.math.roundToInt
++import androidx.compose.ui.text.style.TextAlign
++import androidx.compose.material3.Switch
+ import android.content.Context
+ import android.graphics.Bitmap
+ import android.graphics.BitmapFactory
+@@ -300,18 +303,20 @@ internal fun ArtworkEditSheet(
+     look: ColorfulXArtworkLook,
+     onChange: (ColorfulXSettings) -> Unit,
+     onDismiss: () -> Unit,
++    /** The artist page's "Edit view": adds the third color, featured opacity and logo switch. */
++    artistView: Boolean = false,
+ ) {
+     var tab by remember { mutableIntStateOf(0) }
+-    var target by remember { mutableIntStateOf(0) } // 0 title, 1 body, 2 background
++    var target by remember { mutableIntStateOf(0) } // 0 first, 1 second, 2 background, 3 third
+     var hsvVersion by remember { mutableIntStateOf(0) }
+     var hsv by remember { mutableStateOf(doubleArrayOf(0.0, 0.0, 1.0)) }
+     var interacting by remember { mutableStateOf(false) }
+-    val undo = remember { mutableStateListOf<Triple<Int?, Int?, Int?>>() }
+-    val redo = remember { mutableStateListOf<Triple<Int?, Int?, Int?>>() }
++    val undo = remember { mutableStateListOf<List<Int?>>() }
++    val redo = remember { mutableStateListOf<List<Int?>>() }
+ 
+-    fun current() = Triple(live.artTitle, live.artBody, live.artBackground)
++    fun current() = listOf(live.artTitle, live.artBody, live.artBackground, live.artThird)
+ 
+-    fun apply(t: Triple<Int?, Int?, Int?>) = onChange(live.copy(artTitle = t.first, artBody = t.second, artBackground = t.third))
++    fun apply(c: List<Int?>) = onChange(live.copy(artTitle = c[0], artBody = c[1], artBackground = c[2], artThird = c[3]))
+ 
+     fun begin() {
+         if (!interacting) {
+@@ -329,11 +334,13 @@ internal fun ArtworkEditSheet(
+         when (target) {
+             0 -> onChange(live.copy(artTitle = argb))
+             1 -> onChange(live.copy(artBody = argb))
+-            else -> onChange(live.copy(artBackground = argb))
++            2 -> onChange(live.copy(artBackground = argb))
++            else -> onChange(live.copy(artThird = argb))
+         }
+ 
+-    val autoColors = listOf(look.title.toComposeColor(), look.body.toComposeColor(), look.colors.first().toComposeColor())
+-    val values = listOf(live.artTitle, live.artBody, live.artBackground)
++    val autoThird = live.artTitle?.let { Color(it) } ?: look.title.toComposeColor()
++    val autoColors = listOf(look.title.toComposeColor(), look.body.toComposeColor(), look.colors.first().toComposeColor(), autoThird)
++    val values = current()
+     val colorOf = { i: Int -> values[i]?.let { Color(it) } ?: autoColors[i] }
+ 
+     // Read the picker position again when the target changes or undo/redo/swatch changed the color.
+@@ -378,7 +385,7 @@ internal fun ArtworkEditSheet(
+                     onClick = {
+                         undo.add(current())
+                         redo.clear()
+-                        apply(Triple(null, null, null))
++                        apply(listOf(null, null, null, null))
+                         hsvVersion++
+                     },
+                 ) { Text(stringResource(R.string.colorfulx_art_reset_colors)) }
+@@ -390,11 +397,14 @@ internal fun ArtworkEditSheet(
+                         stringResource(R.string.colorfulx_art_title),
+                         stringResource(R.string.colorfulx_art_body),
+                         stringResource(R.string.colorfulx_art_background),
++                        stringResource(R.string.colorfulx_art_third),
+                     )
+                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+-                    names.forEachIndexed { i, name ->
++                    val order = if (artistView) listOf(0, 1, 3, 2) else listOf(0, 1, 2)
++                    order.forEach { i ->
++                        val name = names[i]
+                         Column(
+-                            Modifier.clickable { target = i },
++                            Modifier.weight(1f).clickable { target = i },
+                             horizontalAlignment = Alignment.CenterHorizontally,
+                         ) {
+                             Box(
+@@ -404,7 +414,13 @@ internal fun ArtworkEditSheet(
+                                     .background(colorOf(i))
+                                     .border(if (target == i) 3.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
+                             )
+-                            Text(name, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
++                            Text(
++                                name,
++                                fontWeight = FontWeight.Bold,
++                                fontSize = 13.sp,
++                                textAlign = TextAlign.Center,
++                                modifier = Modifier.padding(top = 4.dp),
++                            )
+                             Text(
+                                 stringResource(if (values[i] == null) R.string.colorfulx_art_automatic else R.string.colorfulx_art_custom),
+                                 fontSize = 12.sp,
+@@ -467,6 +483,19 @@ internal fun ArtworkEditSheet(
+                         setTarget(ColorfulXHsv.color(hsv[0], s, v).toComposeColor().toArgb())
+                     },
+                 )
++                if (artistView) {
++                    BackgroundSlider(
++                        title = stringResource(R.string.colorfulx_art_featured),
++                        subtitle = stringResource(R.string.colorfulx_art_featured_desc),
++                        value = live.featuredAlpha,
++                        range = ColorfulXLimits.featuredAlpha,
++                        text = "${(live.featuredAlpha * 100).roundToInt()}%",
++                    ) { onChange(live.copy(featuredAlpha = it)) }
++                    Row(verticalAlignment = Alignment.CenterVertically) {
++                        Text(stringResource(R.string.colorfulx_art_tint_logo), Modifier.weight(1f))
++                        Switch(checked = live.tintLogo, onCheckedChange = { onChange(live.copy(tintLogo = it)) })
++                    }
++                }
+             } else {
+                 BackgroundSlider(
+                     title = stringResource(R.string.colorfulx_speed),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettings.kt
+index 16b9579..218ff54 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettings.kt
+@@ -37,6 +37,10 @@ data class ColorfulXSettings(
+     val artTitle: Int? = null,
+     val artBody: Int? = null,
+     val artBackground: Int? = null,
++    // Only used per artist ("Edit view"); not saved with the general options.
++    val artThird: Int? = null,
++    val featuredAlpha: Float = 0.7f,
++    val tintLogo: Boolean = true,
+     /** "Apply to": the new artist page. */
+     val applyArtist: Boolean = false,
+ )
+@@ -46,6 +50,7 @@ object ColorfulXLimits {
+     val maxColors = 2..6
+     val saturationBoost = 0f..1f
+     val brightnessLimit = 0.3f..0.85f
++    val featuredAlpha = 0.4f..1f
+     val customColorCount = 2..8
+     val speed = 0f..2f
+     val transitionSpeed = 1f..10f
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index aafb61a..c15b94d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -1,5 +1,7 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.addons.colorfulx.ColorfulXBarTheme
++import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
+ import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
+ import me.spica27.spicamusic.addons.artwork.ArtworkUi
+ import me.spica27.spicamusic.addons.colorfulx.ArtistViewUi
+@@ -128,9 +130,11 @@ private fun barValues(): Map<BarOpt, Float> {
+ /** Bottom bar on top, mini player below it. */
+ @Composable
+ internal fun AddonBottomStack(modifier: Modifier = Modifier) {
+-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+-        AddonBottomBar()
+-        AddonMiniPlayer()
++    ColorfulXBarTheme { // add-on hook
++        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
++            AddonBottomBar()
++            AddonMiniPlayer()
++        }
+     }
+ }
+ 
+@@ -166,7 +170,8 @@ private fun AddonBottomBar() {
+     val cellW = h * 1.1f
+     val cellShape = continuousShape(minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp)
+     val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
+-    val dim = colors.onSurfaceVariant
++    val palette = LocalPageTextPalette.current // ColorfulX add-on
++    val dim = palette?.first?.copy(alpha = 0.6f) ?: colors.onSurfaceVariant
+ 
+     // Back only goes back inside the app. It never closes the app.
+     val safeBack = rememberSafeBack()
+@@ -397,7 +402,7 @@ private fun TabCell(
+             .clickable(role = Role.Button, onClick = onClick),
+         contentAlignment = Alignment.Center,
+     ) {
+-        Icon(icon, contentDescription = null, tint = if (selected) Color.White else dim, modifier = Modifier.size(iconSize))
++        Icon(icon, contentDescription = null, tint = if (selected) LocalPageTextPalette.current?.first ?: Color.White else dim, modifier = Modifier.size(iconSize))
+     }
+ }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index b16c92e..c0e79a5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import me.spica27.spicamusic.ui.navigation.HomeRoute
+ import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+@@ -115,7 +116,9 @@ internal fun LiquidTabsBar(
+             val flow = remember(accentKey) { prefs.getString(accentKey, GlassAccentIos) }
+             flow.collectWarm(accentKey.name, GlassAccentIos).value
+         }
+-    val accent = if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
++    val accent =
++        LocalPageTextPalette.current?.first // ColorfulX add-on
++            ?: if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
+     // The tabs are the original Discover / Music / Library pages. The page lives in HomeViewModel.
+     val homeVm: HomeViewModel = koinActivityViewModel()
+     val page by homeVm.currentPage.collectAsStateWithLifecycle()
+diff --git a/app/src/main/res/values/strings_colorfulx.xml b/app/src/main/res/values/strings_colorfulx.xml
+index 44ebc72..78297f3 100644
+--- a/app/src/main/res/values/strings_colorfulx.xml
++++ b/app/src/main/res/values/strings_colorfulx.xml
+@@ -112,4 +112,8 @@
+     <item>Open window</item>
+   </string-array>
+   <string name="colorfulx_edit_view">Edit view</string>
++  <string name="colorfulx_art_third">Third color</string>
++  <string name="colorfulx_art_featured">Featured artist opacity</string>
++  <string name="colorfulx_art_featured_desc">Uses the First color</string>
++  <string name="colorfulx_art_tint_logo">Color the artist logo</string>
+ </resources>
