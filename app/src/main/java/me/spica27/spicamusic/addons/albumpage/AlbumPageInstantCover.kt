@@ -52,17 +52,18 @@ internal fun AlbumPageInstantCover(artwork: MusicArtwork?) {
             return@Box
         }
         val config by ThumbRuntime.config.collectAsStateWithLifecycle()
-        val px = if (config.active) config.choice[ThumbGroup.Album] else null
+        val groups = LocalCoverGroups.current
+        val px = if (config.active) config.choice[groups.small] else null
         // Read in place on purpose: one small file, and it has to be there on the first frame.
         val thumbnail =
-            remember(artwork, px, config.version) {
+            remember(artwork, px, groups, config.version) {
                 if (px == null) {
                     null
                 } else {
                     val saved =
-                        ThumbStore.cached(ThumbGroup.Album, px, artwork)
+                        ThumbStore.cached(groups.small, px, artwork)
                             ?: ThumbStore
-                                .file(ThumbGroup.Album, px, artwork)
+                                .file(groups.small, px, artwork)
                                 .takeIf { it.length() > 0L }
                                 ?.let { BitmapFactory.decodeFile(it.path) }
                     saved?.asImageBitmap()
@@ -78,7 +79,7 @@ internal fun AlbumPageInstantCover(artwork: MusicArtwork?) {
         }
         // With saved pictures on, the original cover is never drawn: only the saved "Cover Album"
         // picture, over the small thumbnail until it is ready.
-        val coverPx = if (config.active) config.choice[ThumbGroup.CoverAlbum] else null
+        val coverPx = if (config.active) config.choice[groups.big] else null
         if (coverPx == null) {
             LandscapistImage(
                 imageModel = { artwork },
@@ -90,13 +91,13 @@ internal fun AlbumPageInstantCover(artwork: MusicArtwork?) {
             return@Box
         }
         var saved by remember(artwork, coverPx, config.version) {
-            mutableStateOf(AlbumPageSavedCover.peek(artwork, coverPx))
+            mutableStateOf(AlbumPageSavedCover.peek(artwork, coverPx, groups.big))
         }
         var tries by remember(artwork, coverPx, config.version) { mutableIntStateOf(0) }
         var failed by remember(artwork, coverPx, config.version) { mutableStateOf(false) }
         LaunchedEffect(artwork, coverPx, config.version, tries) {
             if (saved == null) {
-                saved = AlbumPageSavedCover.get(artwork, coverPx)
+                saved = AlbumPageSavedCover.get(artwork, coverPx, groups.big)
                 failed = saved == null
             }
         }

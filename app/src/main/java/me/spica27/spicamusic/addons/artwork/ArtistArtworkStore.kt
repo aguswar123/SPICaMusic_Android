@@ -209,8 +209,8 @@ internal object ArtistArtworkStore {
         }
 
     /**
-     * Makes [bitmap] the picture and thumbnail of [target], then recycles it. With [bigCover] an
-     * album's "Cover Album" picture is made now too, not when its page is first opened.
+     * Makes [bitmap] the picture and thumbnail of [target], then recycles it. With [bigCover] the
+     * "Cover Album" or "Cover Artist" picture is made now too, not when its page is first opened.
      */
     private suspend fun setPicture(
         target: ArtworkTarget,
@@ -229,8 +229,9 @@ internal object ArtistArtworkStore {
             val group = if (target.isAlbum) ThumbGroup.Album else ThumbGroup.Artist
             val px = ThumbRuntime.px(group)
             bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(group, px, art, it) }
-            if (bigCover && target.isAlbum) {
-                AlbumPageSavedCover.get(art, ThumbRuntime.px(ThumbGroup.CoverAlbum))
+            if (bigCover) {
+                val big = if (target.isAlbum) ThumbGroup.CoverAlbum else ThumbGroup.CoverArtist
+                AlbumPageSavedCover.get(art, ThumbRuntime.px(big), big)
             }
         }
         ThumbRuntime.bump()

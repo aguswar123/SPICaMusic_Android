@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="thumbs_g_cover_artist">Cover Artist</string>
+    <string name="thumbs_h_cover_artist">Large cover on the artist page</string>
+</resources>

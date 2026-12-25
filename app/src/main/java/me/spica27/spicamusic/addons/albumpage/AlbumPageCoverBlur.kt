@@ -96,8 +96,9 @@ internal fun AlbumCoverBlurBand(
         val widthPx = constraints.maxWidth
         val config by ThumbRuntime.config.collectAsStateWithLifecycle()
         // 0 = saved pictures are off, so the original is the only source.
-        val savedPx = if (config.active) config.choice[ThumbGroup.CoverAlbum] ?: 0 else 0
-        val key = CoverBlurKey(artwork?.toString().orEmpty(), blur, background, widthPx, density, savedPx)
+        val group = LocalCoverGroups.current.big
+        val savedPx = if (config.active) config.choice[group] ?: 0 else 0
+        val key = CoverBlurKey(artwork?.toString().orEmpty(), blur, background, widthPx, density, savedPx, group)
         var image by remember(key) { mutableStateOf(CoverBlurBaker.cached(key)) }
         val fade = remember(key) { Animatable(if (image != null) 1f else 0f) }
         LaunchedEffect(key) {
@@ -122,6 +123,7 @@ private data class CoverBlurKey(
     val widthPx: Int,
     val density: Float,
     val savedPx: Int,
+    val group: ThumbGroup,
 )
 
 private object CoverBlurBaker {
@@ -153,7 +155,7 @@ private object CoverBlurBaker {
                         artwork == null || artwork.isEmpty -> null
                         key.savedPx > 0 -> {
                             // No saved picture could be made: no blur, rather than the original.
-                            val file = AlbumPageSavedCover.get(artwork, key.savedPx) ?: return@withContext null
+                            val file = AlbumPageSavedCover.get(artwork, key.savedPx, key.group) ?: return@withContext null
                             if (file.length() > 0L) decode(file.readBytes()) else null
                         }
                         else -> ArtworkLoader.musicFetcher?.loadArtworkBytes(artwork)?.let { decode(it) }

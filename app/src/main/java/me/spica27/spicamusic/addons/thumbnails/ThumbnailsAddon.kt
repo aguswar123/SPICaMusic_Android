@@ -35,6 +35,8 @@ enum class ThumbGroup(
     // The big cover of the album page. Uses the same albums as [Album], saved much larger.
     CoverAlbum("cover", R.string.thumbs_g_cover, R.string.thumbs_h_cover, intArrayOf(720, 1080, 1440)),
     Artist("artist", R.string.thumbs_g_artist, R.string.thumbs_h_artist, intArrayOf(192, 288, 384)),
+    // The big cover of the artist page. The id must not start with "cover_" (Cover Album's folders).
+    CoverArtist("artistcover", R.string.thumbs_g_cover_artist, R.string.thumbs_h_cover_artist, intArrayOf(720, 1080, 1440)),
     ;
 
     /** Stored choice: 0 = Small, 1 = Medium (default), 2 = Large. */

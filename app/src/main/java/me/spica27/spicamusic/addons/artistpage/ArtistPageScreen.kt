@@ -1,7 +1,10 @@
 package me.spica27.spicamusic.addons.artistpage
 
+import androidx.compose.runtime.CompositionLocalProvider
 import dev.chrisbanes.haze.rememberHazeState
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
+import me.spica27.spicamusic.addons.albumpage.ArtistCoverGroups
+import me.spica27.spicamusic.addons.albumpage.LocalCoverGroups
 import me.spica27.spicamusic.addons.artwork.ArtistArtworkHost
 import me.spica27.spicamusic.addons.artwork.ArtistVideoCover
 import me.spica27.spicamusic.addons.artwork.artworkTarget
@@ -334,12 +337,14 @@ private fun ArtistPageScreen(artist: Artist) {
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
                     val video = rememberArtistVideo(artist.artworkTarget())
                     val videoHaze = rememberHazeState()
-                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }, clearFade = isColorfulXArtist()) {
-                        if (video == null) {
-                            AlbumPageInstantCover(coverArtwork)
-                        } else {
-                            ArtistVideoCover(video, scrolled, pageWidth, coverMotion?.parallax ?: 0f) {
+                    CompositionLocalProvider(LocalCoverGroups provides ArtistCoverGroups) { // saved artist pictures only
+                        AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }, clearFade = isColorfulXArtist()) {
+                            if (video == null) {
                                 AlbumPageInstantCover(coverArtwork)
+                            } else {
+                                ArtistVideoCover(video, scrolled, pageWidth, coverMotion?.parallax ?: 0f) {
+                                    AlbumPageInstantCover(coverArtwork)
+                                }
                             }
                         }
                     }

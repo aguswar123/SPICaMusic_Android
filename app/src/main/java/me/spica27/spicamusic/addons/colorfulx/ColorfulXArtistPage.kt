@@ -115,6 +115,7 @@ internal fun ColorfulXArtistTheme(
     pageId = ArtistViewUi.artistPage(artist.artistId),
     viewKey = remember(artist.name) { ArtistView.key(artist.name) },
     applies = { it.applyArtist },
+    thumb = ThumbGroup.Artist,
     artwork = { artist.artwork() },
     content = content,
 )
@@ -128,6 +129,7 @@ internal fun ColorfulXAlbumTheme(
     pageId = ArtistViewUi.albumPage(album.id),
     viewKey = remember(album.title, album.artist) { ArtistView.albumKey(album.title, album.artist) },
     applies = { it.applyAlbum },
+    thumb = ThumbGroup.Album,
     artwork = { album.artwork() },
     content = content,
 )
@@ -137,6 +139,7 @@ private fun ColorfulXPageTheme(
     pageId: String,
     viewKey: Preferences.Key<String>,
     applies: (ColorfulXSettings) -> Boolean,
+    thumb: ThumbGroup,
     artwork: () -> MusicArtwork?,
     content: @Composable () -> Unit,
 ) {
@@ -167,7 +170,7 @@ private fun ColorfulXPageTheme(
         }
     }
 
-    val look = if (on) rememberCoverLook(artwork(), live) else null
+    val look = if (on) rememberCoverLook(artwork(), live, thumb) else null
     val gradient =
         look?.let { found ->
             val colors = remember(found, live.artBackground) { live.artBackground?.let { backgroundVariants(it) } ?: found.colors }
@@ -395,9 +398,10 @@ internal fun ColorfulXArtistGradient(modifier: Modifier = Modifier) {
 private fun rememberCoverLook(
     artwork: MusicArtwork?,
     s: ColorfulXSettings,
+    thumb: ThumbGroup,
 ): ColorfulXArtworkLook {
     val config by ThumbRuntime.config.collectAsStateWithLifecycle()
-    val thumbPx = if (config.active) config.choice[ThumbGroup.Album] else null
+    val thumbPx = if (config.active) config.choice[thumb] else null
     val key = LookKey(artwork?.toString().orEmpty(), s.maxColors, s.saturationBoost, s.brightnessLimit, s.repeats)
     val result by produceState(looks.get(key) ?: Placeholder, key) {
         val cached = looks.get(key)
@@ -414,7 +418,7 @@ private fun rememberCoverLook(
                 try {
                     // The saved thumbnail if there is one, else the cover itself, read small.
                     val bitmap =
-                        thumbPx?.let { ThumbStore.load(ThumbGroup.Album, it, artwork) }
+                        thumbPx?.let { ThumbStore.load(thumb, it, artwork) }
                             ?: ArtworkLoader.musicFetcher?.loadArtworkBytes(artwork)?.let { decodeSmall(it) }
                     bitmap?.let {
                         ColorfulXArtworkPalette.lookFromBitmap(it, s.maxColors, s.saturationBoost, s.brightnessLimit, s.repeats)
