@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.ui.artistdetail
 
+import me.spica27.spicamusic.addons.artwork.ArtistLogo
+import me.spica27.spicamusic.addons.artwork.ArtistLogoImage
+import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
 import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
@@ -233,6 +236,7 @@ fun ArtistDetailScreen(artist: Artist) {
     val composedSongs = content?.composedSongs.orEmpty()
     val writtenSongs = content?.writtenSongs.orEmpty()
     val artistName = artist.displayName()
+    val nameLogo = rememberArtistLogo(artist.name)
 
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
@@ -409,6 +413,7 @@ fun ArtistDetailScreen(artist: Artist) {
             item(key = KEY_HERO, contentType = "hero") {
                 ArtistHero(
                     name = artistName,
+                    logo = nameLogo,
                     meta =
                         artistMetaText(
                             songCount = if (content == null) artist.songCount else songs.size,
@@ -680,6 +685,7 @@ private fun ArtistHero(
     avatarBlock: Dp,
     textAlpha: () -> Float,
     modifier: Modifier = Modifier,
+    logo: ArtistLogo? = null,
 ) {
     Column(
         modifier
@@ -695,15 +701,19 @@ private fun ArtistHero(
                 .graphicsLayer { alpha = textAlpha().coerceIn(0f, 1f) },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            if (logo != null) {
+                ArtistLogoImage(logo, name, height = 72f)
+            } else {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Spacer(Modifier.height(Spacing.ExtraSmall))
             Text(
                 text = meta,

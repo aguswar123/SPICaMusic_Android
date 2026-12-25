@@ -49,7 +49,68 @@ internal object ArtistArtworkStore {
     /** Key of artist -> time the picture was set. */
     private var saved by mutableStateOf(emptyMap<String, Long>())
 
+    /** Key of artist -> time the name logo was set. */
+    private var logos by mutableStateOf(emptyMap<String, Long>())
+
     private fun dir() = File(app.filesDir, "artist_art")
+
+    private fun logoDir() = File(app.filesDir, "artist_logo")
+
+    private fun stamps(folder: File): Map<String, Long> =
+        folder
+            .listFiles()
+            .orEmpty()
+            .filter { !it.name.endsWith(".tmp") }
+            .associate { it.name to it.lastModified() }
+
+    /** null = no logo, show the name as text. */
+    fun logoStamp(name: String): Long? = if (!active || logos.isEmpty()) null else logos[key(name)]
+
+    fun logoFile(name: String): File = File(logoDir(), key(name))
+
+    suspend fun applyLogo(
+        artist: Artist,
+        source: Uri,
+    ) {
+        val bytes =
+            withContext(Dispatchers.IO) {
+                app.contentResolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) }
+                    ?: throw IOException("Cannot read")
+            }
+        applyLogo(artist, bytes)
+    }
+
+    /** Saves [original] to the user's folder and shows it in place of the artist's name. */
+    suspend fun applyLogo(
+        artist: Artist,
+        original: ByteArray,
+    ): Unit =
+        withContext(Dispatchers.IO) {
+            val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(original, 0, original.size, info)
+            val mime = info.outMimeType.orEmpty()
+            val extension =
+                when (mime) {
+                    "image/png" -> "png"
+                    "image/webp" -> "webp"
+                    else -> throw IOException("Use a PNG or WebP picture with a clear background")
+                }
+            ArtworkFolder.save(app, artist.name, "logo", extension, mime, original)
+            val key = key(artist.name)
+            logoDir().mkdirs()
+            val temp = File(logoDir(), "$key.tmp")
+            temp.writeBytes(original)
+            val target = File(logoDir(), key)
+            if (!temp.renameTo(target)) throw IOException("Cannot save")
+            logos = logos + (key to target.lastModified())
+        }
+
+    /** Back to the name as text. The file in the user's folder stays. */
+    fun removeLogo(artist: Artist) {
+        val key = key(artist.name)
+        File(logoDir(), key).delete()
+        logos = logos - key
+    }
 
     private fun key(name: String): String =
         keys.getOrPut(name) {
@@ -60,12 +121,8 @@ internal object ArtistArtworkStore {
     fun start(context: Context) {
         app = context.applicationContext
         ArtworkFolder.load(app)
-        saved =
-            dir()
-                .listFiles()
-                .orEmpty()
-                .filter { !it.name.endsWith(".tmp") }
-                .associate { it.name to it.lastModified() }
+        saved = stamps(dir())
+        logos = stamps(logoDir())
         scope.launch {
             val manager = AddonManager(AddonPreferences(GlobalContext.get().get<PreferencesManager>()))
             manager.isActive(ArtworkAddon).collect { active = it }
@@ -134,7 +191,7 @@ internal object ArtistArtworkStore {
                         )
                     }
                 }
-            ArtworkFolder.savePhoto(app, artist.name, extension, mime, original)
+            ArtworkFolder.save(app, artist.name, "photo", extension, mime, original)
             val key = key(artist.name)
             dir().mkdirs()
             val target = File(dir(), key)

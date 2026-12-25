@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.artistpage
 
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
 import me.spica27.spicamusic.addons.artwork.ArtistArtworkHost
+import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
 import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
 import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
 import androidx.compose.foundation.background
@@ -179,6 +180,7 @@ private fun ArtistPageScreen(artist: Artist) {
     val v = rememberArtistPageValues()
     val sections = rememberArtistSections()
     val artistName = artist.displayName()
+    val nameLogo = rememberArtistLogo(artist.name)
     val coverArtwork = artist.artwork()
     val glassBackdrop = if (isGlassBubbles(v) || isGlassButtons(v)) rememberLayerBackdrop() else null
     val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
@@ -238,6 +240,7 @@ private fun ArtistPageScreen(artist: Artist) {
                 },
             titleWeight = titleFont?.weight ?: FontWeight.Bold,
             dodge = titleDodge,
+            logo = nameLogo,
         )
     val titleBar =
         with(density) {

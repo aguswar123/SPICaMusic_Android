@@ -61,10 +61,11 @@ internal object ArtworkFolder {
         label = shown
     }
 
-    /** Writes `<artist>/photo.<extension>`, replacing the older photo. Throws if the folder is gone. */
-    fun savePhoto(
+    /** Writes `<artist>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
+    fun save(
         context: Context,
         artist: String,
+        base: String,
         extension: String,
         mime: String,
         bytes: ByteArray,
@@ -82,10 +83,10 @@ internal object ArtworkFolder {
                 .ifEmpty { "Unknown artist" }
         val dir = directory(context, tree, root, safeName)
         children(context, tree, dir)
-            .filter { it.name.substringBeforeLast('.') == "photo" }
+            .filter { it.name.substringBeforeLast('.') == base }
             .forEach { DocumentsContract.deleteDocument(context.contentResolver, it.uri) }
         val file =
-            DocumentsContract.createDocument(context.contentResolver, dir, mime, "photo.$extension")
+            DocumentsContract.createDocument(context.contentResolver, dir, mime, "$base.$extension")
                 ?: throw IOException("Cannot create file")
         context.contentResolver.openOutputStream(file, "wt")?.use { it.write(bytes) }
             ?: throw IOException("Cannot write file")

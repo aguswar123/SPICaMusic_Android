@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -34,6 +36,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.spica27.spicamusic.addons.artwork.ArtistLogo
+import me.spica27.spicamusic.addons.artwork.ArtistLogoImage
 import me.spica27.spicamusic.addons.colordodge.CdBlend
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
 import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
@@ -56,6 +60,8 @@ internal data class AlbumTitleLook(
     val titleWeight: FontWeight = FontWeight.Bold,
     /** Color Dodge add-on: only its blend mode and opacity are used. Null = off. */
     val dodge: ColorDodgeSettings? = null,
+    /** Artwork add-on: drawn in place of the title text (artist page only). */
+    val logo: ArtistLogo? = null,
 )
 
 /** The bar's text settings, in pixels. [scale] is the wanted size in the bar against the page size. */
@@ -154,6 +160,9 @@ internal class AlbumTitleDock(
 internal fun albumPageTextColor(): Color =
     if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
 
+/** A logo is this many times as tall as the title's text size. */
+private const val LOGO_HEIGHT = 2.2f
+
 /** The title and the artist. [onTitle] and [onArtist] get the left and right edge of the letters. */
 @Composable
 internal fun AlbumTitleBlock(
@@ -161,6 +170,8 @@ internal fun AlbumTitleBlock(
     modifier: Modifier = Modifier,
     onTitle: ((TextLayoutResult) -> Unit)? = null,
     onArtist: ((TextLayoutResult) -> Unit)? = null,
+    /** Left edge, right edge and middle of the logo inside the block. */
+    onLogo: ((Float, Float, Float) -> Unit)? = null,
 ) {
     val horizontal =
         when (look.place) {
@@ -178,16 +189,30 @@ internal fun AlbumTitleBlock(
     // These blends only lighten, so black text would disappear: they always get white text.
     val lightens = dodge != null && dodge.blend in listOf(CdBlend.ColorDodge, CdBlend.Screen, CdBlend.Plus)
     Column(modifier, horizontalAlignment = horizontal) {
-        Text(
-            text = look.title,
-            style = look.titleStyle,
-            fontSize = look.titleSize.sp,
-            fontWeight = look.titleWeight,
-            textAlign = textAlign,
-            color = if (lightens) Color.White else albumPageTextColor(),
-            modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
-            onTextLayout = { onTitle?.invoke(it) },
-        )
+        val logo = look.logo
+        if (logo != null) {
+            ArtistLogoImage(
+                logo,
+                look.title,
+                height = look.titleSize * LOGO_HEIGHT,
+                modifier =
+                    Modifier.onPlaced {
+                        val at = it.positionInParent()
+                        onLogo?.invoke(at.x, at.x + it.size.width, at.y + it.size.height / 2f)
+                    },
+            )
+        } else {
+            Text(
+                text = look.title,
+                style = look.titleStyle,
+                fontSize = look.titleSize.sp,
+                fontWeight = look.titleWeight,
+                textAlign = textAlign,
+                color = if (lightens) Color.White else albumPageTextColor(),
+                modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
+                onTextLayout = { onTitle?.invoke(it) },
+            )
+        }
         if (look.artist != null) {
             Text(
                 text = look.artist,
@@ -241,6 +266,10 @@ internal fun AlbumTitleInBar(dock: AlbumTitleDock) {
                     dock.measure.firstLine = (it.getLineTop(0) + it.getLineBottom(0)) / 2f
                 },
                 onArtist = { dock.measure.artist = it.edges(width, dock.look.place) },
+                onLogo = { left, right, middle ->
+                    dock.measure.title = left to right
+                    dock.measure.firstLine = middle
+                },
             )
         }
         if (dock.bar.guide) {

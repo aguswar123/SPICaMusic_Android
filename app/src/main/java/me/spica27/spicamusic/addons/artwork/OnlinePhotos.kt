@@ -96,6 +96,18 @@ internal object OnlinePhotos {
         return photos
     }
 
+    /** TheAudioDB's logo of [name] as (artist, address), null = it has none. */
+    suspend fun logo(name: String): Pair<String, String>? {
+        // "123" is TheAudioDB's public free key.
+        val query = URLEncoder.encode(name, "UTF-8")
+        val artists =
+            JSONObject(text("https://www.theaudiodb.com/api/v1/json/123/search.php?s=$query"))
+                .optJSONArray("artists") ?: return null
+        val item = artists.optJSONObject(0) ?: return null
+        val logo = item.optString("strArtistLogo")
+        return if (logo.startsWith("https://")) item.optString("strArtist") to logo else null
+    }
+
     private fun open(url: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000

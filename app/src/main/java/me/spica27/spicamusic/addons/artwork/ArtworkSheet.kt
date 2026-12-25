@@ -1,6 +1,8 @@
 package me.spica27.spicamusic.addons.artwork
 
 import android.graphics.ImageDecoder
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.FilterChip
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.LinearProgressIndicator
 import android.widget.Toast
@@ -75,6 +77,7 @@ private fun ArtworkSheet(
     var online by remember { mutableStateOf<OnlinePhoto?>(null) }
     var size by remember { mutableIntStateOf(0) }
     var progress by remember { mutableStateOf<Float?>(null) }
+    var logoTab by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val failed = stringResource(R.string.artwork_failed)
@@ -117,92 +120,107 @@ private fun ArtworkSheet(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            OnlinePhotoPicker(
-                name = artist.name,
-                selected = online,
-                size = size,
-                enabled = !busy,
-                onSelect = {
-                    online = it
-                    size = it.source.sizes.last()
-                    picked = null
-                    error = null
-                },
-                onSize = { size = it },
-            )
-            preview?.let {
-                Image(
-                    bitmap = it,
-                    contentDescription = null,
-                    modifier = Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)),
-                    contentScale = ContentScale.Crop,
-                )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !logoTab, onClick = { logoTab = false }, label = { Text(stringResource(R.string.artwork_tab_photo)) })
+                FilterChip(selected = logoTab, onClick = { logoTab = true }, label = { Text(stringResource(R.string.artwork_tab_logo)) })
             }
-            OutlinedButton(onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !busy) {
-                Text(stringResource(R.string.artwork_from_files))
-            }
-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            val source = picked
-            if (ArtworkFolder.label == null) {
-                Button(
-                    onClick = {
+            if (logoTab) {
+                ArtworkLogoTab(
+                    artist = artist,
+                    onClose = onClose,
+                    onSetFolder = {
                         onClose()
                         backStack.add(ThumbnailsRoute)
                     },
-                ) { Text(stringResource(R.string.artwork_set_folder)) }
-            } else if (source != null || online != null) {
-                Button(
+                )
+            } else {
+                OnlinePhotoPicker(
+                    name = artist.name,
+                    selected = online,
+                    size = size,
                     enabled = !busy,
-                    onClick = {
-                        busy = true
+                    onSelect = {
+                        online = it
+                        size = it.source.sizes.last()
+                        picked = null
                         error = null
-                        progress = null
-                        scope.launch {
-                            try {
-                                val photo = online
-                                if (photo != null) {
-                                    val bytes = OnlinePhotos.download(photo.url(size)) { progress = it }
-                                    val (width, height) = ArtistArtworkStore.apply(artist, bytes)
-                                    Toast.makeText(context, "$width × $height", Toast.LENGTH_SHORT).show()
-                                } else if (source != null) {
-                                    ArtistArtworkStore.apply(artist, source)
-                                }
-                                onClose()
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                error = "$failed ${e.message.orEmpty()}"
-                            } finally {
-                                busy = false
-                            }
-                        }
                     },
-                ) {
-                    val label =
-                        when {
-                            busy -> R.string.artwork_saving
-                            online != null -> R.string.artwork_download_apply
-                            else -> R.string.artwork_apply
-                        }
-                    Text(stringResource(label))
+                    onSize = { size = it },
+                )
+                preview?.let {
+                    Image(
+                        bitmap = it,
+                        contentDescription = null,
+                        modifier = Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
                 }
-                if (busy && online != null) {
-                    val value = progress
-                    if (value == null) {
-                        LinearProgressIndicator(Modifier.fillMaxWidth())
-                    } else {
-                        LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
+                OutlinedButton(onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !busy) {
+                    Text(stringResource(R.string.artwork_from_files))
+                }
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                val source = picked
+                if (ArtworkFolder.label == null) {
+                    Button(
+                        onClick = {
+                            onClose()
+                            backStack.add(ThumbnailsRoute)
+                        },
+                    ) { Text(stringResource(R.string.artwork_set_folder)) }
+                } else if (source != null || online != null) {
+                    Button(
+                        enabled = !busy,
+                        onClick = {
+                            busy = true
+                            error = null
+                            progress = null
+                            scope.launch {
+                                try {
+                                    val photo = online
+                                    if (photo != null) {
+                                        val bytes = OnlinePhotos.download(photo.url(size)) { progress = it }
+                                        val (width, height) = ArtistArtworkStore.apply(artist, bytes)
+                                        Toast.makeText(context, "$width × $height", Toast.LENGTH_SHORT).show()
+                                    } else if (source != null) {
+                                        ArtistArtworkStore.apply(artist, source)
+                                    }
+                                    onClose()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    error = "$failed ${e.message.orEmpty()}"
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                    ) {
+                        val label =
+                            when {
+                                busy -> R.string.artwork_saving
+                                online != null -> R.string.artwork_download_apply
+                                else -> R.string.artwork_apply
+                            }
+                        Text(stringResource(label))
+                    }
+                    if (busy && online != null) {
+                        val value = progress
+                        if (value == null) {
+                            LinearProgressIndicator(Modifier.fillMaxWidth())
+                        } else {
+                            LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
+                        }
                     }
                 }
-            }
-            if (ArtistArtworkStore.has(artist)) {
-                TextButton(
-                    enabled = !busy,
-                    onClick = {
-                        ArtistArtworkStore.restore(artist)
-                        onClose()
-                    },
-                ) { Text(stringResource(R.string.artwork_restore)) }
+                if (ArtistArtworkStore.has(artist)) {
+                    TextButton(
+                        enabled = !busy,
+                        onClick = {
+                            ArtistArtworkStore.restore(artist)
+                            onClose()
+                        },
+                    ) { Text(stringResource(R.string.artwork_restore)) }
+                }
             }
         }
     }
