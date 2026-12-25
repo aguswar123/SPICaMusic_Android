@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -141,7 +142,9 @@ private fun AlbumPageButton(
     glass: AlbumGlassSpec? = null,
 ) {
     if (backdrop != null && glass != null) {
-        val color = if (isDarkGlassTint(glass.tintMode)) Color.White else Color(0xFF1C1C1C)
+        val color =
+            LocalPageTextPalette.current?.first
+                ?: if (isDarkGlassTint(glass.tintMode)) Color.White else Color(0xFF1C1C1C)
         val glassShape = remember(glass.corner) { RoundedCornerShape(glass.corner.dp) }
         Box(modifier.height(height.dp)) {
             Box(Modifier.matchParentSize().albumGlass(backdrop, glass))

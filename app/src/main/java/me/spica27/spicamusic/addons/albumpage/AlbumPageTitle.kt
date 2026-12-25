@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -160,7 +161,7 @@ internal class AlbumTitleDock(
 /** Pure white on a dark theme, pure black on a light one. */
 @Composable
 internal fun albumPageTextColor(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
+    LocalPageTextPalette.current?.first ?: if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
 
 /** A logo is this many times as tall as the title's text size. */
 private const val LOGO_HEIGHT = 2.2f
@@ -222,7 +223,7 @@ internal fun AlbumTitleBlock(
                 fontSize = look.titleSize.sp,
                 fontWeight = look.titleWeight,
                 textAlign = textAlign,
-                color = if (lightens) Color.White else albumPageTextColor(),
+                color = if (lightens && LocalPageTextPalette.current == null) Color.White else albumPageTextColor(),
                 modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
                 onTextLayout = { onTitle?.invoke(it) },
             )

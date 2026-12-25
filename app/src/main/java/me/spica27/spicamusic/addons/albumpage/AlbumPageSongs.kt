@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import me.spica27.spicamusic.addons.artistpage.listeningText
 import me.spica27.spicamusic.addons.artistpage.SongListeningLine
 import androidx.compose.animation.animateColorAsState
@@ -184,6 +185,7 @@ internal fun AlbumPageOneLineText(
     val colors = MaterialTheme.colorScheme
     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
     val titleShadow = style.titleFont.textShadow()
+    val featuredColor = LocalPageTextPalette.current?.second ?: titleTextColor
     Layout(
         content = {
             Text(
@@ -197,7 +199,7 @@ internal fun AlbumPageOneLineText(
                 Text(
                     text = if (separator) " · $featured" else featured,
                     style = titleStyle.copy(shadow = titleShadow),
-                    color = titleTextColor,
+                    color = featuredColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

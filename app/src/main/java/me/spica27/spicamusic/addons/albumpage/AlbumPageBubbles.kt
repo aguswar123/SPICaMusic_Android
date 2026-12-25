@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,8 +80,10 @@ internal fun AlbumPageBubbles(
     val line = if (onCover) Color.White.copy(alpha = 0.3f) else fg.copy(alpha = 0.16f)
     // Glass text follows the glass tint: dark on light glass, white on dark glass.
     val dodge = rememberColorDodgeBubbleText()
+    val palette = LocalPageTextPalette.current
     val textColor =
         when {
+            palette != null -> palette.first
             dodge != null && dodge.blend in LIGHTENING -> Color.White
             backdrop != null -> if (isDarkGlassTint(values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt())) Color.White else Color(0xFF1C1C1C)
             onCover -> Color.White

@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.library
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import me.spica27.spicamusic.addons.fonts.textShadow
 import me.spica27.spicamusic.addons.fonts.textColor
 import androidx.compose.foundation.background
@@ -324,7 +325,7 @@ internal fun SongsMoreButton(
     onClick: () -> Unit,
 ) {
     val description = stringResource(R.string.songs_more_cd)
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val color = LocalPageTextPalette.current?.first ?: MaterialTheme.colorScheme.onSurfaceVariant
     // The dots sit in the middle of the 48dp round button. Shift it right so the dots line up
     // with the right padding, like the cover on the left (never past the screen edge).
     val dotsWidth = if (style.dotsHorizontal) style.dotSize * 3 + style.dotSpace * 2 else style.dotSize

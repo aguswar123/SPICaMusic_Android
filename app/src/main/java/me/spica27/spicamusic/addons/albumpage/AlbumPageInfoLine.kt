@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
@@ -87,7 +88,8 @@ internal fun AlbumPageInfoText(
         fontSize = (v(AlbumPageOpt.InfoSize) * (font?.scale ?: 1f)).sp,
         fontWeight = font?.weight ?: FontWeight(v(AlbumPageOpt.InfoWeight).roundToInt()),
         letterSpacing = if (font?.script == true) 0.sp else v(AlbumPageOpt.InfoSpacing).sp,
-        color = albumPageTextColor().copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
+        // ColorfulX: the info line takes the second color, section titles (own modifier) the first.
+        color = (LocalPageTextPalette.current?.second?.takeIf { modifier == null } ?: albumPageTextColor()).copy(alpha = v(AlbumPageOpt.InfoOpacity) / 100f),
         textAlign = textAlign,
     )
 }
