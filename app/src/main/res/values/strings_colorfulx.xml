@@ -92,8 +92,8 @@
   <string name="colorfulx_art_reset_colors">Reset</string>
   <string name="colorfulx_art_tab_color">Color</string>
   <string name="colorfulx_art_tab_background">Background</string>
-  <string name="colorfulx_art_title">Title</string>
-  <string name="colorfulx_art_body">Body</string>
+  <string name="colorfulx_art_title">First color</string>
+  <string name="colorfulx_art_body">Second color</string>
   <string name="colorfulx_art_background">Background</string>
   <string name="colorfulx_art_automatic">Automatic</string>
   <string name="colorfulx_art_custom">Custom</string>
@@ -111,4 +111,5 @@
     <item>Late summer</item>
     <item>Open window</item>
   </string-array>
+  <string name="colorfulx_edit_view">Edit view</string>
 </resources>

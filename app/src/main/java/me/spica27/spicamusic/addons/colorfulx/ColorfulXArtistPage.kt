@@ -11,9 +11,14 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -25,6 +30,8 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
@@ -41,6 +48,8 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.compose.koinInject
+
+private const val ARTIST_SAVE_DELAY_MS = 300L
 
 private class ArtistGradient(
     val settings: ColorfulXSettings,
@@ -98,12 +107,42 @@ internal fun ColorfulXArtistTheme(
     val settings by settingsFlow.collectWarm("warm_colorfulx_settings", ColorfulXSettings())
     val on = active && settings.applyArtist
 
-    val look = if (on) rememberCoverLook(artist.artwork(), settings) else null
-    val gradient = look?.let { ArtistGradient(settings, it.colors) }
-    val palette = look?.let { PageTextPalette(it.title.toColor(), it.body.toColor()) }
+    // This artist's own settings ("Edit view"). [edit] follows the editor before it is saved.
+    val scope = rememberCoroutineScope()
+    val viewKey = remember(artist.name) { ArtistView.key(artist.name) }
+    val savedFlow = remember(prefs, viewKey) { prefs.getString(viewKey, "") }
+    val savedText by savedFlow.collectWarm(viewKey.name, "")
+    var edit by remember(viewKey) { mutableStateOf<ArtistView?>(null) }
+    val view = edit ?: ArtistView.decode(savedText)
+    val live = view.applyTo(settings)
+
+    fun save() {
+        val text = edit?.encode() ?: return
+        scope.launch { prefs.setString(viewKey, text) }
+    }
+    LaunchedEffect(edit) {
+        if (edit != null) {
+            delay(ARTIST_SAVE_DELAY_MS)
+            save()
+        }
+    }
+
+    val look = if (on) rememberCoverLook(artist.artwork(), live) else null
+    val gradient =
+        look?.let { found ->
+            val colors = remember(found, live.artBackground) { live.artBackground?.let { backgroundVariants(it) } ?: found.colors }
+            ArtistGradient(live, colors)
+        }
+    val palette =
+        look?.let {
+            PageTextPalette(
+                first = live.artTitle?.let { argb -> Color(argb) } ?: it.title.toColor(),
+                second = live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor(),
+            )
+        }
 
     val current = MaterialTheme.colorScheme
-    val scheme = if (look != null && palette != null) pageScheme(look, palette) else current
+    val scheme = if (gradient != null && palette != null) pageScheme(gradient.colors.first(), palette) else current
     val fonts = LocalFontRoles.current
     val pageFonts = remember(fonts, on) { if (on) fonts?.mapValues { it.value.withoutColor() } else fonts }
     val contentColor = palette?.first ?: LocalContentColor.current
@@ -120,24 +159,55 @@ internal fun ColorfulXArtistTheme(
             content = content,
         )
     }
+
+    // "Edit view" is offered in the bottom bar menu while the page uses ColorfulX.
+    if (on) {
+        DisposableEffect(Unit) {
+            ArtistViewUi.pages++
+            onDispose {
+                ArtistViewUi.pages--
+                ArtistViewUi.open = false
+            }
+        }
+    }
+    if (look != null && ArtistViewUi.open) {
+        // Outside the page's colors, so the editor itself looks like the rest of the app.
+        ArtworkEditSheet(
+            live = live,
+            look = look,
+            onChange = { edit = ArtistView.of(it, settings) },
+            onDismiss = {
+                save()
+                ArtistViewUi.open = false
+            },
+        )
+    }
+}
+
+/** Connects the bottom bar menu with the artist page. */
+internal object ArtistViewUi {
+    var pages by mutableIntStateOf(0)
+    var open by mutableStateOf(false)
 }
 
 private fun ColorfulXColor.toColor() = Color(r, g, b)
 
 /** A color scheme made only from the cover colors. It never depends on the app theme. */
 private fun pageScheme(
-    look: ColorfulXArtworkLook,
+    background: ColorfulXColor,
     palette: PageTextPalette,
 ): ColorScheme {
-    val page = lerp(look.colors.first().toColor(), Color.Black, 0.85f)
+    val page = lerp(background.toColor(), Color.Black, 0.85f)
     val raised = lerp(page, Color.White, 0.08f)
     val first = palette.first
     val second = palette.second
+    // A very dark First color picked by hand still needs readable text on the Play button.
+    val onFirst = if (first.luminance() < 0.18f) Color.White else page
     return darkColorScheme(
         primary = first,
-        onPrimary = page,
+        onPrimary = onFirst,
         primaryContainer = first,
-        onPrimaryContainer = page,
+        onPrimaryContainer = onFirst,
         secondary = second,
         onSecondary = page,
         secondaryContainer = first.copy(alpha = 0.18f),

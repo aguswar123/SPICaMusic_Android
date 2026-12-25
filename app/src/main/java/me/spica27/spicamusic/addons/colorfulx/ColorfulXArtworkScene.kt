@@ -295,7 +295,7 @@ fun ColorfulXArtworkScreen() {
 /** The editor: Color tab (Title, Body, Background) and Background tab (speed, brightness). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ArtworkEditSheet(
+internal fun ArtworkEditSheet(
     live: ColorfulXSettings,
     look: ColorfulXArtworkLook,
     onChange: (ColorfulXSettings) -> Unit,
@@ -570,7 +570,7 @@ private fun SaturationValueBox(
 }
 
 /** Three close variants of one color, so the gradient still moves a little. */
-private fun backgroundVariants(argb: Int): List<ColorfulXColor> {
+internal fun backgroundVariants(argb: Int): List<ColorfulXColor> {
     val c = Color(argb)
     val hsv = ColorfulXHsv.fromRgb(c.red.toDouble(), c.green.toDouble(), c.blue.toDouble())
     return listOf(0.0, 0.04, -0.04).map { d -> ColorfulXHsv.color((hsv[0] + d + 1.0) % 1.0, hsv[1], hsv[2]) }
