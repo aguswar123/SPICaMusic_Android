@@ -1,0 +1,434 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt
+new file mode 100644
+index 0000000..c7b122d
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt
+@@ -0,0 +1,140 @@
++package me.spica27.spicamusic.addons.albumpage
++
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.datastore.preferences.core.stringPreferencesKey
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.artistpage.ArtistPageIndex
++import me.spica27.spicamusic.addons.artistpage.AudioLineLook
++import me.spica27.spicamusic.addons.artistpage.SongListSwitch
++import me.spica27.spicamusic.addons.artistpage.SteppedSlider
++import me.spica27.spicamusic.addons.core.collectWarm
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.feature.library.domain.PlayHistoryUseCases
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import org.koin.compose.koinInject
++import kotlin.math.roundToInt
++
++/* The second row of the album page songs: listening time and quality tag, saved apart from the artist page. */
++
++private val ShowKey = stringPreferencesKey("album_page_listening_time")
++private val IconSizeKey = stringPreferencesKey("album_page_audio_icon_size")
++private val DolbyWeightKey = stringPreferencesKey("album_page_dolby_weight")
++private val LogoOffsetKey = stringPreferencesKey("album_page_logo_offset")
++private val LogoLeftKey = stringPreferencesKey("album_page_logo_left")
++
++@Composable
++private fun warm(
++    key: androidx.datastore.preferences.core.Preferences.Key<String>,
++    default: Float,
++): Float {
++    val prefs = koinInject<PreferencesManager>()
++    val flow = remember(key) { prefs.getFloat(key, default) }
++    return flow.collectWarm(key.name, default).value
++}
++
++@Composable
++private fun rememberShow() = warm(ShowKey, 0f) >= 0.5f
++
++@Composable
++private fun rememberAlbumAudioLook() =
++    AudioLineLook(
++        iconSize = warm(IconSizeKey, 100f),
++        dolbyWeight = warm(DolbyWeightKey, 0f),
++        logoOffset = warm(LogoOffsetKey, 0f),
++        logoLeft = warm(LogoLeftKey, 0f) >= 0.5f,
++    )
++
++/** What the album page's second row needs: time listened per song and how the tag looks. */
++internal class AlbumListening(
++    val times: Map<Long, Long>,
++    val look: AudioLineLook,
++)
++
++/** null while the switch is off, or until the times are loaded. */
++@Composable
++internal fun rememberAlbumListening(): AlbumListening? {
++    if (!rememberShow()) return null
++    val history = koinInject<PlayHistoryUseCases>()
++    val times by produceState(ArtistPageIndex.listened, history) {
++        val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.totalDuration }
++        ArtistPageIndex.listened = loaded
++        value = loaded
++    }
++    val look = rememberAlbumAudioLook()
++    return times?.let { AlbumListening(it, look) }
++}
++
++internal suspend fun resetAlbumListening(prefs: PreferencesManager) {
++    prefs.setFloat(ShowKey, 0f)
++    prefs.setFloat(IconSizeKey, 100f)
++    prefs.setFloat(DolbyWeightKey, 0f)
++    prefs.setFloat(LogoOffsetKey, 0f)
++    prefs.setFloat(LogoLeftKey, 0f)
++}
++
++/** The settings card on Album page settings. */
++@Composable
++internal fun AlbumListeningSettings() {
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    val show = rememberShow()
++    val look = rememberAlbumAudioLook()
++    AboutSectionCard(title = stringResource(R.string.album_page_listening_title)) {
++        Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
++            SongListSwitch(R.string.artist_page_show_listening_time, show) { on ->
++                scope.launch { prefs.setFloat(ShowKey, if (on) 1f else 0f) }
++            }
++            SteppedSlider(
++                saved = look.iconSize,
++                range = 50f..200f,
++                step = 5f,
++                label = { stringResource(R.string.artist_page_audio_icon_size, it.roundToInt()) },
++                onSave = { value -> scope.launch { prefs.setFloat(IconSizeKey, value) } },
++            )
++            SteppedSlider(
++                saved = look.dolbyWeight,
++                range = 0f..900f,
++                step = 100f,
++                label = {
++                    if (it <= 0f) {
++                        stringResource(R.string.artist_page_dolby_weight_same)
++                    } else {
++                        stringResource(R.string.artist_page_dolby_weight, it.roundToInt())
++                    }
++                },
++                onSave = { value -> scope.launch { prefs.setFloat(DolbyWeightKey, value) } },
++            )
++            SteppedSlider(
++                saved = look.logoOffset,
++                range = -6f..6f,
++                step = 0.1f,
++                label = { stringResource(R.string.artist_page_logo_offset, it) },
++                onSave = { value -> scope.launch { prefs.setFloat(LogoOffsetKey, value) } },
++            )
++            Text(stringResource(R.string.artist_page_logo_position))
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                listOf(false to R.string.artist_page_logo_right, true to R.string.artist_page_logo_left).forEach { (left, name) ->
++                    FilterChip(
++                        selected = look.logoLeft == left,
++                        onClick = { scope.launch { prefs.setFloat(LogoLeftKey, if (left) 1f else 0f) } },
++                        label = { Text(stringResource(name)) },
++                    )
++                }
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 5393b53..3ffe835 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -162,6 +162,7 @@ fun AlbumPageScreen(album: Album) {
+     val coverMotion = rememberAlbumCoverMotion(v)
+     // Saved, so the cover is placed right when you come back to a scrolled page.
+     var headHeight by rememberSaveable { mutableIntStateOf(0) }
++    val listening = rememberAlbumListening()
+     var rowHeight by rememberSaveable { mutableIntStateOf(0) }
+     val gapPx = with(LocalDensity.current) { LIST_GAP.toPx() }
+     // How far the page has scrolled: the head, then the gap, then song rows of one height.
+@@ -354,6 +355,7 @@ fun AlbumPageScreen(album: Album) {
+                     val song = songs[index]
+                     AlbumPageSongRow(
+                         song = song,
++                        listening = listening,
+                         albumArtist = album.artist,
+                         isPlaying = playingMediaId == song.mediaStoreId.toString(),
+                         isLast = index == songs.lastIndex,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+index 7106d49..65796be 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+@@ -310,12 +310,18 @@ fun AlbumPageSettingsScreen() {
+             ) {
+                 TextButton(
+                     modifier = Modifier.padding(horizontal = 8.dp),
+-                    onClick = { scope.launch { AlbumPageOpt.entries.forEach { prefs.setFloat(it.key, it.default) } } },
++                    onClick = {
++                        scope.launch {
++                            AlbumPageOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
++                            resetAlbumListening(prefs)
++                        }
++                    },
+                 ) {
+                     Text(stringResource(R.string.album_page_reset))
+                 }
+             }
+         }
++        item(key = "listening") { AlbumListeningSettings() }
+         AlbumPageGroup.entries.forEach { group ->
+             item(key = group.name) {
+                 AboutSectionCard(title = stringResource(group.title)) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+index 220cd4f..3507189 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+@@ -1,5 +1,7 @@
+ package me.spica27.spicamusic.addons.albumpage
+ 
++import me.spica27.spicamusic.addons.artistpage.listeningText
++import me.spica27.spicamusic.addons.artistpage.SongListeningLine
+ import androidx.compose.animation.animateColorAsState
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+@@ -38,8 +40,8 @@ import me.spica27.spicamusic.ui.widget.combinedClickHighlight
+ import kotlin.math.max
+ 
+ /**
+- * The song rows of the new album page. They use your Songs view settings ([SongsStyle]) directly,
+- * with three differences: no album cover, one line per song, and no divider under the last song
++ * The song rows of the new album page. The listening time can add a second row. They use your Songs view settings ([SongsStyle]) directly,
++ * with three differences: no album cover, its own second row, and no divider under the last song
+  * (the first song has no divider above it either, because dividers are drawn under a row).
+  * The artist is only written for a duet or a feature, see [albumFeatureArtists].
+  *
+@@ -61,6 +63,8 @@ internal fun AlbumPageSongRow(
+     outerDividers: Boolean = false,
+     showTrack: Boolean = false,
+     trackGap: Dp = 0.dp,
++    // The second row (listening time and tag), or null for one-line rows.
++    listening: AlbumListening? = null,
+ ) {
+     val spacing = (style.spacing + spacingAdjust).coerceAtLeast(MIN_SPACING)
+     val colors = MaterialTheme.colorScheme
+@@ -97,7 +101,16 @@ internal fun AlbumPageSongRow(
+         val textModifier =
+             if (showTrack) Modifier.padding(start = trackGap).offset(y = style.textShiftY) else style.columnModifier()
+         Column(modifier = Modifier.weight(1f).then(textModifier)) {
+-            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor)
++            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, separator = true)
++            if (listening != null) {
++                SongListeningLine(
++                    song = song,
++                    listening = listeningText(listening.times[song.mediaStoreId]),
++                    style = style,
++                    titleColor = titleColor,
++                    look = listening.look,
++                )
++            }
+         }
+         SongsMoreButton(style = style, onClick = onMore)
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt
+index 009382e..4bcd9cb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageAudioTag.kt
+@@ -1,5 +1,13 @@
+ package me.spica27.spicamusic.addons.artistpage
+ 
++import me.spica27.spicamusic.addons.library.SongsStyle
++import me.spica27.spicamusic.addons.fonts.textShadow
++import me.spica27.spicamusic.addons.fonts.textColor
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.Alignment
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.foundation.layout.Row
++import androidx.compose.ui.layout.layout
+ import androidx.annotation.StringRes
+ import androidx.compose.foundation.Image
+ import androidx.compose.foundation.layout.Spacer
+@@ -72,16 +80,22 @@ internal fun ArtistAudioTag(
+     textStyle: TextStyle,
+     font: RoleStyle?,
+     color: Color,
++    look: AudioLineLook,
+ ) {
+     IconsState.start(LocalContext.current)
+-    val scale = rememberAudioIconSize() / 100f
+-    val dolbyWeight = rememberDolbyWeight()
++    val scale = look.iconSize / 100f
++    val dolbyWeight = look.dolbyWeight
+     val fontSize = if (textStyle.fontSize.isSpecified) textStyle.fontSize else 14.sp
+     // 100 % is about the height of the capital letters.
+     val height = with(LocalDensity.current) { fontSize.toDp() } * 0.75f * scale
+     // Moves only the logo, to line it up with fonts that sit high or low.
+-    val offset = rememberLogoOffset()
+-    val nudge = Modifier.graphicsLayer { translationY = offset.dp.toPx() }
++    // The logo takes no height of its own, so a big one does not make the row taller.
++    val nudge =
++        Modifier
++            .layout { measurable, constraints ->
++                val placeable = measurable.measure(constraints)
++                layout(placeable.width, 0) { placeable.placeRelative(0, -placeable.height / 2) }
++            }.graphicsLayer { translationY = look.logoOffset.dp.toPx() }
+     val custom = if (IconsState.active) IconsState.bitmaps[tag.iconId] else null
+     if (custom != null) {
+         Image(
+@@ -125,3 +139,53 @@ internal fun ArtistAudioTag(
+         }
+     Text(text = text, style = textStyle, color = color, maxLines = 1)
+ }
++
++/** How the audio tag looks on one page. */
++internal data class AudioLineLook(
++    val iconSize: Float,
++    val dolbyWeight: Float,
++    val logoOffset: Float,
++    val logoLeft: Boolean,
++)
++
++/** The second row of a song: "15 min listened · [logo] Lossless", in the second text row's font. */
++@Composable
++internal fun SongListeningLine(
++    song: Song,
++    listening: String,
++    style: SongsStyle,
++    titleColor: Color,
++    look: AudioLineLook,
++) {
++    val colors = MaterialTheme.colorScheme
++    val lineStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
++    val lineColor = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary)
++    val tag = remember(song) { audioTagOf(song) }
++    Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
++        val logo: @Composable () -> Unit = {
++            if (tag != null) {
++                ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor, look = look)
++            }
++        }
++        val dot: @Composable () -> Unit = {
++            if (tag != null) Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
++        }
++        // Left swaps the tag with the listening time.
++        if (look.logoLeft) {
++            logo()
++            dot()
++        }
++        Text(
++            text = listening,
++            style = lineStyle,
++            color = lineColor,
++            maxLines = 1,
++            overflow = TextOverflow.Ellipsis,
++            modifier = Modifier.weight(1f, fill = false),
++        )
++        if (!look.logoLeft) {
++            dot()
++            logo()
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+index d4f9b07..4d84cc4 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+@@ -333,7 +333,7 @@ fun ArtistPageSettingsScreen() {
+ }
+ 
+ @Composable
+-private fun SongListSwitch(
++internal fun SongListSwitch(
+     @StringRes label: Int,
+     checked: Boolean,
+     onChange: (Boolean) -> Unit,
+@@ -366,7 +366,7 @@ private fun TitleSpacingSlider(
+ }
+ 
+ @Composable
+-private fun SteppedSlider(
++internal fun SteppedSlider(
+     saved: Float,
+     range: ClosedFloatingPointRange<Float>,
+     step: Float,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+index eaa2d14..8acffb8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+@@ -19,7 +19,6 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.drawBehind
+ import androidx.compose.ui.layout.layout
+ import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.albumpage.AlbumPageOneLineText
+@@ -82,37 +81,19 @@ internal fun ArtistPageSongRow(
+         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
+             AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, separator = true)
+             if (listening != null) {
+-                val lineStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
+-                val lineColor = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary)
+-                val tag = remember(song) { audioTagOf(song) }
+-                val logoLeft = rememberLogoLeft()
+-                Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
+-                    val logo: @Composable () -> Unit = {
+-                        if (tag != null) {
+-                            ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor)
+-                        }
+-                    }
+-                    val dot: @Composable () -> Unit = {
+-                        if (tag != null) Text(text = " · ", style = lineStyle, color = lineColor, maxLines = 1)
+-                    }
+-                    // Left swaps the tag with the listening time.
+-                    if (logoLeft) {
+-                        logo()
+-                        dot()
+-                    }
+-                    Text(
+-                        text = listening,
+-                        style = lineStyle,
+-                        color = lineColor,
+-                        maxLines = 1,
+-                        overflow = TextOverflow.Ellipsis,
+-                        modifier = Modifier.weight(1f, fill = false),
+-                    )
+-                    if (!logoLeft) {
+-                        dot()
+-                        logo()
+-                    }
+-                }
++                SongListeningLine(
++                    song = song,
++                    listening = listening,
++                    style = style,
++                    titleColor = titleColor,
++                    look =
++                        AudioLineLook(
++                            iconSize = rememberAudioIconSize(),
++                            dolbyWeight = rememberDolbyWeight(),
++                            logoOffset = rememberLogoOffset(),
++                            logoLeft = rememberLogoLeft(),
++                        ),
++                )
+             }
+         }
+         SongsMoreButton(style = style, onClick = onMore)
+diff --git a/app/src/main/res/values/strings_audio_logo.xml b/app/src/main/res/values/strings_audio_logo.xml
+index 93190bd..b21fb28 100644
+--- a/app/src/main/res/values/strings_audio_logo.xml
++++ b/app/src/main/res/values/strings_audio_logo.xml
+@@ -11,4 +11,5 @@
+   <string name="artist_page_logo_position">Logo position</string>
+   <string name="artist_page_logo_left">Left</string>
+   <string name="artist_page_logo_right">Right</string>
++  <string name="album_page_listening_title">Listening time and quality</string>
+ </resources>
