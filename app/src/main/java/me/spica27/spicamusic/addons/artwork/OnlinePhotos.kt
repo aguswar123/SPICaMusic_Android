@@ -108,7 +108,7 @@ internal object OnlinePhotos {
         return if (logo.startsWith("https://")) item.optString("strArtist") to logo else null
     }
 
-    private fun open(url: String): HttpURLConnection =
+    fun open(url: String): HttpURLConnection =
         (URL(url).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10_000
             readTimeout = 20_000

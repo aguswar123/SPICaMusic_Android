@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.io.IOException
+import java.io.OutputStream
 
 private const val PREFS = "artwork_folder"
 private const val KEY_TREE = "tree"
@@ -69,6 +70,16 @@ internal object ArtworkFolder {
         extension: String,
         mime: String,
         bytes: ByteArray,
+    ) = save(context, artist, base, extension, mime) { it.write(bytes) }
+
+    /** As above, for large files. */
+    fun save(
+        context: Context,
+        artist: String,
+        base: String,
+        extension: String,
+        mime: String,
+        write: (OutputStream) -> Unit,
     ) {
         val stored = prefs(context)
         val tree = Uri.parse(stored.getString(KEY_TREE, null) ?: throw IOException("No folder"))
@@ -88,7 +99,7 @@ internal object ArtworkFolder {
         val file =
             DocumentsContract.createDocument(context.contentResolver, dir, mime, "$base.$extension")
                 ?: throw IOException("Cannot create file")
-        context.contentResolver.openOutputStream(file, "wt")?.use { it.write(bytes) }
+        context.contentResolver.openOutputStream(file, "wt")?.use(write)
             ?: throw IOException("Cannot write file")
     }
 

@@ -77,7 +77,7 @@ private fun ArtworkSheet(
     var online by remember { mutableStateOf<OnlinePhoto?>(null) }
     var size by remember { mutableIntStateOf(0) }
     var progress by remember { mutableStateOf<Float?>(null) }
-    var logoTab by remember { mutableStateOf(false) }
+    var tab by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val failed = stringResource(R.string.artwork_failed)
@@ -121,18 +121,19 @@ private fun ArtworkSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !logoTab, onClick = { logoTab = false }, label = { Text(stringResource(R.string.artwork_tab_photo)) })
-                FilterChip(selected = logoTab, onClick = { logoTab = true }, label = { Text(stringResource(R.string.artwork_tab_logo)) })
+                listOf(R.string.artwork_tab_photo, R.string.artwork_tab_video, R.string.artwork_tab_logo).forEachIndexed { index, title ->
+                    FilterChip(selected = tab == index, onClick = { tab = index }, label = { Text(stringResource(title)) })
+                }
             }
-            if (logoTab) {
-                ArtworkLogoTab(
-                    artist = artist,
-                    onClose = onClose,
-                    onSetFolder = {
-                        onClose()
-                        backStack.add(ThumbnailsRoute)
-                    },
-                )
+            val setFolder = {
+                onClose()
+                backStack.add(ThumbnailsRoute)
+                Unit
+            }
+            if (tab == 1) {
+                ArtworkVideoTab(artist, onClose, setFolder)
+            } else if (tab == 2) {
+                ArtworkLogoTab(artist, onClose, setFolder)
             } else {
                 OnlinePhotoPicker(
                     name = artist.name,

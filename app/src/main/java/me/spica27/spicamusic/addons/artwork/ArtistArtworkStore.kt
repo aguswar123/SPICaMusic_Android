@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.ImageDecoder
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +52,9 @@ internal object ArtistArtworkStore {
 
     /** Key of artist -> time the name logo was set. */
     private var logos by mutableStateOf(emptyMap<String, Long>())
+
+    /** Key of artist -> time the video was set. */
+    private var videos by mutableStateOf(emptyMap<String, Long>())
 
     private fun dir() = File(app.filesDir, "artist_art")
 
@@ -123,6 +127,7 @@ internal object ArtistArtworkStore {
         ArtworkFolder.load(app)
         saved = stamps(dir())
         logos = stamps(logoDir())
+        videos = stamps(videoDir())
         scope.launch {
             val manager = AddonManager(AddonPreferences(GlobalContext.get().get<PreferencesManager>()))
             manager.isActive(ArtworkAddon).collect { active = it }
@@ -192,21 +197,94 @@ internal object ArtistArtworkStore {
                     }
                 }
             ArtworkFolder.save(app, artist.name, "photo", extension, mime, original)
+            removeVideo(artist)
+            setPicture(artist, bitmap)
+            info.outWidth to info.outHeight
+        }
+
+    /** Makes [bitmap] the picture and thumbnail of [artist], then recycles it. */
+    private fun setPicture(
+        artist: Artist,
+        bitmap: Bitmap,
+    ) {
+        val key = key(artist.name)
+        dir().mkdirs()
+        val target = File(dir(), key)
+        val temp = File(dir(), "$key.tmp")
+        temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+        bitmap.recycle()
+        if (!temp.renameTo(target)) throw IOException("Cannot save")
+        saved = saved + (key to target.lastModified())
+        override(artist)?.let { art ->
+            val px = ThumbRuntime.px(ThumbGroup.Artist)
+            bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
+        }
+        ThumbRuntime.bump()
+    }
+
+    private fun videoDir() = File(app.filesDir, "artist_video")
+
+    /** null = no video. */
+    fun videoStamp(name: String): Long? = if (!active || videos.isEmpty()) null else videos[key(name)]
+
+    fun videoFile(name: String): File = File(videoDir(), key(name))
+
+    private fun removeVideo(artist: Artist) {
+        val key = key(artist.name)
+        File(videoDir(), key).delete()
+        videos = videos - key
+    }
+
+    /** A downloaded Apple video. */
+    suspend fun applyVideo(
+        artist: Artist,
+        files: MotionFiles,
+        onProgress: (Float?) -> Unit,
+    ) = installVideo(artist) { temp -> AppleMotion.download(files, temp, onProgress) }
+
+    /** An MP4 from the user's files. */
+    suspend fun applyVideo(
+        artist: Artist,
+        source: Uri,
+    ) = installVideo(artist) { temp ->
+        val input = app.contentResolver.openInputStream(source) ?: throw IOException("Cannot read")
+        input.use { from -> temp.outputStream().use { from.copyTo(it) } }
+    }
+
+    /**
+     * Saves the video to the user's folder, shows it on the artist page and makes its first frame
+     * the artist's picture and thumbnail.
+     */
+    private suspend fun installVideo(
+        artist: Artist,
+        fetch: suspend (File) -> Unit,
+    ): Unit =
+        withContext(Dispatchers.IO) {
             val key = key(artist.name)
-            dir().mkdirs()
-            val target = File(dir(), key)
-            val temp = File(dir(), "$key.tmp")
-            temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
-            val size = info.outWidth to info.outHeight
-            bitmap.recycle()
-            if (!temp.renameTo(target)) throw IOException("Cannot save")
-            saved = saved + (key to target.lastModified())
-            override(artist)?.let { art ->
-                val px = ThumbRuntime.px(ThumbGroup.Artist)
-                bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
+            videoDir().mkdirs()
+            val temp = File(videoDir(), "$key.tmp")
+            try {
+                fetch(temp)
+                val retriever = MediaMetadataRetriever()
+                val frame =
+                    try {
+                        retriever.setDataSource(temp.path)
+                        retriever.getFrameAtTime(0)
+                    } catch (e: RuntimeException) {
+                        null
+                    } finally {
+                        retriever.release()
+                    } ?: throw IOException("This phone cannot read that video. Try an H.264 one.")
+                ArtworkFolder.save(app, artist.name, "animated", "mp4", "video/mp4") { out ->
+                    temp.inputStream().use { it.copyTo(out) }
+                }
+                val target = File(videoDir(), key)
+                if (!temp.renameTo(target)) throw IOException("Cannot save")
+                videos = videos + (key to target.lastModified())
+                setPicture(artist, frame)
+            } finally {
+                temp.delete()
             }
-            ThumbRuntime.bump()
-            size
         }
 
     /** Back to the original picture. The file in the user's folder stays. */
@@ -214,6 +292,7 @@ internal object ArtistArtworkStore {
         val key = key(artist.name)
         File(dir(), key).delete()
         saved = saved - key
+        removeVideo(artist)
         ThumbRuntime.bump()
     }
 

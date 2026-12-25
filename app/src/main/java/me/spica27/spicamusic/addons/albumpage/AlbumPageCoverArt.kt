@@ -19,6 +19,9 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
+import me.spica27.spicamusic.addons.artwork.LiveCoverBlur
 import me.spica27.spicamusic.artwork.MusicArtwork
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -78,6 +81,8 @@ internal fun AlbumCoverArt(
     blur: AlbumCoverBlur?,
     motion: AlbumCoverMotion?,
     scrolled: () -> Float,
+    /** Artwork add-on: set for a moving cover, which is then blurred live. */
+    live: HazeState? = null,
     cover: @Composable () -> Unit,
 ) {
     val background = MaterialTheme.colorScheme.background
@@ -149,9 +154,11 @@ internal fun AlbumCoverArt(
     Layout(
         modifier = moving,
         content = {
-            Box(Modifier.layoutId("cover")) { cover() }
+            Box(Modifier.layoutId("cover").then(if (live != null) Modifier.hazeSource(live) else Modifier)) { cover() }
             if (blur != null) {
-                Box(Modifier.layoutId("blur")) { AlbumCoverBlurBand(artwork, blur) }
+                Box(Modifier.layoutId("blur")) {
+                    if (live != null) LiveCoverBlur(live, blur) else AlbumCoverBlurBand(artwork, blur)
+                }
             }
         },
     ) { measurables, constraints ->

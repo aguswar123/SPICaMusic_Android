@@ -1,0 +1,206 @@
+package me.spica27.spicamusic.addons.artwork
+
+import android.net.Uri
+import android.text.format.Formatter
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.common.entity.Artist
+
+private const val APPLE = "Apple"
+
+private class VideoSearch(
+    val loading: Boolean = true,
+    val variants: List<MotionVariant> = emptyList(),
+    val error: String? = null,
+)
+
+/** Animated artwork: Apple's variants (preview, download) or the user's own MP4. */
+@Composable
+internal fun ArtworkVideoTab(
+    artist: Artist,
+    onClose: () -> Unit,
+    onSetFolder: () -> Unit,
+) {
+    val context = LocalContext.current.applicationContext
+    val scope = rememberCoroutineScope()
+    var attempt by remember { mutableIntStateOf(0) }
+    var selected by remember { mutableStateOf<MotionVariant?>(null) }
+    var files by remember { mutableStateOf<MotionFiles?>(null) }
+    var own by remember { mutableStateOf<Uri?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf<Float?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val failed = stringResource(R.string.artwork_failed)
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                own = uri
+                selected = null
+                files = null
+                error = null
+            }
+        }
+    val search by produceState(VideoSearch(), artist.name, attempt) {
+        value = VideoSearch()
+        value =
+            try {
+                VideoSearch(loading = false, variants = AppleMotion.search(artist.name))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                VideoSearch(loading = false, error = e.message.orEmpty())
+            }
+    }
+
+    when {
+        search.loading -> Text(stringResource(R.string.artwork_searching, APPLE))
+        search.error != null -> {
+            Text(stringResource(R.string.artwork_search_failed, APPLE) + " " + search.error.orEmpty())
+            TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.artwork_retry)) }
+        }
+        search.variants.isEmpty() -> Text(stringResource(R.string.artwork_no_video))
+    }
+    val preview = own?.toString() ?: files?.urls?.singleOrNull()
+    if (preview != null) {
+        LoopingVideo(preview, playing = true, modifier = Modifier.size(220.dp).clip(RoundedCornerShape(16.dp)))
+    }
+    search.variants.forEach { variant ->
+        key(variant) {
+            val unknown = stringResource(R.string.artwork_size_unknown)
+            val size by produceState("…", variant) {
+                value =
+                    try {
+                        AppleMotion.size(AppleMotion.files(variant))?.let { Formatter.formatShortFileSize(context, it) } ?: unknown
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        unknown
+                    }
+            }
+            FilterChip(
+                selected = variant == selected,
+                enabled = !busy,
+                onClick = {
+                    selected = variant
+                    own = null
+                    files = null
+                    error = null
+                },
+                label = {
+                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${variant.width} × ${variant.height} · ${variant.codec} · ${variant.shape}")
+                        Text(size)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    selected?.let { variant ->
+        Text(variant.artist, style = MaterialTheme.typography.bodySmall)
+        key(variant) {
+            val found by produceState<MotionFiles?>(null, variant) {
+                value =
+                    try {
+                        AppleMotion.files(variant)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = "$failed ${e.message.orEmpty()}"
+                        null
+                    }
+                files = value
+            }
+            if (found == null && error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+    }
+    OutlinedButton(onClick = { picker.launch(arrayOf("video/mp4")) }, enabled = !busy) {
+        Text(stringResource(R.string.artwork_from_files))
+    }
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    val uri = own
+    val download = files
+    if (ArtworkFolder.label == null) {
+        Button(onClick = onSetFolder) { Text(stringResource(R.string.artwork_set_folder)) }
+    } else if (uri != null || download != null) {
+        Button(
+            enabled = !busy,
+            onClick = {
+                busy = true
+                progress = null
+                error = null
+                scope.launch {
+                    try {
+                        if (uri != null) {
+                            ArtistArtworkStore.applyVideo(artist, uri)
+                        } else if (download != null) {
+                            ArtistArtworkStore.applyVideo(artist, download) { progress = it }
+                        }
+                        onClose()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = "$failed ${e.message.orEmpty()}"
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        ) {
+            val label =
+                when {
+                    busy -> R.string.artwork_saving
+                    uri != null -> R.string.artwork_apply
+                    else -> R.string.artwork_download_apply
+                }
+            Text(stringResource(label))
+        }
+    }
+    if (busy) {
+        val value = progress
+        if (value == null) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        } else {
+            LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
+        }
+    }
+    if (ArtistArtworkStore.has(artist)) {
+        TextButton(
+            enabled = !busy,
+            onClick = {
+                ArtistArtworkStore.restore(artist)
+                onClose()
+            },
+        ) { Text(stringResource(R.string.artwork_restore)) }
+    }
+}

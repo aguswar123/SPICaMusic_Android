@@ -28,4 +28,6 @@
     <string name="artwork_preview_light">Light preview</string>
     <string name="artwork_no_logo">No logo found. The name stays as text.</string>
     <string name="artwork_use_text">Use text name</string>
+    <string name="artwork_tab_video">Animated</string>
+    <string name="artwork_no_video">Apple has no animated picture for this artist.</string>
 </resources>

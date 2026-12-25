@@ -1,8 +1,11 @@
 package me.spica27.spicamusic.addons.artistpage
 
+import dev.chrisbanes.haze.rememberHazeState
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
 import me.spica27.spicamusic.addons.artwork.ArtistArtworkHost
+import me.spica27.spicamusic.addons.artwork.ArtistVideoCover
 import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
+import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
 import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
 import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
 import androidx.compose.foundation.background
@@ -317,8 +320,16 @@ private fun ArtistPageScreen(artist: Artist) {
                     ),
             ) {
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled) {
-                        AlbumPageInstantCover(coverArtwork)
+                    val video = rememberArtistVideo(artist.name)
+                    val videoHaze = rememberHazeState()
+                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }) {
+                        if (video == null) {
+                            AlbumPageInstantCover(coverArtwork)
+                        } else {
+                            ArtistVideoCover(video, scrolled, pageWidth, coverMotion?.parallax ?: 0f) {
+                                AlbumPageInstantCover(coverArtwork)
+                            }
+                        }
                     }
                 }
             }
