@@ -1,0 +1,864 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+index 5a0df2d..39a5d89 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageTitle.kt
+@@ -25,7 +25,9 @@ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.layout.onPlaced
+ import androidx.compose.ui.layout.onSizeChanged
++import androidx.compose.ui.layout.positionInParent
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.text.TextLayoutResult
+ import androidx.compose.ui.text.TextStyle
+@@ -34,6 +36,8 @@ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
++import me.spica27.spicamusic.addons.artwork.ArtistLogo
++import me.spica27.spicamusic.addons.artwork.ArtistLogoImage
+ import me.spica27.spicamusic.addons.colordodge.CdBlend
+ import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
+ import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
+@@ -56,6 +60,8 @@ internal data class AlbumTitleLook(
+     val titleWeight: FontWeight = FontWeight.Bold,
+     /** Color Dodge add-on: only its blend mode and opacity are used. Null = off. */
+     val dodge: ColorDodgeSettings? = null,
++    /** Artwork add-on: drawn in place of the title text (artist page only). */
++    val logo: ArtistLogo? = null,
+ )
+ 
+ /** The bar's text settings, in pixels. [scale] is the wanted size in the bar against the page size. */
+@@ -154,6 +160,9 @@ internal class AlbumTitleDock(
+ internal fun albumPageTextColor(): Color =
+     if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color.White else Color.Black
+ 
++/** A logo is this many times as tall as the title's text size. */
++private const val LOGO_HEIGHT = 2.2f
++
+ /** The title and the artist. [onTitle] and [onArtist] get the left and right edge of the letters. */
+ @Composable
+ internal fun AlbumTitleBlock(
+@@ -161,6 +170,8 @@ internal fun AlbumTitleBlock(
+     modifier: Modifier = Modifier,
+     onTitle: ((TextLayoutResult) -> Unit)? = null,
+     onArtist: ((TextLayoutResult) -> Unit)? = null,
++    /** Left edge, right edge and middle of the logo inside the block. */
++    onLogo: ((Float, Float, Float) -> Unit)? = null,
+ ) {
+     val horizontal =
+         when (look.place) {
+@@ -178,16 +189,30 @@ internal fun AlbumTitleBlock(
+     // These blends only lighten, so black text would disappear: they always get white text.
+     val lightens = dodge != null && dodge.blend in listOf(CdBlend.ColorDodge, CdBlend.Screen, CdBlend.Plus)
+     Column(modifier, horizontalAlignment = horizontal) {
+-        Text(
+-            text = look.title,
+-            style = look.titleStyle,
+-            fontSize = look.titleSize.sp,
+-            fontWeight = look.titleWeight,
+-            textAlign = textAlign,
+-            color = if (lightens) Color.White else albumPageTextColor(),
+-            modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
+-            onTextLayout = { onTitle?.invoke(it) },
+-        )
++        val logo = look.logo
++        if (logo != null) {
++            ArtistLogoImage(
++                logo,
++                look.title,
++                height = look.titleSize * LOGO_HEIGHT,
++                modifier =
++                    Modifier.onPlaced {
++                        val at = it.positionInParent()
++                        onLogo?.invoke(at.x, at.x + it.size.width, at.y + it.size.height / 2f)
++                    },
++            )
++        } else {
++            Text(
++                text = look.title,
++                style = look.titleStyle,
++                fontSize = look.titleSize.sp,
++                fontWeight = look.titleWeight,
++                textAlign = textAlign,
++                color = if (lightens) Color.White else albumPageTextColor(),
++                modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
++                onTextLayout = { onTitle?.invoke(it) },
++            )
++        }
+         if (look.artist != null) {
+             Text(
+                 text = look.artist,
+@@ -241,6 +266,10 @@ internal fun AlbumTitleInBar(dock: AlbumTitleDock) {
+                     dock.measure.firstLine = (it.getLineTop(0) + it.getLineBottom(0)) / 2f
+                 },
+                 onArtist = { dock.measure.artist = it.edges(width, dock.look.place) },
++                onLogo = { left, right, middle ->
++                    dock.measure.title = left to right
++                    dock.measure.firstLine = middle
++                },
+             )
+         }
+         if (dock.bar.guide) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+index 516d9ec..ffa559c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageScreen.kt
+@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.artistpage
+ 
+ import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
+ import me.spica27.spicamusic.addons.artwork.ArtistArtworkHost
++import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
+ import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
+ import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
+ import androidx.compose.foundation.background
+@@ -179,6 +180,7 @@ private fun ArtistPageScreen(artist: Artist) {
+     val v = rememberArtistPageValues()
+     val sections = rememberArtistSections()
+     val artistName = artist.displayName()
++    val nameLogo = rememberArtistLogo(artist.name)
+     val coverArtwork = artist.artwork()
+     val glassBackdrop = if (isGlassBubbles(v) || isGlassButtons(v)) rememberLayerBackdrop() else null
+     val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
+@@ -238,6 +240,7 @@ private fun ArtistPageScreen(artist: Artist) {
+                 },
+             titleWeight = titleFont?.weight ?: FontWeight.Bold,
+             dodge = titleDodge,
++            logo = nameLogo,
+         )
+     val titleBar =
+         with(density) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+index 027087c..f141f39 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+@@ -49,8 +49,69 @@ internal object ArtistArtworkStore {
+     /** Key of artist -> time the picture was set. */
+     private var saved by mutableStateOf(emptyMap<String, Long>())
+ 
++    /** Key of artist -> time the name logo was set. */
++    private var logos by mutableStateOf(emptyMap<String, Long>())
++
+     private fun dir() = File(app.filesDir, "artist_art")
+ 
++    private fun logoDir() = File(app.filesDir, "artist_logo")
++
++    private fun stamps(folder: File): Map<String, Long> =
++        folder
++            .listFiles()
++            .orEmpty()
++            .filter { !it.name.endsWith(".tmp") }
++            .associate { it.name to it.lastModified() }
++
++    /** null = no logo, show the name as text. */
++    fun logoStamp(name: String): Long? = if (!active || logos.isEmpty()) null else logos[key(name)]
++
++    fun logoFile(name: String): File = File(logoDir(), key(name))
++
++    suspend fun applyLogo(
++        artist: Artist,
++        source: Uri,
++    ) {
++        val bytes =
++            withContext(Dispatchers.IO) {
++                app.contentResolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) }
++                    ?: throw IOException("Cannot read")
++            }
++        applyLogo(artist, bytes)
++    }
++
++    /** Saves [original] to the user's folder and shows it in place of the artist's name. */
++    suspend fun applyLogo(
++        artist: Artist,
++        original: ByteArray,
++    ): Unit =
++        withContext(Dispatchers.IO) {
++            val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++            BitmapFactory.decodeByteArray(original, 0, original.size, info)
++            val mime = info.outMimeType.orEmpty()
++            val extension =
++                when (mime) {
++                    "image/png" -> "png"
++                    "image/webp" -> "webp"
++                    else -> throw IOException("Use a PNG or WebP picture with a clear background")
++                }
++            ArtworkFolder.save(app, artist.name, "logo", extension, mime, original)
++            val key = key(artist.name)
++            logoDir().mkdirs()
++            val temp = File(logoDir(), "$key.tmp")
++            temp.writeBytes(original)
++            val target = File(logoDir(), key)
++            if (!temp.renameTo(target)) throw IOException("Cannot save")
++            logos = logos + (key to target.lastModified())
++        }
++
++    /** Back to the name as text. The file in the user's folder stays. */
++    fun removeLogo(artist: Artist) {
++        val key = key(artist.name)
++        File(logoDir(), key).delete()
++        logos = logos - key
++    }
++
+     private fun key(name: String): String =
+         keys.getOrPut(name) {
+             MessageDigest.getInstance("SHA-1").digest(name.toByteArray()).joinToString("") { "%02x".format(it) }
+@@ -60,12 +121,8 @@ internal object ArtistArtworkStore {
+     fun start(context: Context) {
+         app = context.applicationContext
+         ArtworkFolder.load(app)
+-        saved =
+-            dir()
+-                .listFiles()
+-                .orEmpty()
+-                .filter { !it.name.endsWith(".tmp") }
+-                .associate { it.name to it.lastModified() }
++        saved = stamps(dir())
++        logos = stamps(logoDir())
+         scope.launch {
+             val manager = AddonManager(AddonPreferences(GlobalContext.get().get<PreferencesManager>()))
+             manager.isActive(ArtworkAddon).collect { active = it }
+@@ -134,7 +191,7 @@ internal object ArtistArtworkStore {
+                         )
+                     }
+                 }
+-            ArtworkFolder.savePhoto(app, artist.name, extension, mime, original)
++            ArtworkFolder.save(app, artist.name, "photo", extension, mime, original)
+             val key = key(artist.name)
+             dir().mkdirs()
+             val target = File(dir(), key)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt
+new file mode 100644
+index 0000000..3f0926c
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistLogo.kt
+@@ -0,0 +1,96 @@
++package me.spica27.spicamusic.addons.artwork
++
++import android.graphics.Bitmap
++import android.graphics.ImageDecoder
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.height
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.Immutable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.unit.dp
++import java.io.File
++
++private const val LOGO_MAX_SIDE = 1200
++
++/** A name logo ready to draw. A plain white or black logo may be recoloured to stay readable. */
++@Immutable
++internal class ArtistLogo(
++    val image: ImageBitmap,
++    private val white: Boolean,
++    private val black: Boolean,
++) {
++    val ratio: Float get() = image.width.toFloat() / image.height
++
++    fun tint(
++        darkTheme: Boolean,
++    ): ColorFilter? =
++        when {
++            white && !darkTheme -> ColorFilter.tint(Color.Black)
++            black && darkTheme -> ColorFilter.tint(Color.White)
++            else -> null
++        }
++}
++
++private fun decodeLogo(file: File): ArtistLogo? =
++    runCatching {
++        val bitmap =
++            ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
++                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
++                val side = maxOf(info.size.width, info.size.height)
++                if (side > LOGO_MAX_SIDE) {
++                    decoder.setTargetSize(
++                        maxOf(1, info.size.width * LOGO_MAX_SIDE / side),
++                        maxOf(1, info.size.height * LOGO_MAX_SIDE / side),
++                    )
++                }
++            }
++        // A small copy tells whether every visible pixel is white, or every one black.
++        val small = Bitmap.createScaledBitmap(bitmap, 64, 32, true)
++        var white = true
++        var black = true
++        for (x in 0 until small.width) {
++            for (y in 0 until small.height) {
++                val pixel = small.getPixel(x, y)
++                if (android.graphics.Color.alpha(pixel) < 128) continue
++                val r = android.graphics.Color.red(pixel)
++                val g = android.graphics.Color.green(pixel)
++                val b = android.graphics.Color.blue(pixel)
++                if (minOf(r, g, b) < 215) white = false
++                if (maxOf(r, g, b) > 40) black = false
++            }
++        }
++        ArtistLogo(bitmap.asImageBitmap(), white, black)
++    }.getOrNull()
++
++/** The logo to show in place of the artist's name, null = show the text. */
++@Composable
++internal fun rememberArtistLogo(name: String): ArtistLogo? {
++    val stamp = ArtistArtworkStore.logoStamp(name)
++    return remember(name, stamp) { stamp?.let { decodeLogo(ArtistArtworkStore.logoFile(name)) } }
++}
++
++/** The logo at [height], shrunk to fit when it is wider than the space. */
++@Composable
++internal fun ArtistLogoImage(
++    logo: ArtistLogo,
++    name: String,
++    height: Float,
++    modifier: Modifier = Modifier,
++) {
++    Image(
++        bitmap = logo.image,
++        contentDescription = name,
++        modifier = modifier.height(height.dp).aspectRatio(logo.ratio, matchHeightConstraintsFirst = true),
++        contentScale = ContentScale.Fit,
++        colorFilter = logo.tint(MaterialTheme.colorScheme.background.luminance() < 0.5f),
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
+index d0d2cb3..6bd5fc5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
+@@ -61,10 +61,11 @@ internal object ArtworkFolder {
+         label = shown
+     }
+ 
+-    /** Writes `<artist>/photo.<extension>`, replacing the older photo. Throws if the folder is gone. */
+-    fun savePhoto(
++    /** Writes `<artist>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
++    fun save(
+         context: Context,
+         artist: String,
++        base: String,
+         extension: String,
+         mime: String,
+         bytes: ByteArray,
+@@ -82,10 +83,10 @@ internal object ArtworkFolder {
+                 .ifEmpty { "Unknown artist" }
+         val dir = directory(context, tree, root, safeName)
+         children(context, tree, dir)
+-            .filter { it.name.substringBeforeLast('.') == "photo" }
++            .filter { it.name.substringBeforeLast('.') == base }
+             .forEach { DocumentsContract.deleteDocument(context.contentResolver, it.uri) }
+         val file =
+-            DocumentsContract.createDocument(context.contentResolver, dir, mime, "photo.$extension")
++            DocumentsContract.createDocument(context.contentResolver, dir, mime, "$base.$extension")
+                 ?: throw IOException("Cannot create file")
+         context.contentResolver.openOutputStream(file, "wt")?.use { it.write(bytes) }
+             ?: throw IOException("Cannot write file")
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkLogoTab.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkLogoTab.kt
+new file mode 100644
+index 0000000..19d9aa3
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkLogoTab.kt
+@@ -0,0 +1,188 @@
++package me.spica27.spicamusic.addons.artwork
++
++import android.graphics.BitmapFactory
++import android.net.Uri
++import androidx.activity.compose.rememberLauncherForActivityResult
++import androidx.activity.result.contract.ActivityResultContracts
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.Button
++import androidx.compose.material3.CircularProgressIndicator
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedButton
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.common.entity.Artist
++import java.io.IOException
++
++private const val LOGO_SOURCE = "TheAudioDB"
++
++private class LogoSearch(
++    val loading: Boolean = true,
++    val image: ImageBitmap? = null,
++    val bytes: ByteArray? = null,
++    val artist: String = "",
++    val failed: Boolean = false,
++)
++
++/** Name logo: one result from TheAudioDB, or the user's own transparent picture. */
++@Composable
++internal fun ArtworkLogoTab(
++    artist: Artist,
++    onClose: () -> Unit,
++    onSetFolder: () -> Unit,
++) {
++    val context = LocalContext.current.applicationContext
++    val scope = rememberCoroutineScope()
++    var attempt by remember { mutableIntStateOf(0) }
++    var own by remember { mutableStateOf<Uri?>(null) }
++    var light by remember { mutableStateOf(false) }
++    var busy by remember { mutableStateOf(false) }
++    var error by remember { mutableStateOf<String?>(null) }
++    val failed = stringResource(R.string.artwork_failed)
++    val picker =
++        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
++            if (uri != null) {
++                own = uri
++                error = null
++            }
++        }
++    val search by produceState(LogoSearch(), artist.name, attempt) {
++        value = LogoSearch()
++        value =
++            try {
++                val found = OnlinePhotos.logo(artist.name)
++                if (found == null) {
++                    LogoSearch(loading = false)
++                } else {
++                    val bytes = OnlinePhotos.download(found.second)
++                    val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: throw IOException("Bad picture")
++                    LogoSearch(loading = false, image = image.asImageBitmap(), bytes = bytes, artist = found.first)
++                }
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                LogoSearch(loading = false, failed = true)
++            }
++    }
++    val ownImage by produceState<ImageBitmap?>(null, own) {
++        value = null
++        val uri = own ?: return@produceState
++        value =
++            withContext(Dispatchers.IO) {
++                runCatching {
++                    context.contentResolver.openInputStream(uri)?.use {
++                        BitmapFactory
++                            .decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = 2 })
++                            ?.asImageBitmap()
++                    }
++                }.getOrNull()
++            }
++    }
++
++    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++        FilterChip(selected = !light, onClick = { light = false }, label = { Text(stringResource(R.string.artwork_preview_dark)) })
++        FilterChip(selected = light, onClick = { light = true }, label = { Text(stringResource(R.string.artwork_preview_light)) })
++    }
++    val shown = if (own != null) ownImage else search.image
++    Box(
++        Modifier
++            .fillMaxWidth()
++            .height(130.dp)
++            .clip(RoundedCornerShape(14.dp))
++            .background(if (light) Color(0xFFE9E7EF) else Color(0xFF15131C)),
++        contentAlignment = Alignment.Center,
++    ) {
++        if (shown != null) {
++            Image(shown, contentDescription = artist.name, modifier = Modifier.fillMaxSize().padding(14.dp))
++        } else if (own == null && search.loading) {
++            CircularProgressIndicator()
++        }
++    }
++    if (own == null) {
++        val note =
++            when {
++                search.loading -> stringResource(R.string.artwork_searching, LOGO_SOURCE)
++                search.failed -> stringResource(R.string.artwork_search_failed, LOGO_SOURCE)
++                search.image == null -> stringResource(R.string.artwork_no_logo)
++                else -> "$LOGO_SOURCE · ${search.artist} · ${search.image?.width} × ${search.image?.height} PNG"
++            }
++        Text(note, style = MaterialTheme.typography.bodySmall)
++        if (search.failed) {
++            TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.artwork_retry)) }
++        }
++    }
++    OutlinedButton(onClick = { picker.launch(arrayOf("image/png", "image/webp")) }, enabled = !busy) {
++        Text(stringResource(R.string.artwork_from_files))
++    }
++    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
++    val uri = own
++    val bytes = search.bytes
++    if (ArtworkFolder.label == null) {
++        Button(onClick = onSetFolder) { Text(stringResource(R.string.artwork_set_folder)) }
++    } else if (uri != null || bytes != null) {
++        Button(
++            enabled = !busy,
++            onClick = {
++                busy = true
++                error = null
++                scope.launch {
++                    try {
++                        if (uri != null) {
++                            ArtistArtworkStore.applyLogo(artist, uri)
++                        } else if (bytes != null) {
++                            ArtistArtworkStore.applyLogo(artist, bytes)
++                        }
++                        onClose()
++                    } catch (e: CancellationException) {
++                        throw e
++                    } catch (e: Exception) {
++                        error = "$failed ${e.message.orEmpty()}"
++                    } finally {
++                        busy = false
++                    }
++                }
++            },
++        ) { Text(stringResource(if (busy) R.string.artwork_saving else R.string.artwork_apply)) }
++    }
++    if (ArtistArtworkStore.logoStamp(artist.name) != null) {
++        TextButton(
++            enabled = !busy,
++            onClick = {
++                ArtistArtworkStore.removeLogo(artist)
++                onClose()
++            },
++        ) { Text(stringResource(R.string.artwork_use_text)) }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
+index 2afa1c6..a68d7d3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
+@@ -1,6 +1,8 @@
+ package me.spica27.spicamusic.addons.artwork
+ 
+ import android.graphics.ImageDecoder
++import androidx.compose.foundation.layout.Row
++import androidx.compose.material3.FilterChip
+ import androidx.compose.runtime.mutableIntStateOf
+ import androidx.compose.material3.LinearProgressIndicator
+ import android.widget.Toast
+@@ -75,6 +77,7 @@ private fun ArtworkSheet(
+     var online by remember { mutableStateOf<OnlinePhoto?>(null) }
+     var size by remember { mutableIntStateOf(0) }
+     var progress by remember { mutableStateOf<Float?>(null) }
++    var logoTab by remember { mutableStateOf(false) }
+     var busy by remember { mutableStateOf(false) }
+     var error by remember { mutableStateOf<String?>(null) }
+     val failed = stringResource(R.string.artwork_failed)
+@@ -117,92 +120,107 @@ private fun ArtworkSheet(
+                 style = MaterialTheme.typography.bodySmall,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+             )
+-            OnlinePhotoPicker(
+-                name = artist.name,
+-                selected = online,
+-                size = size,
+-                enabled = !busy,
+-                onSelect = {
+-                    online = it
+-                    size = it.source.sizes.last()
+-                    picked = null
+-                    error = null
+-                },
+-                onSize = { size = it },
+-            )
+-            preview?.let {
+-                Image(
+-                    bitmap = it,
+-                    contentDescription = null,
+-                    modifier = Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)),
+-                    contentScale = ContentScale.Crop,
+-                )
+-            }
+-            OutlinedButton(onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !busy) {
+-                Text(stringResource(R.string.artwork_from_files))
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                FilterChip(selected = !logoTab, onClick = { logoTab = false }, label = { Text(stringResource(R.string.artwork_tab_photo)) })
++                FilterChip(selected = logoTab, onClick = { logoTab = true }, label = { Text(stringResource(R.string.artwork_tab_logo)) })
+             }
+-            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+-            val source = picked
+-            if (ArtworkFolder.label == null) {
+-                Button(
+-                    onClick = {
++            if (logoTab) {
++                ArtworkLogoTab(
++                    artist = artist,
++                    onClose = onClose,
++                    onSetFolder = {
+                         onClose()
+                         backStack.add(ThumbnailsRoute)
+                     },
+-                ) { Text(stringResource(R.string.artwork_set_folder)) }
+-            } else if (source != null || online != null) {
+-                Button(
++                )
++            } else {
++                OnlinePhotoPicker(
++                    name = artist.name,
++                    selected = online,
++                    size = size,
+                     enabled = !busy,
+-                    onClick = {
+-                        busy = true
++                    onSelect = {
++                        online = it
++                        size = it.source.sizes.last()
++                        picked = null
+                         error = null
+-                        progress = null
+-                        scope.launch {
+-                            try {
+-                                val photo = online
+-                                if (photo != null) {
+-                                    val bytes = OnlinePhotos.download(photo.url(size)) { progress = it }
+-                                    val (width, height) = ArtistArtworkStore.apply(artist, bytes)
+-                                    Toast.makeText(context, "$width × $height", Toast.LENGTH_SHORT).show()
+-                                } else if (source != null) {
+-                                    ArtistArtworkStore.apply(artist, source)
++                    },
++                    onSize = { size = it },
++                )
++                preview?.let {
++                    Image(
++                        bitmap = it,
++                        contentDescription = null,
++                        modifier = Modifier.size(200.dp).clip(RoundedCornerShape(16.dp)),
++                        contentScale = ContentScale.Crop,
++                    )
++                }
++                OutlinedButton(onClick = { picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !busy) {
++                    Text(stringResource(R.string.artwork_from_files))
++                }
++                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
++                val source = picked
++                if (ArtworkFolder.label == null) {
++                    Button(
++                        onClick = {
++                            onClose()
++                            backStack.add(ThumbnailsRoute)
++                        },
++                    ) { Text(stringResource(R.string.artwork_set_folder)) }
++                } else if (source != null || online != null) {
++                    Button(
++                        enabled = !busy,
++                        onClick = {
++                            busy = true
++                            error = null
++                            progress = null
++                            scope.launch {
++                                try {
++                                    val photo = online
++                                    if (photo != null) {
++                                        val bytes = OnlinePhotos.download(photo.url(size)) { progress = it }
++                                        val (width, height) = ArtistArtworkStore.apply(artist, bytes)
++                                        Toast.makeText(context, "$width × $height", Toast.LENGTH_SHORT).show()
++                                    } else if (source != null) {
++                                        ArtistArtworkStore.apply(artist, source)
++                                    }
++                                    onClose()
++                                } catch (e: CancellationException) {
++                                    throw e
++                                } catch (e: Exception) {
++                                    error = "$failed ${e.message.orEmpty()}"
++                                } finally {
++                                    busy = false
+                                 }
+-                                onClose()
+-                            } catch (e: CancellationException) {
+-                                throw e
+-                            } catch (e: Exception) {
+-                                error = "$failed ${e.message.orEmpty()}"
+-                            } finally {
+-                                busy = false
+                             }
++                        },
++                    ) {
++                        val label =
++                            when {
++                                busy -> R.string.artwork_saving
++                                online != null -> R.string.artwork_download_apply
++                                else -> R.string.artwork_apply
++                            }
++                        Text(stringResource(label))
++                    }
++                    if (busy && online != null) {
++                        val value = progress
++                        if (value == null) {
++                            LinearProgressIndicator(Modifier.fillMaxWidth())
++                        } else {
++                            LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
+                         }
+-                    },
+-                ) {
+-                    val label =
+-                        when {
+-                            busy -> R.string.artwork_saving
+-                            online != null -> R.string.artwork_download_apply
+-                            else -> R.string.artwork_apply
+-                        }
+-                    Text(stringResource(label))
+-                }
+-                if (busy && online != null) {
+-                    val value = progress
+-                    if (value == null) {
+-                        LinearProgressIndicator(Modifier.fillMaxWidth())
+-                    } else {
+-                        LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
+                     }
+                 }
+-            }
+-            if (ArtistArtworkStore.has(artist)) {
+-                TextButton(
+-                    enabled = !busy,
+-                    onClick = {
+-                        ArtistArtworkStore.restore(artist)
+-                        onClose()
+-                    },
+-                ) { Text(stringResource(R.string.artwork_restore)) }
++                if (ArtistArtworkStore.has(artist)) {
++                    TextButton(
++                        enabled = !busy,
++                        onClick = {
++                            ArtistArtworkStore.restore(artist)
++                            onClose()
++                        },
++                    ) { Text(stringResource(R.string.artwork_restore)) }
++                }
+             }
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt
+index 016a3aa..48a136f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt
+@@ -96,6 +96,18 @@ internal object OnlinePhotos {
+         return photos
+     }
+ 
++    /** TheAudioDB's logo of [name] as (artist, address), null = it has none. */
++    suspend fun logo(name: String): Pair<String, String>? {
++        // "123" is TheAudioDB's public free key.
++        val query = URLEncoder.encode(name, "UTF-8")
++        val artists =
++            JSONObject(text("https://www.theaudiodb.com/api/v1/json/123/search.php?s=$query"))
++                .optJSONArray("artists") ?: return null
++        val item = artists.optJSONObject(0) ?: return null
++        val logo = item.optString("strArtistLogo")
++        return if (logo.startsWith("https://")) item.optString("strArtist") to logo else null
++    }
++
+     private fun open(url: String): HttpURLConnection =
+         (URL(url).openConnection() as HttpURLConnection).apply {
+             connectTimeout = 10_000
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
+index 7d3008a..70cec3e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/artistdetail/ArtistDetailScreen.kt
+@@ -1,5 +1,8 @@
+ package me.spica27.spicamusic.ui.artistdetail
+ 
++import me.spica27.spicamusic.addons.artwork.ArtistLogo
++import me.spica27.spicamusic.addons.artwork.ArtistLogoImage
++import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
+ import me.spica27.spicamusic.addons.mainscreen.rememberAddonSubBarTop
+ import androidx.compose.animation.AnimatedContent
+ import androidx.compose.animation.animateColorAsState
+@@ -233,6 +236,7 @@ fun ArtistDetailScreen(artist: Artist) {
+     val composedSongs = content?.composedSongs.orEmpty()
+     val writtenSongs = content?.writtenSongs.orEmpty()
+     val artistName = artist.displayName()
++    val nameLogo = rememberArtistLogo(artist.name)
+ 
+     val playerViewModel = LocalPlayerViewModel.current
+     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
+@@ -409,6 +413,7 @@ fun ArtistDetailScreen(artist: Artist) {
+             item(key = KEY_HERO, contentType = "hero") {
+                 ArtistHero(
+                     name = artistName,
++                    logo = nameLogo,
+                     meta =
+                         artistMetaText(
+                             songCount = if (content == null) artist.songCount else songs.size,
+@@ -680,6 +685,7 @@ private fun ArtistHero(
+     avatarBlock: Dp,
+     textAlpha: () -> Float,
+     modifier: Modifier = Modifier,
++    logo: ArtistLogo? = null,
+ ) {
+     Column(
+         modifier
+@@ -695,15 +701,19 @@ private fun ArtistHero(
+                 .graphicsLayer { alpha = textAlpha().coerceIn(0f, 1f) },
+             horizontalAlignment = Alignment.CenterHorizontally,
+         ) {
+-            Text(
+-                text = name,
+-                style = MaterialTheme.typography.headlineSmall,
+-                fontWeight = FontWeight.Bold,
+-                color = MaterialTheme.colorScheme.onSurface,
+-                textAlign = TextAlign.Center,
+-                maxLines = 2,
+-                overflow = TextOverflow.Ellipsis,
+-            )
++            if (logo != null) {
++                ArtistLogoImage(logo, name, height = 72f)
++            } else {
++                Text(
++                    text = name,
++                    style = MaterialTheme.typography.headlineSmall,
++                    fontWeight = FontWeight.Bold,
++                    color = MaterialTheme.colorScheme.onSurface,
++                    textAlign = TextAlign.Center,
++                    maxLines = 2,
++                    overflow = TextOverflow.Ellipsis,
++                )
++            }
+             Spacer(Modifier.height(Spacing.ExtraSmall))
+             Text(
+                 text = meta,
+diff --git a/app/src/main/res/values/strings_artwork.xml b/app/src/main/res/values/strings_artwork.xml
+index f768e29..b02cd75 100644
+--- a/app/src/main/res/values/strings_artwork.xml
++++ b/app/src/main/res/values/strings_artwork.xml
+@@ -22,4 +22,10 @@
+     <string name="artwork_retry">Retry</string>
+     <string name="artwork_quality">Quality</string>
+     <string name="artwork_size_unknown">size unknown</string>
++    <string name="artwork_tab_photo">Photo</string>
++    <string name="artwork_tab_logo">Name logo</string>
++    <string name="artwork_preview_dark">Dark preview</string>
++    <string name="artwork_preview_light">Light preview</string>
++    <string name="artwork_no_logo">No logo found. The name stays as text.</string>
++    <string name="artwork_use_text">Use text name</string>
+ </resources>
