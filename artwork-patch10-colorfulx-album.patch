@@ -1,0 +1,296 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 32c99a6..8e7e59d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -7,6 +7,9 @@ import me.spica27.spicamusic.addons.artwork.artworkTarget
+ import me.spica27.spicamusic.addons.artwork.rememberArtistLogo
+ import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
+ import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeArtistLogo
++import me.spica27.spicamusic.addons.colorfulx.ColorfulXAlbumTheme
++import me.spica27.spicamusic.addons.colorfulx.ColorfulXArtistGradient
++import me.spica27.spicamusic.addons.colorfulx.isColorfulXArtist
+ import me.spica27.spicamusic.addons.mainscreen.hazeBarsSource
+ import me.spica27.spicamusic.addons.mainscreen.rememberHazeBars
+ import androidx.compose.foundation.ExperimentalFoundationApi
+@@ -127,7 +130,11 @@ internal fun AlbumPageHead(
+  */
+ @Composable
+ fun AlbumPageOrOriginal(album: Album) {
+-    if (rememberMainScreenUiActive() == true) AlbumPageScreen(album) else AlbumDetailScreen(album)
++    if (rememberMainScreenUiActive() == true) {
++        ColorfulXAlbumTheme(album) { AlbumPageScreen(album) } // add-on hook
++    } else {
++        AlbumDetailScreen(album)
++    }
+     AlbumArtworkHost(album)
+ }
+ 
+@@ -275,10 +282,11 @@ fun AlbumPageScreen(album: Album) {
+                         },
+                     ),
+             ) {
++                ColorfulXArtistGradient(Modifier.matchParentSize()) // add-on hook
+                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
+                     val video = rememberArtistVideo(artworkTarget)
+                     val videoHaze = rememberHazeState()
+-                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }) {
++                    AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }, clearFade = isColorfulXArtist()) {
+                         if (video == null) {
+                             AlbumPageInstantCover(coverArtwork)
+                         } else {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+index 07ef3d7..309e18a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+@@ -1,5 +1,8 @@
+ package me.spica27.spicamusic.addons.colorfulx
+ 
++import androidx.datastore.preferences.core.Preferences
++import me.spica27.spicamusic.common.entity.Album
++import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
+ import androidx.compose.runtime.mutableStateMapOf
+@@ -108,6 +111,34 @@ private val looks = LruCache<LookKey, ColorfulXArtworkLook>(64)
+ internal fun ColorfulXArtistTheme(
+     artist: Artist,
+     content: @Composable () -> Unit,
++) = ColorfulXPageTheme(
++    pageId = ArtistViewUi.artistPage(artist.artistId),
++    viewKey = remember(artist.name) { ArtistView.key(artist.name) },
++    applies = { it.applyArtist },
++    artwork = { artist.artwork() },
++    content = content,
++)
++
++/** The same for the new album page, while "Apply to: Album page" is on. */
++@Composable
++internal fun ColorfulXAlbumTheme(
++    album: Album,
++    content: @Composable () -> Unit,
++) = ColorfulXPageTheme(
++    pageId = ArtistViewUi.albumPage(album.id),
++    viewKey = remember(album.title, album.artist) { ArtistView.albumKey(album.title, album.artist) },
++    applies = { it.applyAlbum },
++    artwork = { album.artwork() },
++    content = content,
++)
++
++@Composable
++private fun ColorfulXPageTheme(
++    pageId: String,
++    viewKey: Preferences.Key<String>,
++    applies: (ColorfulXSettings) -> Boolean,
++    artwork: () -> MusicArtwork?,
++    content: @Composable () -> Unit,
+ ) {
+     val manager = rememberAddonManager()
+     val prefs = koinInject<PreferencesManager>()
+@@ -115,11 +146,10 @@ internal fun ColorfulXArtistTheme(
+     val active by activeFlow.collectWarm("warm_colorfulx_active", false)
+     val settingsFlow = remember(prefs) { ColorfulXStore(prefs).flow }
+     val settings by settingsFlow.collectWarm("warm_colorfulx_settings", ColorfulXSettings())
+-    val on = active && settings.applyArtist
++    val on = active && applies(settings)
+ 
+-    // This artist's own settings ("Edit view"). [edit] follows the editor before it is saved.
++    // This page's own settings ("Edit view"). [edit] follows the editor before it is saved.
+     val scope = rememberCoroutineScope()
+-    val viewKey = remember(artist.name) { ArtistView.key(artist.name) }
+     val savedFlow = remember(prefs, viewKey) { prefs.getString(viewKey, "") }
+     val savedText by savedFlow.collectWarm(viewKey.name, "")
+     var edit by remember(viewKey) { mutableStateOf<ArtistView?>(null) }
+@@ -137,7 +167,7 @@ internal fun ColorfulXArtistTheme(
+         }
+     }
+ 
+-    val look = if (on) rememberCoverLook(artist.artwork(), live) else null
++    val look = if (on) rememberCoverLook(artwork(), live) else null
+     val gradient =
+         look?.let { found ->
+             val colors = remember(found, live.artBackground) { live.artBackground?.let { backgroundVariants(it) } ?: found.colors }
+@@ -165,10 +195,10 @@ internal fun ColorfulXArtistTheme(
+ 
+     if (on) LightStatusIcons(lightTheme = current.background.luminance() >= 0.5f)
+ 
+-    // The bottom bar and mini player take the same colors while this artist's page is on top.
++    // The bottom bar and mini player take the same colors while this page is on top.
+     if (on) {
+-        DisposableEffect(artist.artistId) {
+-            val id = artist.artistId
++        DisposableEffect(pageId) {
++            val id = pageId
+             ArtistViewUi.users[id] = (ArtistViewUi.users[id] ?: 0) + 1
+             onDispose {
+                 val left = (ArtistViewUi.users[id] ?: 1) - 1
+@@ -183,9 +213,9 @@ internal fun ColorfulXArtistTheme(
+         SideEffect {
+             if (palette != null) {
+                 val colors = BarColors(palette, scheme)
+-                val old = ArtistViewUi.bars[artist.artistId]
++                val old = ArtistViewUi.bars[pageId]
+                 if (old?.palette != palette || old?.scheme?.background != scheme.background) {
+-                    ArtistViewUi.bars[artist.artistId] = colors
++                    ArtistViewUi.bars[pageId] = colors
+                 }
+             }
+         }
+@@ -232,9 +262,13 @@ internal object ArtistViewUi {
+     var pages by mutableIntStateOf(0)
+     var open by mutableStateOf(false)
+ 
+-    /** Colors of the open artist pages, by artist id. */
+-    val bars = mutableStateMapOf<Long, BarColors>()
+-    val users = HashMap<Long, Int>()
++    /** Colors of the open artist and album pages, by page. */
++    val bars = mutableStateMapOf<String, BarColors>()
++    val users = HashMap<String, Int>()
++
++    fun artistPage(id: Long) = "artist:$id"
++
++    fun albumPage(id: Long) = "album:$id"
+ }
+ 
+ internal class BarColors(
+@@ -242,11 +276,16 @@ internal class BarColors(
+     val scheme: ColorScheme,
+ )
+ 
+-/** Gives the bottom bar and mini player the artist page's colors while that page is on top. */
++/** Gives the bottom bar and mini player the artist or album page's colors while that page is on top. */
+ @Composable
+ internal fun ColorfulXBarTheme(content: @Composable () -> Unit) {
+-    val route = LocalBackStack.current.lastScreenOrNull() as? ArtistDetailRoute
+-    val bar = route?.let { ArtistViewUi.bars[it.artist.artistId] }
++    val page =
++        when (val route = LocalBackStack.current.lastScreenOrNull()) {
++            is ArtistDetailRoute -> ArtistViewUi.artistPage(route.artist.artistId)
++            is AlbumDetailRoute -> ArtistViewUi.albumPage(route.album.id)
++            else -> null
++        }
++    val bar = page?.let { ArtistViewUi.bars[it] }
+     val contentColor = bar?.palette?.first ?: LocalContentColor.current
+     MaterialTheme(colorScheme = bar?.scheme ?: MaterialTheme.colorScheme) {
+         CompositionLocalProvider(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistView.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistView.kt
+index da44333..3cda9ff 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistView.kt
+@@ -43,6 +43,11 @@ internal data class ArtistView(
+         /** By name, so the settings stay after a rescan of the library. */
+         fun key(artistName: String) = stringPreferencesKey("colorfulx_artist_view_$artistName")
+ 
++        fun albumKey(
++            title: String,
++            artist: String,
++        ) = stringPreferencesKey("colorfulx_album_view_${artist}_$title")
++
+         fun decode(text: String): ArtistView {
+             val parts = text.split(";")
+             // Settings saved before the third color have 5 parts.
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettings.kt
+index 218ff54..add0cca 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettings.kt
+@@ -43,6 +43,8 @@ data class ColorfulXSettings(
+     val tintLogo: Boolean = true,
+     /** "Apply to": the new artist page. */
+     val applyArtist: Boolean = false,
++    /** "Apply to": the new album page. */
++    val applyAlbum: Boolean = false,
+ )
+ 
+ /** Allowed ranges for the sliders. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettingsScene.kt
+index a1b9aa4..82a2a5a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettingsScene.kt
+@@ -406,18 +406,23 @@ fun ColorfulXSettingsScreen() {
+                             R.string.colorfulx_apply_other,
+                         ).forEach {
+                             val artist = it == R.string.colorfulx_apply_artist
++                            val album = it == R.string.colorfulx_apply_album
+                             SwitchRow(
+                                 title = stringResource(it),
+                                 subtitle =
+                                     stringResource(
+-                                        if (artist) R.string.colorfulx_apply_artist_desc else R.string.colorfulx_apply_soon,
++                                        when {
++                                            artist -> R.string.colorfulx_apply_artist_desc
++                                            album -> R.string.colorfulx_apply_album_desc
++                                            else -> R.string.colorfulx_apply_soon
++                                        },
+                                     ),
+-                                checked = artist && live.applyArtist,
++                                checked = (artist && live.applyArtist) || (album && live.applyAlbum),
+                                 onChange = { on ->
+-                                    live = live.copy(applyArtist = on)
++                                    live = if (album) live.copy(applyAlbum = on) else live.copy(applyArtist = on)
+                                     finish()
+                                 },
+-                                enabled = artist,
++                                enabled = artist || album,
+                             )
+                         }
+                     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXStore.kt
+index 42ef2cd..08ae8d2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXStore.kt
+@@ -35,6 +35,7 @@ internal class ColorfulXStore(
+                 prefs.getString(K_ART_BODY, ""),
+                 prefs.getString(K_ART_BACKGROUND, ""),
+                 prefs.getBoolean(K_APPLY_ARTIST, d.applyArtist),
++                prefs.getBoolean(K_APPLY_ALBUM, d.applyAlbum),
+             ),
+         ) { v ->
+             ColorfulXSettings(
+@@ -57,6 +58,7 @@ internal class ColorfulXStore(
+                 artBody = decodeColor(v[16] as String),
+                 artBackground = decodeColor(v[17] as String),
+                 applyArtist = v[18] as Boolean,
++                applyAlbum = v[19] as Boolean,
+             )
+         }
+ 
+@@ -84,6 +86,7 @@ internal class ColorfulXStore(
+         if (old.artBody != new.artBody) prefs.setString(K_ART_BODY, encodeColor(new.artBody))
+         if (old.artBackground != new.artBackground) prefs.setString(K_ART_BACKGROUND, encodeColor(new.artBackground))
+         if (old.applyArtist != new.applyArtist) prefs.setBoolean(K_APPLY_ARTIST, new.applyArtist)
++        if (old.applyAlbum != new.applyAlbum) prefs.setBoolean(K_APPLY_ALBUM, new.applyAlbum)
+     }
+ 
+     suspend fun reset(current: ColorfulXSettings) = save(current, d)
+@@ -108,6 +111,7 @@ internal class ColorfulXStore(
+         private val K_ART_BODY = stringPreferencesKey("colorfulx_art_body")
+         private val K_ART_BACKGROUND = stringPreferencesKey("colorfulx_art_background")
+         private val K_APPLY_ARTIST = booleanPreferencesKey("colorfulx_apply_artist")
++        private val K_APPLY_ALBUM = booleanPreferencesKey("colorfulx_apply_album")
+ 
+         /** A single color as "rrggbb"; "" means automatic (null). */
+         fun encodeColor(color: Int?) = if (color == null) "" else "%06x".format(color and 0xFFFFFF)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index fd99b98..a9116f6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -192,7 +192,9 @@ private fun AddonBottomBar() {
+         ArtistArtworkStore.active &&
+             backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute }
+     val editViewLabel = stringResource(R.string.colorfulx_edit_view)
+-    val showEditView = ArtistViewUi.pages > 0 && backStack.lastScreenOrNull() is ArtistDetailRoute // ColorfulX add-on
++    val showEditView =
++        ArtistViewUi.pages > 0 &&
++            backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute } // ColorfulX add-on
+     val dotsItems =
+         remember(settingsLabel, playlistLabel, showPlaylistMenu, showArtworkMenu, showEditView) {
+             listOfNotNull(
+diff --git a/app/src/main/res/values/strings_colorfulx_album.xml b/app/src/main/res/values/strings_colorfulx_album.xml
+new file mode 100644
+index 0000000..b2b260c
+--- /dev/null
++++ b/app/src/main/res/values/strings_colorfulx_album.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="colorfulx_apply_album_desc">Gradient from the album cover. Needs the new Main screen UI</string>
++</resources>
