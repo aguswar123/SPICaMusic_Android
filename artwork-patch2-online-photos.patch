@@ -1,0 +1,603 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+index e61a9fc..027087c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.artwork
+ 
+ import android.content.Context
+ import android.graphics.Bitmap
++import android.graphics.BitmapFactory
+ import android.graphics.ImageDecoder
+ import android.net.Uri
+ import androidx.compose.runtime.getValue
+@@ -23,6 +24,7 @@ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import org.koin.core.context.GlobalContext
+ import java.io.File
+ import java.io.IOException
++import java.nio.ByteBuffer
+ import java.security.MessageDigest
+ import java.util.concurrent.ConcurrentHashMap
+ 
+@@ -88,48 +90,67 @@ internal object ArtistArtworkStore {
+ 
+     fun bytes(artwork: MusicArtwork): ByteArray? = runCatching { File(artwork.path).readBytes() }.getOrNull()
+ 
+-    /** Saves [source] to the user's folder and makes it the picture and thumbnail of [artist]. */
++    /** A picture from the user's files. */
+     suspend fun apply(
+         artist: Artist,
+         source: Uri,
+-    ) = withContext(Dispatchers.IO) {
+-        val resolver = app.contentResolver
+-        val original = resolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) } ?: throw IOException("Cannot read")
+-        val mime = resolver.getType(source).orEmpty()
+-        val extension =
+-            when (mime) {
+-                "image/png" -> "png"
+-                "image/webp" -> "webp"
+-                "image/jpeg" -> "jpg"
+-                else -> throw IOException("Use a JPG, PNG or WebP picture")
++    ) {
++        val bytes =
++            withContext(Dispatchers.IO) {
++                app.contentResolver.openInputStream(source)?.use { it.readNBytesCompat(MAX_BYTES) }
++                    ?: throw IOException("Cannot read")
+             }
+-        // ImageDecoder also turns camera photos the right way up.
+-        val bitmap =
+-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, source)) { decoder, info, _ ->
+-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+-                val side = maxOf(info.size.width, info.size.height)
+-                if (side > MAX_SIDE) {
+-                    decoder.setTargetSize(
+-                        maxOf(1, info.size.width * MAX_SIDE / side),
+-                        maxOf(1, info.size.height * MAX_SIDE / side),
+-                    )
++        apply(artist, bytes)
++    }
++
++    /**
++     * Saves [original] to the user's folder and makes it the picture and thumbnail of [artist].
++     * Returns the picture's width and height.
++     */
++    suspend fun apply(
++        artist: Artist,
++        original: ByteArray,
++    ): Pair<Int, Int> =
++        withContext(Dispatchers.IO) {
++            val info = BitmapFactory.Options().apply { inJustDecodeBounds = true }
++            BitmapFactory.decodeByteArray(original, 0, original.size, info)
++            val mime = info.outMimeType.orEmpty()
++            val extension =
++                when (mime) {
++                    "image/png" -> "png"
++                    "image/webp" -> "webp"
++                    "image/jpeg" -> "jpg"
++                    else -> throw IOException("Use a JPG, PNG or WebP picture")
+                 }
++            // ImageDecoder also turns camera photos the right way up.
++            val bitmap =
++                ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(original))) { decoder, header, _ ->
++                    decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
++                    val side = maxOf(header.size.width, header.size.height)
++                    if (side > MAX_SIDE) {
++                        decoder.setTargetSize(
++                            maxOf(1, header.size.width * MAX_SIDE / side),
++                            maxOf(1, header.size.height * MAX_SIDE / side),
++                        )
++                    }
++                }
++            ArtworkFolder.savePhoto(app, artist.name, extension, mime, original)
++            val key = key(artist.name)
++            dir().mkdirs()
++            val target = File(dir(), key)
++            val temp = File(dir(), "$key.tmp")
++            temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
++            val size = info.outWidth to info.outHeight
++            bitmap.recycle()
++            if (!temp.renameTo(target)) throw IOException("Cannot save")
++            saved = saved + (key to target.lastModified())
++            override(artist)?.let { art ->
++                val px = ThumbRuntime.px(ThumbGroup.Artist)
++                bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
+             }
+-        ArtworkFolder.savePhoto(app, artist.name, extension, mime, original)
+-        val key = key(artist.name)
+-        dir().mkdirs()
+-        val target = File(dir(), key)
+-        val temp = File(dir(), "$key.tmp")
+-        temp.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+-        bitmap.recycle()
+-        if (!temp.renameTo(target)) throw IOException("Cannot save")
+-        saved = saved + (key to target.lastModified())
+-        override(artist)?.let { art ->
+-            val px = ThumbRuntime.px(ThumbGroup.Artist)
+-            bytes(art)?.let { ThumbStore.encode(it, px) }?.let { ThumbStore.write(ThumbGroup.Artist, px, art, it) }
++            ThumbRuntime.bump()
++            size
+         }
+-        ThumbRuntime.bump()
+-    }
+ 
+     /** Back to the original picture. The file in the user's folder stays. */
+     fun restore(artist: Artist) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
+index f4f97c1..2afa1c6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkSheet.kt
+@@ -1,6 +1,9 @@
+ package me.spica27.spicamusic.addons.artwork
+ 
+ import android.graphics.ImageDecoder
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.material3.LinearProgressIndicator
++import android.widget.Toast
+ import android.net.Uri
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+@@ -69,6 +72,9 @@ private fun ArtworkSheet(
+     val scope = rememberCoroutineScope()
+     val backStack = LocalBackStack.current
+     var picked by remember { mutableStateOf<Uri?>(null) }
++    var online by remember { mutableStateOf<OnlinePhoto?>(null) }
++    var size by remember { mutableIntStateOf(0) }
++    var progress by remember { mutableStateOf<Float?>(null) }
+     var busy by remember { mutableStateOf(false) }
+     var error by remember { mutableStateOf<String?>(null) }
+     val failed = stringResource(R.string.artwork_failed)
+@@ -76,6 +82,7 @@ private fun ArtworkSheet(
+         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+             if (uri != null) {
+                 picked = uri
++                online = null
+                 error = null
+             }
+         }
+@@ -110,6 +117,19 @@ private fun ArtworkSheet(
+                 style = MaterialTheme.typography.bodySmall,
+                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+             )
++            OnlinePhotoPicker(
++                name = artist.name,
++                selected = online,
++                size = size,
++                enabled = !busy,
++                onSelect = {
++                    online = it
++                    size = it.source.sizes.last()
++                    picked = null
++                    error = null
++                },
++                onSize = { size = it },
++            )
+             preview?.let {
+                 Image(
+                     bitmap = it,
+@@ -130,15 +150,23 @@ private fun ArtworkSheet(
+                         backStack.add(ThumbnailsRoute)
+                     },
+                 ) { Text(stringResource(R.string.artwork_set_folder)) }
+-            } else if (source != null) {
++            } else if (source != null || online != null) {
+                 Button(
+                     enabled = !busy,
+                     onClick = {
+                         busy = true
+                         error = null
++                        progress = null
+                         scope.launch {
+                             try {
+-                                ArtistArtworkStore.apply(artist, source)
++                                val photo = online
++                                if (photo != null) {
++                                    val bytes = OnlinePhotos.download(photo.url(size)) { progress = it }
++                                    val (width, height) = ArtistArtworkStore.apply(artist, bytes)
++                                    Toast.makeText(context, "$width × $height", Toast.LENGTH_SHORT).show()
++                                } else if (source != null) {
++                                    ArtistArtworkStore.apply(artist, source)
++                                }
+                                 onClose()
+                             } catch (e: CancellationException) {
+                                 throw e
+@@ -149,7 +177,23 @@ private fun ArtworkSheet(
+                             }
+                         }
+                     },
+-                ) { Text(stringResource(if (busy) R.string.artwork_saving else R.string.artwork_apply)) }
++                ) {
++                    val label =
++                        when {
++                            busy -> R.string.artwork_saving
++                            online != null -> R.string.artwork_download_apply
++                            else -> R.string.artwork_apply
++                        }
++                    Text(stringResource(label))
++                }
++                if (busy && online != null) {
++                    val value = progress
++                    if (value == null) {
++                        LinearProgressIndicator(Modifier.fillMaxWidth())
++                    } else {
++                        LinearProgressIndicator(progress = { value }, modifier = Modifier.fillMaxWidth())
++                    }
++                }
+             }
+             if (ArtistArtworkStore.has(artist)) {
+                 TextButton(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotoPicker.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotoPicker.kt
+new file mode 100644
+index 0000000..a03d15b
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotoPicker.kt
+@@ -0,0 +1,178 @@
++package me.spica27.spicamusic.addons.artwork
++
++import android.text.format.Formatter
++import androidx.compose.foundation.Image
++import androidx.compose.foundation.background
++import androidx.compose.foundation.border
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.Spacer
++import androidx.compose.foundation.layout.aspectRatio
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.layout.ContentScale
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import kotlinx.coroutines.CancellationException
++import me.spica27.spicamusic.R
++
++private class Search(
++    val loading: Boolean = true,
++    val photos: List<OnlinePhoto> = emptyList(),
++    val failed: Boolean = false,
++)
++
++/** One source's results. A failure here does not affect the other source. */
++@Composable
++private fun search(
++    source: PhotoSource,
++    name: String,
++    attempt: Int,
++): Search {
++    val state by produceState(Search(), source, name, attempt) {
++        value = Search()
++        value =
++            try {
++                Search(loading = false, photos = OnlinePhotos.search(source, name))
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                Search(loading = false, failed = true)
++            }
++    }
++    return state
++}
++
++/** Source filter, result grid and the quality list of the chosen photo. */
++@Composable
++internal fun OnlinePhotoPicker(
++    name: String,
++    selected: OnlinePhoto?,
++    size: Int,
++    enabled: Boolean,
++    onSelect: (OnlinePhoto) -> Unit,
++    onSize: (Int) -> Unit,
++) {
++    var filter by rememberSaveable { mutableStateOf<PhotoSource?>(null) }
++    var attempt by remember { mutableIntStateOf(0) }
++    val results = PhotoSource.entries.associateWith { key(it) { search(it, name, attempt) } }
++    val shown = PhotoSource.entries.filter { filter == null || filter == it }
++
++    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++        FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text(stringResource(R.string.artwork_all)) })
++        PhotoSource.entries.forEach { source ->
++            FilterChip(selected = filter == source, onClick = { filter = source }, label = { Text(source.label) })
++        }
++    }
++    shown.forEach { source ->
++        val result = results.getValue(source)
++        val message =
++            when {
++                result.loading -> R.string.artwork_searching
++                result.failed -> R.string.artwork_search_failed
++                result.photos.isEmpty() -> R.string.artwork_none
++                else -> null
++            }
++        if (message != null) {
++            Row(verticalAlignment = Alignment.CenterVertically) {
++                Text(stringResource(message, source.label), style = MaterialTheme.typography.bodySmall)
++                if (result.failed) {
++                    TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.artwork_retry)) }
++                }
++            }
++        }
++    }
++    shown.flatMap { results.getValue(it).photos }.chunked(2).forEach { pair ->
++        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
++            pair.forEach { photo ->
++                key(photo) {
++                    PhotoCell(photo, photo == selected, enabled, Modifier.weight(1f)) { onSelect(photo) }
++                }
++            }
++            if (pair.size == 1) Spacer(Modifier.weight(1f))
++        }
++    }
++    if (selected != null) {
++        Text(stringResource(R.string.artwork_quality), style = MaterialTheme.typography.titleSmall)
++        selected.source.sizes.forEach { option ->
++            key(selected, option) {
++                val context = LocalContext.current
++                val unknown = stringResource(R.string.artwork_size_unknown)
++                val bytes by produceState("…", unknown) {
++                    value = OnlinePhotos.size(selected.url(option))?.let { Formatter.formatShortFileSize(context, it) } ?: unknown
++                }
++                FilterChip(
++                    selected = option == size,
++                    enabled = enabled,
++                    onClick = { onSize(option) },
++                    label = {
++                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
++                            Text("$option × $option")
++                            Text(bytes)
++                        }
++                    },
++                    modifier = Modifier.fillMaxWidth(),
++                )
++            }
++        }
++    }
++}
++
++@Composable
++private fun PhotoCell(
++    photo: OnlinePhoto,
++    selected: Boolean,
++    enabled: Boolean,
++    modifier: Modifier,
++    onClick: () -> Unit,
++) {
++    val image by produceState<ImageBitmap?>(null, photo) {
++        value = OnlinePhotos.preview(photo.url(300))?.asImageBitmap()
++    }
++    val shape = RoundedCornerShape(14.dp)
++    Column(
++        modifier
++            .clip(shape)
++            .border(2.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, shape)
++            .clickable(enabled = enabled, onClick = onClick)
++            .padding(6.dp),
++    ) {
++        Box(
++            Modifier
++                .fillMaxWidth()
++                .aspectRatio(1f)
++                .clip(RoundedCornerShape(9.dp))
++                .background(MaterialTheme.colorScheme.surfaceVariant),
++        ) {
++            image?.let {
++                Image(it, contentDescription = photo.artist, modifier = Modifier.matchParentSize(), contentScale = ContentScale.Crop)
++            }
++        }
++        Text(photo.artist, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
++        Text(photo.source.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt
+new file mode 100644
+index 0000000..016a3aa
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/OnlinePhotos.kt
+@@ -0,0 +1,161 @@
++package me.spica27.spicamusic.addons.artwork
++
++import android.graphics.Bitmap
++import android.graphics.BitmapFactory
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.withContext
++import org.json.JSONObject
++import java.io.ByteArrayOutputStream
++import java.io.IOException
++import java.net.HttpURLConnection
++import java.net.URL
++import java.net.URLEncoder
++
++internal enum class PhotoSource(
++    val label: String,
++    val sizes: List<Int>,
++) {
++    Apple("Apple", listOf(600, 1200, 3000)),
++    Deezer("Deezer", listOf(500, 1000)),
++}
++
++internal data class OnlinePhoto(
++    val source: PhotoSource,
++    val artist: String,
++    /** Image address without its last "size" part. */
++    private val base: String,
++) {
++    fun url(size: Int): String =
++        when (source) {
++            PhotoSource.Apple -> "$base/${size}x${size}cc.jpg"
++            PhotoSource.Deezer -> "$base/${size}x$size-000000-80-0-0.jpg"
++        }
++}
++
++/** Artist photos from Apple and Deezer. No key or account. Both only get the artist's name. */
++internal object OnlinePhotos {
++    private const val MAX_BYTES = 30 * 1024 * 1024
++    private const val AGENT = "Mozilla/5.0 (Linux; Android) SPICaMusic"
++
++    suspend fun search(
++        source: PhotoSource,
++        name: String,
++    ): List<OnlinePhoto> =
++        withContext(Dispatchers.IO) {
++            val query = URLEncoder.encode(name, "UTF-8")
++            val found =
++                when (source) {
++                    PhotoSource.Apple -> apple(query)
++                    PhotoSource.Deezer -> deezer(query)
++                }
++            // Exact name matches first.
++            found.sortedBy { !it.artist.equals(name, ignoreCase = true) }
++        }
++
++    private suspend fun deezer(query: String): List<OnlinePhoto> {
++        val data =
++            JSONObject(text("https://api.deezer.com/search/artist?limit=6&q=$query")).optJSONArray("data")
++                ?: throw IOException("Deezer did not answer")
++        return (0 until data.length()).mapNotNull { index ->
++            val item = data.getJSONObject(index)
++            val picture = item.optString("picture_xl")
++            // An empty id in the address is Deezer's "no photo" placeholder.
++            if (!picture.startsWith("https://") || "/artist//" in picture) {
++                null
++            } else {
++                OnlinePhoto(PhotoSource.Deezer, item.optString("name"), picture.substringBeforeLast('/'))
++            }
++        }
++    }
++
++    /** Apple's search has no artist photos, so they are read from each artist's web page. */
++    private suspend fun apple(query: String): List<OnlinePhoto> {
++        val results =
++            JSONObject(text("https://itunes.apple.com/search?media=music&entity=musicArtist&limit=4&term=$query"))
++                .getJSONArray("results")
++        var failed = 0
++        val photos =
++            (0 until results.length()).mapNotNull { index ->
++                val item = results.getJSONObject(index)
++                val page = item.optString("artistLinkUrl").substringBefore('?')
++                if (!page.startsWith("https://")) return@mapNotNull null
++                val html =
++                    try {
++                        text(page)
++                    } catch (e: IOException) {
++                        failed++
++                        return@mapNotNull null
++                    }
++                val tag = Regex("<meta[^>]*property=\"og:image\"[^>]*>").find(html)?.value ?: return@mapNotNull null
++                val image = Regex("content=\"([^\"]+)\"").find(tag)?.groupValues?.get(1) ?: return@mapNotNull null
++                if ("/image/thumb/" !in image) return@mapNotNull null
++                OnlinePhoto(PhotoSource.Apple, item.optString("artistName"), image.substringBeforeLast('/'))
++            }
++        if (photos.isEmpty() && failed > 0) throw IOException("Apple pages did not open")
++        return photos
++    }
++
++    private fun open(url: String): HttpURLConnection =
++        (URL(url).openConnection() as HttpURLConnection).apply {
++            connectTimeout = 10_000
++            readTimeout = 20_000
++            setRequestProperty("User-Agent", AGENT)
++        }
++
++    private suspend fun text(url: String): String = String(download(url), Charsets.UTF_8)
++
++    suspend fun download(
++        url: String,
++        onProgress: (Float?) -> Unit = {},
++    ): ByteArray =
++        withContext(Dispatchers.IO) {
++            val connection = open(url)
++            try {
++                if (connection.responseCode != HttpURLConnection.HTTP_OK) {
++                    throw IOException("Server error ${connection.responseCode}")
++                }
++                val total = connection.contentLengthLong
++                val out = ByteArrayOutputStream()
++                connection.inputStream.use { input ->
++                    val buffer = ByteArray(32 * 1024)
++                    while (true) {
++                        ensureActive()
++                        val read = input.read(buffer)
++                        if (read < 0) break
++                        if (out.size() + read > MAX_BYTES) throw IOException("File is too large")
++                        out.write(buffer, 0, read)
++                        onProgress(if (total > 0) (out.size().toFloat() / total).coerceAtMost(1f) else null)
++                    }
++                }
++                out.toByteArray()
++            } finally {
++                connection.disconnect()
++            }
++        }
++
++    /** File size in bytes without downloading, null = the server does not say. */
++    suspend fun size(url: String): Long? =
++        withContext(Dispatchers.IO) {
++            runCatching {
++                val connection = open(url)
++                try {
++                    connection.requestMethod = "HEAD"
++                    connection.setRequestProperty("Accept-Encoding", "identity")
++                    connection.contentLengthLong.takeIf { connection.responseCode == HttpURLConnection.HTTP_OK && it > 0 }
++                } finally {
++                    connection.disconnect()
++                }
++            }.getOrNull()
++        }
++
++    suspend fun preview(url: String): Bitmap? =
++        withContext(Dispatchers.IO) {
++            try {
++                val bytes = download(url)
++                BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
++            } catch (e: IOException) {
++                null
++            }
++        }
++}
+diff --git a/app/src/main/res/values/strings_artwork.xml b/app/src/main/res/values/strings_artwork.xml
+index 95647dc..f768e29 100644
+--- a/app/src/main/res/values/strings_artwork.xml
++++ b/app/src/main/res/values/strings_artwork.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="artwork_title">Artwork</string>
+-    <string name="artwork_desc">Your own artist photos, from the ⋯ button on the artist page</string>
++    <string name="artwork_desc">Artist photos from Apple, Deezer or your files, from the ⋯ button on the artist page</string>
+     <string name="artwork_folder">Artwork folder</string>
+     <string name="artwork_folder_choose">Choose folder</string>
+     <string name="artwork_folder_change">Change folder</string>
+@@ -14,4 +14,12 @@
+     <string name="artwork_saving">Saving…</string>
+     <string name="artwork_restore">Restore original</string>
+     <string name="artwork_failed">Could not save.</string>
++    <string name="artwork_all">All</string>
++    <string name="artwork_download_apply">Download and apply</string>
++    <string name="artwork_searching">Searching %1$s…</string>
++    <string name="artwork_none">No photo found on %1$s</string>
++    <string name="artwork_search_failed">Could not reach %1$s</string>
++    <string name="artwork_retry">Retry</string>
++    <string name="artwork_quality">Quality</string>
++    <string name="artwork_size_unknown">size unknown</string>
+ </resources>
