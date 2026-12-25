@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.artwork
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.compose.foundation.Image
@@ -93,6 +94,9 @@ internal fun ArtistLogoImage(
         contentDescription = name,
         modifier = modifier.height(height.dp).aspectRatio(logo.ratio, matchHeightConstraintsFirst = true),
         contentScale = ContentScale.Fit,
-        colorFilter = logo.tint(lightens || MaterialTheme.colorScheme.background.luminance() < 0.5f),
+        // ColorfulX: the whole logo takes the third color, as tinted custom icons do.
+        colorFilter =
+            LocalPageTextPalette.current?.logo?.let { ColorFilter.tint(it) }
+                ?: logo.tint(lightens || MaterialTheme.colorScheme.background.luminance() < 0.5f),
     )
 }

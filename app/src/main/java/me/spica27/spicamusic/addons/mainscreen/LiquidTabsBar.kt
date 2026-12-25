@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
@@ -115,7 +116,9 @@ internal fun LiquidTabsBar(
             val flow = remember(accentKey) { prefs.getString(accentKey, GlassAccentIos) }
             flow.collectWarm(accentKey.name, GlassAccentIos).value
         }
-    val accent = if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
+    val accent =
+        LocalPageTextPalette.current?.first // ColorfulX add-on
+            ?: if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
     // The tabs are the original Discover / Music / Library pages. The page lives in HomeViewModel.
     val homeVm: HomeViewModel = koinActivityViewModel()
     val page by homeVm.currentPage.collectAsStateWithLifecycle()

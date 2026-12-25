@@ -1,5 +1,9 @@
 package me.spica27.spicamusic.addons.colorfulx
 
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.SideEffect
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -59,10 +63,16 @@ private class ArtistGradient(
 /** null = ColorfulX is not used on this page. */
 private val LocalArtistGradient = staticCompositionLocalOf<ArtistGradient?> { null }
 
-/** The page's own text and icon colors: [first] for main text and icons, [second] for second lines. */
-internal class PageTextPalette(
+/**
+ * The page's own colors: [first] for main text and icons, [second] for second lines, [third] for the
+ * artist name and bubbles. [featured] is for featured artists, [logo] tints the logo (null = not).
+ */
+internal data class PageTextPalette(
     val first: Color,
     val second: Color,
+    val third: Color,
+    val featured: Color,
+    val logo: Color?,
 )
 
 /** null = the page keeps its normal colors. */
@@ -135,9 +145,15 @@ internal fun ColorfulXArtistTheme(
         }
     val palette =
         look?.let {
+            val first = live.artTitle?.let { argb -> Color(argb) } ?: it.title.toColor()
+            // Automatic third color = the First color.
+            val third = live.artThird?.let { argb -> Color(argb) } ?: first
             PageTextPalette(
-                first = live.artTitle?.let { argb -> Color(argb) } ?: it.title.toColor(),
+                first = first,
                 second = live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor(),
+                third = third,
+                featured = first.copy(alpha = live.featuredAlpha),
+                logo = third.takeIf { live.tintLogo },
             )
         }
 
@@ -148,6 +164,32 @@ internal fun ColorfulXArtistTheme(
     val contentColor = palette?.first ?: LocalContentColor.current
 
     if (on) LightStatusIcons(lightTheme = current.background.luminance() >= 0.5f)
+
+    // The bottom bar and mini player take the same colors while this artist's page is on top.
+    if (on) {
+        DisposableEffect(artist.artistId) {
+            val id = artist.artistId
+            ArtistViewUi.users[id] = (ArtistViewUi.users[id] ?: 0) + 1
+            onDispose {
+                val left = (ArtistViewUi.users[id] ?: 1) - 1
+                if (left > 0) {
+                    ArtistViewUi.users[id] = left
+                } else {
+                    ArtistViewUi.users.remove(id)
+                    ArtistViewUi.bars.remove(id)
+                }
+            }
+        }
+        SideEffect {
+            if (palette != null) {
+                val colors = BarColors(palette, scheme)
+                val old = ArtistViewUi.bars[artist.artistId]
+                if (old?.palette != palette || old?.scheme?.background != scheme.background) {
+                    ArtistViewUi.bars[artist.artistId] = colors
+                }
+            }
+        }
+    }
 
     // Always the same tree, so switching it on or off does not rebuild the page.
     MaterialTheme(colorScheme = scheme) {
@@ -176,6 +218,7 @@ internal fun ColorfulXArtistTheme(
             live = live,
             look = look,
             onChange = { edit = ArtistView.of(it, settings) },
+            artistView = true,
             onDismiss = {
                 save()
                 ArtistViewUi.open = false
@@ -188,6 +231,30 @@ internal fun ColorfulXArtistTheme(
 internal object ArtistViewUi {
     var pages by mutableIntStateOf(0)
     var open by mutableStateOf(false)
+
+    /** Colors of the open artist pages, by artist id. */
+    val bars = mutableStateMapOf<Long, BarColors>()
+    val users = HashMap<Long, Int>()
+}
+
+internal class BarColors(
+    val palette: PageTextPalette,
+    val scheme: ColorScheme,
+)
+
+/** Gives the bottom bar and mini player the artist page's colors while that page is on top. */
+@Composable
+internal fun ColorfulXBarTheme(content: @Composable () -> Unit) {
+    val route = LocalBackStack.current.lastScreenOrNull() as? ArtistDetailRoute
+    val bar = route?.let { ArtistViewUi.bars[it.artist.artistId] }
+    val contentColor = bar?.palette?.first ?: LocalContentColor.current
+    MaterialTheme(colorScheme = bar?.scheme ?: MaterialTheme.colorScheme) {
+        CompositionLocalProvider(
+            LocalContentColor provides contentColor,
+            LocalPageTextPalette provides bar?.palette,
+            content = content,
+        )
+    }
 }
 
 private fun ColorfulXColor.toColor() = Color(r, g, b)

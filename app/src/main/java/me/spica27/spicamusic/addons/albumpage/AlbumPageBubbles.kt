@@ -75,7 +75,7 @@ internal fun AlbumPageBubbles(
             2 -> Alignment.End
             else -> Alignment.CenterHorizontally
         }
-    val fg = MaterialTheme.colorScheme.onBackground
+    val fg = LocalPageTextPalette.current?.third ?: MaterialTheme.colorScheme.onBackground
     val container = if (onCover) Color.Black.copy(alpha = 0.38f) else fg.copy(alpha = 0.08f)
     val line = if (onCover) Color.White.copy(alpha = 0.3f) else fg.copy(alpha = 0.16f)
     // Glass text follows the glass tint: dark on light glass, white on dark glass.
@@ -83,7 +83,7 @@ internal fun AlbumPageBubbles(
     val palette = LocalPageTextPalette.current
     val textColor =
         when {
-            palette != null -> palette.first
+            palette != null -> palette.third
             dodge != null && dodge.blend in LIGHTENING -> Color.White
             backdrop != null -> if (isDarkGlassTint(values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt())) Color.White else Color(0xFF1C1C1C)
             onCover -> Color.White

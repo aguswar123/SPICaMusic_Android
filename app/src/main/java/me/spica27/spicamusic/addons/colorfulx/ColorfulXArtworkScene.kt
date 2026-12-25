@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.colorfulx
 
+import kotlin.math.roundToInt
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.Switch
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -300,18 +303,20 @@ internal fun ArtworkEditSheet(
     look: ColorfulXArtworkLook,
     onChange: (ColorfulXSettings) -> Unit,
     onDismiss: () -> Unit,
+    /** The artist page's "Edit view": adds the third color, featured opacity and logo switch. */
+    artistView: Boolean = false,
 ) {
     var tab by remember { mutableIntStateOf(0) }
-    var target by remember { mutableIntStateOf(0) } // 0 title, 1 body, 2 background
+    var target by remember { mutableIntStateOf(0) } // 0 first, 1 second, 2 background, 3 third
     var hsvVersion by remember { mutableIntStateOf(0) }
     var hsv by remember { mutableStateOf(doubleArrayOf(0.0, 0.0, 1.0)) }
     var interacting by remember { mutableStateOf(false) }
-    val undo = remember { mutableStateListOf<Triple<Int?, Int?, Int?>>() }
-    val redo = remember { mutableStateListOf<Triple<Int?, Int?, Int?>>() }
+    val undo = remember { mutableStateListOf<List<Int?>>() }
+    val redo = remember { mutableStateListOf<List<Int?>>() }
 
-    fun current() = Triple(live.artTitle, live.artBody, live.artBackground)
+    fun current() = listOf(live.artTitle, live.artBody, live.artBackground, live.artThird)
 
-    fun apply(t: Triple<Int?, Int?, Int?>) = onChange(live.copy(artTitle = t.first, artBody = t.second, artBackground = t.third))
+    fun apply(c: List<Int?>) = onChange(live.copy(artTitle = c[0], artBody = c[1], artBackground = c[2], artThird = c[3]))
 
     fun begin() {
         if (!interacting) {
@@ -329,11 +334,13 @@ internal fun ArtworkEditSheet(
         when (target) {
             0 -> onChange(live.copy(artTitle = argb))
             1 -> onChange(live.copy(artBody = argb))
-            else -> onChange(live.copy(artBackground = argb))
+            2 -> onChange(live.copy(artBackground = argb))
+            else -> onChange(live.copy(artThird = argb))
         }
 
-    val autoColors = listOf(look.title.toComposeColor(), look.body.toComposeColor(), look.colors.first().toComposeColor())
-    val values = listOf(live.artTitle, live.artBody, live.artBackground)
+    val autoThird = live.artTitle?.let { Color(it) } ?: look.title.toComposeColor()
+    val autoColors = listOf(look.title.toComposeColor(), look.body.toComposeColor(), look.colors.first().toComposeColor(), autoThird)
+    val values = current()
     val colorOf = { i: Int -> values[i]?.let { Color(it) } ?: autoColors[i] }
 
     // Read the picker position again when the target changes or undo/redo/swatch changed the color.
@@ -378,7 +385,7 @@ internal fun ArtworkEditSheet(
                     onClick = {
                         undo.add(current())
                         redo.clear()
-                        apply(Triple(null, null, null))
+                        apply(listOf(null, null, null, null))
                         hsvVersion++
                     },
                 ) { Text(stringResource(R.string.colorfulx_art_reset_colors)) }
@@ -390,11 +397,14 @@ internal fun ArtworkEditSheet(
                         stringResource(R.string.colorfulx_art_title),
                         stringResource(R.string.colorfulx_art_body),
                         stringResource(R.string.colorfulx_art_background),
+                        stringResource(R.string.colorfulx_art_third),
                     )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    names.forEachIndexed { i, name ->
+                    val order = if (artistView) listOf(0, 1, 3, 2) else listOf(0, 1, 2)
+                    order.forEach { i ->
+                        val name = names[i]
                         Column(
-                            Modifier.clickable { target = i },
+                            Modifier.weight(1f).clickable { target = i },
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Box(
@@ -404,7 +414,13 @@ internal fun ArtworkEditSheet(
                                     .background(colorOf(i))
                                     .border(if (target == i) 3.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape),
                             )
-                            Text(name, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))
+                            Text(
+                                name,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
                             Text(
                                 stringResource(if (values[i] == null) R.string.colorfulx_art_automatic else R.string.colorfulx_art_custom),
                                 fontSize = 12.sp,
@@ -467,6 +483,19 @@ internal fun ArtworkEditSheet(
                         setTarget(ColorfulXHsv.color(hsv[0], s, v).toComposeColor().toArgb())
                     },
                 )
+                if (artistView) {
+                    BackgroundSlider(
+                        title = stringResource(R.string.colorfulx_art_featured),
+                        subtitle = stringResource(R.string.colorfulx_art_featured_desc),
+                        value = live.featuredAlpha,
+                        range = ColorfulXLimits.featuredAlpha,
+                        text = "${(live.featuredAlpha * 100).roundToInt()}%",
+                    ) { onChange(live.copy(featuredAlpha = it)) }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.colorfulx_art_tint_logo), Modifier.weight(1f))
+                        Switch(checked = live.tintLogo, onCheckedChange = { onChange(live.copy(tintLogo = it)) })
+                    }
+                }
             } else {
                 BackgroundSlider(
                     title = stringResource(R.string.colorfulx_speed),

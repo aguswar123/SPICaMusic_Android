@@ -223,7 +223,9 @@ internal fun AlbumTitleBlock(
                 fontSize = look.titleSize.sp,
                 fontWeight = look.titleWeight,
                 textAlign = textAlign,
-                color = if (lightens && LocalPageTextPalette.current == null) Color.White else albumPageTextColor(),
+                color =
+                    LocalPageTextPalette.current?.third
+                        ?: if (lightens) Color.White else albumPageTextColor(),
                 modifier = if (dodge != null) Modifier.colorDodgeBlend(dodge.blend.mode, dodge.opacity) else Modifier,
                 onTextLayout = { onTitle?.invoke(it) },
             )

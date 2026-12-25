@@ -185,7 +185,7 @@ internal fun AlbumPageOneLineText(
     val colors = MaterialTheme.colorScheme
     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
     val titleShadow = style.titleFont.textShadow()
-    val featuredColor = LocalPageTextPalette.current?.second ?: titleTextColor
+    val featuredColor = LocalPageTextPalette.current?.featured ?: titleTextColor
     Layout(
         content = {
             Text(

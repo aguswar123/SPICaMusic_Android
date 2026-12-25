@@ -37,6 +37,10 @@ data class ColorfulXSettings(
     val artTitle: Int? = null,
     val artBody: Int? = null,
     val artBackground: Int? = null,
+    // Only used per artist ("Edit view"); not saved with the general options.
+    val artThird: Int? = null,
+    val featuredAlpha: Float = 0.7f,
+    val tintLogo: Boolean = true,
     /** "Apply to": the new artist page. */
     val applyArtist: Boolean = false,
 )
@@ -46,6 +50,7 @@ object ColorfulXLimits {
     val maxColors = 2..6
     val saturationBoost = 0f..1f
     val brightnessLimit = 0.3f..0.85f
+    val featuredAlpha = 0.4f..1f
     val customColorCount = 2..8
     val speed = 0f..2f
     val transitionSpeed = 1f..10f

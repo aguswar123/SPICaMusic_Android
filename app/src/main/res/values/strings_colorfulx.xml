@@ -112,4 +112,8 @@
     <item>Open window</item>
   </string-array>
   <string name="colorfulx_edit_view">Edit view</string>
+  <string name="colorfulx_art_third">Third color</string>
+  <string name="colorfulx_art_featured">Featured artist opacity</string>
+  <string name="colorfulx_art_featured_desc">Uses the First color</string>
+  <string name="colorfulx_art_tint_logo">Color the artist logo</string>
 </resources>
