@@ -134,7 +134,7 @@ fun AppScaffold() {
                     // Add-on hook: tells the engine which page is on top.
                     oldEngine.update(oldEngineActive, oldEngineConfig, navigator.entries.lastOrNull { it is ScreenRoute })
                     NormalCornersSync() // add-on hook
-                    Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.fillMaxSize().then(oldEngine.tapTracker)) {
                         // Add-on hook: the home page stays alive under the other pages.
                         oldEngine.HostedHome(navigator.entries.lastOrNull { it is ScreenRoute } is HomeRoute)
                         NavDisplay(

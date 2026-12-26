@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.DialogSceneStrategy
+import me.spica27.spicamusic.addons.animation.CircleOpenScreen
 import me.spica27.spicamusic.addons.animation.OldEngineScreen
 import me.spica27.spicamusic.addons.animation.PageAnimationScreen
 import me.spica27.spicamusic.addons.artistpage.ArtistPageOrOriginal
@@ -136,6 +137,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is RowsAnimationRoute -> NavEntry(key) { RowsAnimationScreen() }
                 is PageAnimationRoute -> NavEntry(key) { PageAnimationScreen() } // add-on hook
                 is OldEngineRoute -> NavEntry(key) { OldEngineScreen() } // add-on hook
+                is CircleOpenRoute -> NavEntry(key) { CircleOpenScreen() } // add-on hook
                 is LiquidGlassV2Route -> NavEntry(key) { LiquidGlassV2Screen() }
                 is LiquidGlassV2PageRoute -> NavEntry(key) { LiquidGlassV2PageScreen(page = key.page) }
                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }

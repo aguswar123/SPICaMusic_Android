@@ -28,6 +28,7 @@ import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.AnimationRoute
+import me.spica27.spicamusic.ui.navigation.CircleOpenRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.OldEngineRoute
 import me.spica27.spicamusic.ui.navigation.PageAnimationRoute
@@ -113,6 +114,19 @@ fun AnimationScreen() {
                     icon = Icons.Default.Settings,
                     onClick = { backStack.add(OldEngineRoute) },
                     trailingContent = { Switch(checked = oldEngine.on, onCheckedChange = ::setOldEngine) },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.circle_open_title),
+                    subtitle = stringResource(R.string.circle_open_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { backStack.add(CircleOpenRoute) },
+                    trailingContent = {
+                        Switch(
+                            checked = oldEngine.circle,
+                            onCheckedChange = { on -> scope.launch { prefs.setFloat(CircleOnKey, if (on) 1f else 0f) } },
+                        )
+                    },
                 )
                 AboutItemDivider()
                 AboutRow(

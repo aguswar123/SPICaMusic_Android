@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.ui.navigation.CircleOpenRoute
 import me.spica27.spicamusic.ui.navigation.OldEngineRoute
 import me.spica27.spicamusic.ui.navigation.PageAnimationRoute
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
@@ -115,6 +116,7 @@ private fun showsBars(route: ScreenRoute?) =
         route is TabsAnimationRoute ||
         route is RowsAnimationRoute ||
         route is OldEngineRoute ||
+        route is CircleOpenRoute ||
         route is PageAnimationRoute ||
         route is LiquidGlassV2Route ||
         route is LiquidGlassV2PageRoute ||

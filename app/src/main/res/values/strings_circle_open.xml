@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="circle_open_title">Circle open</string>
+  <string name="circle_open_desc">Pages grow from your tap. While on, it replaces Open/close animation.</string>
+  <string name="circle_open_soft">Edge softness</string>
+  <string name="circle_open_time">Open time</string>
+  <string name="circle_close_time">Close time</string>
+  <string name="circle_open_fade">Fade while growing</string>
+  <string name="circle_open_fade_desc">The page also fades in as the circle opens</string>
+  <string name="circle_open_reset">Reset to default</string>
+</resources>

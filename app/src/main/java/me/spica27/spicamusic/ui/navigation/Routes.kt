@@ -161,6 +161,9 @@ data object RowsAnimationRoute : ScreenRoute
 data object OldEngineRoute : ScreenRoute
 
 @Serializable
+data object CircleOpenRoute : ScreenRoute
+
+@Serializable
 data object PageAnimationRoute : ScreenRoute
 
 @Serializable

@@ -27,10 +27,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -43,6 +51,8 @@ import me.spica27.spicamusic.ui.home.HomeScreen
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.ui.navigation.Route
 import me.spica27.spicamusic.ui.navigation.ScreenRoute
+import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.pow
 
 internal val OldEngineOnKey = stringPreferencesKey("old_engine_on")
@@ -51,6 +61,14 @@ internal val SimpleFadeTimeKey = stringPreferencesKey("old_engine_fade_time")
 internal val SimpleFadeZoomKey = stringPreferencesKey("old_engine_fade_zoom")
 internal val SimpleFadeBlurOnKey = stringPreferencesKey("old_engine_fade_blur_on")
 internal val SimpleFadeBlurKey = stringPreferencesKey("old_engine_fade_blur")
+
+internal val CircleOnKey = stringPreferencesKey("circle_open_on")
+internal val CircleSoftKey = stringPreferencesKey("circle_open_soft")
+internal val CircleOpenKey = stringPreferencesKey("circle_open_time")
+internal val CircleCloseKey = stringPreferencesKey("circle_close_time")
+internal val CircleFadeKey = stringPreferencesKey("circle_open_fade")
+
+private val CircleEase = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 
 /** The curve of the tabs animation. */
 private val FadeEase = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
@@ -83,6 +101,12 @@ internal data class OldEngineConfig(
     val fadeZoom: Float = 3f,
     val fadeBlurOn: Boolean = false,
     val fadeBlur: Float = 16f,
+    // Circle open: a page grows out of the tap. While on, it replaces the styles above.
+    val circle: Boolean = false,
+    val circleSoft: Float = 60f,
+    val circleOpen: Float = 350f,
+    val circleClose: Float = 300f,
+    val circleFade: Boolean = true,
 )
 
 @Composable
@@ -104,6 +128,11 @@ internal fun rememberOldEngineConfig(): OldEngineConfig {
         fadeZoom = rememberTabsValue(SimpleFadeZoomKey, d.fadeZoom),
         fadeBlurOn = rememberTabsValue(SimpleFadeBlurOnKey, 0f) > 0.5f,
         fadeBlur = rememberTabsValue(SimpleFadeBlurKey, d.fadeBlur),
+        circle = rememberTabsValue(CircleOnKey, 0f) > 0.5f,
+        circleSoft = rememberTabsValue(CircleSoftKey, d.circleSoft),
+        circleOpen = rememberTabsValue(CircleOpenKey, d.circleOpen),
+        circleClose = rememberTabsValue(CircleCloseKey, d.circleClose),
+        circleFade = rememberTabsValue(CircleFadeKey, 1f) > 0.5f,
     )
 }
 
@@ -120,6 +149,22 @@ internal class OldEngine {
     private var top: Route? = null
     private var previousTop: Route? = null
 
+    // Where the last finger went down, and for each open page the spot it grew from.
+    private var lastTap = Offset.Unspecified
+    private val opened = mutableListOf<Route>()
+    private val origins = mutableMapOf<Route, Offset>()
+
+    /** Watches taps without using them up. Put it on the Box around the pages. */
+    val tapTracker: Modifier =
+        Modifier.pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.let { lastTap = it.position }
+                }
+            }
+        }
+
     // The home page is kept outside NavDisplay, which would throw it away while another page
     // covers it. Its Navigation entry stays empty and only hands over the animation.
     private var hosting by mutableStateOf(false)
@@ -127,12 +172,22 @@ internal class OldEngine {
     private var homePresence by mutableStateOf<State<Float>?>(null)
 
     fun update(active: Boolean, config: OldEngineConfig, newTop: Route?) {
-        this.active = active && config.on
+        this.active = active && (config.on || config.circle)
         this.config = config
         hosting = this.active
         if (newTop != top) {
             previousTop = top
             top = newTop
+            if (newTop != null) {
+                val at = opened.indexOf(newTop)
+                if (at >= 0) {
+                    // Going back: the closing page keeps its spot.
+                    while (opened.size > at + 1) opened.removeAt(opened.lastIndex)
+                } else {
+                    opened.add(newTop)
+                    origins[newTop] = lastTap
+                }
+            }
             // Debug recorder hook: marks where an open or close animation starts.
             DebugLog.event("nav", "page ${newTop?.javaClass?.simpleName}")
         }
@@ -177,6 +232,9 @@ internal class OldEngine {
                 transitionSpec = {
                     if (front == null) {
                         snap()
+                    } else if (config.circle) {
+                        val time = if (front == top) config.circleOpen else config.circleClose
+                        tween(durationMillis = time.toInt(), easing = CircleEase)
                     } else if (config.fade) {
                         // Linear here: the curve is applied where the page is drawn.
                         tween(durationMillis = config.fadeTime.toInt(), easing = LinearEasing)
@@ -200,6 +258,39 @@ internal class OldEngine {
                     Modifier.drawBehind {
                         if (transition.currentState != transition.targetState) drawRect(backdrop)
                     }
+                // The page shows through a growing circle; its soft rim fades out.
+                config.circle && moving == route ->
+                    Modifier
+                        .graphicsLayer {
+                            val p = presence.value.coerceIn(0f, 1f)
+                            alpha = if (config.circleFade) (p * 2.5f).coerceAtMost(1f) else 1f
+                            if (p < 1f) compositingStrategy = CompositingStrategy.Offscreen
+                        }.drawWithContent {
+                            val p = presence.value.coerceIn(0f, 1f)
+                            drawContent()
+                            if (p < 1f) {
+                                val tap = origins[route] ?: Offset.Unspecified
+                                val at = if (tap == Offset.Unspecified) center else tap
+                                val far = hypot(max(at.x, size.width - at.x), max(at.y, size.height - at.y))
+                                val soft = config.circleSoft.dp.toPx()
+                                val outer = p * (far + soft)
+                                val radius = outer + 1f
+                                val solid = (max(0f, outer - soft) / radius).coerceIn(0f, 1f)
+                                drawRect(
+                                    brush =
+                                        Brush.radialGradient(
+                                            0f to Color.Black,
+                                            solid to Color.Black,
+                                            1f to Color.Transparent,
+                                            center = at,
+                                            radius = radius,
+                                        ),
+                                    blendMode = BlendMode.DstIn,
+                                )
+                            }
+                        }
+                // The page behind the circle stays as it is.
+                config.circle -> Modifier
                 // Both pages together: the old one fades and grows, the new one fades in.
                 config.fade ->
                     Modifier.graphicsLayer {

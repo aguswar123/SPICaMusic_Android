@@ -131,7 +131,7 @@ fun OldEngineScreen() {
 }
 
 @Composable
-private fun OldSlider(
+internal fun OldSlider(
     label: Int,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
