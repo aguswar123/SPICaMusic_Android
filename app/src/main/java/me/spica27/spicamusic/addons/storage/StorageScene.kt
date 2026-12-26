@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.artwork.VideoMove
 import me.spica27.spicamusic.storage.api.IAlbumRepository
 import me.spica27.spicamusic.storage.api.IArtistRepository
 import me.spica27.spicamusic.storage.api.ISongRepository
@@ -127,7 +128,9 @@ private fun StorageReport(
     val songs = koinInject<ISongRepository>()
     val albums = koinInject<IAlbumRepository>()
     val artists = koinInject<IArtistRepository>()
-    val groups by produceState<List<StorageGroup>?>(null) {
+    // Scanned again when moving videos starts or ends.
+    val moving = VideoMove.state?.running
+    val groups by produceState<List<StorageGroup>?>(null, moving) {
         value = withContext(Dispatchers.IO) { scan(context, songs, albums, artists) }
     }
     // Titles of the open sub groups, and how many files each one shows.
@@ -141,6 +144,10 @@ private fun StorageReport(
             return@AboutScaffold
         }
         item(key = "summary") { StorageSummary(list, external) }
+        val hasAppVideos = !external && list.first().bytes > 0L
+        if (hasAppVideos || (!external && moving != null)) {
+            item(key = "move") { MoveVideosCard() }
+        }
         items(list, key = { it.title }) { group ->
             StatsCard {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {

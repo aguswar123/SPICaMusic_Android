@@ -110,6 +110,12 @@ internal object ArtworkFolder {
         return result
     }
 
+    /** Address of a file found by [videos]. */
+    fun uriOf(
+        context: Context,
+        id: String,
+    ): Uri? = prefs(context).getString(KEY_TREE, null)?.let { DocumentsContract.buildDocumentUriUsingTree(Uri.parse(it), id) }
+
     /**
      * Writes a new video and returns its address. The older one is deleted only after the new
      * one is completely written. Throws if the folder is gone.

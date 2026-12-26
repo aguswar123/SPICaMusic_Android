@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.addons.albumpage.AlbumPageSavedCover
 import me.spica27.spicamusic.addons.core.AddonManager
@@ -116,7 +118,7 @@ internal object ArtistArtworkStore {
         logos = logos - key
     }
 
-    private fun key(name: String): String =
+    fun key(name: String): String =
         keys.getOrPut(name) {
             MessageDigest.getInstance("SHA-1").digest(name.toByteArray()).joinToString("") { "%02x".format(it) }
         }
@@ -243,18 +245,22 @@ internal object ArtistArtworkStore {
         ThumbRuntime.bump()
     }
 
-    private fun videoDir() = File(app.filesDir, "artist_video")
+    /** One video change at a time: saving a new one and moving old ones. */
+    val videoLock = Mutex()
+
+    fun videoDir() = File(app.filesDir, "artist_video")
 
     // One small text file per artist or album: where its video is in the user's folder.
     private fun linkDir() = File(app.filesDir, "artist_video_link")
 
     /** Key of artist -> address of the video in the user's folder. */
-    private var links = emptyMap<String, String>()
+    var links = emptyMap<String, String>()
+        private set
 
     private fun readLinks(): Map<String, String> =
         stamps(linkDir()).keys.associateWith { File(linkDir(), it).readText() }
 
-    private fun saveLink(
+    fun saveLink(
         key: String,
         uri: Uri,
     ) {
@@ -321,11 +327,13 @@ internal object ArtistArtworkStore {
                         retriever.release()
                     } ?: throw IOException("This phone cannot read that video. Try an H.264 one.")
                 // Saved in the user's folder only: no second copy inside the app.
-                val uri =
-                    ArtworkFolder.saveVideo(app, target.folder) { out ->
-                        temp.inputStream().use { it.copyTo(out) }
-                    }
-                saveLink(key, uri)
+                videoLock.withLock {
+                    val uri =
+                        ArtworkFolder.saveVideo(app, target.folder) { out ->
+                            temp.inputStream().use { it.copyTo(out) }
+                        }
+                    saveLink(key, uri)
+                }
                 setPicture(target, frame, bigCover = false)
             } finally {
                 temp.delete()

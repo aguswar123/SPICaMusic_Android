@@ -15,4 +15,11 @@
     <string name="storage_total">Total</string>
     <string name="storage_files">Files</string>
     <string name="storage_show_more">Show more</string>
+    <string name="storage_move_title">Move videos to folder</string>
+    <string name="storage_move_confirm">Each video is checked in your SPICa Artwork folder before its copy in the app is deleted. Keep the folder where it is.</string>
+    <string name="storage_move_yes">Move</string>
+    <string name="storage_move_cancel">Cancel</string>
+    <string name="storage_move_progress">Checking %1$d of %2$d…</string>
+    <string name="storage_move_done">Moved: %1$d · kept in app: %2$d</string>
+    <string name="storage_move_no_folder">Choose your artwork folder first.</string>
 </resources>
