@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import me.spica27.spicamusic.addons.debug.DebugLog
 import me.spica27.spicamusic.addons.thumbnails.AlbumBlurBake
 import me.spica27.spicamusic.addons.thumbnails.AlbumBlurSpec
 import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
@@ -39,6 +40,7 @@ internal fun rememberAlbumsBlurSpec(style: AlbumsStyle): AlbumBlurSpec? {
     val metrics = albumsCardMetrics(style)
     val group = style.thumbGroup
     val px = cfg.choice[group]
+    DebugLog.state("thumbs_" + if (style.artist) "artist" else "album", "active=${cfg.active} size=$px")
     if (!cfg.active || px == null) return null
     val spec =
         AlbumBlurSpec(

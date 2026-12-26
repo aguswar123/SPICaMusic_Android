@@ -53,6 +53,25 @@ import me.spica27.spicamusic.core.preferences.AddonPreferences
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import timber.log.Timber
 
+/** The other parts of a frame's time, to show where a slow frame waits. */
+private val stageMetrics =
+    listOf(
+        "delay" to FrameMetrics.UNKNOWN_DELAY_DURATION,
+        "input" to FrameMetrics.INPUT_HANDLING_DURATION,
+        "anim" to FrameMetrics.ANIMATION_DURATION,
+        "sync" to FrameMetrics.SYNC_DURATION,
+        "command" to FrameMetrics.COMMAND_ISSUE_DURATION,
+        "swap" to FrameMetrics.SWAP_BUFFERS_DURATION,
+    )
+
+private fun stageText(
+    values: LongArray,
+    frames: Int,
+): String =
+    stageMetrics.indices.joinToString(" ") {
+        String.format(Locale.US, "%s=%.1f", stageMetrics[it].first, values[it] / 1_000_000.0 / frames)
+    }
+
 /** Per second numbers of the frames drawn by the window. */
 private class FrameSnapshot(
     val count: Int,
@@ -81,6 +100,20 @@ private class FrameAgg {
     private var gpuSum = 0L
     private var gpuMax = 0L
     private var gpuCount = 0
+    private val stageSums = LongArray(stageMetrics.size)
+
+    /** Sums of [stageMetrics] since the last call. */
+    fun takeStages(): LongArray =
+        synchronized(lock) {
+            val out = stageSums.copyOf()
+            stageSums.fill(0L)
+            out
+        }
+
+    fun addStages(values: LongArray) =
+        synchronized(lock) {
+            for (i in values.indices) stageSums[i] += values[i]
+        }
 
     var allFrames = 0
         private set
@@ -95,6 +128,7 @@ private class FrameAgg {
             count = 0; slow = 0; totalSum = 0; totalMax = 0; layoutSum = 0; layoutMax = 0
             drawSum = 0; drawMax = 0; gpuSum = 0; gpuMax = 0; gpuCount = 0
             allFrames = 0; allSlow = 0; allWorst = 0; jankLines = 0
+            stageSums.fill(0L)
             Unit
         }
 
@@ -307,12 +341,14 @@ object DebugRecorder {
         val gpu = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) metrics.getMetric(FrameMetrics.GPU_DURATION) else -1L
         val budget = budgetNs
         agg.add(total, layout, draw, gpu, budget)
+        val stages = LongArray(stageMetrics.size) { metrics.getMetric(stageMetrics[it].second) }
+        agg.addStages(stages)
         if (total > budget * 2 && agg.jankLines < 300) {
             agg.jankLines++
             DebugLog.event(
                 "jank",
                 "frame ${ms(total)}ms (budget ${ms(budget)}) layout=${ms(layout)} draw=${ms(draw)}" +
-                    (if (gpu >= 0) " gpu=${ms(gpu)}" else "") + " dropped=$dropped",
+                    (if (gpu >= 0) " gpu=${ms(gpu)}" else "") + " " + stageText(stages, 1) + " dropped=$dropped",
             )
         }
     }
@@ -409,6 +445,7 @@ object DebugRecorder {
                 val javaMb = (rt.totalMemory() - rt.freeMemory()) / 1_048_576L
                 val nativeMb = Debug.getNativeHeapAllocatedSize() / 1_048_576L
                 val f = agg.take()
+                val stages = agg.takeStages()
                 val line = StringBuilder()
                 line.append("cpu=").append(cpuPct).append('%')
                 if (power != null) line.append(" thermal=").append(power.currentThermalStatus)
@@ -422,9 +459,12 @@ object DebugRecorder {
                     if (f.gpuCount > 0) {
                         line.append(" gpu avg=").append(ms(f.gpuSum / f.gpuCount)).append(" max=").append(ms(f.gpuMax))
                     }
+                    line.append(" | stages avg ").append(stageText(stages, f.count))
                 } else {
                     line.append(" | frames=0")
                 }
+                val cards = DebugCards.summary()
+                if (cards.isNotEmpty()) line.append(" | cards ").append(cards)
                 if (gpu.isNotEmpty()) {
                     val values =
                         gpu.joinToString(" ") {

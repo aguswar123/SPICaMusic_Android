@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
+import me.spica27.spicamusic.addons.debug.DebugCardProbe
 import me.spica27.spicamusic.artwork.MusicArtwork
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.clickHighlight
@@ -40,6 +41,9 @@ internal fun AlbumsBlurCard(
     val saved = bake.image
     // Read before the Box, so the placeholder of a loading card has the right height.
     val panelShare = albumsCardMetrics(style).panel
+    // Debug recorder hook: saved picture, still loading, or live blur.
+    val blurMode = if (saved != null) "saved" else if (bake.loading) "loading" else "live"
+    DebugCardProbe((if (style.artist) "artist_" else "album_") + blurMode)
     Box(
         modifier = sized.cardClip(shape, corner).clickHighlight(onClick = onClick),
     ) {
