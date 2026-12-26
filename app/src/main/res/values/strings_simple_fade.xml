@@ -1,7 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-  <string name="simple_fade_title">Simple fade</string>
-  <string name="simple_fade_desc">Very light fade instead of slide and zoom. Needs Open/close animation on.</string>
-  <string name="simple_fade_open">Open time</string>
-  <string name="simple_fade_close">Close time</string>
+  <string name="simple_fade_title">Fade and blur</string>
+  <string name="simple_fade_desc">Pages fade into each other instead of slide and zoom. Needs Open/close animation on.</string>
+  <string name="simple_fade_blur_on">Blur while fading</string>
+  <string name="simple_fade_blur_on_desc">Heavier. Off = fade only (blur needs Android 12+)</string>
+  <string name="simple_fade_blur">Blur strength</string>
+  <string name="simple_fade_time">Time</string>
+  <string name="simple_fade_zoom">Zoom (0 = still)</string>
 </resources>

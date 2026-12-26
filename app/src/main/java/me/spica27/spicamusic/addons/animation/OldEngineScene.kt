@@ -53,9 +53,19 @@ fun OldEngineScreen() {
                     },
                 )
                 AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.simple_fade_blur_on),
+                    subtitle = stringResource(R.string.simple_fade_blur_on_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { save(SimpleFadeBlurOnKey, flag(!config.fadeBlurOn)) },
+                    trailingContent = {
+                        Switch(checked = config.fadeBlurOn, onCheckedChange = { save(SimpleFadeBlurOnKey, flag(it)) })
+                    },
+                )
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                    OldSlider(R.string.simple_fade_open, config.fadeOpen, 80f..400f, " ms") { save(SimpleFadeOpenKey, it) }
-                    OldSlider(R.string.simple_fade_close, config.fadeClose, 60f..400f, " ms") { save(SimpleFadeCloseKey, it) }
+                    OldSlider(R.string.simple_fade_blur, config.fadeBlur, 1f..40f, "") { save(SimpleFadeBlurKey, it) }
+                    OldSlider(R.string.simple_fade_time, config.fadeTime, 120f..700f, " ms") { save(SimpleFadeTimeKey, it) }
+                    OldSlider(R.string.simple_fade_zoom, config.fadeZoom, 0f..8f, " %") { save(SimpleFadeZoomKey, it) }
                 }
             }
         }
@@ -109,8 +119,10 @@ fun OldEngineScreen() {
                         save(OldEngineShiftKey, d.shift)
                         save(OldEngineBlurOnKey, flag(d.blurOn))
                         save(OldEngineBlurKey, d.blur)
-                        save(SimpleFadeOpenKey, d.fadeOpen)
-                        save(SimpleFadeCloseKey, d.fadeClose)
+                        save(SimpleFadeTimeKey, d.fadeTime)
+                        save(SimpleFadeZoomKey, d.fadeZoom)
+                        save(SimpleFadeBlurOnKey, flag(d.fadeBlurOn))
+                        save(SimpleFadeBlurKey, d.fadeBlur)
                     },
                 )
             }

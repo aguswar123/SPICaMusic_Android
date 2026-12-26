@@ -5,8 +5,8 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -47,8 +47,13 @@ import kotlin.math.pow
 
 internal val OldEngineOnKey = stringPreferencesKey("old_engine_on")
 internal val SimpleFadeOnKey = stringPreferencesKey("old_engine_fade_on")
-internal val SimpleFadeOpenKey = stringPreferencesKey("old_engine_fade_open")
-internal val SimpleFadeCloseKey = stringPreferencesKey("old_engine_fade_close")
+internal val SimpleFadeTimeKey = stringPreferencesKey("old_engine_fade_time")
+internal val SimpleFadeZoomKey = stringPreferencesKey("old_engine_fade_zoom")
+internal val SimpleFadeBlurOnKey = stringPreferencesKey("old_engine_fade_blur_on")
+internal val SimpleFadeBlurKey = stringPreferencesKey("old_engine_fade_blur")
+
+/** The curve of the tabs animation. */
+private val FadeEase = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
 internal val OldEngineStiffnessKey = stringPreferencesKey("old_engine_stiffness")
 internal val OldEngineDampingKey = stringPreferencesKey("old_engine_damping")
 internal val OldEngineStartKey = stringPreferencesKey("old_engine_start")
@@ -72,10 +77,12 @@ internal data class OldEngineConfig(
     val shift: Float = 6f,
     val blurOn: Boolean = true,
     val blur: Float = 24f,
-    // Simple fade: both pages only change transparency; the values above are then not used.
+    // Fade and blur, like the tabs animation; the values above are then not used.
     val fade: Boolean = true,
-    val fadeOpen: Float = 180f,
-    val fadeClose: Float = 140f,
+    val fadeTime: Float = 400f,
+    val fadeZoom: Float = 3f,
+    val fadeBlurOn: Boolean = false,
+    val fadeBlur: Float = 16f,
 )
 
 @Composable
@@ -93,8 +100,10 @@ internal fun rememberOldEngineConfig(): OldEngineConfig {
         blurOn = rememberTabsValue(OldEngineBlurOnKey, 1f) > 0.5f,
         blur = rememberTabsValue(OldEngineBlurKey, d.blur),
         fade = rememberTabsValue(SimpleFadeOnKey, 1f) > 0.5f,
-        fadeOpen = rememberTabsValue(SimpleFadeOpenKey, d.fadeOpen),
-        fadeClose = rememberTabsValue(SimpleFadeCloseKey, d.fadeClose),
+        fadeTime = rememberTabsValue(SimpleFadeTimeKey, d.fadeTime),
+        fadeZoom = rememberTabsValue(SimpleFadeZoomKey, d.fadeZoom),
+        fadeBlurOn = rememberTabsValue(SimpleFadeBlurOnKey, 0f) > 0.5f,
+        fadeBlur = rememberTabsValue(SimpleFadeBlurKey, d.fadeBlur),
     )
 }
 
@@ -109,7 +118,6 @@ internal class OldEngine {
     /** The page that is opening or closing, or null when this engine is not used. */
     private var front by mutableStateOf<Route?>(null)
     private var top: Route? = null
-    private var closing = false
     private var previousTop: Route? = null
 
     // The home page is kept outside NavDisplay, which would throw it away while another page
@@ -130,20 +138,11 @@ internal class OldEngine {
         }
     }
 
-    fun forward(): ContentTransform? {
-        closing = false
-        return start(top)
-    }
+    fun forward(): ContentTransform? = start(top)
 
-    fun back(): ContentTransform? {
-        closing = true
-        return start(previousTop)
-    }
+    fun back(): ContentTransform? = start(previousTop)
 
-    fun predictiveBack(): ContentTransform? {
-        closing = true
-        return start(top)
-    }
+    fun predictiveBack(): ContentTransform? = start(top)
 
     private fun start(route: Route?): ContentTransform? {
         front = route.takeIf { active }
@@ -179,10 +178,8 @@ internal class OldEngine {
                     if (front == null) {
                         snap()
                     } else if (config.fade) {
-                        tween(
-                            durationMillis = (if (closing) config.fadeClose else config.fadeOpen).toInt(),
-                            easing = if (closing) FastOutLinearInEasing else LinearOutSlowInEasing,
-                        )
+                        // Linear here: the curve is applied where the page is drawn.
+                        tween(durationMillis = config.fadeTime.toInt(), easing = LinearEasing)
                     } else {
                         spring(
                             dampingRatio = config.damping / 100f,
@@ -203,11 +200,23 @@ internal class OldEngine {
                     Modifier.drawBehind {
                         if (transition.currentState != transition.targetState) drawRect(backdrop)
                     }
-                // One transparency value per page, applied to its saved GPU picture.
+                // Both pages together: the old one fades and grows, the new one fades in.
                 config.fade ->
                     Modifier.graphicsLayer {
-                        alpha = presence.value.coerceIn(0f, 1f)
-                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                        val p = presence.value.coerceIn(0f, 1f)
+                        val leaving = transition.targetState != EnterExitState.Visible
+                        // How far this page is from its resting look: 0 = sharp and solid.
+                        val amount = if (leaving) FadeEase.transform(1f - p) else 1f - FadeEase.transform(p)
+                        alpha = 1f - amount
+                        val scale = 1f + amount * config.fadeZoom / 100f * (if (leaving) 1f else -1f)
+                        scaleX = scale
+                        scaleY = scale
+                        val radius = amount * config.fadeBlur.dp.toPx() * 1.73f
+                        if (config.fadeBlurOn && radius > 0.5f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                        } else {
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        }
                     }
                 moving == route ->
                     Modifier
