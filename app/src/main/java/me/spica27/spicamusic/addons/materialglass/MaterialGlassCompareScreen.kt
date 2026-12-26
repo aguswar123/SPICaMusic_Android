@@ -32,16 +32,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
 import com.kyant.shapes.Capsule
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
-import me.spica27.spicamusic.addons.liquidglass.utils.GlassLook
-import me.spica27.spicamusic.addons.liquidglass.utils.grain
-import me.spica27.spicamusic.addons.mainscreen.GlassCard
-import me.spica27.spicamusic.addons.mainscreen.GlassOpt
-import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
-import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 
 private val PillWidth = 220.dp
@@ -54,23 +47,12 @@ fun MaterialGlassCompareScreen() {
     val backStack = LocalBackStack.current
     val backdrop = rememberLayerBackdrop()
     val surface = MaterialTheme.colorScheme.surface
-    val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
-    val style = rememberGlassHighlightStyle()
-    val look = GlassLook(values, style)
-    // For the port: the library's lens and grain are off, both are applied after its effects.
-    val portLook = GlassLook(
-        values + (GlassOpt.RefractionHeight to 0f) + (GlassOpt.Grain to 0f),
-        style,
-    )
-    fun value(opt: GlassOpt) = values[opt] ?: opt.default
-    val tint = surface.copy(alpha = surface.alpha * look.surfaceAlpha)
 
     val shapes = with(LocalDensity.current) {
         val margin = Margin.toPx()
         val rect = Rect(margin, margin, margin + PillWidth.toPx(), margin + PillHeight.toPx())
         listOf(GlassShape(rect, PillHeight.toPx() / 2f))
     }
-    val outline = MergedShape(shapes)
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -122,29 +104,10 @@ fun MaterialGlassCompareScreen() {
                 Box(
                     Modifier
                         .size(PillWidth + Margin * 2, PillHeight + Margin * 2)
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { outline },
-                            effects = {
-                                portLook.applyEffects(this)
-                                // The effects work in pixels scaled by the render quality.
-                                mergedLens(
-                                    shapes = shapes.map { it.scaled(renderScale) },
-                                    refractionHeight = value(GlassOpt.RefractionHeight).dp.toPx(),
-                                    refractionAmount = value(GlassOpt.RefractionAmount).dp.toPx(),
-                                    depthEffect = value(GlassOpt.DepthEffect) >= 0.5f,
-                                    chromaticAberration = value(GlassOpt.Chromatic) >= 0.5f,
-                                )
-                                grain(value(GlassOpt.Grain) / 100f)
-                            },
-                            highlight = {
-                                look.highlight()?.let { it.copy(style = MergedHighlightStyle(it.style, shapes)) }
-                            },
-                            shadow = { look.shadow() },
-                            innerShadow = { look.innerShadow() },
-                            onDrawSurface = { drawRect(tint) },
-                        ),
+                        .mergedGlass(backdrop) { shapes },
                 )
+                Label(R.string.material_glass_demo)
+                MergeDemo(backdrop)
             }
         }
     }

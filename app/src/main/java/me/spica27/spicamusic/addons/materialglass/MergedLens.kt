@@ -5,13 +5,14 @@ import com.kyant.backdrop.effects.runtimeShaderEffect
 
 // Lens math ported from the Backdrop library's RoundedRectRefraction shaders
 // (Copyright 2025 Kyant, Apache License 2.0). Changed to work on several shapes: each
-// pixel bends according to the shape it is closest to.
+// pixel bends according to the shapes it is closest to, blended while they merge.
 private const val MergedLensShader = """
 uniform shader content;
 uniform float2 offset;
 uniform int count;
 uniform float4 rects[8];
 uniform float radii[8];
+uniform float merges[8];
 uniform float refractionHeight;
 uniform float refractionAmount;
 uniform float depthEffect;
@@ -24,10 +25,14 @@ float sdRoundedRect(float2 coord, float2 halfSize, float radius) {
     return outside + inside;
 }
 
+float2 safeNormalize(float2 v) {
+    return v / max(length(v), 0.0001);
+}
+
 float2 gradSdRoundedRect(float2 coord, float2 halfSize, float radius) {
     float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
     if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
-        return sign(coord) * normalize(max(cornerCoord, 0.0));
+        return sign(coord) * safeNormalize(max(cornerCoord, 0.0));
     } else {
         float gradX = step(cornerCoord.y, cornerCoord.x);
         return sign(coord) * float2(gradX, 1.0 - gradX);
@@ -41,20 +46,22 @@ float circleMap(float x) {
 half4 main(float2 coord) {
     float2 p = coord + offset;
     float sd = 100000.0;
-    float2 centeredCoord = float2(0.0);
-    float2 halfSize = float2(1.0);
-    float radius = 0.0;
+    float surfaceMerge = 0.0;
+    float2 direction = float2(0.0);
+    float corner = 0.0;
     for (int i = 0; i < 8; i++) {
         if (i < count) {
-            float2 h = (rects[i].zw - rects[i].xy) * 0.5;
-            float2 c = p - (rects[i].xy + h);
-            float s = sdRoundedRect(c, h, radii[i]);
-            if (s < sd) {
-                sd = s;
-                centeredCoord = c;
-                halfSize = h;
-                radius = radii[i];
-            }
+            float2 ext = (rects[i].zw - rects[i].xy) * 0.5;
+            float2 c = p - (rects[i].xy + ext);
+            float di = sdRoundedRect(c, ext, radii[i]);
+            float k = max(merges[i], surfaceMerge);
+            float h = k <= 0.0 ? (sd < di ? 1.0 : 0.0) : clamp(0.5 + 0.5 * (di - sd) / k, 0.0, 1.0);
+            float gradRadius = min(radii[i] * 1.5, min(ext.x, ext.y));
+            float2 g = gradSdRoundedRect(c, ext, gradRadius) + depthEffect * safeNormalize(c);
+            direction = mix(g, direction, h);
+            corner = mix((c.x * c.y) / (ext.x * ext.y), corner, h);
+            sd = mix(di, sd, h) - k * h * (1.0 - h);
+            surfaceMerge = mix(merges[i], surfaceMerge, h);
         }
     }
     if (-sd >= refractionHeight) {
@@ -63,14 +70,13 @@ half4 main(float2 coord) {
     sd = min(sd, 0.0);
 
     float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
-    float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
-    float2 grad = normalize(gradSdRoundedRect(centeredCoord, halfSize, gradRadius) + depthEffect * normalize(centeredCoord));
+    float2 grad = safeNormalize(direction);
 
     float2 refractedCoord = coord + d * grad;
     if (chromaticAberration <= 0.0) {
         return content.eval(refractedCoord);
     }
-    float dispersionIntensity = chromaticAberration * ((centeredCoord.x * centeredCoord.y) / (halfSize.x * halfSize.y));
+    float dispersionIntensity = chromaticAberration * corner;
     float2 dispersedCoord = d * grad * dispersionIntensity;
 
     half4 color = half4(0.0);
@@ -127,6 +133,7 @@ internal fun BackdropEffectScope.mergedLens(
         setIntUniform("count", packed.count)
         setFloatUniform("rects", packed.rects)
         setFloatUniform("radii", packed.radii)
+        setFloatUniform("merges", packed.merges)
         setFloatUniform("refractionHeight", refractionHeight)
         setFloatUniform("refractionAmount", -refractionAmount)
         setFloatUniform("depthEffect", if (depthEffect) 1f else 0f)
