@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.colorfulx
 
+import me.spica27.spicamusic.addons.animation.PageMotion
 import androidx.datastore.preferences.core.Preferences
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
@@ -370,6 +371,7 @@ internal fun ColorfulXArtistGradient(modifier: Modifier = Modifier) {
         frameLimit = s.effectiveFrameLimit(context),
         renderScale = s.renderScale,
         repeats = s.repeats,
+        enabled = !PageMotion.moving, // holds still while pages move
     )
 }
 

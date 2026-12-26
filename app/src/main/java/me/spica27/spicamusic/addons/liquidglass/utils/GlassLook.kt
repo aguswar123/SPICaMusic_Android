@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.liquidglass.utils
 
+import me.spica27.spicamusic.addons.animation.PageMotion
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -46,17 +47,20 @@ internal class GlassLook(
             // Must come first: it scales the blur, lens and corner sizes that follow.
             renderScale = pct(GlassOpt.RenderQuality)
             smoothDownscale = on(GlassOpt.SmoothDownscale)
-            if (on(GlassOpt.Vibrancy)) vibrancy()
+            val still = !PageMotion.moving // simpler glass while pages move
+            if (still && on(GlassOpt.Vibrancy)) vibrancy()
             colorControls(pct(GlassOpt.Brightness), pct(GlassOpt.Contrast), pct(GlassOpt.Saturation))
             val backdropAlpha = pct(GlassOpt.BackdropOpacity)
             if (backdropAlpha < 1f) opacity(backdropAlpha)
             blur(f(GlassOpt.BlurRadius).dp.toPx())
-            lens(
-                f(GlassOpt.RefractionHeight).dp.toPx(),
-                f(GlassOpt.RefractionAmount).dp.toPx(),
-                on(GlassOpt.DepthEffect),
-                on(GlassOpt.Chromatic),
-            )
+            if (still) {
+                lens(
+                    f(GlassOpt.RefractionHeight).dp.toPx(),
+                    f(GlassOpt.RefractionAmount).dp.toPx(),
+                    on(GlassOpt.DepthEffect),
+                    on(GlassOpt.Chromatic),
+                )
+            }
             // Last, so the noise is not blurred or bent by the effects before it.
             grain(pct(GlassOpt.Grain))
         }

@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.animation
 
+import androidx.compose.runtime.DisposableEffect
 import android.os.Build
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
@@ -149,6 +150,14 @@ internal class OldEngine {
             remember(transition, presence) {
                 derivedStateOf { transition.currentState == EnterExitState.PreEnter && presence.value < 0.995f }
             }
+
+        // Counted for PageMotion while this page is opening or closing with this engine.
+        if (front != null && transition.currentState != transition.targetState) {
+            DisposableEffect(transition) {
+                PageMotion.running++
+                onDispose { PageMotion.running-- }
+            }
+        }
 
         val moving = front
         // Only drawn while moving, so a resting page looks as it always did.
