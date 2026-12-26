@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui
 
+import me.spica27.spicamusic.addons.animation.rememberPageAnimation
 import me.spica27.spicamusic.addons.animation.rememberOldEngine
 import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
 import me.spica27.spicamusic.addons.animation.LocalEntranceOff
@@ -46,7 +47,6 @@ import me.spica27.spicamusic.ui.navigation.rememberAppNavigator
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.player.PlayerViewModel
 import me.spica27.spicamusic.ui.theme.SPICaMusicTheme
-import me.spica27.spicamusic.utils.Nav3Transitions
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
 
@@ -99,6 +99,7 @@ fun AppScaffold() {
     // Add-on hook: the old open/close page animation.
     val (oldEngine, oldEngineActive, oldEngineConfig) = rememberOldEngine()
     val pageProvider = remember(oldEngine, entryProvider) { oldEngine.wrap(entryProvider) }
+    val pageAnimation = rememberPageAnimation() // add-on hook: user settings
     val dialogHazeState = rememberHazeState()
 
     val windowLayout = rememberWindowLayout()
@@ -137,13 +138,13 @@ fun AppScaffold() {
                         sceneStrategies = sceneStrategies,
                         entryProvider = pageProvider,
                         transitionSpec = {
-                            oldEngine.forward() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
+                            oldEngine.forward() ?: if (animationsOff) instantTransform() else pageAnimation.open()
                         },
                         popTransitionSpec = {
-                            oldEngine.back() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                            oldEngine.back() ?: if (animationsOff) instantTransform() else pageAnimation.close()
                         },
                         predictivePopTransitionSpec = {
-                            oldEngine.predictiveBack() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                            oldEngine.predictiveBack() ?: if (animationsOff) instantTransform() else pageAnimation.close()
                         },
                         sharedTransitionScope = this@SharedTransitionLayout,
                     )

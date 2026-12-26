@@ -161,6 +161,9 @@ data object RowsAnimationRoute : ScreenRoute
 data object OldEngineRoute : ScreenRoute
 
 @Serializable
+data object PageAnimationRoute : ScreenRoute
+
+@Serializable
 data object LiquidGlassV2Route : ScreenRoute
 
 @Serializable

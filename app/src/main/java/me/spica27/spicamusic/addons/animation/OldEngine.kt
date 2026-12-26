@@ -146,7 +146,10 @@ internal class OldEngine {
         val backdrop = MaterialTheme.colorScheme.background
         val effect =
             when (moving) {
-                null -> Modifier
+                null ->
+                    Modifier.drawBehind {
+                        if (transition.currentState != transition.targetState) drawRect(backdrop)
+                    }
                 route ->
                     Modifier
                         .graphicsLayer {

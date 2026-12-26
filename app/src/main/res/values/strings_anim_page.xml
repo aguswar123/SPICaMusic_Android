@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="page_anim_title">Default page animation</string>
+    <string name="page_anim_desc">Used when Open/close animation is off</string>
+    <string name="page_anim_opening">Opening</string>
+    <string name="page_anim_closing">Closing</string>
+    <string name="page_anim_time">Slide time</string>
+    <string name="page_anim_offset">Front page slide distance</string>
+    <string name="page_anim_shift">Back page shift</string>
+    <string name="page_anim_size">Back page size</string>
+    <string name="page_anim_fade_time">Fade time</string>
+    <string name="page_anim_easing">Motion curve</string>
+    <string name="page_anim_easing_smooth">Smooth</string>
+    <string name="page_anim_easing_out">Ease out</string>
+    <string name="page_anim_easing_linear">Linear</string>
+    <string name="page_anim_easing_soft">Soft landing</string>
+    <string name="page_anim_fade_front">Fade front page</string>
+    <string name="page_anim_fade_behind">Fade back page</string>
+    <string name="page_anim_reset">Reset to original</string>
+</resources>

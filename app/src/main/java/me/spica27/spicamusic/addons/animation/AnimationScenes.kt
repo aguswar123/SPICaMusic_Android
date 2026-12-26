@@ -30,6 +30,7 @@ import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.AnimationRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.OldEngineRoute
+import me.spica27.spicamusic.ui.navigation.PageAnimationRoute
 import me.spica27.spicamusic.ui.navigation.RowsAnimationRoute
 import me.spica27.spicamusic.ui.navigation.TabsAnimationRoute
 import org.koin.compose.koinInject
@@ -112,6 +113,13 @@ fun AnimationScreen() {
                     icon = Icons.Default.Settings,
                     onClick = { backStack.add(OldEngineRoute) },
                     trailingContent = { Switch(checked = oldEngine.on, onCheckedChange = ::setOldEngine) },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.page_anim_title),
+                    subtitle = stringResource(R.string.page_anim_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { backStack.add(PageAnimationRoute) },
                 )
             }
         }
