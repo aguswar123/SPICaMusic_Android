@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.artwork
 
+import android.net.Uri
 import me.spica27.spicamusic.addons.colorfulx.isColorfulXArtist
 import android.os.Build
 import androidx.compose.foundation.background
@@ -27,13 +28,12 @@ import me.spica27.spicamusic.addons.albumpage.AlbumCoverBlur
 import me.spica27.spicamusic.addons.albumpage.COVER_RATIO
 import me.spica27.spicamusic.addons.mainscreen.HazeBand
 import me.spica27.spicamusic.addons.mainscreen.HazeValues
-import java.io.File
 
-/** The artist's video file, null = show the still picture. */
+/** The artist's video, null = show the still picture. */
 @Composable
-internal fun rememberArtistVideo(target: ArtworkTarget): File? {
+internal fun rememberArtistVideo(target: ArtworkTarget): Uri? {
     val stamp = ArtistArtworkStore.videoStamp(target)
-    return remember(target, stamp) { stamp?.let { ArtistArtworkStore.videoFile(target) } }
+    return remember(target, stamp) { stamp?.let { ArtistArtworkStore.videoUri(target) } }
 }
 
 /**
@@ -42,7 +42,7 @@ internal fun rememberArtistVideo(target: ArtworkTarget): File? {
  */
 @Composable
 internal fun ArtistVideoCover(
-    video: File,
+    video: Uri,
     scrolled: () -> Float,
     width: Int,
     parallax: Float,
@@ -59,7 +59,7 @@ internal fun ArtistVideoCover(
     Box(Modifier.fillMaxSize()) {
         poster()
         LoopingVideo(
-            uri = android.net.Uri.fromFile(video).toString(),
+            uri = video.toString(),
             playing = onScreen && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && !ArtworkUi.open,
             modifier = Modifier.matchParentSize(),
         )

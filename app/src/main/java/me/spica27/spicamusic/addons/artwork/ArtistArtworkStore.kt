@@ -127,7 +127,8 @@ internal object ArtistArtworkStore {
         ArtworkFolder.load(app)
         saved = stamps(dir())
         logos = stamps(logoDir())
-        videos = stamps(videoDir())
+        links = readLinks()
+        videos = stamps(videoDir()) + stamps(linkDir())
         scope.launch {
             // Previews left over from earlier runs.
             deleteArtworkPreviews(app)
@@ -244,14 +245,44 @@ internal object ArtistArtworkStore {
 
     private fun videoDir() = File(app.filesDir, "artist_video")
 
+    // One small text file per artist or album: where its video is in the user's folder.
+    private fun linkDir() = File(app.filesDir, "artist_video_link")
+
+    /** Key of artist -> address of the video in the user's folder. */
+    private var links = emptyMap<String, String>()
+
+    private fun readLinks(): Map<String, String> =
+        stamps(linkDir()).keys.associateWith { File(linkDir(), it).readText() }
+
+    private fun saveLink(
+        key: String,
+        uri: Uri,
+    ) {
+        linkDir().mkdirs()
+        val temp = File(linkDir(), "$key.tmp")
+        temp.writeText(uri.toString())
+        val file = File(linkDir(), key)
+        if (!temp.renameTo(file)) throw IOException("Cannot save")
+        links = links + (key to uri.toString())
+        // Only now is the older app copy not needed any more.
+        File(videoDir(), key).delete()
+        videos = videos + (key to file.lastModified())
+    }
+
     /** null = no video. */
     fun videoStamp(target: ArtworkTarget): Long? = if (!active || videos.isEmpty()) null else videos[key(target.identity)]
 
-    fun videoFile(target: ArtworkTarget): File = File(videoDir(), key(target.identity))
+    /** The video in the user's folder, or the app copy of a video saved by an earlier version. */
+    fun videoUri(target: ArtworkTarget): Uri {
+        val key = key(target.identity)
+        return links[key]?.let { Uri.parse(it) } ?: Uri.fromFile(File(videoDir(), key))
+    }
 
     private fun removeVideo(target: ArtworkTarget) {
         val key = key(target.identity)
         File(videoDir(), key).delete()
+        File(linkDir(), key).delete()
+        links = links - key
         videos = videos - key
     }
 
@@ -289,12 +320,12 @@ internal object ArtistArtworkStore {
                     } finally {
                         retriever.release()
                     } ?: throw IOException("This phone cannot read that video. Try an H.264 one.")
-                ArtworkFolder.save(app, target.folder, "animated", "mp4", "video/mp4") { out ->
-                    temp.inputStream().use { it.copyTo(out) }
-                }
-                val file = File(videoDir(), key)
-                if (!temp.renameTo(file)) throw IOException("Cannot save")
-                videos = videos + (key to file.lastModified())
+                // Saved in the user's folder only: no second copy inside the app.
+                val uri =
+                    ArtworkFolder.saveVideo(app, target.folder) { out ->
+                        temp.inputStream().use { it.copyTo(out) }
+                    }
+                saveLink(key, uri)
                 setPicture(target, frame, bigCover = false)
             } finally {
                 temp.delete()

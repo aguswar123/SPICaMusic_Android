@@ -1,6 +1,8 @@
 package me.spica27.spicamusic.addons.storage
 
 import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
 import kotlinx.coroutines.flow.first
 import me.spica27.spicamusic.addons.artistpage.AudioTag
 import me.spica27.spicamusic.addons.artistpage.audioTagOf
@@ -55,9 +57,16 @@ internal suspend fun scanExternal(
                     .map { File(File(context.filesDir, "artist_video"), sha1(it.identity)) }
                     .filter { it.exists() }
             val inApp = appCopies.any { it.length() == video.bytes }
+            val used =
+                matches.any {
+                    val link = File(File(context.filesDir, "artist_video_link"), sha1(it.identity))
+                    link.exists() &&
+                        runCatching { DocumentsContract.getDocumentId(Uri.parse(link.readText())) }.getOrNull() == video.id
+                }
             val status =
                 when {
                     matches.isEmpty() -> "Not matched"
+                    used -> "Playing from folder"
                     inApp -> "Also in app"
                     appCopies.isNotEmpty() -> "In app, size differs"
                     else -> "Folder only"

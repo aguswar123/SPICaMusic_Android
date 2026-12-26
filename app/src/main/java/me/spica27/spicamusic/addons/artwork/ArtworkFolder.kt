@@ -110,6 +110,40 @@ internal object ArtworkFolder {
         return result
     }
 
+    /**
+     * Writes a new video and returns its address. The older one is deleted only after the new
+     * one is completely written. Throws if the folder is gone.
+     */
+    fun saveVideo(
+        context: Context,
+        path: List<String>,
+        write: (OutputStream) -> Unit,
+    ): Uri {
+        val stored = prefs(context)
+        val tree = Uri.parse(stored.getString(KEY_TREE, null) ?: throw IOException("No folder"))
+        val root = Uri.parse(stored.getString(KEY_DIR, null) ?: throw IOException("No folder"))
+        ensureNoMedia(context, tree, root)
+        val dir = path.fold(root) { parent, name -> directory(context, tree, parent, safeName(name)) }
+        val file =
+            DocumentsContract.createDocument(
+                context.contentResolver,
+                dir,
+                "video/mp4",
+                "animated_${System.currentTimeMillis()}.mp4",
+            ) ?: throw IOException("Cannot create file")
+        try {
+            context.contentResolver.openOutputStream(file, "wt")?.use(write) ?: throw IOException("Cannot write file")
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(context.contentResolver, file) }
+            throw e
+        }
+        val id = DocumentsContract.getDocumentId(file)
+        children(context, tree, dir)
+            .filter { it.name.startsWith("animated") && DocumentsContract.getDocumentId(it.uri) != id }
+            .forEach { runCatching { DocumentsContract.deleteDocument(context.contentResolver, it.uri) } }
+        return file
+    }
+
     /** Writes `<path>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
     fun save(
         context: Context,

@@ -201,7 +201,7 @@ private fun StorageSummary(
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val palette =
-        listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary.copy(alpha = 0.52f), colors.tertiary.copy(alpha = 0.52f))
+        listOf(colors.primary, colors.onSurface.copy(alpha = 0.75f), colors.primary.copy(alpha = 0.45f), colors.outline, colors.outlineVariant)
     val total = groups.sumOf { it.bytes }
     val files = groups.flatMap { group -> group.subs.flatMap { it.files } }
     StatsCard {
