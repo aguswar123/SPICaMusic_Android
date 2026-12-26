@@ -30,9 +30,8 @@ import me.spica27.spicamusic.addons.animation.AnimationScreen
 import me.spica27.spicamusic.addons.animation.RowsAnimationScreen
 import me.spica27.spicamusic.addons.animation.TabsAnimationScreen
 import me.spica27.spicamusic.addons.mainscreen.MainScreenUiScreen
-import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.materialglass.MaterialGlassCompareScreen
-import me.spica27.spicamusic.addons.materialglass.MaterialGlassPlaceholderScreen
+import me.spica27.spicamusic.addons.materialglass.MaterialGlassFabScreen
 import me.spica27.spicamusic.addons.materialglass.MaterialGlassScreen
 import me.spica27.spicamusic.addons.ui.AddonsScreen
 import me.spica27.spicamusic.ui.about.AboutScreen
@@ -106,8 +105,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
                 is MaterialGlassRoute -> NavEntry(key) { MaterialGlassScreen() }
                 is MaterialGlassMergeRoute -> NavEntry(key) { MaterialGlassCompareScreen() }
-                is MaterialGlassFabRoute ->
-                    NavEntry(key) { MaterialGlassPlaceholderScreen(R.string.material_glass_fab_title) }
+                is MaterialGlassFabRoute -> NavEntry(key) { MaterialGlassFabScreen() }
                 is MainScreenUiRoute -> NavEntry(key) { MainScreenUiScreen() }
                 is IconsRoute -> NavEntry(key) { IconsScreen() }
                 is LibraryRoute -> NavEntry(key) { LibraryScreen() }

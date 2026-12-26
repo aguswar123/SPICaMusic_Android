@@ -71,20 +71,3 @@ fun MaterialGlassScreen() {
         }
     }
 }
-
-/** Empty page until the glass port lands. */
-@Composable
-fun MaterialGlassPlaceholderScreen(titleRes: Int) {
-    AboutScaffold(title = stringResource(titleRes)) {
-        item(key = "material_glass_placeholder") {
-            AboutSectionCard(title = stringResource(titleRes)) {
-                AboutRow(
-                    title = stringResource(R.string.material_glass_soon),
-                    subtitle = stringResource(R.string.material_glass_soon_desc),
-                    icon = Icons.Default.Extension,
-                    onClick = {},
-                )
-            }
-        }
-    }
-}

@@ -7,10 +7,14 @@
     <string name="material_glass_merge_desc">Shapes that join and split</string>
     <string name="material_glass_fab_title">FAB menu</string>
     <string name="material_glass_fab_desc">A button that opens into items</string>
-    <string name="material_glass_soon">Coming soon</string>
-    <string name="material_glass_soon_desc">This demo arrives in a later update</string>
     <string name="material_glass_full_v2">Liquid Glass V2 (full)</string>
     <string name="material_glass_port">Material Glass port</string>
     <string name="material_glass_needs_13">Needs Android 13 or newer</string>
     <string name="material_glass_demo">Tap to merge and unmerge</string>
+    <string name="material_glass_item_theme">Theme color</string>
+    <string name="material_glass_item_station">New station</string>
+    <string name="material_glass_item_playlist">New playlist</string>
+    <string name="material_glass_item_record">Record</string>
+    <string name="material_glass_item_edit">Edit</string>
+    <string name="material_glass_item_share">Share</string>
 </resources>
