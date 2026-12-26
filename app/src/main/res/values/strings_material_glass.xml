@@ -17,4 +17,14 @@
     <string name="material_glass_item_record">Record</string>
     <string name="material_glass_item_edit">Edit</string>
     <string name="material_glass_item_share">Share</string>
+    <string name="material_glass_set_button_size">Button size</string>
+    <string name="material_glass_set_button_radius">Button corner radius</string>
+    <string name="material_glass_set_text_size">Text size</string>
+    <string name="material_glass_set_icon_size">Icon size</string>
+    <string name="material_glass_set_item_width">Bubble width</string>
+    <string name="material_glass_set_item_height">Bubble height</string>
+    <string name="material_glass_set_item_gap">Space between bubbles</string>
+    <string name="material_glass_set_auto">Auto</string>
+    <string name="material_glass_set_reset">Reset to default</string>
+    <string name="material_glass_settings">Menu settings</string>
 </resources>

@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.addons.materialglass
 
 import android.os.Build
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -25,7 +27,9 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,8 +55,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -60,8 +67,6 @@ import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import kotlin.math.abs
 
-private val Fab = 56.dp
-private val Gap = 4.dp
 private val FabGap = 8.dp
 private val Room = 32.dp
 private val TravelMerge = 60.dp
@@ -77,15 +82,18 @@ private fun expansionSpec(opening: Boolean) = spring(
     visibilityThreshold = 0.0001f,
 )
 
-// Nearest to the button first. Widths are fixed for this demo.
+// Nearest to the button first.
 private val Items = listOf(
-    Triple(R.string.material_glass_item_theme, Icons.Default.Palette, 176.dp),
-    Triple(R.string.material_glass_item_station, Icons.Default.Radio, 176.dp),
-    Triple(R.string.material_glass_item_playlist, Icons.Default.MusicNote, 176.dp),
-    Triple(R.string.material_glass_item_record, Icons.Default.Mic, 136.dp),
-    Triple(R.string.material_glass_item_edit, Icons.Default.Edit, 116.dp),
-    Triple(R.string.material_glass_item_share, Icons.Default.Share, 128.dp),
+    R.string.material_glass_item_theme to Icons.Default.Palette,
+    R.string.material_glass_item_station to Icons.Default.Radio,
+    R.string.material_glass_item_playlist to Icons.Default.MusicNote,
+    R.string.material_glass_item_record to Icons.Default.Mic,
+    R.string.material_glass_item_edit to Icons.Default.Edit,
+    R.string.material_glass_item_share to Icons.Default.Share,
 )
+
+private val SidePadding = 20.dp
+private val IconSpacing = 8.dp
 
 /** MaterialGlass FAB menu over the V2 port. A demo only: the items just close the menu. */
 @Composable
@@ -142,38 +150,59 @@ fun MaterialGlassFabScreen() {
                 }
             }
 
-            val width = 176.dp + Room * 2
-            val height = Fab + FabGap + (Fab + Gap) * Items.size + Room * 2
+            val values = rememberFabValues()
+            fun value(opt: FabOpt) = values[opt] ?: opt.default
+            val buttonSize = value(FabOpt.ButtonSize).dp
+            val buttonRadius = value(FabOpt.ButtonRadius).dp.coerceAtMost(buttonSize / 2)
+            val iconSize = value(FabOpt.IconSize).dp
+            val bubbleHeight = value(FabOpt.ItemHeight).dp
+            val gap = value(FabOpt.ItemGap).dp
+            val labelStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = value(FabOpt.TextSize).sp)
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val widths = Items.map { (label, _) ->
+                val text = stringResource(label)
+                val width = value(FabOpt.ItemWidth)
+                if (width > FabOpt.ItemWidth.min) {
+                    width.dp
+                } else {
+                    val textWidth = with(density) { measurer.measure(text, labelStyle).size.width.toDp() }
+                    // A little spare, so rounding never cuts the last letter.
+                    SidePadding * 2 + iconSize + IconSpacing + textWidth + 2.dp
+                }
+            }
+
+            val width = maxOf(widths.maxOf { it.value }.dp, buttonSize) + Room * 2
+            val height = buttonSize + FabGap + (bubbleHeight + gap) * Items.size + Room * 2
             val right = width - Room
-            val fabTop = height - Room - Fab
-            fun restTop(index: Int) = fabTop - FabGap - Fab - (Fab + Gap) * index
+            val fabTop = height - Room - buttonSize
+            fun restTop(index: Int) = fabTop - FabGap - bubbleHeight - (bubbleHeight + gap) * index
 
             val pressing = rememberFabItemPress(Items.size)
             val haptics = LocalHapticFeedback.current
 
             // Each item's top and height with the presses applied, stacked up from the button.
             fun pressedSlots(): List<Pair<Dp, Dp>> {
-                val (heights, gaps) = pressing.deltas((Fab * (PressScale - 1f)).value)
+                val (heights, gaps) = pressing.deltas((bubbleHeight * (PressScale - 1f)).value)
                 var floor = fabTop - FabGap
                 return List(Items.size) { i ->
-                    val itemHeight = Fab + heights[i].dp
+                    val itemHeight = bubbleHeight + heights[i].dp
                     val top = floor - itemHeight
-                    floor = top - (Gap + gaps[i].dp)
+                    floor = top - (gap + gaps[i].dp)
                     top to itemHeight
                 }
             }
 
-            val density = LocalDensity.current
             val shapes: () -> List<GlassShape> = {
                 with(density) {
                     // Grows when pressed, toward the top and left like the original.
                     val grown = 1f + press.value * (PressScale - 1f)
-                    val side = Fab.toPx() * grown
-                    val corner = Offset(right.toPx(), (fabTop + Fab).toPx())
+                    val side = buttonSize.toPx() * grown
+                    val corner = Offset(right.toPx(), (fabTop + buttonSize).toPx())
                     val fab = Rect(corner - Offset(side, side), Size(side, side))
                     val slots = pressedSlots()
                     buildList {
-                        add(GlassShape(fab, 16.dp.toPx() * grown))
+                        add(GlassShape(fab, buttonRadius.toPx() * grown))
                         items.forEachIndexed { index, item ->
                             // Past 1 on the opening bounce, which flings the item a little higher.
                             val e = item.value.coerceAtLeast(0f)
@@ -182,7 +211,7 @@ fun MaterialGlassFabScreen() {
                             val widen = ((e - 0.6f) / 0.4f).coerceIn(0f, 1f)
                             val scale = 1f - shrink
                             val held = pressing.press[index].value.coerceAtLeast(0f)
-                            val w = (Fab.toPx() + (Items[index].third - Fab).toPx() * widen) *
+                            val w = (bubbleHeight.toPx() + (widths[index] - bubbleHeight).toPx() * widen) *
                                 (1f + held * (PressScale - 1f))
                             val (top, itemHeight) = slots[index]
                             val h = itemHeight.toPx()
@@ -212,11 +241,12 @@ fun MaterialGlassFabScreen() {
                     .size(width, height)
                     .mergedGlass(backdrop, shapes),
             ) {
-                Items.forEachIndexed { index, (label, icon, itemWidth) ->
+                Items.forEachIndexed { index, (label, icon) ->
+                    val itemWidth = widths[index]
                     Row(
                         modifier = Modifier
                             .offset(right - itemWidth, restTop(index))
-                            .size(itemWidth, Fab)
+                            .size(itemWidth, bubbleHeight)
                             .graphicsLayer {
                                 val e = items[index].value.coerceAtLeast(0f)
                                 val (top, itemHeight) = pressedSlots()[index]
@@ -224,7 +254,7 @@ fun MaterialGlassFabScreen() {
                                 val held = pressing.press[index].value.coerceAtLeast(0f)
                                 translationX = -itemWidth.toPx() * held * (PressScale - 1f) / 2f
                                 translationY = (fabTop - restTop(index)).toPx() * (1f - e) +
-                                    ((top - restTop(index)) + (itemHeight - Fab) / 2).toPx() * e
+                                    ((top - restTop(index)) + (itemHeight - bubbleHeight) / 2).toPx() * e
                                 alpha = ((e - 0.8f) / 0.2f).coerceIn(0f, 1f)
                             }
                             .semantics {
@@ -237,12 +267,12 @@ fun MaterialGlassFabScreen() {
                                 }
                             }
                             // Press, or slide across the items and lift on the one you want.
-                            .pointerInput(open) {
+                            .pointerInput(open, widths, bubbleHeight, gap, buttonSize) {
                                 if (!open) return@pointerInput
                                 fun hits(item: Int, at: Offset): Boolean {
                                     val top = restTop(item).toPx()
-                                    return at.x >= (right - Items[item].third).toPx() && at.x <= right.toPx() &&
-                                        at.y >= top - Gap.toPx() && at.y <= top + Fab.toPx() + Gap.toPx()
+                                    return at.x >= (right - widths[item]).toPx() && at.x <= right.toPx() &&
+                                        at.y >= top - gap.toPx() && at.y <= top + bubbleHeight.toPx() + gap.toPx()
                                 }
                                 awaitEachGesture {
                                     val down = awaitFirstDown()
@@ -278,19 +308,28 @@ fun MaterialGlassFabScreen() {
                                         pressing.active = -1
                                     }
                                 }
-                            },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            }
+                            // Keeps a narrow bubble's text off its round ends.
+                            .padding(horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(IconSpacing, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(icon, contentDescription = null, tint = tint)
-                        Text(stringResource(label), color = tint, maxLines = 1)
+                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+                        Text(
+                            stringResource(label),
+                            color = tint,
+                            style = labelStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
                     }
                 }
                 Box(
                     Modifier
-                        .offset(right - Fab, fabTop)
-                        .size(Fab)
-                        .clip(RoundedCornerShape(16.dp))
+                        .offset(right - buttonSize, fabTop)
+                        .size(buttonSize)
+                        .clip(RoundedCornerShape(buttonRadius))
                         .clickable(interactionSource = interaction, indication = null) { open = !open },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -298,17 +337,35 @@ fun MaterialGlassFabScreen() {
                         Icons.Default.Add,
                         contentDescription = stringResource(R.string.material_glass_fab_title),
                         tint = tint,
-                        modifier = Modifier.graphicsLayer {
+                        modifier = Modifier.size(iconSize).graphicsLayer {
                             // The bounce in turn makes the plus wiggle past the cross and settle.
                             rotationZ = 45f * turn.value
                             val grown = 1f + press.value * (PressScale - 1f)
                             scaleX = grown
                             scaleY = grown
-                            translationX = -Fab.toPx() * (grown - 1f) / 2f
+                            translationX = -buttonSize.toPx() * (grown - 1f) / 2f
                             translationY = translationX
                         },
                     )
                 }
+            }
+
+            var showSettings by rememberSaveable { mutableStateOf(false) }
+            IconButton(
+                onClick = { showSettings = !showSettings },
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(8.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape),
+            ) {
+                Icon(Icons.Default.Tune, contentDescription = stringResource(R.string.material_glass_settings))
+            }
+            if (showSettings) {
+                FabSettingsPanel(
+                    values,
+                    Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 64.dp),
+                )
             }
         }
     }
