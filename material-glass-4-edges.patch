@@ -1,0 +1,389 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MaterialGlassCompareScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MaterialGlassCompareScreen.kt
+index 4675672..a4427ac 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MaterialGlassCompareScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MaterialGlassCompareScreen.kt
+@@ -26,8 +26,8 @@ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.RectangleShape
+ import androidx.compose.ui.graphics.TileMode
++import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+ import com.kyant.backdrop.backdrops.layerBackdrop
+@@ -65,6 +65,13 @@ fun MaterialGlassCompareScreen() {
+     fun value(opt: GlassOpt) = values[opt] ?: opt.default
+     val tint = surface.copy(alpha = surface.alpha * look.surfaceAlpha)
+ 
++    val shapes = with(LocalDensity.current) {
++        val margin = Margin.toPx()
++        val rect = Rect(margin, margin, margin + PillWidth.toPx(), margin + PillHeight.toPx())
++        listOf(GlassShape(rect, PillHeight.toPx() / 2f))
++    }
++    val outline = MergedShape(shapes)
++
+     Box(Modifier.fillMaxSize()) {
+         Box(
+             Modifier
+@@ -111,49 +118,31 @@ fun MaterialGlassCompareScreen() {
+                     backdrop = backdrop,
+                     modifier = Modifier.width(PillWidth).height(PillHeight),
+                 ) {}
+-                Label(R.string.material_glass_plain_v2)
+-                Box(
+-                    Modifier
+-                        .size(PillWidth, PillHeight)
+-                        .drawBackdrop(
+-                            backdrop = backdrop,
+-                            shape = { Capsule() },
+-                            effects = { look.applyEffects(this) },
+-                            highlight = null,
+-                            shadow = null,
+-                            onDrawSurface = { drawRect(tint) },
+-                        ),
+-                )
+                 Label(R.string.material_glass_port)
+                 Box(
+                     Modifier
+                         .size(PillWidth + Margin * 2, PillHeight + Margin * 2)
+                         .drawBackdrop(
+                             backdrop = backdrop,
+-                            shape = { RectangleShape },
++                            shape = { outline },
+                             effects = {
+                                 portLook.applyEffects(this)
+-                                // toPx() here already includes the render quality scale.
+-                                val margin = Margin.toPx()
+-                                val rect = Rect(
+-                                    margin,
+-                                    margin,
+-                                    margin + PillWidth.toPx(),
+-                                    margin + PillHeight.toPx(),
+-                                )
+-                                val shapes = listOf(GlassShape(rect, PillHeight.toPx() / 2f))
++                                // The effects work in pixels scaled by the render quality.
+                                 mergedLens(
+-                                    shapes = shapes,
++                                    shapes = shapes.map { it.scaled(renderScale) },
+                                     refractionHeight = value(GlassOpt.RefractionHeight).dp.toPx(),
+                                     refractionAmount = value(GlassOpt.RefractionAmount).dp.toPx(),
+                                     depthEffect = value(GlassOpt.DepthEffect) >= 0.5f,
+                                     chromaticAberration = value(GlassOpt.Chromatic) >= 0.5f,
+                                 )
+                                 grain(value(GlassOpt.Grain) / 100f)
+-                                mergedMask(shapes, tint)
+                             },
+-                            highlight = null,
+-                            shadow = null,
++                            highlight = {
++                                look.highlight()?.let { it.copy(style = MergedHighlightStyle(it.style, shapes)) }
++                            },
++                            shadow = { look.shadow() },
++                            innerShadow = { look.innerShadow() },
++                            onDrawSurface = { drawRect(tint) },
+                         ),
+                 )
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlass.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlass.kt
+index b94e03e..7b879bb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlass.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlass.kt
+@@ -1,45 +1,25 @@
+ package me.spica27.spicamusic.addons.materialglass
+ 
++import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.Rect
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.toArgb
+-import com.kyant.backdrop.BackdropEffectScope
+-import com.kyant.backdrop.effects.runtimeShaderEffect
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Outline
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.PathOperation
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
+ 
+ private const val MaxShapes = 8
+ 
+-// Cuts the finished glass to a set of rounded rects and lays the surface tint on top.
+-// Merging and lens refraction build on this distance field later.
+-private const val MergedMaskShader = """
+-uniform shader content;
+-uniform float2 offset;
+-uniform int count;
+-uniform float4 rects[8];
+-uniform float radii[8];
+-layout(color) uniform half4 tint;
+-
+-float sdRoundedRect(float2 p, float4 r, float radius) {
+-    float2 halfSize = (r.zw - r.xy) * 0.5;
+-    float2 q = abs(p - (r.xy + halfSize)) - (halfSize - float2(radius));
+-    return length(max(q, 0.0)) - radius + min(max(q.x, q.y), 0.0);
+-}
+-
+-half4 main(float2 coord) {
+-    float2 p = coord + offset;
+-    float sd = 100000.0;
+-    for (int i = 0; i < 8; i++) {
+-        if (i < count) sd = min(sd, sdRoundedRect(p, rects[i], radii[i]));
+-    }
+-    float mask = clamp(0.5 - sd, 0.0, 1.0);
+-    half4 c = content.eval(coord);
+-    half3 rgb = c.rgb * (1.0 - tint.a) + tint.rgb * tint.a;
+-    half alpha = c.a * (1.0 - tint.a) + tint.a;
+-    return half4(rgb, alpha) * mask;
++/** One rounded rect of glass, in node pixels. */
++internal data class GlassShape(val rect: Rect, val radius: Float) {
++    fun scaled(scale: Float) = GlassShape(
++        Rect(rect.left * scale, rect.top * scale, rect.right * scale, rect.bottom * scale),
++        radius * scale,
++    )
+ }
+-"""
+-
+-/** One glass shape, in the pixels of the effect scope (already scaled by render quality). */
+-internal class GlassShape(val rect: Rect, val radius: Float)
+ 
+ /** [shapes] laid out as the shader uniforms expect them. */
+ internal class PackedShapes(shapes: List<GlassShape>) {
+@@ -59,15 +39,14 @@ internal class PackedShapes(shapes: List<GlassShape>) {
+     }
+ }
+ 
+-/** Call after the V2 effects. Needs Android 13 (the library skips it on older versions). */
+-internal fun BackdropEffectScope.mergedMask(shapes: List<GlassShape>, tint: Color) {
+-    val packed = PackedShapes(shapes)
+-    val shift = -padding
+-    runtimeShaderEffect("MaterialGlassMask", MergedMaskShader, "content") {
+-        setFloatUniform("offset", shift, shift)
+-        setIntUniform("count", packed.count)
+-        setFloatUniform("rects", packed.rects)
+-        setFloatUniform("radii", packed.radii)
+-        setColorUniform("tint", Color(tint.toArgb()))
++/** The union of [shapes] as one outline. */
++internal data class MergedShape(val shapes: List<GlassShape>) : Shape {
++    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
++        var union = Path()
++        for (shape in shapes) {
++            val path = Path().apply { addRoundRect(RoundRect(shape.rect, CornerRadius(shape.radius))) }
++            union = Path().apply { op(union, path, PathOperation.Union) }
++        }
++        return Outline.Generic(union)
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedHighlight.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedHighlight.kt
+new file mode 100644
+index 0000000..8868bed
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedHighlight.kt
+@@ -0,0 +1,194 @@
++package me.spica27.spicamusic.addons.materialglass
++
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.graphics.Shape
++import com.kyant.backdrop.RuntimeShader
++import com.kyant.backdrop.RuntimeShaderCache
++import com.kyant.backdrop.highlight.HighlightStyle
++import me.spica27.spicamusic.addons.liquidglass.utils.EdgeHighlightStyle
++import kotlin.math.PI
++
++// Highlight math from the Backdrop library (Copyright 2025 Kyant, Apache License 2.0) and the
++// V2 edge shader, changed to work on several shapes. V2 still does the stroke, blur and clip.
++
++private const val ShapesShader = """
++uniform int count;
++uniform float4 rects[8];
++uniform float radii[8];
++
++float sdRR(float2 p, float2 hs, float r) {
++    float2 q = abs(p) - (hs - float2(r));
++    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
++}
++
++void nearest(float2 p, out float2 cc, out float2 hs, out float r) {
++    float best = 100000.0;
++    cc = float2(0.0);
++    hs = float2(1.0);
++    r = 0.0;
++    for (int i = 0; i < 8; i++) {
++        if (i < count) {
++            float2 h = (rects[i].zw - rects[i].xy) * 0.5;
++            float2 c = p - (rects[i].xy + h);
++            float s = sdRR(c, h, radii[i]);
++            if (s < best) {
++                best = s;
++                cc = c;
++                hs = h;
++                r = radii[i];
++            }
++        }
++    }
++}
++"""
++
++private const val LightShader = ShapesShader + """
++uniform float ambient;
++layout(color) uniform half4 color;
++uniform float angle;
++uniform float falloff;
++
++float2 gradSd(float2 coord, float2 halfSize, float radius) {
++    float2 cornerCoord = abs(coord) - (halfSize - float2(radius));
++    if (cornerCoord.x >= 0.0 || cornerCoord.y >= 0.0) {
++        return sign(coord) * normalize(max(cornerCoord, 0.0));
++    }
++    float gradX = step(cornerCoord.y, cornerCoord.x);
++    return sign(coord) * float2(gradX, 1.0 - gradX);
++}
++
++half4 main(float2 coord) {
++    float2 cc;
++    float2 hs;
++    float r;
++    nearest(coord, cc, hs, r);
++    float2 grad = gradSd(cc, hs, min(r * 1.5, min(hs.x, hs.y)));
++    float d = dot(grad, float2(cos(angle), sin(angle)));
++    float intensity = pow(abs(d), falloff);
++    if (ambient > 0.5) {
++        float t = step(0.0, d);
++        return half4(t, t, t, 1.0) * intensity;
++    }
++    return color * intensity;
++}
++"""
++
++private const val MergedEdgeShader = ShapesShader + """
++uniform float angle;
++uniform float curvature;
++uniform float height;
++uniform float strength;
++uniform float shade;
++uniform float shadeOffset;
++uniform float shadeSigma;
++uniform float shadeWidth;
++uniform float bottom;
++uniform float upper;
++
++float strip(float depth, float h, float curv, float aa) {
++    float u = clamp(depth / max(h, 0.000001), 0.0, 1.0);
++    float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curv);
++    return profile * clamp(depth / aa + 0.5, 0.0, 1.0) * clamp((h - depth) / aa + 0.5, 0.0, 1.0);
++}
++
++float angular(float a, float t) {
++    return clamp((a - t) / max(1.0 - t, 0.000001), 0.0, 1.0);
++}
++
++float tailFn(float v) {
++    float x = clamp(v, -2.0, 2.0);
++    float q = x * x;
++    return (((0.00295448 * q - 0.0344543) * q + 0.168213) * q - 0.560546) * x + 0.5;
++}
++
++float biasC(float c, float b) {
++    return c / max(1.0 + b * (1.0 - c), 0.000001);
++}
++
++half4 main(float2 coord) {
++    float2 cc;
++    float2 hs;
++    float r;
++    nearest(coord, cc, hs, r);
++    float depth = -sdRR(cc, hs, r);
++    float reach = max(height * 8.0, shade > 0.0 ? shadeOffset + shadeSigma * 2.03 : 0.0) + 2.0;
++    if (depth < -1.0 || depth > reach) return half4(0.0);
++
++    float e = 0.5;
++    float2 g = float2(
++        sdRR(cc + float2(e, 0.0), hs, r) - sdRR(cc - float2(e, 0.0), hs, r),
++        sdRR(cc + float2(0.0, e), hs, r) - sdRR(cc - float2(0.0, e), hs, r)
++    );
++    float2 n = g / max(length(g), 0.0001);
++    float aa = max(abs(n.x) + abs(n.y), 0.0001);
++    float al = dot(n, float2(sin(angle), -cos(angle)));
++
++    float direct = strip(depth, height, curvature, aa);
++    float diffuse = strip(depth, height * 8.0, 1.0, aa);
++    float spread = cos(1.3962634);
++    float dSpread = cos(1.3962634 * 0.65);
++    float m = direct * angular(al, spread) + direct * angular(-al, spread)
++        + biasC(diffuse * angular(al, dSpread), 11.333333)
++        + biasC(diffuse * angular(-al, dSpread), 11.333333);
++    float w = clamp(m * strength * mix(1.0, bottom, smoothstep(0.0, 1.0, n.y))
++        * mix(1.0, upper, smoothstep(0.0, 1.0, -n.y)), 0.0, 1.0);
++
++    float dsh = sdRR(cc - float2(0.0, shadeOffset), hs, r);
++    float sa = -dsh / shadeSigma * 0.7071068;
++    float sb = (-dsh + shadeWidth) / shadeSigma * 0.7071068;
++    float ring = clamp(tailFn(sa) - tailFn(sb), 0.0, 1.0) * shade;
++
++    float a = w + ring * (1.0 - w);
++    return half4(half3(w), half(a));
++}
++"""
++
++/** A V2 highlight style that follows the edges of [shapes]. */
++internal class MergedHighlightStyle(
++    private val base: HighlightStyle,
++    private val shapes: List<GlassShape>,
++) : HighlightStyle by base {
++
++    override fun DrawScope.createShader(shape: Shape, runtimeShaderCache: RuntimeShaderCache): RuntimeShader? {
++        val packed = PackedShapes(shapes)
++        fun RuntimeShader.setShapes() {
++            setIntUniform("count", packed.count)
++            setFloatUniform("rects", packed.rects)
++            setFloatUniform("radii", packed.radii)
++        }
++        return when (base) {
++            is HighlightStyle.Default -> runtimeShaderCache.obtainRuntimeShader("MaterialGlassLight", LightShader).apply {
++                setShapes()
++                setFloatUniform("ambient", 0f)
++                setColorUniform("color", base.color.copy(alpha = 1f))
++                setFloatUniform("angle", base.angle * (PI / 180f).toFloat())
++                setFloatUniform("falloff", base.falloff)
++            }
++
++            is HighlightStyle.Ambient -> runtimeShaderCache.obtainRuntimeShader("MaterialGlassLight", LightShader).apply {
++                setShapes()
++                setFloatUniform("ambient", 1f)
++                setColorUniform("color", base.color.copy(alpha = 1f))
++                setFloatUniform("angle", 45f * (PI / 180f).toFloat())
++                setFloatUniform("falloff", 1f)
++            }
++
++            is EdgeHighlightStyle -> runtimeShaderCache.obtainRuntimeShader("MaterialGlassEdge", MergedEdgeShader).apply {
++                setShapes()
++                setFloatUniform("angle", base.angle * (PI / 180f).toFloat())
++                setFloatUniform("curvature", 0.75f * base.falloff)
++                setFloatUniform("height", base.heightDp * density)
++                setFloatUniform("strength", base.strength)
++                setFloatUniform("bottom", base.bottom)
++                setFloatUniform("upper", base.upper)
++                setFloatUniform("shade", base.shade * 0.3f)
++                setFloatUniform("shadeOffset", 8f * density)
++                setFloatUniform("shadeSigma", 5f * density)
++                setFloatUniform("shadeWidth", 4f * density)
++            }
++
++            // Plain has no shader.
++            else -> null
++        }
++    }
++}
+diff --git a/app/src/main/res/values/strings_material_glass.xml b/app/src/main/res/values/strings_material_glass.xml
+index a63e7ff..390f9ba 100644
+--- a/app/src/main/res/values/strings_material_glass.xml
++++ b/app/src/main/res/values/strings_material_glass.xml
+@@ -10,7 +10,6 @@
+     <string name="material_glass_soon">Coming soon</string>
+     <string name="material_glass_soon_desc">This demo arrives in a later update</string>
+     <string name="material_glass_full_v2">Liquid Glass V2 (full)</string>
+-    <string name="material_glass_plain_v2">V2 without edges</string>
+     <string name="material_glass_port">Material Glass port</string>
+     <string name="material_glass_needs_13">Needs Android 13 or newer</string>
+ </resources>
