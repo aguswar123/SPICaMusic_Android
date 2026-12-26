@@ -1,0 +1,489 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
+index e290829..fa04f77 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
+@@ -29,6 +29,7 @@ import me.spica27.spicamusic.ui.about.AboutScaffold
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+ import me.spica27.spicamusic.ui.navigation.AnimationRoute
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
++import me.spica27.spicamusic.ui.navigation.OldEngineRoute
+ import me.spica27.spicamusic.ui.navigation.RowsAnimationRoute
+ import me.spica27.spicamusic.ui.navigation.TabsAnimationRoute
+ import org.koin.compose.koinInject
+@@ -72,6 +73,12 @@ fun AnimationScreen() {
+         scope.launch { prefs.setFloat(ScreenAnimKey, if (on) 1f else 0f) }
+     }
+ 
++    val oldEngine = rememberOldEngineConfig()
++
++    fun setOldEngine(on: Boolean) {
++        scope.launch { prefs.setFloat(OldEngineOnKey, if (on) 1f else 0f) }
++    }
++
+     AboutScaffold(title = stringResource(R.string.anim_title)) {
+         item(key = "tabs") {
+             AboutSectionCard(title = stringResource(R.string.anim_title)) {
+@@ -98,6 +105,14 @@ fun AnimationScreen() {
+                     onClick = { backStack.add(RowsAnimationRoute) },
+                     trailingContent = { Switch(checked = rows.on, onCheckedChange = ::setRowsOn) },
+                 )
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.old_engine_title),
++                    subtitle = stringResource(R.string.old_engine_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { backStack.add(OldEngineRoute) },
++                    trailingContent = { Switch(checked = oldEngine.on, onCheckedChange = ::setOldEngine) },
++                )
+             }
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt
+new file mode 100644
+index 0000000..62c94db
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt
+@@ -0,0 +1,189 @@
++package me.spica27.spicamusic.addons.animation
++
++import android.os.Build
++import androidx.compose.animation.ContentTransform
++import androidx.compose.animation.EnterExitState
++import androidx.compose.animation.EnterTransition
++import androidx.compose.animation.ExitTransition
++import androidx.compose.animation.core.animateFloat
++import androidx.compose.animation.core.snap
++import androidx.compose.animation.core.spring
++import androidx.compose.animation.togetherWith
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.shape.RoundedCornerShape
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.graphics.BlurEffect
++import androidx.compose.ui.graphics.TileMode
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.unit.dp
++import androidx.datastore.preferences.core.stringPreferencesKey
++import androidx.navigation3.runtime.NavEntry
++import androidx.navigation3.ui.LocalNavAnimatedContentScope
++import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
++import me.spica27.spicamusic.ui.navigation.Route
++import me.spica27.spicamusic.ui.navigation.ScreenRoute
++import kotlin.math.pow
++
++internal val OldEngineOnKey = stringPreferencesKey("old_engine_on")
++internal val OldEngineStiffnessKey = stringPreferencesKey("old_engine_stiffness")
++internal val OldEngineDampingKey = stringPreferencesKey("old_engine_damping")
++internal val OldEngineStartKey = stringPreferencesKey("old_engine_start")
++internal val OldEngineCornerKey = stringPreferencesKey("old_engine_corner")
++internal val OldEngineShadowKey = stringPreferencesKey("old_engine_shadow")
++internal val OldEngineBehindKey = stringPreferencesKey("old_engine_behind")
++internal val OldEngineShiftKey = stringPreferencesKey("old_engine_shift")
++internal val OldEngineBlurOnKey = stringPreferencesKey("old_engine_blur_on")
++internal val OldEngineBlurKey = stringPreferencesKey("old_engine_blur")
++
++/** Defaults are the values of the old navkit engine. */
++internal data class OldEngineConfig(
++    val on: Boolean = true,
++    val stiffness: Float = 300f,
++    val damping: Float = 100f,
++    val start: Float = 50f,
++    val corner: Float = 28f,
++    val shadow: Float = 20f,
++    // The old code set 74 % here but then overwrote it, so the screen behind never shrank.
++    val behind: Float = 100f,
++    val shift: Float = 6f,
++    val blurOn: Boolean = true,
++    val blur: Float = 24f,
++)
++
++@Composable
++internal fun rememberOldEngineConfig(): OldEngineConfig {
++    val d = OldEngineConfig()
++    return OldEngineConfig(
++        on = rememberTabsValue(OldEngineOnKey, 1f) > 0.5f,
++        stiffness = rememberTabsValue(OldEngineStiffnessKey, d.stiffness),
++        damping = rememberTabsValue(OldEngineDampingKey, d.damping),
++        start = rememberTabsValue(OldEngineStartKey, d.start),
++        corner = rememberTabsValue(OldEngineCornerKey, d.corner),
++        shadow = rememberTabsValue(OldEngineShadowKey, d.shadow),
++        behind = rememberTabsValue(OldEngineBehindKey, d.behind),
++        shift = rememberTabsValue(OldEngineShiftKey, d.shift),
++        blurOn = rememberTabsValue(OldEngineBlurOnKey, 1f) > 0.5f,
++        blur = rememberTabsValue(OldEngineBlurKey, d.blur),
++    )
++}
++
++/**
++ * The old stack transition for every full page, on Navigation3.
++ * NavDisplay only keeps both pages alive; every visual is drawn by [Layer].
++ */
++internal class OldEngine {
++    private var config by mutableStateOf(OldEngineConfig())
++    private var active = false
++
++    /** The page that is opening or closing, or null when this engine is not used. */
++    private var front by mutableStateOf<Route?>(null)
++    private var top: Route? = null
++    private var previousTop: Route? = null
++
++    fun update(active: Boolean, config: OldEngineConfig, newTop: Route?) {
++        this.active = active && config.on
++        this.config = config
++        if (newTop != top) {
++            previousTop = top
++            top = newTop
++        }
++    }
++
++    fun forward(): ContentTransform? = start(top)
++
++    fun back(): ContentTransform? = start(previousTop)
++
++    fun predictiveBack(): ContentTransform? = start(top)
++
++    private fun start(route: Route?): ContentTransform? {
++        front = route.takeIf { active }
++        return if (front == null) null else EnterTransition.None togetherWith ExitTransition.None
++    }
++
++    fun wrap(base: (Route) -> NavEntry<Route>): (Route) -> NavEntry<Route> =
++        { key ->
++            val entry = base(key)
++            if (key is ScreenRoute) {
++                NavEntry<Route>(key = key, contentKey = entry.contentKey, metadata = entry.metadata) {
++                    Layer(key) { entry.Content() }
++                }
++            } else {
++                entry
++            }
++        }
++
++    @Composable
++    private fun Layer(
++        route: Route,
++        content: @Composable () -> Unit,
++    ) {
++        val presence =
++            LocalNavAnimatedContentScope.current.transition.animateFloat(
++                transitionSpec = {
++                    if (front == null) {
++                        snap()
++                    } else {
++                        spring(
++                            dampingRatio = config.damping / 100f,
++                            stiffness = config.stiffness,
++                            visibilityThreshold = 0.0005f,
++                        )
++                    }
++                },
++                label = "oldEngine",
++            ) { if (it == EnterExitState.Visible) 1f else 0f }
++
++        val moving = front
++        // Only drawn while moving, so a resting page looks as it always did.
++        val backdrop = MaterialTheme.colorScheme.background
++        val effect =
++            when (moving) {
++                null -> Modifier
++                route ->
++                    Modifier
++                        .graphicsLayer {
++                            val enter = presence.value
++                            translationX = (1f - enter) * size.width
++                            if (enter > 0f) {
++                                val start = config.start / 100f
++                                val scale = start + (1f - start) * enter
++                                scaleX = scale
++                                scaleY = scale
++                                val radius = (config.corner * (1f - enter.pow(8))).coerceAtLeast(0f)
++                                shape = RoundedCornerShape(radius.dp)
++                                clip = enter < 1f
++                                shadowElevation = (config.shadow * (1f - enter)).coerceAtLeast(0f)
++                            }
++                        }.drawBehind { if (presence.value < 1f) drawRect(backdrop) }
++                else ->
++                    Modifier.graphicsLayer {
++                        val ahead = (1f - presence.value).coerceIn(0f, 1f)
++                        val scale = 1f - (1f - config.behind / 100f) * ahead
++                        scaleX = scale
++                        scaleY = scale
++                        translationX = -ahead * size.width * config.shift / 100f
++                        val sigma = ahead * density * config.blur
++                        if (config.blurOn && sigma > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++                            renderEffect = BlurEffect(sigma, sigma, TileMode.Clamp)
++                        }
++                    }
++            }
++
++        Box(Modifier.fillMaxSize().then(effect), propagateMinConstraints = true) { content() }
++    }
++}
++
++@Composable
++internal fun rememberOldEngine(): Triple<OldEngine, Boolean, OldEngineConfig> {
++    val engine = remember { OldEngine() }
++    val active = rememberMainScreenUiActive() == true
++    return Triple(engine, active, rememberOldEngineConfig())
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngineScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngineScene.kt
+new file mode 100644
+index 0000000..aac2635
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngineScene.kt
+@@ -0,0 +1,116 @@
++package me.spica27.spicamusic.addons.animation
++
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Settings
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.datastore.preferences.core.Preferences
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import org.koin.compose.koinInject
++import kotlin.math.roundToInt
++
++/** Settings of the open/close animation. */
++@Composable
++fun OldEngineScreen() {
++    val scope = rememberCoroutineScope()
++    val prefs = koinInject<PreferencesManager>()
++    val config = rememberOldEngineConfig()
++
++    fun save(key: Preferences.Key<String>, value: Float) {
++        scope.launch { prefs.setFloat(key, value) }
++    }
++
++    fun flag(on: Boolean) = if (on) 1f else 0f
++
++    AboutScaffold(title = stringResource(R.string.old_engine_title)) {
++        item(key = "settings") {
++            AboutSectionCard(title = stringResource(R.string.old_engine_title)) {
++                AboutRow(
++                    title = stringResource(R.string.old_engine_title),
++                    subtitle = stringResource(R.string.old_engine_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { save(OldEngineOnKey, flag(!config.on)) },
++                    trailingContent = {
++                        Switch(checked = config.on, onCheckedChange = { save(OldEngineOnKey, flag(it)) })
++                    },
++                )
++                AboutItemDivider()
++                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
++                    OldSlider(R.string.old_engine_stiffness, config.stiffness, 50f..1000f, "") { save(OldEngineStiffnessKey, it) }
++                    OldSlider(R.string.old_engine_damping, config.damping, 50f..100f, " %") { save(OldEngineDampingKey, it) }
++                    OldSlider(R.string.old_engine_start, config.start, 30f..100f, " %") { save(OldEngineStartKey, it) }
++                    OldSlider(R.string.old_engine_corner, config.corner, 0f..48f, " dp") { save(OldEngineCornerKey, it) }
++                    OldSlider(R.string.old_engine_shadow, config.shadow, 0f..40f, "") { save(OldEngineShadowKey, it) }
++                    OldSlider(R.string.old_engine_behind, config.behind, 60f..100f, " %") { save(OldEngineBehindKey, it) }
++                    OldSlider(R.string.old_engine_shift, config.shift, 0f..30f, " %") { save(OldEngineShiftKey, it) }
++                }
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.old_engine_blur_on),
++                    subtitle = stringResource(R.string.old_engine_blur_on_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { save(OldEngineBlurOnKey, flag(!config.blurOn)) },
++                    trailingContent = {
++                        Switch(checked = config.blurOn, onCheckedChange = { save(OldEngineBlurOnKey, flag(it)) })
++                    },
++                )
++                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
++                    OldSlider(R.string.old_engine_blur, config.blur, 0f..40f, " dp") { save(OldEngineBlurKey, it) }
++                }
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.old_engine_reset),
++                    icon = Icons.Default.Settings,
++                    onClick = {
++                        val d = OldEngineConfig()
++                        save(OldEngineStiffnessKey, d.stiffness)
++                        save(OldEngineDampingKey, d.damping)
++                        save(OldEngineStartKey, d.start)
++                        save(OldEngineCornerKey, d.corner)
++                        save(OldEngineShadowKey, d.shadow)
++                        save(OldEngineBehindKey, d.behind)
++                        save(OldEngineShiftKey, d.shift)
++                        save(OldEngineBlurOnKey, flag(d.blurOn))
++                        save(OldEngineBlurKey, d.blur)
++                    },
++                )
++            }
++        }
++    }
++}
++
++@Composable
++private fun OldSlider(
++    label: Int,
++    value: Float,
++    range: ClosedFloatingPointRange<Float>,
++    unit: String,
++    onDone: (Float) -> Unit,
++) {
++    var drag by remember(value) { mutableStateOf(value) }
++    Text("${stringResource(label)}: ${drag.roundToInt()}$unit")
++    Slider(
++        value = drag,
++        onValueChange = { drag = it.roundToInt().toFloat() },
++        valueRange = range,
++        onValueChangeFinished = { onDone(drag) },
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 3189474..032664a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.ui.navigation.OldEngineRoute
+ import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
+ import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
+ import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
+@@ -106,6 +107,7 @@ private fun showsBars(route: ScreenRoute?) =
+         route is AnimationRoute ||
+         route is TabsAnimationRoute ||
+         route is RowsAnimationRoute ||
++        route is OldEngineRoute ||
+         route is LiquidGlassV2Route ||
+         route is LiquidGlassV2PageRoute ||
+         route is AppLicenseRoute ||
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+index f95aac5..09497e6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.ui
+ 
++import me.spica27.spicamusic.addons.animation.rememberOldEngine
+ import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
+ import me.spica27.spicamusic.addons.animation.LocalEntranceOff
+ import me.spica27.spicamusic.addons.animation.instantTransform
+@@ -39,6 +40,7 @@ import me.spica27.spicamusic.ui.glass.liquidGlassSource
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import me.spica27.spicamusic.ui.navigation.MotionDialogSceneStrategy
+ import me.spica27.spicamusic.ui.navigation.Route
++import me.spica27.spicamusic.ui.navigation.ScreenRoute
+ import me.spica27.spicamusic.ui.navigation.appEntryProvider
+ import me.spica27.spicamusic.ui.navigation.rememberAppNavigator
+ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+@@ -94,6 +96,9 @@ fun AppScaffold() {
+             listOf(saveableStateDecorator, viewModelStoreDecorator)
+         }
+     val entryProvider = appEntryProvider()
++    // Add-on hook: the old open/close page animation.
++    val (oldEngine, oldEngineActive, oldEngineConfig) = rememberOldEngine()
++    val pageProvider = remember(oldEngine, entryProvider) { oldEngine.wrap(entryProvider) }
+     val dialogHazeState = rememberHazeState()
+ 
+     val windowLayout = rememberWindowLayout()
+@@ -122,21 +127,23 @@ fun AppScaffold() {
+                 SharedTransitionLayout {
+                     // Add-on hook: with the default page animations off, screens change instantly.
+                     // There must be only one NavDisplay: a second one would register the same pages twice.
++                    // Add-on hook: tells the engine which page is on top.
++                    oldEngine.update(oldEngineActive, oldEngineConfig, navigator.entries.lastOrNull { it is ScreenRoute })
+                     NavDisplay(
+                         modifier = Modifier.fillMaxSize(),
+                         backStack = navigator.entries,
+                         onBack = { navigator.removeLastOrNull() },
+                         entryDecorators = entryDecorators,
+                         sceneStrategies = sceneStrategies,
+-                        entryProvider = entryProvider,
++                        entryProvider = pageProvider,
+                         transitionSpec = {
+-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
++                            oldEngine.forward() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
+                         },
+                         popTransitionSpec = {
+-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
++                            oldEngine.back() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                         },
+                         predictivePopTransitionSpec = {
+-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
++                            oldEngine.predictiveBack() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                         },
+                         sharedTransitionScope = this@SharedTransitionLayout,
+                     )
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index cf39319..3428b75 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.window.DialogProperties
+ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
++import me.spica27.spicamusic.addons.animation.OldEngineScreen
+ import me.spica27.spicamusic.addons.artistpage.ArtistPageOrOriginal
+ import me.spica27.spicamusic.addons.artistpage.ArtistPageSettingsScreen
+ import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorScreen
+@@ -120,6 +121,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is AnimationRoute -> NavEntry(key) { AnimationScreen() }
+                 is TabsAnimationRoute -> NavEntry(key) { TabsAnimationScreen() }
+                 is RowsAnimationRoute -> NavEntry(key) { RowsAnimationScreen() }
++                is OldEngineRoute -> NavEntry(key) { OldEngineScreen() } // add-on hook
+                 is LiquidGlassV2Route -> NavEntry(key) { LiquidGlassV2Screen() }
+                 is LiquidGlassV2PageRoute -> NavEntry(key) { LiquidGlassV2PageScreen(page = key.page) }
+                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index f8e167a..921e5fc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -139,6 +139,9 @@ data object TabsAnimationRoute : ScreenRoute
+ @Serializable
+ data object RowsAnimationRoute : ScreenRoute
+ 
++@Serializable
++data object OldEngineRoute : ScreenRoute
++
+ @Serializable
+ data object LiquidGlassV2Route : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_anim_old_engine.xml b/app/src/main/res/values/strings_anim_old_engine.xml
+new file mode 100644
+index 0000000..3b29c53
+--- /dev/null
++++ b/app/src/main/res/values/strings_anim_old_engine.xml
+@@ -0,0 +1,16 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="old_engine_title">Open/close animation</string>
++    <string name="old_engine_desc">Old slide and zoom when pages open and close</string>
++    <string name="old_engine_stiffness">Spring stiffness</string>
++    <string name="old_engine_damping">Spring damping</string>
++    <string name="old_engine_start">New page start size</string>
++    <string name="old_engine_corner">New page corner radius</string>
++    <string name="old_engine_shadow">New page shadow</string>
++    <string name="old_engine_behind">Screen behind size</string>
++    <string name="old_engine_shift">Screen behind shift</string>
++    <string name="old_engine_blur_on">Blur</string>
++    <string name="old_engine_blur_on_desc">Blur the screen behind (Android 12+)</string>
++    <string name="old_engine_blur">Blur strength</string>
++    <string name="old_engine_reset">Reset to old values</string>
++</resources>
