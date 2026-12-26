@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.animation.rememberPageLanded
 import dev.chrisbanes.haze.rememberHazeState
 import me.spica27.spicamusic.addons.artwork.AlbumArtworkHost
 import me.spica27.spicamusic.addons.artwork.ArtistVideoCover
@@ -147,6 +148,7 @@ fun AlbumPageOrOriginal(album: Album) {
 @Composable
 fun AlbumPageScreen(album: Album) {
     val backStack = LocalBackStack.current
+    val landed = rememberPageLanded() // song rows, More from artist and video wait until the page has opened
     val viewModel: AlbumDetailViewModel =
         koinViewModel(key = "AlbumDetailViewModel_${album.id}") { parametersOf(album.id) }
     val songs by viewModel.songs.collectAsStateWithLifecycle()
@@ -284,7 +286,7 @@ fun AlbumPageScreen(album: Album) {
             ) {
                 ColorfulXArtistGradient(Modifier.matchParentSize()) // add-on hook
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                    val video = rememberArtistVideo(artworkTarget)
+                    val video = rememberArtistVideo(artworkTarget).takeIf { landed }
                     val videoHaze = rememberHazeState()
                     AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }, clearFade = isColorfulXArtist()) {
                         if (video == null) {
@@ -377,7 +379,7 @@ fun AlbumPageScreen(album: Album) {
                     Spacer(Modifier.height(LIST_GAP))
                 }
                 items(
-                    count = songs.size,
+                    count = if (landed) songs.size else 0,
                     key = { index -> songs[index].mediaStoreId },
                     contentType = { "song" },
                 ) { index ->
@@ -403,7 +405,7 @@ fun AlbumPageScreen(album: Album) {
                 }
                 albumPageMoreFrom(
                     artistName = artistName,
-                    albums = otherAlbums,
+                    albums = if (landed) otherAlbums else emptyList(),
                     style = moreFromStyle,
                     titleAlign =
                         when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {

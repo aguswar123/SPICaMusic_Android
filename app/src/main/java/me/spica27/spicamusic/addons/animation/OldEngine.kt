@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -125,8 +127,9 @@ internal class OldEngine {
         route: Route,
         content: @Composable () -> Unit,
     ) {
+        val transition = LocalNavAnimatedContentScope.current.transition
         val presence =
-            LocalNavAnimatedContentScope.current.transition.animateFloat(
+            transition.animateFloat(
                 transitionSpec = {
                     if (front == null) {
                         snap()
@@ -140,6 +143,12 @@ internal class OldEngine {
                 },
                 label = "oldEngine",
             ) { if (it == EnterExitState.Visible) 1f else 0f }
+
+        // Heavy page parts wait while this is true.
+        val arriving by
+            remember(transition, presence) {
+                derivedStateOf { transition.currentState == EnterExitState.PreEnter && presence.value < 0.995f }
+            }
 
         val moving = front
         // Only drawn while moving, so a resting page looks as it always did.
@@ -177,7 +186,9 @@ internal class OldEngine {
                     }
             }
 
-        Box(Modifier.fillMaxSize().then(effect), propagateMinConstraints = true) { content() }
+        Box(Modifier.fillMaxSize().then(effect), propagateMinConstraints = true) {
+            CompositionLocalProvider(LocalPageArriving provides arriving, content = content)
+        }
     }
 }
 
