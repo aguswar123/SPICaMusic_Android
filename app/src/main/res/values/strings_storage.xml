@@ -10,4 +10,7 @@
     <string name="storage_note">View only. Android Settings may show a slightly different total.</string>
     <string name="storage_summary">%1$s · files: %2$d</string>
     <string name="storage_unused">Unused</string>
+    <string name="storage_total">Total</string>
+    <string name="storage_files">Files</string>
+    <string name="storage_show_more">Show more</string>
 </resources>
