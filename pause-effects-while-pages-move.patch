@@ -1,0 +1,181 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleGlass.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleGlass.kt
+index af1cd68..45d3114 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleGlass.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleGlass.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.albumpage
+ 
++import me.spica27.spicamusic.addons.animation.PageMotion
+ import android.os.Build
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.MaterialTheme
+@@ -123,9 +124,10 @@ internal fun Modifier.albumGlass(
+         backdrop = backdrop,
+         shape = { shape },
+         effects = {
+-            vibrancy()
++            val still = !PageMotion.moving // simpler glass while pages move
++            if (still) vibrancy()
+             blur(spec.blur.dp.toPx())
+-            lens(spec.refractHeight.dp.toPx(), spec.refractAmount.dp.toPx())
++            if (still) lens(spec.refractHeight.dp.toPx(), spec.refractAmount.dp.toPx())
+         },
+         highlight = { highlight },
+         shadow = { null },
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt
+index 5c2841c..08dfdcc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.animation
+ 
++import androidx.compose.runtime.DisposableEffect
+ import android.os.Build
+ import androidx.compose.animation.ContentTransform
+ import androidx.compose.animation.EnterExitState
+@@ -150,6 +151,14 @@ internal class OldEngine {
+                 derivedStateOf { transition.currentState == EnterExitState.PreEnter && presence.value < 0.995f }
+             }
+ 
++        // Counted for PageMotion while this page is opening or closing with this engine.
++        if (front != null && transition.currentState != transition.targetState) {
++            DisposableEffect(transition) {
++                PageMotion.running++
++                onDispose { PageMotion.running-- }
++            }
++        }
++
+         val moving = front
+         // Only drawn while moving, so a resting page looks as it always did.
+         val backdrop = MaterialTheme.colorScheme.background
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/PageMotion.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/PageMotion.kt
+new file mode 100644
+index 0000000..4d57ae7
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/PageMotion.kt
+@@ -0,0 +1,12 @@
++package me.spica27.spicamusic.addons.animation
++
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.setValue
++
++/** Tells heavy effects (glass, moving gradients) to rest while pages open or close. */
++internal object PageMotion {
++    var running by mutableIntStateOf(0)
++
++    val moving: Boolean get() = running > 0
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+index 171f951..c7107e8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.colorfulx
+ 
++import me.spica27.spicamusic.addons.animation.PageMotion
+ import androidx.datastore.preferences.core.Preferences
+ import me.spica27.spicamusic.common.entity.Album
+ import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
+@@ -370,6 +371,7 @@ internal fun ColorfulXArtistGradient(modifier: Modifier = Modifier) {
+         frameLimit = s.effectiveFrameLimit(context),
+         renderScale = s.renderScale,
+         repeats = s.repeats,
++        enabled = !PageMotion.moving, // holds still while pages move
+     )
+ }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+index f2447c7..1a3ee17 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.liquidglass.components
+ 
++import me.spica27.spicamusic.addons.animation.PageMotion
+ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.EaseOut
+ import androidx.compose.animation.core.spring
+@@ -226,13 +227,16 @@ fun LiquidBottomTabs(
+                         // First: it scales the blur and lens sizes below.
+                         renderScale = look.renderScale
+                         smoothDownscale = look.smoothDownscale
+-                        if (look.vibrancy) vibrancy()
++                        val still = !PageMotion.moving // simpler glass while pages move
++                        if (still && look.vibrancy) vibrancy()
+                         blur(look.blur.toPx())
+-                        lens(
+-                            look.lensHeight.toPx(),
+-                            look.lensAmount.toPx(),
+-                            chromaticAberration = look.chromatic
+-                        )
++                        if (still) {
++                            lens(
++                                look.lensHeight.toPx(),
++                                look.lensAmount.toPx(),
++                                chromaticAberration = look.chromatic
++                            )
++                        }
+                     },
+                     highlight = {
+                         if (look.useBarHighlight) look.barHighlight else Highlight.Default.copy(alpha = look.highlightAlpha)
+@@ -280,12 +284,15 @@ fun LiquidBottomTabs(
+                             renderScale = look.renderScale
+                             smoothDownscale = look.smoothDownscale
+                             val progress = dampedDragAnimation.pressProgress
+-                            if (look.vibrancy) vibrancy()
++                            val still = !PageMotion.moving // simpler glass while pages move
++                            if (still && look.vibrancy) vibrancy()
+                             blur(look.blur.toPx())
+-                            lens(
+-                                look.lensHeight.toPx() * progress,
+-                                look.lensAmount.toPx() * progress
+-                            )
++                            if (still) {
++                                lens(
++                                    look.lensHeight.toPx() * progress,
++                                    look.lensAmount.toPx() * progress
++                                )
++                            }
+                         },
+                         highlight = {
+                             val progress = dampedDragAnimation.pressProgress
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
+index f78c098..3269168 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.liquidglass.utils
+ 
++import me.spica27.spicamusic.addons.animation.PageMotion
+ import android.os.Build
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
+@@ -46,17 +47,20 @@ internal class GlassLook(
+             // Must come first: it scales the blur, lens and corner sizes that follow.
+             renderScale = pct(GlassOpt.RenderQuality)
+             smoothDownscale = on(GlassOpt.SmoothDownscale)
+-            if (on(GlassOpt.Vibrancy)) vibrancy()
++            val still = !PageMotion.moving // simpler glass while pages move
++            if (still && on(GlassOpt.Vibrancy)) vibrancy()
+             colorControls(pct(GlassOpt.Brightness), pct(GlassOpt.Contrast), pct(GlassOpt.Saturation))
+             val backdropAlpha = pct(GlassOpt.BackdropOpacity)
+             if (backdropAlpha < 1f) opacity(backdropAlpha)
+             blur(f(GlassOpt.BlurRadius).dp.toPx())
+-            lens(
+-                f(GlassOpt.RefractionHeight).dp.toPx(),
+-                f(GlassOpt.RefractionAmount).dp.toPx(),
+-                on(GlassOpt.DepthEffect),
+-                on(GlassOpt.Chromatic),
+-            )
++            if (still) {
++                lens(
++                    f(GlassOpt.RefractionHeight).dp.toPx(),
++                    f(GlassOpt.RefractionAmount).dp.toPx(),
++                    on(GlassOpt.DepthEffect),
++                    on(GlassOpt.Chromatic),
++                )
++            }
+             // Last, so the noise is not blurred or bent by the effects before it.
+             grain(pct(GlassOpt.Grain))
+         }
