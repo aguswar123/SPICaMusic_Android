@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="material_glass_title">Material Glass</string>
+    <string name="material_glass_desc">Merge animation and FAB menu in glass</string>
+    <string name="material_glass_header">Demos</string>
+    <string name="material_glass_merge_title">Merge and unmerge</string>
+    <string name="material_glass_merge_desc">Shapes that join and split</string>
+    <string name="material_glass_fab_title">FAB menu</string>
+    <string name="material_glass_fab_desc">A button that opens into items</string>
+    <string name="material_glass_soon">Coming soon</string>
+    <string name="material_glass_soon_desc">This demo arrives in a later update</string>
+</resources>

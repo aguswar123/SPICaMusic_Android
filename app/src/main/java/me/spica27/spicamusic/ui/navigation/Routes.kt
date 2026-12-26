@@ -80,6 +80,15 @@ data object AddonsRoute : ScreenRoute
 data object AudioFeaturesRoute : ScreenRoute
 
 @Serializable
+data object MaterialGlassRoute : ScreenRoute
+
+@Serializable
+data object MaterialGlassMergeRoute : ScreenRoute
+
+@Serializable
+data object MaterialGlassFabRoute : ScreenRoute
+
+@Serializable
 data object MainScreenUiRoute : ScreenRoute
 
 @Serializable
