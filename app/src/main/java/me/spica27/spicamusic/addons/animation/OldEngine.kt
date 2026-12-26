@@ -125,8 +125,9 @@ internal class OldEngine {
         route: Route,
         content: @Composable () -> Unit,
     ) {
+        val transition = LocalNavAnimatedContentScope.current.transition
         val presence =
-            LocalNavAnimatedContentScope.current.transition.animateFloat(
+            transition.animateFloat(
                 transitionSpec = {
                     if (front == null) {
                         snap()
