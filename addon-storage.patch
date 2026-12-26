@@ -1,0 +1,455 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 3189474..3868f96 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -18,6 +18,8 @@ import me.spica27.spicamusic.ui.navigation.IconsRoute
+ import me.spica27.spicamusic.ui.navigation.MainScreenUiRoute
+ import me.spica27.spicamusic.ui.navigation.AudioFeaturesRoute
+ import me.spica27.spicamusic.ui.navigation.AddonsRoute
++import me.spica27.spicamusic.ui.navigation.AppStorageRoute
++import me.spica27.spicamusic.ui.navigation.StorageRoute
+ import me.spica27.spicamusic.ui.navigation.AboutRoute
+ import androidx.compose.ui.draw.drawWithContent
+ import me.spica27.spicamusic.ui.navigation.SettingsRoute
+@@ -95,6 +97,8 @@ private fun showsBars(route: ScreenRoute?) =
+         // Settings sub screens and every add-on settings screen (they all use AboutScaffold).
+         route is AboutRoute ||
+         route is AddonsRoute ||
++        route is StorageRoute ||
++        route is AppStorageRoute ||
+         route is AudioFeaturesRoute ||
+         route is MainScreenUiRoute ||
+         route is IconsRoute ||
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScan.kt b/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScan.kt
+new file mode 100644
+index 0000000..6db95f1
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScan.kt
+@@ -0,0 +1,154 @@
++package me.spica27.spicamusic.addons.storage
++
++import android.content.Context
++import me.spica27.spicamusic.addons.artwork.ArtworkTarget
++import me.spica27.spicamusic.addons.artwork.artworkTarget
++import me.spica27.spicamusic.storage.api.IAlbumRepository
++import me.spica27.spicamusic.storage.api.IArtistRepository
++import me.spica27.spicamusic.storage.api.ISongRepository
++import kotlinx.coroutines.flow.first
++import java.io.File
++import java.security.MessageDigest
++
++internal data class StorageFile(
++    val path: String,
++    val name: String,
++    val detail: String,
++    val bytes: Long,
++    val modified: Long,
++    val unused: Boolean,
++)
++
++internal class StorageSub(
++    val title: String,
++    val files: List<StorageFile>,
++) {
++    val bytes = files.sumOf { it.bytes }
++}
++
++internal class StorageGroup(
++    val title: String,
++    val color: Long,
++    val subs: List<StorageSub>,
++) {
++    val bytes = subs.sumOf { it.bytes }
++}
++
++// Same rules as ArtistArtworkStore: file name = SHA-1 of the identity, custom id comes from it.
++private fun sha1(text: String) =
++    MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
++
++private fun customId(key: String) = (1L shl 52) + key.take(10).toLong(16)
++
++/** Reads every file of the app once and puts it in exactly one sub group. Call off the main thread. */
++internal suspend fun scanStorage(
++    context: Context,
++    songs: ISongRepository,
++    albums: IAlbumRepository,
++    artists: IArtistRepository,
++): List<StorageGroup> {
++    val byKey = HashMap<String, ArtworkTarget>()
++    val songNames = HashMap<Long, String>()
++    val albumNames = HashMap<Long, String>()
++    val artistNames = HashMap<Long, String>()
++
++    songs.getAllSongs().forEach { songNames[it.mediaStoreId] = it.displayName }
++    albums.getAllAlbumsFlow().first().forEach { album ->
++        val target = album.artworkTarget()
++        val key = sha1(target.identity)
++        byKey[key] = target
++        albumNames[album.coverMediaStoreId] = album.title
++        albumNames[customId(key)] = album.title
++    }
++    artists.getAllArtistsFlow().first().forEach { artist ->
++        val target = artist.artworkTarget()
++        val key = sha1(target.identity)
++        val name = artist.name.ifBlank { "Unknown artist" }
++        byKey[key] = target
++        artistNames[artist.coverMediaStoreId] = name
++        artistNames[customId(key)] = name
++    }
++
++    val found = HashMap<String, MutableList<StorageFile>>()
++
++    fun add(
++        sub: String,
++        file: File,
++        name: String = file.name,
++        detail: String = "",
++        unused: Boolean = false,
++    ) {
++        found.getOrPut(sub) { mutableListOf() } +=
++            StorageFile(file.path, name, detail, file.length(), file.lastModified(), unused)
++    }
++
++    fun addOwned(
++        file: File,
++        artistSub: String,
++        albumSub: String,
++        type: String,
++    ) {
++        val target = byKey[file.name]
++        // A file that matches nothing is listed with the artists.
++        val sub = if (target?.isAlbum == true) albumSub else artistSub
++        add(sub, file, target?.name?.ifBlank { "Unknown" } ?: file.name, type, target == null)
++    }
++
++    val data = context.dataDir
++    data.walkTopDown().filter { it.isFile }.forEach { file ->
++        val parts = file.relativeTo(data).invariantSeparatorsPath.split('/')
++        val top = parts.getOrNull(0)
++        val second = parts.getOrNull(1).orEmpty()
++        when {
++            top == "files" && second == "artist_video" -> addOwned(file, "v_artist", "v_album", "Video")
++            top == "files" && second == "artist_art" -> addOwned(file, "p_artist", "p_album", "Photo")
++            top == "files" && second == "artist_logo" -> addOwned(file, "p_artist", "p_album", "Logo")
++            top == "files" && second == "thumbs" && parts.size > 3 -> {
++                val folder = parts[2]
++                val (sub, names) =
++                    when {
++                        folder.startsWith("song_") -> "t_song" to songNames
++                        folder.startsWith("album2_") -> "t_album" to albumNames
++                        folder.startsWith("artist_") -> "t_artist" to artistNames
++                        folder.startsWith("cover_") -> "c_album" to albumNames
++                        folder.startsWith("artistcover_") -> "c_artist" to artistNames
++                        else -> "o_data" to null
++                    }
++                val name = names?.get(file.name.substringBefore('_').toLongOrNull() ?: 0L)
++                val kind = if (parts.size > 4 && parts[3].startsWith("blur_")) "Blurred card" else "Picture"
++                add(sub, file, name ?: file.name, "$kind · ${folder.substringAfterLast('_')} px", names != null && name == null)
++            }
++            top == "cache" && second.startsWith("artwork_preview_") -> add("o_preview", file)
++            top == "cache" && second == "landscapist_cache" -> add("o_image", file)
++            else -> add("o_data", file, parts.joinToString("/"))
++        }
++    }
++    context.getExternalFilesDir(null)?.parentFile?.walkTopDown()?.filter { it.isFile }?.forEach { add("o_data", it) }
++    val info = context.applicationInfo
++    (listOf(info.sourceDir) + info.splitSourceDirs.orEmpty()).forEach { add("o_app", File(it)) }
++
++    fun sub(
++        id: String,
++        title: String,
++    ) = StorageSub(title, found[id].orEmpty().sortedByDescending { it.bytes })
++
++    return listOf(
++        StorageGroup("Videos", 0xFF3B82E0, listOf(sub("v_artist", "Artist videos"), sub("v_album", "Album videos"))),
++        StorageGroup(
++            "Thumbnails",
++            0xFF9D75E3,
++            listOf(sub("t_song", "Song thumbnails"), sub("t_album", "Album thumbnails"), sub("t_artist", "Artist thumbnails")),
++        ),
++        StorageGroup("Covers", 0xFF3ECFC6, listOf(sub("c_album", "Album covers"), sub("c_artist", "Artist covers"))),
++        StorageGroup(
++            "Custom photos and logos",
++            0xFF61C452,
++            listOf(sub("p_artist", "Artist photos and logos"), sub("p_album", "Album photos and logos")),
++        ),
++        StorageGroup(
++            "Other",
++            0xFFE9A32F,
++            listOf(sub("o_preview", "Video previews"), sub("o_image", "Image cache"), sub("o_data", "Other data"), sub("o_app", "The app itself")),
++        ),
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt
+new file mode 100644
+index 0000000..1ae78d3
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt
+@@ -0,0 +1,188 @@
++package me.spica27.spicamusic.addons.storage
++
++import android.text.format.Formatter
++import androidx.compose.foundation.Canvas
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.lazy.items
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.MusicNote
++import androidx.compose.material.icons.filled.Storage
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.saveable.rememberSaveable
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.alpha
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.drawscope.Stroke
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.dp
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.storage.api.IAlbumRepository
++import me.spica27.spicamusic.storage.api.IArtistRepository
++import me.spica27.spicamusic.storage.api.ISongRepository
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.AppStorageRoute
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++import me.spica27.spicamusic.ui.navigation.StorageRoute
++import org.koin.compose.koinInject
++import java.text.SimpleDateFormat
++import java.util.Date
++import java.util.Locale
++
++/** Row in the Add-ons list. */
++@Composable
++internal fun StorageEntryRow() {
++    val backStack = LocalBackStack.current
++    AboutRow(
++        title = stringResource(R.string.storage_title),
++        subtitle = stringResource(R.string.storage_desc),
++        icon = Icons.Default.Storage,
++        onClick = { backStack.add(StorageRoute) },
++    )
++}
++
++@Composable
++fun StorageScreen() {
++    val backStack = LocalBackStack.current
++    AboutScaffold(title = stringResource(R.string.storage_title)) {
++        item(key = "menu") {
++            AboutSectionCard(title = stringResource(R.string.storage_title)) {
++                AboutRow(
++                    title = stringResource(R.string.storage_app),
++                    subtitle = stringResource(R.string.storage_app_desc),
++                    icon = Icons.Default.Storage,
++                    onClick = { backStack.add(AppStorageRoute) },
++                )
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.storage_songs),
++                    subtitle = stringResource(R.string.storage_songs_desc),
++                    icon = Icons.Default.MusicNote,
++                    modifier = Modifier.alpha(0.5f),
++                )
++            }
++        }
++    }
++}
++
++/** Chart, groups and files, all on one screen. View only. */
++@Composable
++fun AppStorageScreen() {
++    val context = LocalContext.current.applicationContext
++    val songs = koinInject<ISongRepository>()
++    val albums = koinInject<IAlbumRepository>()
++    val artists = koinInject<IArtistRepository>()
++    val groups by produceState<List<StorageGroup>?>(null) {
++        value = withContext(Dispatchers.IO) { scanStorage(context, songs, albums, artists) }
++    }
++    // Titles of the open sub groups.
++    var open by rememberSaveable { mutableStateOf(emptyList<String>()) }
++    val readable = { bytes: Long -> Formatter.formatShortFileSize(context, bytes) }
++    val date = SimpleDateFormat("d MMM yyyy", Locale.ENGLISH)
++
++    AboutScaffold(title = stringResource(R.string.storage_app)) {
++        val list = groups
++        if (list == null) {
++            item(key = "scanning") { Text(stringResource(R.string.storage_scanning)) }
++            return@AboutScaffold
++        }
++        item(key = "chart") { StorageChart(list, readable(list.sumOf { it.bytes })) }
++        list.forEach { group ->
++            item(key = group.title) {
++                AboutSectionCard(title = "${group.title} · ${readable(group.bytes)}") {
++                    Box(Modifier.padding(horizontal = 16.dp).size(12.dp).background(Color(group.color), CircleShape))
++                    group.subs.forEach { sub ->
++                        val isOpen = sub.title in open
++                        Row(
++                            Modifier
++                                .fillMaxWidth()
++                                .clickable { open = if (isOpen) open - sub.title else open + sub.title }
++                                .padding(horizontal = 16.dp, vertical = 14.dp),
++                            verticalAlignment = Alignment.CenterVertically,
++                        ) {
++                            Column(Modifier.weight(1f)) {
++                                Text(sub.title, style = MaterialTheme.typography.titleSmall)
++                                Text(
++                                    stringResource(R.string.storage_summary, readable(sub.bytes), sub.files.size),
++                                    style = MaterialTheme.typography.bodySmall,
++                                )
++                            }
++                            Text(if (isOpen) "▲" else "▼")
++                        }
++                    }
++                }
++            }
++            // Open file lists sit right under their group's card, so long lists stay lazy.
++            group.subs.filter { it.title in open && it.files.isNotEmpty() }.forEach { sub ->
++                item(key = "head_${sub.title}") { Text(sub.title, style = MaterialTheme.typography.titleSmall) }
++                items(sub.files, key = { it.path }) { file ->
++                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp)) {
++                        Column(Modifier.weight(1f)) {
++                            Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
++                            val unused = if (file.unused) stringResource(R.string.storage_unused) else ""
++                            Text(
++                                listOf(unused, file.detail, date.format(Date(file.modified)))
++                                    .filter { it.isNotEmpty() }
++                                    .joinToString(" · "),
++                                style = MaterialTheme.typography.bodySmall,
++                                color = if (file.unused) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
++                            )
++                        }
++                        Text(readable(file.bytes), style = MaterialTheme.typography.bodyMedium)
++                    }
++                }
++            }
++        }
++        item(key = "note") { Text(stringResource(R.string.storage_note), style = MaterialTheme.typography.bodySmall) }
++    }
++}
++
++@Composable
++private fun StorageChart(
++    groups: List<StorageGroup>,
++    total: String,
++) {
++    val sum = groups.sumOf { it.bytes }.coerceAtLeast(1L)
++    Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
++        Canvas(Modifier.size(220.dp)) {
++            val stroke = 44.dp.toPx()
++            var start = -90f
++            groups.forEach { group ->
++                val sweep = 360f * group.bytes / sum
++                drawArc(
++                    color = Color(group.color),
++                    startAngle = start,
++                    sweepAngle = sweep,
++                    useCenter = false,
++                    topLeft = androidx.compose.ui.geometry.Offset(stroke / 2, stroke / 2),
++                    size = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke),
++                    style = Stroke(stroke),
++                )
++                start += sweep
++            }
++        }
++        Text(total, style = MaterialTheme.typography.headlineMedium)
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+index 1b484fc..81a24ee 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.storage.StorageEntryRow
+ import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorEntryRow
+ import me.spica27.spicamusic.addons.colordodge.ColorDodgeEntryRow
+ import me.spica27.spicamusic.addons.colorfulx.ColorfulXEntryRow
+@@ -61,6 +62,8 @@ fun AddonsScreen() {
+                 MaterialGlassEntryRow()
+                 AboutItemDivider()
+                 DebugEntryRow()
++                AboutItemDivider()
++                StorageEntryRow()
+                 addons.forEach { addon ->
+                     AboutItemDivider()
+                     AddonRow(addon = addon, manager = manager)
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index f2e9667..9260349 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -20,6 +20,8 @@ import me.spica27.spicamusic.addons.library.AlbumsSettingsScreen
+ import me.spica27.spicamusic.addons.library.ArtistsSettingsScreen
+ import me.spica27.spicamusic.addons.library.LibraryScreen
+ import me.spica27.spicamusic.addons.fonts.FontsScreen
++import me.spica27.spicamusic.addons.storage.AppStorageScreen
++import me.spica27.spicamusic.addons.storage.StorageScreen
+ import me.spica27.spicamusic.addons.thumbnails.ThumbnailsScreen
+ import me.spica27.spicamusic.addons.debug.DebugHistoryScreen
+ import me.spica27.spicamusic.addons.library.SongsSettingsScreen
+@@ -102,6 +104,8 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is SettingsRoute -> NavEntry(key) { SettingsScreen() }
+                 is AboutRoute -> NavEntry(key) { AboutScreen() }
+                 is AddonsRoute -> NavEntry(key) { AddonsScreen() }
++                is StorageRoute -> NavEntry(key) { StorageScreen() }
++                is AppStorageRoute -> NavEntry(key) { AppStorageScreen() }
+                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
+                 is MaterialGlassRoute -> NavEntry(key) { MaterialGlassScreen() }
+                 is MaterialGlassMergeRoute -> NavEntry(key) { MaterialGlassCompareScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index c3461c2..fcbafaf 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -76,6 +76,12 @@ data object AboutRoute : ScreenRoute
+ @Serializable
+ data object AddonsRoute : ScreenRoute
+ 
++@Serializable
++data object StorageRoute : ScreenRoute
++
++@Serializable
++data object AppStorageRoute : ScreenRoute
++
+ @Serializable
+ data object AudioFeaturesRoute : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_storage.xml b/app/src/main/res/values/strings_storage.xml
+new file mode 100644
+index 0000000..1879c79
+--- /dev/null
++++ b/app/src/main/res/values/strings_storage.xml
+@@ -0,0 +1,13 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="storage_title">Storage</string>
++    <string name="storage_desc">See what fills the app</string>
++    <string name="storage_app">App storage</string>
++    <string name="storage_app_desc">Videos, thumbnails, covers and more</string>
++    <string name="storage_songs">Songs</string>
++    <string name="storage_songs_desc">Coming soon</string>
++    <string name="storage_scanning">Checking files…</string>
++    <string name="storage_note">View only. Android Settings may show a slightly different total.</string>
++    <string name="storage_summary">%1$s · files: %2$d</string>
++    <string name="storage_unused">Unused</string>
++</resources>
