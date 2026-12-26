@@ -1,0 +1,213 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+index da1445d..4f2572e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+@@ -127,7 +127,8 @@ internal object ArtistArtworkStore {
+         ArtworkFolder.load(app)
+         saved = stamps(dir())
+         logos = stamps(logoDir())
+-        videos = stamps(videoDir())
++        links = readLinks()
++        videos = stamps(videoDir()) + stamps(linkDir())
+         scope.launch {
+             // Previews left over from earlier runs.
+             deleteArtworkPreviews(app)
+@@ -244,14 +245,44 @@ internal object ArtistArtworkStore {
+ 
+     private fun videoDir() = File(app.filesDir, "artist_video")
+ 
++    // One small text file per artist or album: where its video is in the user's folder.
++    private fun linkDir() = File(app.filesDir, "artist_video_link")
++
++    /** Key of artist -> address of the video in the user's folder. */
++    private var links = emptyMap<String, String>()
++
++    private fun readLinks(): Map<String, String> =
++        stamps(linkDir()).keys.associateWith { File(linkDir(), it).readText() }
++
++    private fun saveLink(
++        key: String,
++        uri: Uri,
++    ) {
++        linkDir().mkdirs()
++        val temp = File(linkDir(), "$key.tmp")
++        temp.writeText(uri.toString())
++        val file = File(linkDir(), key)
++        if (!temp.renameTo(file)) throw IOException("Cannot save")
++        links = links + (key to uri.toString())
++        // Only now is the older app copy not needed any more.
++        File(videoDir(), key).delete()
++        videos = videos + (key to file.lastModified())
++    }
++
+     /** null = no video. */
+     fun videoStamp(target: ArtworkTarget): Long? = if (!active || videos.isEmpty()) null else videos[key(target.identity)]
+ 
+-    fun videoFile(target: ArtworkTarget): File = File(videoDir(), key(target.identity))
++    /** The video in the user's folder, or the app copy of a video saved by an earlier version. */
++    fun videoUri(target: ArtworkTarget): Uri {
++        val key = key(target.identity)
++        return links[key]?.let { Uri.parse(it) } ?: Uri.fromFile(File(videoDir(), key))
++    }
+ 
+     private fun removeVideo(target: ArtworkTarget) {
+         val key = key(target.identity)
+         File(videoDir(), key).delete()
++        File(linkDir(), key).delete()
++        links = links - key
+         videos = videos - key
+     }
+ 
+@@ -289,12 +320,12 @@ internal object ArtistArtworkStore {
+                     } finally {
+                         retriever.release()
+                     } ?: throw IOException("This phone cannot read that video. Try an H.264 one.")
+-                ArtworkFolder.save(app, target.folder, "animated", "mp4", "video/mp4") { out ->
+-                    temp.inputStream().use { it.copyTo(out) }
+-                }
+-                val file = File(videoDir(), key)
+-                if (!temp.renameTo(file)) throw IOException("Cannot save")
+-                videos = videos + (key to file.lastModified())
++                // Saved in the user's folder only: no second copy inside the app.
++                val uri =
++                    ArtworkFolder.saveVideo(app, target.folder) { out ->
++                        temp.inputStream().use { it.copyTo(out) }
++                    }
++                saveLink(key, uri)
+                 setPicture(target, frame, bigCover = false)
+             } finally {
+                 temp.delete()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistVideoCover.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistVideoCover.kt
+index 548a69b..457ebd2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistVideoCover.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistVideoCover.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.artwork
+ 
++import android.net.Uri
+ import me.spica27.spicamusic.addons.colorfulx.isColorfulXArtist
+ import android.os.Build
+ import androidx.compose.foundation.background
+@@ -27,13 +28,12 @@ import me.spica27.spicamusic.addons.albumpage.AlbumCoverBlur
+ import me.spica27.spicamusic.addons.albumpage.COVER_RATIO
+ import me.spica27.spicamusic.addons.mainscreen.HazeBand
+ import me.spica27.spicamusic.addons.mainscreen.HazeValues
+-import java.io.File
+ 
+-/** The artist's video file, null = show the still picture. */
++/** The artist's video, null = show the still picture. */
+ @Composable
+-internal fun rememberArtistVideo(target: ArtworkTarget): File? {
++internal fun rememberArtistVideo(target: ArtworkTarget): Uri? {
+     val stamp = ArtistArtworkStore.videoStamp(target)
+-    return remember(target, stamp) { stamp?.let { ArtistArtworkStore.videoFile(target) } }
++    return remember(target, stamp) { stamp?.let { ArtistArtworkStore.videoUri(target) } }
+ }
+ 
+ /**
+@@ -42,7 +42,7 @@ internal fun rememberArtistVideo(target: ArtworkTarget): File? {
+  */
+ @Composable
+ internal fun ArtistVideoCover(
+-    video: File,
++    video: Uri,
+     scrolled: () -> Float,
+     width: Int,
+     parallax: Float,
+@@ -59,7 +59,7 @@ internal fun ArtistVideoCover(
+     Box(Modifier.fillMaxSize()) {
+         poster()
+         LoopingVideo(
+-            uri = android.net.Uri.fromFile(video).toString(),
++            uri = video.toString(),
+             playing = onScreen && lifecycle.isAtLeast(Lifecycle.State.RESUMED) && !ArtworkUi.open,
+             modifier = Modifier.matchParentSize(),
+         )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
+index 8a08d1a..9442856 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
+@@ -110,6 +110,40 @@ internal object ArtworkFolder {
+         return result
+     }
+ 
++    /**
++     * Writes a new video and returns its address. The older one is deleted only after the new
++     * one is completely written. Throws if the folder is gone.
++     */
++    fun saveVideo(
++        context: Context,
++        path: List<String>,
++        write: (OutputStream) -> Unit,
++    ): Uri {
++        val stored = prefs(context)
++        val tree = Uri.parse(stored.getString(KEY_TREE, null) ?: throw IOException("No folder"))
++        val root = Uri.parse(stored.getString(KEY_DIR, null) ?: throw IOException("No folder"))
++        ensureNoMedia(context, tree, root)
++        val dir = path.fold(root) { parent, name -> directory(context, tree, parent, safeName(name)) }
++        val file =
++            DocumentsContract.createDocument(
++                context.contentResolver,
++                dir,
++                "video/mp4",
++                "animated_${System.currentTimeMillis()}.mp4",
++            ) ?: throw IOException("Cannot create file")
++        try {
++            context.contentResolver.openOutputStream(file, "wt")?.use(write) ?: throw IOException("Cannot write file")
++        } catch (e: Exception) {
++            runCatching { DocumentsContract.deleteDocument(context.contentResolver, file) }
++            throw e
++        }
++        val id = DocumentsContract.getDocumentId(file)
++        children(context, tree, dir)
++            .filter { it.name.startsWith("animated") && DocumentsContract.getDocumentId(it.uri) != id }
++            .forEach { runCatching { DocumentsContract.deleteDocument(context.contentResolver, it.uri) } }
++        return file
++    }
++
+     /** Writes `<path>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
+     fun save(
+         context: Context,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/storage/ExternalScan.kt b/app/src/main/java/me/spica27/spicamusic/addons/storage/ExternalScan.kt
+index 3335ccb..1195c81 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/storage/ExternalScan.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/storage/ExternalScan.kt
+@@ -1,6 +1,8 @@
+ package me.spica27.spicamusic.addons.storage
+ 
+ import android.content.Context
++import android.net.Uri
++import android.provider.DocumentsContract
+ import kotlinx.coroutines.flow.first
+ import me.spica27.spicamusic.addons.artistpage.AudioTag
+ import me.spica27.spicamusic.addons.artistpage.audioTagOf
+@@ -55,9 +57,16 @@ internal suspend fun scanExternal(
+                     .map { File(File(context.filesDir, "artist_video"), sha1(it.identity)) }
+                     .filter { it.exists() }
+             val inApp = appCopies.any { it.length() == video.bytes }
++            val used =
++                matches.any {
++                    val link = File(File(context.filesDir, "artist_video_link"), sha1(it.identity))
++                    link.exists() &&
++                        runCatching { DocumentsContract.getDocumentId(Uri.parse(link.readText())) }.getOrNull() == video.id
++                }
+             val status =
+                 when {
+                     matches.isEmpty() -> "Not matched"
++                    used -> "Playing from folder"
+                     inApp -> "Also in app"
+                     appCopies.isNotEmpty() -> "In app, size differs"
+                     else -> "Folder only"
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt
+index 569624e..bed3913 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt
+@@ -201,7 +201,7 @@ private fun StorageSummary(
+     val context = LocalContext.current
+     val colors = MaterialTheme.colorScheme
+     val palette =
+-        listOf(colors.primary, colors.tertiary, colors.secondary, colors.primary.copy(alpha = 0.52f), colors.tertiary.copy(alpha = 0.52f))
++        listOf(colors.primary, colors.onSurface.copy(alpha = 0.75f), colors.primary.copy(alpha = 0.45f), colors.outline, colors.outlineVariant)
+     val total = groups.sumOf { it.bytes }
+     val files = groups.flatMap { group -> group.subs.flatMap { it.files } }
+     StatsCard {
