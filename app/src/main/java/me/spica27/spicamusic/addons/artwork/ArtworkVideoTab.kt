@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -102,6 +103,8 @@ internal fun ArtworkVideoTab(
     LaunchedEffect(files) {
         downloaded = null
         progress = null
+        // Only one preview is kept: drop the earlier one before the next download.
+        deleteArtworkPreviews(context)
         val wanted = files ?: return@LaunchedEffect
         val target = File(context.cacheDir, "artwork_preview_${wanted.urls.hashCode()}.mp4")
         try {
@@ -116,6 +119,8 @@ internal fun ArtworkVideoTab(
             error = "$failed ${e.message.orEmpty()}"
         }
     }
+    // Panel closed (also after Apply, which has made its own copy by then).
+    DisposableEffect(Unit) { onDispose { deleteArtworkPreviews(context) } }
     val preview = (own ?: downloaded?.let { Uri.fromFile(it) })?.toString()
     if (preview != null) {
         LoopingVideo(preview, playing = true, modifier = Modifier.size(220.dp).clip(RoundedCornerShape(16.dp)))

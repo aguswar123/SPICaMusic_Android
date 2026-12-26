@@ -129,6 +129,8 @@ internal object ArtistArtworkStore {
         logos = stamps(logoDir())
         videos = stamps(videoDir())
         scope.launch {
+            // Previews left over from earlier runs.
+            deleteArtworkPreviews(app)
             // Videos saved by the earlier version still have the 10 second gap.
             videoDir().listFiles().orEmpty().filter { !it.name.endsWith(".tmp") }.forEach { file ->
                 if (runCatching { VideoStartFix.apply(file) }.getOrDefault(false)) {
