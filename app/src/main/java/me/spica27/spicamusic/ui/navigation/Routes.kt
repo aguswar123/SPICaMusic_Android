@@ -83,6 +83,9 @@ data object StorageRoute : ScreenRoute
 data object AppStorageRoute : ScreenRoute
 
 @Serializable
+data object ExternalStorageRoute : ScreenRoute
+
+@Serializable
 data object AudioFeaturesRoute : ScreenRoute
 
 @Serializable

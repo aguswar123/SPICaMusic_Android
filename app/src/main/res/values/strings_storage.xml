@@ -2,10 +2,12 @@
 <resources>
     <string name="storage_title">Storage</string>
     <string name="storage_desc">See what fills the app</string>
-    <string name="storage_app">App storage</string>
-    <string name="storage_app_desc">Videos, thumbnails, covers and more</string>
-    <string name="storage_songs">Songs</string>
-    <string name="storage_songs_desc">Coming soon</string>
+    <string name="storage_local">Local</string>
+    <string name="storage_local_desc">Data stored in the app</string>
+    <string name="storage_external">External storage</string>
+    <string name="storage_external_desc">Songs and folder videos</string>
+    <string name="storage_external_note">View only. These files are outside the app.</string>
+    <string name="storage_in_app">Also in app</string>
     <string name="storage_scanning">Checking files…</string>
     <string name="storage_note">View only. Android Settings may show a slightly different total.</string>
     <string name="storage_summary">%1$s · files: %2$d</string>

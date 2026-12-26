@@ -16,6 +16,15 @@ private const val KEY_DIR = "dir"
 private const val KEY_LABEL = "label"
 private const val ROOT_NAME = "SPICa Artwork"
 
+/** One video of the save folder. [folder] is the artist, or "artist - album". */
+internal class FolderVideo(
+    val id: String,
+    val folder: String,
+    val isAlbum: Boolean,
+    val bytes: Long,
+    val modified: Long,
+)
+
 private class Child(
     val uri: Uri,
     val name: String,
@@ -62,6 +71,45 @@ internal object ArtworkFolder {
         label = shown
     }
 
+    /** All videos in the folder, null = no folder chosen. Throws if it cannot be read. Off the main thread. */
+    fun videos(context: Context): List<FolderVideo>? {
+        val stored = prefs(context)
+        val tree = Uri.parse(stored.getString(KEY_TREE, null) ?: return null)
+        val root = Uri.parse(stored.getString(KEY_DIR, null) ?: return null)
+        val result = mutableListOf<FolderVideo>()
+
+        fun read(
+            dir: Child,
+            isAlbum: Boolean,
+        ) {
+            val uri = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getDocumentId(dir.uri))
+            val columns =
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                )
+            context.contentResolver.query(uri, columns, null, null, null)?.use {
+                while (it.moveToNext()) {
+                    if (it.getString(1).orEmpty().endsWith(".mp4", ignoreCase = true)) {
+                        result += FolderVideo(it.getString(0), dir.name, isAlbum, it.getLong(2), it.getLong(3))
+                    }
+                }
+            }
+        }
+        // Artists sit directly in the folder, albums one level down in "Albums".
+        children(context, tree, root).filter { it.name != ".nomedia" }.forEach { child ->
+            if (child.name == "Albums") {
+                children(context, tree, child.uri).forEach { read(it, true) }
+            } else {
+                // A stray file in the root has no children; skip it.
+                runCatching { read(child, false) }
+            }
+        }
+        return result
+    }
+
     /** Writes `<path>/<base>.<extension>`, replacing the older one. Throws if the folder is gone. */
     fun save(
         context: Context,
@@ -96,7 +144,7 @@ internal object ArtworkFolder {
             ?: throw IOException("Cannot write file")
     }
 
-    private fun safeName(name: String): String =
+    internal fun safeName(name: String): String =
         name
             .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
             .trim()

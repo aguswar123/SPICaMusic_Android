@@ -1,6 +1,8 @@
 package me.spica27.spicamusic.addons.storage
 
+import android.content.Context
 import android.text.format.Formatter
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -42,6 +44,7 @@ import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.AppStorageRoute
+import me.spica27.spicamusic.ui.navigation.ExternalStorageRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.StorageRoute
 import androidx.compose.foundation.layout.FlowRow
@@ -83,44 +86,61 @@ fun StorageScreen() {
         item(key = "menu") {
             AboutSectionCard(title = stringResource(R.string.storage_title)) {
                 AboutRow(
-                    title = stringResource(R.string.storage_app),
-                    subtitle = stringResource(R.string.storage_app_desc),
+                    title = stringResource(R.string.storage_local),
+                    subtitle = stringResource(R.string.storage_local_desc),
                     icon = Icons.Default.Storage,
                     onClick = { backStack.add(AppStorageRoute) },
                 )
                 AboutItemDivider()
                 AboutRow(
-                    title = stringResource(R.string.storage_songs),
-                    subtitle = stringResource(R.string.storage_songs_desc),
+                    title = stringResource(R.string.storage_external),
+                    subtitle = stringResource(R.string.storage_external_desc),
                     icon = Icons.Default.MusicNote,
-                    modifier = Modifier.alpha(0.5f),
+                    onClick = { backStack.add(ExternalStorageRoute) },
                 )
             }
         }
     }
 }
 
-/** Summary, groups and files on one screen, in the style of the Quality section. View only. */
+/** What is stored inside the app. */
 @Composable
 fun AppStorageScreen() {
+    StorageReport(R.string.storage_local, R.string.storage_note, external = false, scan = ::scanStorage)
+}
+
+/** Songs and folder videos, outside the app. */
+@Composable
+fun ExternalStorageScreen() {
+    StorageReport(R.string.storage_external, R.string.storage_external_note, external = true, scan = ::scanExternal)
+}
+
+/** Summary, groups and files on one screen, in the style of the Quality section. View only. */
+@Composable
+private fun StorageReport(
+    @StringRes title: Int,
+    @StringRes note: Int,
+    external: Boolean,
+    scan: suspend (Context, ISongRepository, IAlbumRepository, IArtistRepository) -> List<StorageGroup>,
+) {
     val context = LocalContext.current.applicationContext
     val songs = koinInject<ISongRepository>()
     val albums = koinInject<IAlbumRepository>()
     val artists = koinInject<IArtistRepository>()
     val groups by produceState<List<StorageGroup>?>(null) {
-        value = withContext(Dispatchers.IO) { scanStorage(context, songs, albums, artists) }
+        value = withContext(Dispatchers.IO) { scan(context, songs, albums, artists) }
     }
     // Titles of the open sub groups, and how many files each one shows.
     var open by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var limits by remember { mutableStateOf(emptyMap<String, Int>()) }
 
-    AboutScaffold(title = stringResource(R.string.storage_app)) {
+    AboutScaffold(title = stringResource(title)) {
         val list = groups
         if (list == null) {
             item(key = "scanning") { Text(stringResource(R.string.storage_scanning)) }
             return@AboutScaffold
         }
-        item(key = "summary") { StorageSummary(list) }
+        item(key = "summary") { StorageSummary(list, external) }
         items(list, key = { it.title }) { group ->
             StatsCard {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
@@ -167,14 +187,17 @@ fun AppStorageScreen() {
                 }
             }
         }
-        item(key = "note") { Note(stringResource(R.string.storage_note)) }
+        item(key = "note") { Note(stringResource(note)) }
     }
 }
 
 private const val PAGE = 30
 
 @Composable
-private fun StorageSummary(groups: List<StorageGroup>) {
+private fun StorageSummary(
+    groups: List<StorageGroup>,
+    external: Boolean,
+) {
     val context = LocalContext.current
     val colors = MaterialTheme.colorScheme
     val palette =
@@ -185,8 +208,12 @@ private fun StorageSummary(groups: List<StorageGroup>) {
         StatsMetric(Formatter.formatShortFileSize(context, total), stringResource(R.string.storage_total), prominent = true)
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(Spacing.Large)) {
             StatsMetric(files.size.toString(), stringResource(R.string.storage_files), Modifier.weight(1f))
-            val unused = files.filter { it.unused }.sumOf { it.bytes }
-            StatsMetric(Formatter.formatShortFileSize(context, unused), stringResource(R.string.storage_unused), Modifier.weight(1f))
+            val marked = files.filter { if (external) it.inApp else it.unused }.sumOf { it.bytes }
+            StatsMetric(
+                Formatter.formatShortFileSize(context, marked),
+                stringResource(if (external) R.string.storage_in_app else R.string.storage_unused),
+                Modifier.weight(1f),
+            )
         }
         Canvas(Modifier.fillMaxWidth().height(20.dp).clip(Shapes.SmallCornerBasedShape)) {
             var x = 0f
@@ -218,7 +245,8 @@ private fun StorageFileRow(file: StorageFile) {
         Column(Modifier.weight(1f)) {
             Text(file.name, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
             val unused = if (file.unused) stringResource(R.string.storage_unused) else ""
-            val date = SimpleDateFormat("d MMM yyyy", Locale.ENGLISH).format(Date(file.modified))
+            val date =
+                if (file.modified > 0L) SimpleDateFormat("d MMM yyyy", Locale.ENGLISH).format(Date(file.modified)) else ""
             Note(listOf(unused, file.detail, date).filter { it.isNotEmpty() }.joinToString(" · "))
         }
         Text(Formatter.formatShortFileSize(context, file.bytes), style = MaterialTheme.typography.labelLarge)

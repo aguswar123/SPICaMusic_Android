@@ -17,6 +17,8 @@ internal data class StorageFile(
     val bytes: Long,
     val modified: Long,
     val unused: Boolean,
+    /** External videos: the same file is also stored inside the app. */
+    val inApp: Boolean = false,
 )
 
 internal class StorageSub(
@@ -35,7 +37,7 @@ internal class StorageGroup(
 }
 
 // Same rules as ArtistArtworkStore: file name = SHA-1 of the identity, custom id comes from it.
-private fun sha1(text: String) =
+internal fun sha1(text: String) =
     MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
 private fun customId(key: String) = (1L shl 52) + key.take(10).toLong(16)

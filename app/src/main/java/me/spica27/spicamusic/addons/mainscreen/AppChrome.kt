@@ -19,6 +19,7 @@ import me.spica27.spicamusic.ui.navigation.MainScreenUiRoute
 import me.spica27.spicamusic.ui.navigation.AudioFeaturesRoute
 import me.spica27.spicamusic.ui.navigation.AddonsRoute
 import me.spica27.spicamusic.ui.navigation.AppStorageRoute
+import me.spica27.spicamusic.ui.navigation.ExternalStorageRoute
 import me.spica27.spicamusic.ui.navigation.StorageRoute
 import me.spica27.spicamusic.ui.navigation.AboutRoute
 import androidx.compose.ui.draw.drawWithContent
@@ -99,6 +100,7 @@ private fun showsBars(route: ScreenRoute?) =
         route is AddonsRoute ||
         route is StorageRoute ||
         route is AppStorageRoute ||
+        route is ExternalStorageRoute ||
         route is AudioFeaturesRoute ||
         route is MainScreenUiRoute ||
         route is IconsRoute ||
