@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="normal_corners_title">Normal corners</string>
+  <string name="normal_corners_description">Faster rounded corners for songs, albums and artists. Turn off for the smooth ones.</string>
+</resources>

@@ -25,8 +25,6 @@ import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.debug.DebugLog
 import me.spica27.spicamusic.addons.fonts.FontRole
 import me.spica27.spicamusic.addons.fonts.LocalFontRoles
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
 import me.spica27.spicamusic.artwork.artwork
@@ -134,7 +132,7 @@ internal fun ArtistsStyledCard(
 ) {
     // The Corner setting is the corner at 3 per row; a smaller card gets a proportionally smaller
     // corner. [corner] is the moving corner (dp) while the grid count changes.
-    val shape = RoundedRectangle(style.corner * ArtistCornerRef / style.columns, RoundedCornerStyle.Continuous)
+    val shape = listCornerShape(style.corner * ArtistCornerRef / style.columns)
     val scale = albumsCardMetrics(style).textScale
     val textAlign =
         when (style.align) {

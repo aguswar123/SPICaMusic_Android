@@ -2,6 +2,7 @@ package me.spica27.spicamusic.ui
 
 import me.spica27.spicamusic.addons.animation.rememberPageAnimation
 import me.spica27.spicamusic.addons.animation.rememberOldEngine
+import me.spica27.spicamusic.addons.library.NormalCornersSync
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import androidx.compose.foundation.layout.Box
 import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
@@ -132,6 +133,7 @@ fun AppScaffold() {
                     // There must be only one NavDisplay: a second one would register the same pages twice.
                     // Add-on hook: tells the engine which page is on top.
                     oldEngine.update(oldEngineActive, oldEngineConfig, navigator.entries.lastOrNull { it is ScreenRoute })
+                    NormalCornersSync() // add-on hook
                     Box(Modifier.fillMaxSize()) {
                         // Add-on hook: the home page stays alive under the other pages.
                         oldEngine.HostedHome(navigator.entries.lastOrNull { it is ScreenRoute } is HomeRoute)

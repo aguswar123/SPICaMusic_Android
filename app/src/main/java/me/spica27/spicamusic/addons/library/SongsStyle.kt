@@ -29,8 +29,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.fonts.FontRole
 import me.spica27.spicamusic.addons.fonts.LocalFontRoles
@@ -113,7 +111,7 @@ internal class SongsStyle(
 
     /** Continuous corners, and the outline is always white (dark and light mode). */
     fun coverModifier(): Modifier {
-        val shape = RoundedRectangle(corner, RoundedCornerStyle.Continuous)
+        val shape = listCornerShape(corner)
         return Modifier
             .size(albumSize)
             .clip(shape)

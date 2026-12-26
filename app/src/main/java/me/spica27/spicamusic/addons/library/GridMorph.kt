@@ -15,8 +15,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.addons.animation.RowsAnimation
 import me.spica27.spicamusic.addons.animation.RowsStyleFade
 import me.spica27.spicamusic.addons.animation.RowsStyleScale
@@ -208,7 +206,7 @@ internal fun Modifier.cardClip(
         clip(shape)
     } else {
         graphicsLayer {
-            this.shape = RoundedRectangle(cornerDp().dp, RoundedCornerStyle.Continuous)
+            this.shape = listCornerShape(cornerDp().dp)
             clip = true
         }
     }

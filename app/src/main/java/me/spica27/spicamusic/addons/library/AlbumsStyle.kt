@@ -30,8 +30,6 @@ import me.spica27.spicamusic.addons.debug.DebugLog
 import me.spica27.spicamusic.addons.fonts.FontRole
 import me.spica27.spicamusic.addons.fonts.LocalFontRoles
 import me.spica27.spicamusic.addons.fonts.RoleStyle
-import com.kyant.shapes.RoundedCornerStyle
-import com.kyant.shapes.RoundedRectangle
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
 import me.spica27.spicamusic.artwork.artwork
@@ -175,7 +173,7 @@ internal fun AlbumsStyledCard(
     // never changes the cover size. The Corner setting is the corner at 2 per row; a smaller
     // card gets a proportionally smaller corner, so every count has the same shape.
     // [corner] is the moving corner (dp) while the grid count changes.
-    val shape = RoundedRectangle(style.corner * AlbumCornerRef / style.columns, RoundedCornerStyle.Continuous)
+    val shape = listCornerShape(style.corner * AlbumCornerRef / style.columns)
     AlbumsBlurCard(album.artwork(), style, shape, corner, onClick, modifier) {
         AlbumsCardText(album, style)
     }
