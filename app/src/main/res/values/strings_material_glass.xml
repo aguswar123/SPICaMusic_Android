@@ -9,4 +9,8 @@
     <string name="material_glass_fab_desc">A button that opens into items</string>
     <string name="material_glass_soon">Coming soon</string>
     <string name="material_glass_soon_desc">This demo arrives in a later update</string>
+    <string name="material_glass_full_v2">Liquid Glass V2 (full)</string>
+    <string name="material_glass_plain_v2">V2 without lens and edges</string>
+    <string name="material_glass_port">Material Glass port</string>
+    <string name="material_glass_needs_13">Needs Android 13 or newer</string>
 </resources>
