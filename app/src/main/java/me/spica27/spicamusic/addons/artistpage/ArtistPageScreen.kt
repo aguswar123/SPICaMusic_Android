@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.artistpage
 
-import me.spica27.spicamusic.addons.animation.rememberPageLanded
 import androidx.compose.runtime.CompositionLocalProvider
 import dev.chrisbanes.haze.rememberHazeState
 import me.spica27.spicamusic.addons.albumpage.AlbumPageTopBar
@@ -191,7 +190,6 @@ private fun ArtistPageScreen(artist: Artist) {
     var rowHeight by rememberSaveable { mutableIntStateOf(0) }
     val gridStyle = rememberMoreFromStyle()
     val listState = rememberLazyListState()
-    val landed = rememberPageLanded() // sections and video wait until the page has opened
 
     // Header: the album page's parts, with the artist page's own settings.
     val v = rememberArtistPageValues()
@@ -337,7 +335,7 @@ private fun ArtistPageScreen(artist: Artist) {
             ) {
                 ColorfulXArtistGradient(Modifier.matchParentSize()) // add-on hook
                 Box(Modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true)) {
-                    val video = rememberArtistVideo(artist.artworkTarget()).takeIf { landed }
+                    val video = rememberArtistVideo(artist.artworkTarget())
                     val videoHaze = rememberHazeState()
                     CompositionLocalProvider(LocalCoverGroups provides ArtistCoverGroups) { // saved artist pictures only
                         AlbumCoverArt(coverArtwork, coverBlur, coverMotion, scrolled, live = videoHaze.takeIf { video != null }, clearFade = isColorfulXArtist()) {
@@ -487,14 +485,11 @@ private fun ArtistPageScreen(artist: Artist) {
                     if (list.isNotEmpty()) spaceAbove = gridStyle.gapY
                 }
 
-                // The sections wait until the page has opened.
-                if (landed) {
-                    songSection("songs", null, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
-                    gridSection("albums", titleAlbums, albums.takeIf { ArtistSection.Albums in sections }.orEmpty())
-                    gridSection("appears", titleAppears, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty())
-                    songSection("composed", titleComposed, composed.takeIf { ArtistSection.Composed in sections }.orEmpty(), composedOpen) { composedOpen = !composedOpen }
-                    songSection("written", titleWritten, written.takeIf { ArtistSection.Lyrics in sections }.orEmpty(), writtenOpen) { writtenOpen = !writtenOpen }
-                }
+                songSection("songs", null, songs.takeIf { ArtistSection.Songs in sections }.orEmpty(), songsOpen) { songsOpen = !songsOpen }
+                gridSection("albums", titleAlbums, albums.takeIf { ArtistSection.Albums in sections }.orEmpty())
+                gridSection("appears", titleAppears, appearances.takeIf { ArtistSection.AppearsOn in sections }.orEmpty())
+                songSection("composed", titleComposed, composed.takeIf { ArtistSection.Composed in sections }.orEmpty(), composedOpen) { composedOpen = !composedOpen }
+                songSection("written", titleWritten, written.takeIf { ArtistSection.Lyrics in sections }.orEmpty(), writtenOpen) { writtenOpen = !writtenOpen }
 
                 item(key = "bottom_space", contentType = "space") { AddonBarSpace() }
             }

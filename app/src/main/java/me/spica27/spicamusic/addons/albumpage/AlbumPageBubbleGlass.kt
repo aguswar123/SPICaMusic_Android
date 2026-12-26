@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.albumpage
 
-import me.spica27.spicamusic.addons.animation.PageMotion
 import android.os.Build
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -124,10 +123,9 @@ internal fun Modifier.albumGlass(
         backdrop = backdrop,
         shape = { shape },
         effects = {
-            val still = !PageMotion.moving // simpler glass while pages move
-            if (still) vibrancy()
+            vibrancy()
             blur(spec.blur.dp.toPx())
-            if (still) lens(spec.refractHeight.dp.toPx(), spec.refractAmount.dp.toPx())
+            lens(spec.refractHeight.dp.toPx(), spec.refractAmount.dp.toPx())
         },
         highlight = { highlight },
         shadow = { null },

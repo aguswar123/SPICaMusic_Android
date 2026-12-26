@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.liquidglass.components
 
-import me.spica27.spicamusic.addons.animation.PageMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
@@ -227,16 +226,13 @@ fun LiquidBottomTabs(
                         // First: it scales the blur and lens sizes below.
                         renderScale = look.renderScale
                         smoothDownscale = look.smoothDownscale
-                        val still = !PageMotion.moving // simpler glass while pages move
-                        if (still && look.vibrancy) vibrancy()
+                        if (look.vibrancy) vibrancy()
                         blur(look.blur.toPx())
-                        if (still) {
-                            lens(
-                                look.lensHeight.toPx(),
-                                look.lensAmount.toPx(),
-                                chromaticAberration = look.chromatic
-                            )
-                        }
+                        lens(
+                            look.lensHeight.toPx(),
+                            look.lensAmount.toPx(),
+                            chromaticAberration = look.chromatic
+                        )
                     },
                     highlight = {
                         if (look.useBarHighlight) look.barHighlight else Highlight.Default.copy(alpha = look.highlightAlpha)
@@ -284,15 +280,12 @@ fun LiquidBottomTabs(
                             renderScale = look.renderScale
                             smoothDownscale = look.smoothDownscale
                             val progress = dampedDragAnimation.pressProgress
-                            val still = !PageMotion.moving // simpler glass while pages move
-                            if (still && look.vibrancy) vibrancy()
+                            if (look.vibrancy) vibrancy()
                             blur(look.blur.toPx())
-                            if (still) {
-                                lens(
-                                    look.lensHeight.toPx() * progress,
-                                    look.lensAmount.toPx() * progress
-                                )
-                            }
+                            lens(
+                                look.lensHeight.toPx() * progress,
+                                look.lensAmount.toPx() * progress
+                            )
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
