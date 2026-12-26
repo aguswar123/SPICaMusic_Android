@@ -2,6 +2,8 @@ package me.spica27.spicamusic.ui
 
 import me.spica27.spicamusic.addons.animation.rememberPageAnimation
 import me.spica27.spicamusic.addons.animation.rememberOldEngine
+import me.spica27.spicamusic.ui.navigation.HomeRoute
+import androidx.compose.foundation.layout.Box
 import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
 import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import me.spica27.spicamusic.addons.animation.instantTransform
@@ -130,24 +132,28 @@ fun AppScaffold() {
                     // There must be only one NavDisplay: a second one would register the same pages twice.
                     // Add-on hook: tells the engine which page is on top.
                     oldEngine.update(oldEngineActive, oldEngineConfig, navigator.entries.lastOrNull { it is ScreenRoute })
-                    NavDisplay(
-                        modifier = Modifier.fillMaxSize(),
-                        backStack = navigator.entries,
-                        onBack = { navigator.removeLastOrNull() },
-                        entryDecorators = entryDecorators,
-                        sceneStrategies = sceneStrategies,
-                        entryProvider = pageProvider,
-                        transitionSpec = {
-                            oldEngine.forward() ?: if (animationsOff) instantTransform() else pageAnimation.open()
-                        },
-                        popTransitionSpec = {
-                            oldEngine.back() ?: if (animationsOff) instantTransform() else pageAnimation.close()
-                        },
-                        predictivePopTransitionSpec = {
-                            oldEngine.predictiveBack() ?: if (animationsOff) instantTransform() else pageAnimation.close()
-                        },
-                        sharedTransitionScope = this@SharedTransitionLayout,
-                    )
+                    Box(Modifier.fillMaxSize()) {
+                        // Add-on hook: the home page stays alive under the other pages.
+                        oldEngine.HostedHome(navigator.entries.lastOrNull { it is ScreenRoute } is HomeRoute)
+                        NavDisplay(
+                            modifier = Modifier.fillMaxSize(),
+                            backStack = navigator.entries,
+                            onBack = { navigator.removeLastOrNull() },
+                            entryDecorators = entryDecorators,
+                            sceneStrategies = sceneStrategies,
+                            entryProvider = pageProvider,
+                            transitionSpec = {
+                                oldEngine.forward() ?: if (animationsOff) instantTransform() else pageAnimation.open()
+                            },
+                            popTransitionSpec = {
+                                oldEngine.back() ?: if (animationsOff) instantTransform() else pageAnimation.close()
+                            },
+                            predictivePopTransitionSpec = {
+                                oldEngine.predictiveBack() ?: if (animationsOff) instantTransform() else pageAnimation.close()
+                            },
+                            sharedTransitionScope = this@SharedTransitionLayout,
+                        )
+                    }
                 }
             }
             DebugRecorderOverlay() // add-on hook: floating debug record button

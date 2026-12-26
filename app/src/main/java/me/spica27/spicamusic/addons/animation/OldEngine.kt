@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,15 +25,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import me.spica27.spicamusic.addons.debug.DebugLog
+import me.spica27.spicamusic.addons.mainscreen.placedIf
 import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
+import me.spica27.spicamusic.ui.home.HomeScreen
+import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.ui.navigation.Route
 import me.spica27.spicamusic.ui.navigation.ScreenRoute
 import kotlin.math.pow
@@ -90,9 +97,16 @@ internal class OldEngine {
     private var top: Route? = null
     private var previousTop: Route? = null
 
+    // The home page is kept outside NavDisplay, which would throw it away while another page
+    // covers it. Its Navigation entry stays empty and only hands over the animation.
+    private var hosting by mutableStateOf(false)
+    private var homeEffect by mutableStateOf<Modifier?>(null)
+    private var homePresence by mutableStateOf<State<Float>?>(null)
+
     fun update(active: Boolean, config: OldEngineConfig, newTop: Route?) {
         this.active = active && config.on
         this.config = config
+        hosting = this.active
         if (newTop != top) {
             previousTop = top
             top = newTop
@@ -117,7 +131,11 @@ internal class OldEngine {
             val entry = base(key)
             if (key is ScreenRoute) {
                 NavEntry<Route>(key = key, contentKey = entry.contentKey, metadata = entry.metadata) {
-                    Layer(key) { entry.Content() }
+                    if (key is HomeRoute && hosting) {
+                        Layer(key, hosted = true) {}
+                    } else {
+                        Layer(key) { entry.Content() }
+                    }
                 }
             } else {
                 entry
@@ -127,6 +145,7 @@ internal class OldEngine {
     @Composable
     private fun Layer(
         route: Route,
+        hosted: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         val transition = LocalNavAnimatedContentScope.current.transition
@@ -174,10 +193,6 @@ internal class OldEngine {
                 else ->
                     Modifier.graphicsLayer {
                         val ahead = (1f - presence.value).coerceIn(0f, 1f)
-                        // While moving, the page behind is kept as one GPU picture and only
-                        // drawn again when something on it changes. At rest it draws as usual.
-                        compositingStrategy =
-                            if (ahead > 0f && ahead < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                         val scale = 1f - (1f - config.behind / 100f) * ahead
                         scaleX = scale
                         scaleY = scale
@@ -189,7 +204,47 @@ internal class OldEngine {
                     }
             }
 
-        Box(Modifier.fillMaxSize().then(effect), propagateMinConstraints = true) { content() }
+        if (hosted) {
+            DisposableEffect(presence) {
+                homePresence = presence
+                onDispose {
+                    if (homePresence === presence) {
+                        homePresence = null
+                        homeEffect = null
+                    }
+                }
+            }
+            SideEffect { homeEffect = effect }
+            Box(Modifier.fillMaxSize())
+        } else {
+            Box(Modifier.fillMaxSize().then(effect), propagateMinConstraints = true) { content() }
+        }
+    }
+
+    /**
+     * The home page that stays alive. Put it in the same Box as NavDisplay, before it.
+     * Under the pages while one opens or closes, on top (for touches) when home is at rest,
+     * and not drawn at all while another page covers it.
+     */
+    @Composable
+    fun HostedHome(atHome: Boolean) {
+        if (!hosting) return
+        var covered by remember { mutableStateOf(false) }
+        if (!atHome) covered = true
+        val settled by
+            remember(atHome) {
+                derivedStateOf { atHome && (homePresence?.value ?: if (covered) 0f else 1f) >= 1f }
+            }
+        if (settled && covered) SideEffect { covered = false }
+        val entryAlive by remember { derivedStateOf { homePresence != null } }
+        Box(
+            Modifier
+                .zIndex(if (settled) 1f else -1f)
+                .fillMaxSize()
+                .placedIf(settled || entryAlive)
+                .then(homeEffect ?: Modifier),
+            propagateMinConstraints = true,
+        ) { HomeScreen() }
     }
 }
 
