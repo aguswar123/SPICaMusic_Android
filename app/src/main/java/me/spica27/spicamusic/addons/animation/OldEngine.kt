@@ -67,6 +67,12 @@ internal val CircleSoftKey = stringPreferencesKey("circle_open_soft")
 internal val CircleOpenKey = stringPreferencesKey("circle_open_time")
 internal val CircleCloseKey = stringPreferencesKey("circle_close_time")
 internal val CircleFadeKey = stringPreferencesKey("circle_open_fade")
+internal val CircleCloseStyleKey = stringPreferencesKey("circle_close_style")
+
+/** How a page closes: back into its opening spot, into the last touch, or the old page grows. */
+internal const val CircleCloseToSpot = 0
+internal const val CircleCloseToTouch = 1
+internal const val CircleCloseGrow = 2
 
 private val CircleEase = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 
@@ -107,6 +113,7 @@ internal data class OldEngineConfig(
     val circleOpen: Float = 350f,
     val circleClose: Float = 300f,
     val circleFade: Boolean = true,
+    val circleCloseStyle: Int = CircleCloseToSpot,
 )
 
 @Composable
@@ -133,6 +140,7 @@ internal fun rememberOldEngineConfig(): OldEngineConfig {
         circleOpen = rememberTabsValue(CircleOpenKey, d.circleOpen),
         circleClose = rememberTabsValue(CircleCloseKey, d.circleClose),
         circleFade = rememberTabsValue(CircleFadeKey, 1f) > 0.5f,
+        circleCloseStyle = rememberTabsValue(CircleCloseStyleKey, 0f).toInt(),
     )
 }
 
@@ -151,6 +159,10 @@ internal class OldEngine {
 
     // Where the last finger went down, and for each open page the spot it grew from.
     private var lastTap = Offset.Unspecified
+
+    // The newest finger position (also while moving and lifting), and the one kept for closing.
+    private var lastTouch = Offset.Unspecified
+    private var closeSpot = Offset.Unspecified
     private val opened = mutableListOf<Route>()
     private val origins = mutableMapOf<Route, Offset>()
 
@@ -161,6 +173,7 @@ internal class OldEngine {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.let { lastTap = it.position }
+                    event.changes.firstOrNull()?.let { lastTouch = it.position }
                 }
             }
         }
@@ -182,6 +195,7 @@ internal class OldEngine {
                 val at = opened.indexOf(newTop)
                 if (at >= 0) {
                     // Going back: the closing page keeps its spot.
+                    closeSpot = lastTouch
                     while (opened.size > at + 1) opened.removeAt(opened.lastIndex)
                 } else {
                     opened.add(newTop)
@@ -263,29 +277,44 @@ internal class OldEngine {
                     Modifier
                         .graphicsLayer {
                             val p = presence.value.coerceIn(0f, 1f)
-                            alpha = if (config.circleFade) (p * 2.5f).coerceAtMost(1f) else 1f
+                            // With the growing style, the closing page only gets a hole.
+                            val hole = front != top && config.circleCloseStyle == CircleCloseGrow
+                            alpha = if (config.circleFade && !hole) (p * 2.5f).coerceAtMost(1f) else 1f
                             if (p < 1f) compositingStrategy = CompositingStrategy.Offscreen
                         }.drawWithContent {
                             val p = presence.value.coerceIn(0f, 1f)
                             drawContent()
                             if (p < 1f) {
-                                val tap = origins[route] ?: Offset.Unspecified
+                                val closing = front != top
+                                // The previous page growing over this one looks the same as a
+                                // growing hole here, with that page underneath.
+                                val hole = closing && config.circleCloseStyle == CircleCloseGrow
+                                val tap =
+                                    if (closing && config.circleCloseStyle != CircleCloseToSpot) {
+                                        closeSpot
+                                    } else {
+                                        origins[route] ?: Offset.Unspecified
+                                    }
                                 val at = if (tap == Offset.Unspecified) center else tap
                                 val far = hypot(max(at.x, size.width - at.x), max(at.y, size.height - at.y))
                                 val soft = config.circleSoft.dp.toPx()
-                                val outer = p * (far + soft)
+                                val grown = if (hole) 1f - p else p
+                                val outer = grown * (far + soft)
                                 val radius = outer + 1f
                                 val solid = (max(0f, outer - soft) / radius).coerceIn(0f, 1f)
+                                val strength =
+                                    if (hole && config.circleFade) (grown * 2.5f).coerceAtMost(1f) else 1f
+                                val inside = Color.Black.copy(alpha = strength)
                                 drawRect(
                                     brush =
                                         Brush.radialGradient(
-                                            0f to Color.Black,
-                                            solid to Color.Black,
+                                            0f to inside,
+                                            solid to inside,
                                             1f to Color.Transparent,
                                             center = at,
                                             radius = radius,
                                         ),
-                                    blendMode = BlendMode.DstIn,
+                                    blendMode = if (hole) BlendMode.DstOut else BlendMode.DstIn,
                                 )
                             }
                         }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -69,6 +70,25 @@ fun CircleOpenScreen() {
                     },
                 )
                 AboutItemDivider()
+                listOf(
+                    Triple(CircleCloseToSpot, R.string.circle_close_spot, R.string.circle_close_spot_desc),
+                    Triple(CircleCloseToTouch, R.string.circle_close_touch, R.string.circle_close_touch_desc),
+                    Triple(CircleCloseGrow, R.string.circle_close_grow, R.string.circle_close_grow_desc),
+                ).forEach { (style, title, desc) ->
+                    AboutRow(
+                        title = stringResource(title),
+                        subtitle = stringResource(desc),
+                        icon = Icons.Default.Settings,
+                        onClick = { save(CircleCloseStyleKey, style.toFloat()) },
+                        trailingContent = {
+                            RadioButton(
+                                selected = config.circleCloseStyle == style,
+                                onClick = { save(CircleCloseStyleKey, style.toFloat()) },
+                            )
+                        },
+                    )
+                }
+                AboutItemDivider()
                 AboutRow(
                     title = stringResource(R.string.circle_open_reset),
                     icon = Icons.Default.Settings,
@@ -78,6 +98,7 @@ fun CircleOpenScreen() {
                         save(CircleOpenKey, d.circleOpen)
                         save(CircleCloseKey, d.circleClose)
                         save(CircleFadeKey, flag(d.circleFade))
+                        save(CircleCloseStyleKey, d.circleCloseStyle.toFloat())
                     },
                 )
             }

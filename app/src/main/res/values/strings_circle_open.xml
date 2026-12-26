@@ -8,4 +8,10 @@
   <string name="circle_open_fade">Fade while growing</string>
   <string name="circle_open_fade_desc">The page also fades in as the circle opens</string>
   <string name="circle_open_reset">Reset to default</string>
+  <string name="circle_close_spot">Close to opening spot</string>
+  <string name="circle_close_spot_desc">Shrinks back to where the page opened</string>
+  <string name="circle_close_touch">Close to last touch</string>
+  <string name="circle_close_touch_desc">Shrinks into your last touch</string>
+  <string name="circle_close_grow">Previous page grows</string>
+  <string name="circle_close_grow_desc">No shrinking: the previous page opens from your last touch</string>
 </resources>
