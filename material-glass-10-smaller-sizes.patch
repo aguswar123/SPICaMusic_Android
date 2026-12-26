@@ -1,0 +1,29 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FabDemo.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FabDemo.kt
+index 18a3838..7a04910 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FabDemo.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FabDemo.kt
+@@ -226,7 +226,7 @@ fun MaterialGlassFabScreen() {
+                             val merge = TravelMerge.toPx() * (4f * e * (1f - e)).coerceIn(0f, 1f) * mergeScale.value
+                             // The pill squishes into a small-cornered rect while held.
+                             val round = h / 2f
+-                            val radius = round + (16.dp.toPx() - round) * held.coerceAtMost(1f)
++                            val radius = round + (h * 16f / 56f - round) * held.coerceAtMost(1f)
+                             add(GlassShape(rect, radius * scale, merge))
+                         }
+                     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FabSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FabSettings.kt
+index 90075ab..846e051 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FabSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FabSettings.kt
+@@ -44,9 +44,9 @@ internal enum class FabOpt(
+     ButtonSize("button_size", R.string.material_glass_set_button_size, 40f, 80f, 56f, "dp"),
+     ButtonRadius("button_radius", R.string.material_glass_set_button_radius, 0f, 40f, 16f, "dp"),
+     TextSize("text_size", R.string.material_glass_set_text_size, 11f, 22f, 16f, "sp"),
+-    IconSize("icon_size", R.string.material_glass_set_icon_size, 16f, 36f, 24f, "dp"),
++    IconSize("icon_size", R.string.material_glass_set_icon_size, 10f, 36f, 24f, "dp"),
+     ItemWidth("item_width", R.string.material_glass_set_item_width, 96f, 260f, 96f, "dp"),
+-    ItemHeight("item_height", R.string.material_glass_set_item_height, 40f, 64f, 56f, "dp"),
++    ItemHeight("item_height", R.string.material_glass_set_item_height, 28f, 64f, 56f, "dp"),
+     ItemGap("item_gap", R.string.material_glass_set_item_gap, 2f, 16f, 4f, "dp"),
+     ;
+ 
