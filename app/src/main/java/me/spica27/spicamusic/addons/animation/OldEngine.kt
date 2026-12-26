@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
@@ -217,7 +218,19 @@ internal class OldEngine {
             SideEffect { homeEffect = effect }
             Box(Modifier.fillMaxSize())
         } else {
-            Box(Modifier.fillMaxSize().then(effect), propagateMinConstraints = true) { content() }
+            // The inner layer sits under the moving one: while the page moves, it is one saved
+            // GPU picture, redrawn only when something on the page changes.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .then(effect)
+                    .graphicsLayer {
+                        val p = presence.value
+                        compositingStrategy =
+                            if (p > 0f && p < 1f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                    },
+                propagateMinConstraints = true,
+            ) { content() }
         }
     }
 
@@ -242,7 +255,11 @@ internal class OldEngine {
                 .zIndex(if (settled) 1f else -1f)
                 .fillMaxSize()
                 .placedIf(settled || entryAlive)
-                .then(homeEffect ?: Modifier),
+                .then(homeEffect ?: Modifier)
+                // Same saved picture for the home while it is under a moving page.
+                .graphicsLayer {
+                    compositingStrategy = if (settled) CompositingStrategy.Auto else CompositingStrategy.Offscreen
+                },
             propagateMinConstraints = true,
         ) { HomeScreen() }
     }
