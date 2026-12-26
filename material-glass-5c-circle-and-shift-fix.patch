@@ -1,0 +1,67 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergeDemo.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergeDemo.kt
+index c2d594c..b9ab6aa 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergeDemo.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergeDemo.kt
+@@ -44,7 +44,11 @@ internal fun MergeDemo(backdrop: Backdrop) {
+     var open by rememberSaveable { mutableStateOf(false) }
+     val progress = remember { Animatable(if (open) 1f else 0f) }
+     LaunchedEffect(open) {
+-        progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = 1f, stiffness = 90f))
++        progress.animateTo(
++            if (open) 1f else 0f,
++            // A small threshold, so the buttons don't jump the last pixels when the spring ends.
++            spring(dampingRatio = 1f, stiffness = 90f, visibilityThreshold = 0.0005f),
++        )
+     }
+ 
+     val width = Main + (Side + Gap) * 2 + Room * 2
+@@ -83,7 +87,11 @@ internal fun MergeDemo(backdrop: Backdrop) {
+             )
+         }
+         Box(
+-            Modifier.size(Main).clip(CircleShape).clickable { open = !open },
++            // No ripple: it showed as a dark disc on the glass.
++            Modifier.size(Main).clip(CircleShape).clickable(
++                interactionSource = null,
++                indication = null,
++            ) { open = !open },
+             contentAlignment = Alignment.Center,
+         ) {
+             Icon(if (open) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = tint)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlass.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlass.kt
+index 0c790d4..9b6fb53 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlass.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlass.kt
+@@ -45,7 +45,7 @@ internal class PackedShapes(shapes: List<GlassShape>) {
+ /** The shapes as one outline: a plain union at rest, a traced goo outline while merging. */
+ internal data class MergedShape(val shapes: List<GlassShape>) : Shape {
+     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+-        if (shapes.any { it.merge > 0.5f }) {
++        if (shapes.any { it.merge > 0.05f }) {
+             return Outline.Generic(traceOutline(shapes, 2f * density.density))
+         }
+         var union = Path()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedOutline.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedOutline.kt
+index dbd2f6f..f5711ee 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedOutline.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedOutline.kt
+@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.materialglass
+ import androidx.compose.ui.graphics.Path
+ import kotlin.math.abs
+ import kotlin.math.ceil
++import kotlin.math.floor
+ import kotlin.math.hypot
+ import kotlin.math.max
+ import kotlin.math.min
+@@ -38,8 +39,9 @@ internal fun traceOutline(shapes: List<GlassShape>, step: Float): Path {
+     val path = Path()
+     if (shapes.isEmpty()) return path
+     val pad = shapes.maxOf { it.merge } / 2f + step * 2f
+-    val left = shapes.minOf { it.rect.left } - pad
+-    val top = shapes.minOf { it.rect.top } - pad
++    // Snapped to whole steps: a grid that moves with the shapes makes their edges shimmer.
++    val left = floor((shapes.minOf { it.rect.left } - pad) / step) * step
++    val top = floor((shapes.minOf { it.rect.top } - pad) / step) * step
+     val nx = ceil((shapes.maxOf { it.rect.right } + pad - left) / step).toInt()
+     val ny = ceil((shapes.maxOf { it.rect.bottom } + pad - top) / step).toInt()
+     val row = nx + 1
