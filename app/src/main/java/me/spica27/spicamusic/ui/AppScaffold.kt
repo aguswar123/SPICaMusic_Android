@@ -125,36 +125,44 @@ fun AppScaffold() {
             LocalPaneInfo provides PaneInfo(),
             LocalEntranceOff provides animationsOff,
         ) {
-            // 页面层单独提供模糊源，避免对话框采样到自身。
-            // Add-on hook: the permanent bottom bar and mini player sit above all pages.
-            AddonAppChrome(Modifier.fillMaxSize().liquidGlassSource(dialogHazeState)) {
-                SharedTransitionLayout {
-                    // Add-on hook: with the default page animations off, screens change instantly.
-                    // There must be only one NavDisplay: a second one would register the same pages twice.
-                    // Add-on hook: tells the engine which page is on top.
-                    oldEngine.update(oldEngineActive, oldEngineConfig, navigator.entries.lastOrNull { it is ScreenRoute })
-                    NormalCornersSync() // add-on hook
-                    Box(Modifier.fillMaxSize().then(oldEngine.tapTracker)) {
-                        // Add-on hook: the home page stays alive under the other pages.
-                        oldEngine.HostedHome(navigator.entries.lastOrNull { it is ScreenRoute } is HomeRoute)
-                        NavDisplay(
-                            modifier = Modifier.fillMaxSize(),
-                            backStack = navigator.entries,
-                            onBack = { navigator.removeLastOrNull() },
-                            entryDecorators = entryDecorators,
-                            sceneStrategies = sceneStrategies,
-                            entryProvider = pageProvider,
-                            transitionSpec = {
-                                oldEngine.forward() ?: if (animationsOff) instantTransform() else pageAnimation.open()
-                            },
-                            popTransitionSpec = {
-                                oldEngine.back() ?: if (animationsOff) instantTransform() else pageAnimation.close()
-                            },
-                            predictivePopTransitionSpec = {
-                                oldEngine.predictiveBack() ?: if (animationsOff) instantTransform() else pageAnimation.close()
-                            },
-                            sharedTransitionScope = this@SharedTransitionLayout,
+            // Add-on hook: sees every tap, including on the bars, for the circle animation.
+            Box(Modifier.fillMaxSize().then(oldEngine.tapTracker)) {
+                // 页面层单独提供模糊源，避免对话框采样到自身。
+                // Add-on hook: the permanent bottom bar and mini player sit above all pages.
+                AddonAppChrome(Modifier.fillMaxSize().liquidGlassSource(dialogHazeState)) {
+                    SharedTransitionLayout {
+                        // Add-on hook: with the default page animations off, screens change instantly.
+                        // There must be only one NavDisplay: a second one would register the same pages twice.
+                        // Add-on hook: tells the engine which page is on top.
+                        oldEngine.update(
+                            oldEngineActive,
+                            oldEngineConfig,
+                            navigator.entries.lastOrNull { it is ScreenRoute },
+                            navigator.entries.count { it is ScreenRoute },
                         )
+                        NormalCornersSync() // add-on hook
+                        Box(Modifier.fillMaxSize()) {
+                            // Add-on hook: the home page stays alive under the other pages.
+                            oldEngine.HostedHome(navigator.entries.lastOrNull { it is ScreenRoute } is HomeRoute)
+                            NavDisplay(
+                                modifier = Modifier.fillMaxSize(),
+                                backStack = navigator.entries,
+                                onBack = { navigator.removeLastOrNull() },
+                                entryDecorators = entryDecorators,
+                                sceneStrategies = sceneStrategies,
+                                entryProvider = pageProvider,
+                                transitionSpec = {
+                                    oldEngine.forward() ?: if (animationsOff) instantTransform() else pageAnimation.open()
+                                },
+                                popTransitionSpec = {
+                                    oldEngine.back() ?: if (animationsOff) instantTransform() else pageAnimation.close()
+                                },
+                                predictivePopTransitionSpec = {
+                                    oldEngine.predictiveBack() ?: if (animationsOff) instantTransform() else pageAnimation.close()
+                                },
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                            )
+                        }
                     }
                 }
             }

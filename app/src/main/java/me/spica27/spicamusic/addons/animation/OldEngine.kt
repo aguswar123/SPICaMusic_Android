@@ -163,10 +163,10 @@ internal class OldEngine {
     // The newest finger position (also while moving and lifting), and the one kept for closing.
     private var lastTouch = Offset.Unspecified
     private var closeSpot = Offset.Unspecified
-    private val opened = mutableListOf<Route>()
+    private var lastDepth = 0
     private val origins = mutableMapOf<Route, Offset>()
 
-    /** Watches taps without using them up. Put it on the Box around the pages. */
+    /** Watches taps without using them up. Put it on a Box around the whole screen, bars too. */
     val tapTracker: Modifier =
         Modifier.pointerInput(Unit) {
             awaitPointerEventScope {
@@ -184,27 +184,23 @@ internal class OldEngine {
     private var homeEffect by mutableStateOf<Modifier?>(null)
     private var homePresence by mutableStateOf<State<Float>?>(null)
 
-    fun update(active: Boolean, config: OldEngineConfig, newTop: Route?) {
+    fun update(active: Boolean, config: OldEngineConfig, newTop: Route?, depth: Int) {
         this.active = active && (config.on || config.circle)
         this.config = config
         hosting = this.active
         if (newTop != top) {
             previousTop = top
             top = newTop
-            if (newTop != null) {
-                val at = opened.indexOf(newTop)
-                if (at >= 0) {
-                    // Going back: the closing page keeps its spot.
-                    closeSpot = lastTouch
-                    while (opened.size > at + 1) opened.removeAt(opened.lastIndex)
-                } else {
-                    opened.add(newTop)
-                    origins[newTop] = lastTap
-                }
+            // A shorter stack means going back. Anything else opens a page from the last tap.
+            if (depth < lastDepth) {
+                closeSpot = lastTouch
+            } else if (newTop != null) {
+                origins[newTop] = lastTap
             }
             // Debug recorder hook: marks where an open or close animation starts.
             DebugLog.event("nav", "page ${newTop?.javaClass?.simpleName}")
         }
+        lastDepth = depth
     }
 
     fun forward(): ContentTransform? = start(top)
@@ -278,14 +274,17 @@ internal class OldEngine {
                         .graphicsLayer {
                             val p = presence.value.coerceIn(0f, 1f)
                             // With the growing style, the closing page only gets a hole.
-                            val hole = front != top && config.circleCloseStyle == CircleCloseGrow
+                            val hole =
+                                transition.targetState != EnterExitState.Visible &&
+                                    config.circleCloseStyle == CircleCloseGrow
                             alpha = if (config.circleFade && !hole) (p * 2.5f).coerceAtMost(1f) else 1f
                             if (p < 1f) compositingStrategy = CompositingStrategy.Offscreen
                         }.drawWithContent {
                             val p = presence.value.coerceIn(0f, 1f)
                             drawContent()
                             if (p < 1f) {
-                                val closing = front != top
+                                // Read from this page's own transition: it is leaving or arriving.
+                                val closing = transition.targetState != EnterExitState.Visible
                                 // The previous page growing over this one looks the same as a
                                 // growing hole here, with that page underneath.
                                 val hole = closing && config.circleCloseStyle == CircleCloseGrow
