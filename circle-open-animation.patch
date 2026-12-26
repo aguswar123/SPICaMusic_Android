@@ -1,0 +1,389 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
+index 1349fc7..f93a61b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/AnimationScenes.kt
+@@ -28,6 +28,7 @@ import me.spica27.spicamusic.ui.about.AboutRow
+ import me.spica27.spicamusic.ui.about.AboutScaffold
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+ import me.spica27.spicamusic.ui.navigation.AnimationRoute
++import me.spica27.spicamusic.ui.navigation.CircleOpenRoute
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import me.spica27.spicamusic.ui.navigation.OldEngineRoute
+ import me.spica27.spicamusic.ui.navigation.PageAnimationRoute
+@@ -115,6 +116,19 @@ fun AnimationScreen() {
+                     trailingContent = { Switch(checked = oldEngine.on, onCheckedChange = ::setOldEngine) },
+                 )
+                 AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.circle_open_title),
++                    subtitle = stringResource(R.string.circle_open_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { backStack.add(CircleOpenRoute) },
++                    trailingContent = {
++                        Switch(
++                            checked = oldEngine.circle,
++                            onCheckedChange = { on -> scope.launch { prefs.setFloat(CircleOnKey, if (on) 1f else 0f) } },
++                        )
++                    },
++                )
++                AboutItemDivider()
+                 AboutRow(
+                     title = stringResource(R.string.page_anim_title),
+                     subtitle = stringResource(R.string.page_anim_desc),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/CircleOpenScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/CircleOpenScene.kt
+new file mode 100644
+index 0000000..3aa3344
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/CircleOpenScene.kt
+@@ -0,0 +1,86 @@
++package me.spica27.spicamusic.addons.animation
++
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.Settings
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Switch
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.datastore.preferences.core.Preferences
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.ui.about.AboutItemDivider
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import org.koin.compose.koinInject
++import kotlin.math.roundToInt
++
++/** Settings of the circle open animation. */
++@Composable
++fun CircleOpenScreen() {
++    val scope = rememberCoroutineScope()
++    val prefs = koinInject<PreferencesManager>()
++    val config = rememberOldEngineConfig()
++
++    fun save(key: Preferences.Key<String>, value: Float) {
++        scope.launch { prefs.setFloat(key, value) }
++    }
++
++    fun flag(on: Boolean) = if (on) 1f else 0f
++
++    AboutScaffold(title = stringResource(R.string.circle_open_title)) {
++        item(key = "settings") {
++            AboutSectionCard(title = stringResource(R.string.circle_open_title)) {
++                AboutRow(
++                    title = stringResource(R.string.circle_open_title),
++                    subtitle = stringResource(R.string.circle_open_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { save(CircleOnKey, flag(!config.circle)) },
++                    trailingContent = {
++                        Switch(checked = config.circle, onCheckedChange = { save(CircleOnKey, flag(it)) })
++                    },
++                )
++                AboutItemDivider()
++                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
++                    OldSlider(R.string.circle_open_soft, config.circleSoft, 0f..200f, " dp") { save(CircleSoftKey, it) }
++                    OldSlider(R.string.circle_open_time, config.circleOpen, 150f..700f, " ms") { save(CircleOpenKey, it) }
++                    OldSlider(R.string.circle_close_time, config.circleClose, 150f..700f, " ms") { save(CircleCloseKey, it) }
++                }
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.circle_open_fade),
++                    subtitle = stringResource(R.string.circle_open_fade_desc),
++                    icon = Icons.Default.Settings,
++                    onClick = { save(CircleFadeKey, flag(!config.circleFade)) },
++                    trailingContent = {
++                        Switch(checked = config.circleFade, onCheckedChange = { save(CircleFadeKey, flag(it)) })
++                    },
++                )
++                AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.circle_open_reset),
++                    icon = Icons.Default.Settings,
++                    onClick = {
++                        val d = OldEngineConfig()
++                        save(CircleSoftKey, d.circleSoft)
++                        save(CircleOpenKey, d.circleOpen)
++                        save(CircleCloseKey, d.circleClose)
++                        save(CircleFadeKey, flag(d.circleFade))
++                    },
++                )
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt
+index a0b699d..0d43da7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngine.kt
+@@ -27,10 +27,18 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.BlurEffect
+ import androidx.compose.ui.graphics.CompositingStrategy
+ import androidx.compose.ui.graphics.TileMode
+ import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.input.pointer.PointerEventPass
++import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
++import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.zIndex
+ import androidx.datastore.preferences.core.stringPreferencesKey
+@@ -43,6 +51,8 @@ import me.spica27.spicamusic.ui.home.HomeScreen
+ import me.spica27.spicamusic.ui.navigation.HomeRoute
+ import me.spica27.spicamusic.ui.navigation.Route
+ import me.spica27.spicamusic.ui.navigation.ScreenRoute
++import kotlin.math.hypot
++import kotlin.math.max
+ import kotlin.math.pow
+ 
+ internal val OldEngineOnKey = stringPreferencesKey("old_engine_on")
+@@ -52,6 +62,14 @@ internal val SimpleFadeZoomKey = stringPreferencesKey("old_engine_fade_zoom")
+ internal val SimpleFadeBlurOnKey = stringPreferencesKey("old_engine_fade_blur_on")
+ internal val SimpleFadeBlurKey = stringPreferencesKey("old_engine_fade_blur")
+ 
++internal val CircleOnKey = stringPreferencesKey("circle_open_on")
++internal val CircleSoftKey = stringPreferencesKey("circle_open_soft")
++internal val CircleOpenKey = stringPreferencesKey("circle_open_time")
++internal val CircleCloseKey = stringPreferencesKey("circle_close_time")
++internal val CircleFadeKey = stringPreferencesKey("circle_open_fade")
++
++private val CircleEase = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
++
+ /** The curve of the tabs animation. */
+ private val FadeEase = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
+ internal val OldEngineStiffnessKey = stringPreferencesKey("old_engine_stiffness")
+@@ -83,6 +101,12 @@ internal data class OldEngineConfig(
+     val fadeZoom: Float = 3f,
+     val fadeBlurOn: Boolean = false,
+     val fadeBlur: Float = 16f,
++    // Circle open: a page grows out of the tap. While on, it replaces the styles above.
++    val circle: Boolean = false,
++    val circleSoft: Float = 60f,
++    val circleOpen: Float = 350f,
++    val circleClose: Float = 300f,
++    val circleFade: Boolean = true,
+ )
+ 
+ @Composable
+@@ -104,6 +128,11 @@ internal fun rememberOldEngineConfig(): OldEngineConfig {
+         fadeZoom = rememberTabsValue(SimpleFadeZoomKey, d.fadeZoom),
+         fadeBlurOn = rememberTabsValue(SimpleFadeBlurOnKey, 0f) > 0.5f,
+         fadeBlur = rememberTabsValue(SimpleFadeBlurKey, d.fadeBlur),
++        circle = rememberTabsValue(CircleOnKey, 0f) > 0.5f,
++        circleSoft = rememberTabsValue(CircleSoftKey, d.circleSoft),
++        circleOpen = rememberTabsValue(CircleOpenKey, d.circleOpen),
++        circleClose = rememberTabsValue(CircleCloseKey, d.circleClose),
++        circleFade = rememberTabsValue(CircleFadeKey, 1f) > 0.5f,
+     )
+ }
+ 
+@@ -120,6 +149,22 @@ internal class OldEngine {
+     private var top: Route? = null
+     private var previousTop: Route? = null
+ 
++    // Where the last finger went down, and for each open page the spot it grew from.
++    private var lastTap = Offset.Unspecified
++    private val opened = mutableListOf<Route>()
++    private val origins = mutableMapOf<Route, Offset>()
++
++    /** Watches taps without using them up. Put it on the Box around the pages. */
++    val tapTracker: Modifier =
++        Modifier.pointerInput(Unit) {
++            awaitPointerEventScope {
++                while (true) {
++                    val event = awaitPointerEvent(PointerEventPass.Initial)
++                    event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.let { lastTap = it.position }
++                }
++            }
++        }
++
+     // The home page is kept outside NavDisplay, which would throw it away while another page
+     // covers it. Its Navigation entry stays empty and only hands over the animation.
+     private var hosting by mutableStateOf(false)
+@@ -127,12 +172,22 @@ internal class OldEngine {
+     private var homePresence by mutableStateOf<State<Float>?>(null)
+ 
+     fun update(active: Boolean, config: OldEngineConfig, newTop: Route?) {
+-        this.active = active && config.on
++        this.active = active && (config.on || config.circle)
+         this.config = config
+         hosting = this.active
+         if (newTop != top) {
+             previousTop = top
+             top = newTop
++            if (newTop != null) {
++                val at = opened.indexOf(newTop)
++                if (at >= 0) {
++                    // Going back: the closing page keeps its spot.
++                    while (opened.size > at + 1) opened.removeAt(opened.lastIndex)
++                } else {
++                    opened.add(newTop)
++                    origins[newTop] = lastTap
++                }
++            }
+             // Debug recorder hook: marks where an open or close animation starts.
+             DebugLog.event("nav", "page ${newTop?.javaClass?.simpleName}")
+         }
+@@ -177,6 +232,9 @@ internal class OldEngine {
+                 transitionSpec = {
+                     if (front == null) {
+                         snap()
++                    } else if (config.circle) {
++                        val time = if (front == top) config.circleOpen else config.circleClose
++                        tween(durationMillis = time.toInt(), easing = CircleEase)
+                     } else if (config.fade) {
+                         // Linear here: the curve is applied where the page is drawn.
+                         tween(durationMillis = config.fadeTime.toInt(), easing = LinearEasing)
+@@ -200,6 +258,39 @@ internal class OldEngine {
+                     Modifier.drawBehind {
+                         if (transition.currentState != transition.targetState) drawRect(backdrop)
+                     }
++                // The page shows through a growing circle; its soft rim fades out.
++                config.circle && moving == route ->
++                    Modifier
++                        .graphicsLayer {
++                            val p = presence.value.coerceIn(0f, 1f)
++                            alpha = if (config.circleFade) (p * 2.5f).coerceAtMost(1f) else 1f
++                            if (p < 1f) compositingStrategy = CompositingStrategy.Offscreen
++                        }.drawWithContent {
++                            val p = presence.value.coerceIn(0f, 1f)
++                            drawContent()
++                            if (p < 1f) {
++                                val tap = origins[route] ?: Offset.Unspecified
++                                val at = if (tap == Offset.Unspecified) center else tap
++                                val far = hypot(max(at.x, size.width - at.x), max(at.y, size.height - at.y))
++                                val soft = config.circleSoft.dp.toPx()
++                                val outer = p * (far + soft)
++                                val radius = outer + 1f
++                                val solid = (max(0f, outer - soft) / radius).coerceIn(0f, 1f)
++                                drawRect(
++                                    brush =
++                                        Brush.radialGradient(
++                                            0f to Color.Black,
++                                            solid to Color.Black,
++                                            1f to Color.Transparent,
++                                            center = at,
++                                            radius = radius,
++                                        ),
++                                    blendMode = BlendMode.DstIn,
++                                )
++                            }
++                        }
++                // The page behind the circle stays as it is.
++                config.circle -> Modifier
+                 // Both pages together: the old one fades and grows, the new one fades in.
+                 config.fade ->
+                     Modifier.graphicsLayer {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngineScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngineScene.kt
+index 998721e..475ead5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngineScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/animation/OldEngineScene.kt
+@@ -131,7 +131,7 @@ fun OldEngineScreen() {
+ }
+ 
+ @Composable
+-private fun OldSlider(
++internal fun OldSlider(
+     label: Int,
+     value: Float,
+     range: ClosedFloatingPointRange<Float>,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 64d6545..ae8a02a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.ui.navigation.CircleOpenRoute
+ import me.spica27.spicamusic.ui.navigation.OldEngineRoute
+ import me.spica27.spicamusic.ui.navigation.PageAnimationRoute
+ import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
+@@ -115,6 +116,7 @@ private fun showsBars(route: ScreenRoute?) =
+         route is TabsAnimationRoute ||
+         route is RowsAnimationRoute ||
+         route is OldEngineRoute ||
++        route is CircleOpenRoute ||
+         route is PageAnimationRoute ||
+         route is LiquidGlassV2Route ||
+         route is LiquidGlassV2PageRoute ||
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+index acc8d53..834ce87 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+@@ -134,7 +134,7 @@ fun AppScaffold() {
+                     // Add-on hook: tells the engine which page is on top.
+                     oldEngine.update(oldEngineActive, oldEngineConfig, navigator.entries.lastOrNull { it is ScreenRoute })
+                     NormalCornersSync() // add-on hook
+-                    Box(Modifier.fillMaxSize()) {
++                    Box(Modifier.fillMaxSize().then(oldEngine.tapTracker)) {
+                         // Add-on hook: the home page stays alive under the other pages.
+                         oldEngine.HostedHome(navigator.entries.lastOrNull { it is ScreenRoute } is HomeRoute)
+                         NavDisplay(
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index 9f1b7b5..dda6f72 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.window.DialogProperties
+ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
++import me.spica27.spicamusic.addons.animation.CircleOpenScreen
+ import me.spica27.spicamusic.addons.animation.OldEngineScreen
+ import me.spica27.spicamusic.addons.animation.PageAnimationScreen
+ import me.spica27.spicamusic.addons.artistpage.ArtistPageOrOriginal
+@@ -136,6 +137,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is RowsAnimationRoute -> NavEntry(key) { RowsAnimationScreen() }
+                 is PageAnimationRoute -> NavEntry(key) { PageAnimationScreen() } // add-on hook
+                 is OldEngineRoute -> NavEntry(key) { OldEngineScreen() } // add-on hook
++                is CircleOpenRoute -> NavEntry(key) { CircleOpenScreen() } // add-on hook
+                 is LiquidGlassV2Route -> NavEntry(key) { LiquidGlassV2Screen() }
+                 is LiquidGlassV2PageRoute -> NavEntry(key) { LiquidGlassV2PageScreen(page = key.page) }
+                 is AppLicenseRoute -> NavEntry(key) { AppLicenseScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index c1de4cf..aaf5bb5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -160,6 +160,9 @@ data object RowsAnimationRoute : ScreenRoute
+ @Serializable
+ data object OldEngineRoute : ScreenRoute
+ 
++@Serializable
++data object CircleOpenRoute : ScreenRoute
++
+ @Serializable
+ data object PageAnimationRoute : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_circle_open.xml b/app/src/main/res/values/strings_circle_open.xml
+new file mode 100644
+index 0000000..c9920b6
+--- /dev/null
++++ b/app/src/main/res/values/strings_circle_open.xml
+@@ -0,0 +1,11 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="circle_open_title">Circle open</string>
++  <string name="circle_open_desc">Pages grow from your tap. While on, it replaces Open/close animation.</string>
++  <string name="circle_open_soft">Edge softness</string>
++  <string name="circle_open_time">Open time</string>
++  <string name="circle_close_time">Close time</string>
++  <string name="circle_open_fade">Fade while growing</string>
++  <string name="circle_open_fade_desc">The page also fades in as the circle opens</string>
++  <string name="circle_open_reset">Reset to default</string>
++</resources>
