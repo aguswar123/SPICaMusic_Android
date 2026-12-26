@@ -41,25 +41,33 @@ half4 main(float2 coord) {
 /** One glass shape, in the pixels of the effect scope (already scaled by render quality). */
 internal class GlassShape(val rect: Rect, val radius: Float)
 
-/** Call after the V2 effects. Needs Android 13 (the library skips it on older versions). */
-internal fun BackdropEffectScope.mergedMask(shapes: List<GlassShape>, tint: Color) {
+/** [shapes] laid out as the shader uniforms expect them. */
+internal class PackedShapes(shapes: List<GlassShape>) {
+    val count = minOf(shapes.size, MaxShapes)
     val rects = FloatArray(MaxShapes * 4)
     val radii = FloatArray(MaxShapes)
-    val count = minOf(shapes.size, MaxShapes)
-    for (i in 0 until count) {
-        val r = shapes[i].rect
-        rects[i * 4] = r.left
-        rects[i * 4 + 1] = r.top
-        rects[i * 4 + 2] = r.right
-        rects[i * 4 + 3] = r.bottom
-        radii[i] = minOf(shapes[i].radius, r.width / 2f, r.height / 2f)
+
+    init {
+        for (i in 0 until count) {
+            val r = shapes[i].rect
+            rects[i * 4] = r.left
+            rects[i * 4 + 1] = r.top
+            rects[i * 4 + 2] = r.right
+            rects[i * 4 + 3] = r.bottom
+            radii[i] = minOf(shapes[i].radius, r.width / 2f, r.height / 2f)
+        }
     }
+}
+
+/** Call after the V2 effects. Needs Android 13 (the library skips it on older versions). */
+internal fun BackdropEffectScope.mergedMask(shapes: List<GlassShape>, tint: Color) {
+    val packed = PackedShapes(shapes)
     val shift = -padding
     runtimeShaderEffect("MaterialGlassMask", MergedMaskShader, "content") {
         setFloatUniform("offset", shift, shift)
-        setIntUniform("count", count)
-        setFloatUniform("rects", rects)
-        setFloatUniform("radii", radii)
+        setIntUniform("count", packed.count)
+        setFloatUniform("rects", packed.rects)
+        setFloatUniform("radii", packed.radii)
         setColorUniform("tint", Color(tint.toArgb()))
     }
 }

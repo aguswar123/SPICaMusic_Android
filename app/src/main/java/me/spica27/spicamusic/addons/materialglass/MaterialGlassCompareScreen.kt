@@ -20,6 +20,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
@@ -35,6 +37,7 @@ import com.kyant.shapes.Capsule
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
 import me.spica27.spicamusic.addons.liquidglass.utils.GlassLook
+import me.spica27.spicamusic.addons.liquidglass.utils.grain
 import me.spica27.spicamusic.addons.mainscreen.GlassCard
 import me.spica27.spicamusic.addons.mainscreen.GlassOpt
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
@@ -52,8 +55,14 @@ fun MaterialGlassCompareScreen() {
     val backdrop = rememberLayerBackdrop()
     val surface = MaterialTheme.colorScheme.surface
     val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
-    // The same saved settings, with the lens off until it is ported.
-    val look = GlassLook(values + (GlassOpt.RefractionHeight to 0f), rememberGlassHighlightStyle())
+    val style = rememberGlassHighlightStyle()
+    val look = GlassLook(values, style)
+    // For the port: the library's lens and grain are off, both are applied after its effects.
+    val portLook = GlassLook(
+        values + (GlassOpt.RefractionHeight to 0f) + (GlassOpt.Grain to 0f),
+        style,
+    )
+    fun value(opt: GlassOpt) = values[opt] ?: opt.default
     val tint = surface.copy(alpha = surface.alpha * look.surfaceAlpha)
 
     Box(Modifier.fillMaxSize()) {
@@ -72,7 +81,15 @@ fun MaterialGlassCompareScreen() {
                         end = Offset(220f, 0f),
                         tileMode = TileMode.Mirror,
                     ),
-                ),
+                )
+                .drawBehind {
+                    // Thin horizontal lines make the bending visible on every edge.
+                    var y = 0f
+                    while (y < size.height) {
+                        drawRect(Color.Black, Offset(0f, y), Size(size.width, 2.dp.toPx()))
+                        y += 14.dp.toPx()
+                    }
+                },
         )
         IconButton(
             onClick = { backStack.removeLastOrNull() },
@@ -115,7 +132,7 @@ fun MaterialGlassCompareScreen() {
                             backdrop = backdrop,
                             shape = { RectangleShape },
                             effects = {
-                                look.applyEffects(this)
+                                portLook.applyEffects(this)
                                 // toPx() here already includes the render quality scale.
                                 val margin = Margin.toPx()
                                 val rect = Rect(
@@ -124,7 +141,16 @@ fun MaterialGlassCompareScreen() {
                                     margin + PillWidth.toPx(),
                                     margin + PillHeight.toPx(),
                                 )
-                                mergedMask(listOf(GlassShape(rect, PillHeight.toPx() / 2f)), tint)
+                                val shapes = listOf(GlassShape(rect, PillHeight.toPx() / 2f))
+                                mergedLens(
+                                    shapes = shapes,
+                                    refractionHeight = value(GlassOpt.RefractionHeight).dp.toPx(),
+                                    refractionAmount = value(GlassOpt.RefractionAmount).dp.toPx(),
+                                    depthEffect = value(GlassOpt.DepthEffect) >= 0.5f,
+                                    chromaticAberration = value(GlassOpt.Chromatic) >= 0.5f,
+                                )
+                                grain(value(GlassOpt.Grain) / 100f)
+                                mergedMask(shapes, tint)
                             },
                             highlight = null,
                             shadow = null,
