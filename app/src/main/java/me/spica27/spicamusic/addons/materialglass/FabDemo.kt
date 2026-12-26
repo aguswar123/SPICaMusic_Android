@@ -5,6 +5,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
@@ -40,8 +42,16 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Job
@@ -138,6 +148,21 @@ fun MaterialGlassFabScreen() {
             val fabTop = height - Room - Fab
             fun restTop(index: Int) = fabTop - FabGap - Fab - (Fab + Gap) * index
 
+            val pressing = rememberFabItemPress(Items.size)
+            val haptics = LocalHapticFeedback.current
+
+            // Each item's top and height with the presses applied, stacked up from the button.
+            fun pressedSlots(): List<Pair<Dp, Dp>> {
+                val (heights, gaps) = pressing.deltas((Fab * (PressScale - 1f)).value)
+                var floor = fabTop - FabGap
+                return List(Items.size) { i ->
+                    val itemHeight = Fab + heights[i].dp
+                    val top = floor - itemHeight
+                    floor = top - (Gap + gaps[i].dp)
+                    top to itemHeight
+                }
+            }
+
             val density = LocalDensity.current
             val shapes: () -> List<GlassShape> = {
                 with(density) {
@@ -146,6 +171,7 @@ fun MaterialGlassFabScreen() {
                     val side = Fab.toPx() * grown
                     val corner = Offset(right.toPx(), (fabTop + Fab).toPx())
                     val fab = Rect(corner - Offset(side, side), Size(side, side))
+                    val slots = pressedSlots()
                     buildList {
                         add(GlassShape(fab, 16.dp.toPx() * grown))
                         items.forEachIndexed { index, item ->
@@ -155,10 +181,13 @@ fun MaterialGlassFabScreen() {
                             if (shrink >= 1f) return@forEachIndexed
                             val widen = ((e - 0.6f) / 0.4f).coerceIn(0f, 1f)
                             val scale = 1f - shrink
-                            val w = Fab.toPx() + (Items[index].third - Fab).toPx() * widen
-                            val h = Fab.toPx()
+                            val held = pressing.press[index].value.coerceAtLeast(0f)
+                            val w = (Fab.toPx() + (Items[index].third - Fab).toPx() * widen) *
+                                (1f + held * (PressScale - 1f))
+                            val (top, itemHeight) = slots[index]
+                            val h = itemHeight.toPx()
                             val centerX = right.toPx() - w / 2f
-                            val centerY = fabTop.toPx() + (restTop(index) - fabTop).toPx() * e + h / 2f
+                            val centerY = fabTop.toPx() + (top - fabTop).toPx() * e + h / 2f
                             val rect = Rect(
                                 centerX - w * scale / 2f,
                                 centerY - h * scale / 2f,
@@ -166,7 +195,10 @@ fun MaterialGlassFabScreen() {
                                 centerY + h * scale / 2f,
                             )
                             val merge = TravelMerge.toPx() * (4f * e * (1f - e)).coerceIn(0f, 1f) * mergeScale.value
-                            add(GlassShape(rect, h * scale / 2f, merge))
+                            // The pill squishes into a small-cornered rect while held.
+                            val round = h / 2f
+                            val radius = round + (16.dp.toPx() - round) * held.coerceAtMost(1f)
+                            add(GlassShape(rect, radius * scale, merge))
                         }
                     }
                 }
@@ -187,15 +219,66 @@ fun MaterialGlassFabScreen() {
                             .size(itemWidth, Fab)
                             .graphicsLayer {
                                 val e = items[index].value.coerceAtLeast(0f)
-                                translationY = (fabTop - restTop(index)).toPx() * (1f - e)
+                                val (top, itemHeight) = pressedSlots()[index]
+                                // Stays centered in the glass as it grows and gets pushed.
+                                val held = pressing.press[index].value.coerceAtLeast(0f)
+                                translationX = -itemWidth.toPx() * held * (PressScale - 1f) / 2f
+                                translationY = (fabTop - restTop(index)).toPx() * (1f - e) +
+                                    ((top - restTop(index)) + (itemHeight - Fab) / 2).toPx() * e
                                 alpha = ((e - 0.8f) / 0.2f).coerceIn(0f, 1f)
                             }
-                            .clip(CircleShape)
-                            .clickable(
-                                interactionSource = null,
-                                indication = null,
-                                enabled = open,
-                            ) { open = false },
+                            .semantics {
+                                role = Role.Button
+                                if (open) {
+                                    onClick {
+                                        open = false
+                                        true
+                                    }
+                                }
+                            }
+                            // Press, or slide across the items and lift on the one you want.
+                            .pointerInput(open) {
+                                if (!open) return@pointerInput
+                                fun hits(item: Int, at: Offset): Boolean {
+                                    val top = restTop(item).toPx()
+                                    return at.x >= (right - Items[item].third).toPx() && at.x <= right.toPx() &&
+                                        at.y >= top - Gap.toPx() && at.y <= top + Fab.toPx() + Gap.toPx()
+                                }
+                                awaitEachGesture {
+                                    val down = awaitFirstDown()
+                                    down.consume()
+                                    var held = index
+                                    pressing.active = held
+                                    try {
+                                        while (true) {
+                                            val change = awaitPointerEvent().changes
+                                                .firstOrNull { it.id == down.id } ?: break
+                                            if (!change.pressed) {
+                                                // Demo only: choosing an item just closes the menu.
+                                                if (held >= 0) open = false
+                                                break
+                                            }
+                                            change.consume()
+                                            val at = change.position +
+                                                Offset((right - itemWidth).toPx(), restTop(index).toPx())
+                                            val next = if (held >= 0 && hits(held, at)) {
+                                                held
+                                            } else {
+                                                Items.indices.firstOrNull { hits(it, at) } ?: -1
+                                            }
+                                            if (next != held) {
+                                                held = next
+                                                pressing.active = next
+                                                if (next >= 0) {
+                                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                }
+                                            }
+                                        }
+                                    } finally {
+                                        pressing.active = -1
+                                    }
+                                }
+                            },
                         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
