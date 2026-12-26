@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.storage.StorageEntryRow
 import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorEntryRow
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeEntryRow
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXEntryRow
@@ -61,6 +62,8 @@ fun AddonsScreen() {
                 MaterialGlassEntryRow()
                 AboutItemDivider()
                 DebugEntryRow()
+                AboutItemDivider()
+                StorageEntryRow()
                 addons.forEach { addon ->
                     AboutItemDivider()
                     AddonRow(addon = addon, manager = manager)

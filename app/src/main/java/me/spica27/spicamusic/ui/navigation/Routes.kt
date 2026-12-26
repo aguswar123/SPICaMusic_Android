@@ -77,6 +77,12 @@ data object AboutRoute : ScreenRoute
 data object AddonsRoute : ScreenRoute
 
 @Serializable
+data object StorageRoute : ScreenRoute
+
+@Serializable
+data object AppStorageRoute : ScreenRoute
+
+@Serializable
 data object AudioFeaturesRoute : ScreenRoute
 
 @Serializable

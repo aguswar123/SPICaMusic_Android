@@ -18,6 +18,8 @@ import me.spica27.spicamusic.ui.navigation.IconsRoute
 import me.spica27.spicamusic.ui.navigation.MainScreenUiRoute
 import me.spica27.spicamusic.ui.navigation.AudioFeaturesRoute
 import me.spica27.spicamusic.ui.navigation.AddonsRoute
+import me.spica27.spicamusic.ui.navigation.AppStorageRoute
+import me.spica27.spicamusic.ui.navigation.StorageRoute
 import me.spica27.spicamusic.ui.navigation.AboutRoute
 import androidx.compose.ui.draw.drawWithContent
 import me.spica27.spicamusic.ui.navigation.SettingsRoute
@@ -95,6 +97,8 @@ private fun showsBars(route: ScreenRoute?) =
         // Settings sub screens and every add-on settings screen (they all use AboutScaffold).
         route is AboutRoute ||
         route is AddonsRoute ||
+        route is StorageRoute ||
+        route is AppStorageRoute ||
         route is AudioFeaturesRoute ||
         route is MainScreenUiRoute ||
         route is IconsRoute ||

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="storage_title">Storage</string>
+    <string name="storage_desc">See what fills the app</string>
+    <string name="storage_app">App storage</string>
+    <string name="storage_app_desc">Videos, thumbnails, covers and more</string>
+    <string name="storage_songs">Songs</string>
+    <string name="storage_songs_desc">Coming soon</string>
+    <string name="storage_scanning">Checking files…</string>
+    <string name="storage_note">View only. Android Settings may show a slightly different total.</string>
+    <string name="storage_summary">%1$s · files: %2$d</string>
+    <string name="storage_unused">Unused</string>
+</resources>
