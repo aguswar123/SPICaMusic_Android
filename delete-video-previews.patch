@@ -1,0 +1,61 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+index aaa8835..da1445d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+@@ -129,6 +129,8 @@ internal object ArtistArtworkStore {
+         logos = stamps(logoDir())
+         videos = stamps(videoDir())
+         scope.launch {
++            // Previews left over from earlier runs.
++            deleteArtworkPreviews(app)
+             // Videos saved by the earlier version still have the 10 second gap.
+             videoDir().listFiles().orEmpty().filter { !it.name.endsWith(".tmp") }.forEach { file ->
+                 if (runCatching { VideoStartFix.apply(file) }.getOrDefault(false)) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkPreviewCache.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkPreviewCache.kt
+new file mode 100644
+index 0000000..91a2987
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkPreviewCache.kt
+@@ -0,0 +1,12 @@
++package me.spica27.spicamusic.addons.artwork
++
++import android.content.Context
++import java.io.File
++
++/** Downloaded video previews are only needed while the Artwork panel shows them. */
++internal fun deleteArtworkPreviews(context: Context) {
++    context.cacheDir
++        .listFiles()
++        ?.filter { it.isFile && it.name.startsWith("artwork_preview_") }
++        ?.forEach { it.delete() }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
+index f424c57..f2c75d8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkVideoTab.kt
+@@ -18,6 +18,7 @@ import androidx.compose.material3.OutlinedButton
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+@@ -102,6 +103,8 @@ internal fun ArtworkVideoTab(
+     LaunchedEffect(files) {
+         downloaded = null
+         progress = null
++        // Only one preview is kept: drop the earlier one before the next download.
++        deleteArtworkPreviews(context)
+         val wanted = files ?: return@LaunchedEffect
+         val target = File(context.cacheDir, "artwork_preview_${wanted.urls.hashCode()}.mp4")
+         try {
+@@ -116,6 +119,8 @@ internal fun ArtworkVideoTab(
+             error = "$failed ${e.message.orEmpty()}"
+         }
+     }
++    // Panel closed (also after Apply, which has made its own copy by then).
++    DisposableEffect(Unit) { onDispose { deleteArtworkPreviews(context) } }
+     val preview = (own ?: downloaded?.let { Uri.fromFile(it) })?.toString()
+     if (preview != null) {
+         LoopingVideo(preview, playing = true, modifier = Modifier.size(220.dp).clip(RoundedCornerShape(16.dp)))
