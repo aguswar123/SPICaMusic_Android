@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.materialglass
 import androidx.compose.ui.graphics.Path
 import kotlin.math.abs
 import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -38,8 +39,9 @@ internal fun traceOutline(shapes: List<GlassShape>, step: Float): Path {
     val path = Path()
     if (shapes.isEmpty()) return path
     val pad = shapes.maxOf { it.merge } / 2f + step * 2f
-    val left = shapes.minOf { it.rect.left } - pad
-    val top = shapes.minOf { it.rect.top } - pad
+    // Snapped to whole steps: a grid that moves with the shapes makes their edges shimmer.
+    val left = floor((shapes.minOf { it.rect.left } - pad) / step) * step
+    val top = floor((shapes.minOf { it.rect.top } - pad) / step) * step
     val nx = ceil((shapes.maxOf { it.rect.right } + pad - left) / step).toInt()
     val ny = ceil((shapes.maxOf { it.rect.bottom } + pad - top) / step).toInt()
     val row = nx + 1

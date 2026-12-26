@@ -44,7 +44,11 @@ internal fun MergeDemo(backdrop: Backdrop) {
     var open by rememberSaveable { mutableStateOf(false) }
     val progress = remember { Animatable(if (open) 1f else 0f) }
     LaunchedEffect(open) {
-        progress.animateTo(if (open) 1f else 0f, spring(dampingRatio = 1f, stiffness = 90f))
+        progress.animateTo(
+            if (open) 1f else 0f,
+            // A small threshold, so the buttons don't jump the last pixels when the spring ends.
+            spring(dampingRatio = 1f, stiffness = 90f, visibilityThreshold = 0.0005f),
+        )
     }
 
     val width = Main + (Side + Gap) * 2 + Room * 2
@@ -83,7 +87,11 @@ internal fun MergeDemo(backdrop: Backdrop) {
             )
         }
         Box(
-            Modifier.size(Main).clip(CircleShape).clickable { open = !open },
+            // No ripple: it showed as a dark disc on the glass.
+            Modifier.size(Main).clip(CircleShape).clickable(
+                interactionSource = null,
+                indication = null,
+            ) { open = !open },
             contentAlignment = Alignment.Center,
         ) {
             Icon(if (open) Icons.Default.Pause else Icons.Default.PlayArrow, contentDescription = null, tint = tint)

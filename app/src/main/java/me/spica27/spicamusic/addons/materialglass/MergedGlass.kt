@@ -45,7 +45,7 @@ internal class PackedShapes(shapes: List<GlassShape>) {
 /** The shapes as one outline: a plain union at rest, a traced goo outline while merging. */
 internal data class MergedShape(val shapes: List<GlassShape>) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        if (shapes.any { it.merge > 0.5f }) {
+        if (shapes.any { it.merge > 0.05f }) {
             return Outline.Generic(traceOutline(shapes, 2f * density.density))
         }
         var union = Path()
