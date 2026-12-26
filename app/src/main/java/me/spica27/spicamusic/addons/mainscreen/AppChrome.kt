@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.ui.navigation.OldEngineRoute
 import me.spica27.spicamusic.ui.navigation.AudioEffectsRoute
 import me.spica27.spicamusic.ui.navigation.PrivacyPolicyRoute
 import me.spica27.spicamusic.ui.navigation.OpenSourceLicensesRoute
@@ -112,6 +113,7 @@ private fun showsBars(route: ScreenRoute?) =
         route is AnimationRoute ||
         route is TabsAnimationRoute ||
         route is RowsAnimationRoute ||
+        route is OldEngineRoute ||
         route is LiquidGlassV2Route ||
         route is LiquidGlassV2PageRoute ||
         route is AppLicenseRoute ||

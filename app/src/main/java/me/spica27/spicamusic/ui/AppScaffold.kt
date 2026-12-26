@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui
 
+import me.spica27.spicamusic.addons.animation.rememberOldEngine
 import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
 import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import me.spica27.spicamusic.addons.animation.instantTransform
@@ -39,6 +40,7 @@ import me.spica27.spicamusic.ui.glass.liquidGlassSource
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.MotionDialogSceneStrategy
 import me.spica27.spicamusic.ui.navigation.Route
+import me.spica27.spicamusic.ui.navigation.ScreenRoute
 import me.spica27.spicamusic.ui.navigation.appEntryProvider
 import me.spica27.spicamusic.ui.navigation.rememberAppNavigator
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
@@ -94,6 +96,9 @@ fun AppScaffold() {
             listOf(saveableStateDecorator, viewModelStoreDecorator)
         }
     val entryProvider = appEntryProvider()
+    // Add-on hook: the old open/close page animation.
+    val (oldEngine, oldEngineActive, oldEngineConfig) = rememberOldEngine()
+    val pageProvider = remember(oldEngine, entryProvider) { oldEngine.wrap(entryProvider) }
     val dialogHazeState = rememberHazeState()
 
     val windowLayout = rememberWindowLayout()
@@ -122,21 +127,23 @@ fun AppScaffold() {
                 SharedTransitionLayout {
                     // Add-on hook: with the default page animations off, screens change instantly.
                     // There must be only one NavDisplay: a second one would register the same pages twice.
+                    // Add-on hook: tells the engine which page is on top.
+                    oldEngine.update(oldEngineActive, oldEngineConfig, navigator.entries.lastOrNull { it is ScreenRoute })
                     NavDisplay(
                         modifier = Modifier.fillMaxSize(),
                         backStack = navigator.entries,
                         onBack = { navigator.removeLastOrNull() },
                         entryDecorators = entryDecorators,
                         sceneStrategies = sceneStrategies,
-                        entryProvider = entryProvider,
+                        entryProvider = pageProvider,
                         transitionSpec = {
-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
+                            oldEngine.forward() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStyle()
                         },
                         popTransitionSpec = {
-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                            oldEngine.back() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
                         },
                         predictivePopTransitionSpec = {
-                            if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
+                            oldEngine.predictiveBack() ?: if (animationsOff) instantTransform() else Nav3Transitions.iosStylePop()
                         },
                         sharedTransitionScope = this@SharedTransitionLayout,
                     )

@@ -29,6 +29,7 @@ import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.AnimationRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import me.spica27.spicamusic.ui.navigation.OldEngineRoute
 import me.spica27.spicamusic.ui.navigation.RowsAnimationRoute
 import me.spica27.spicamusic.ui.navigation.TabsAnimationRoute
 import org.koin.compose.koinInject
@@ -72,6 +73,12 @@ fun AnimationScreen() {
         scope.launch { prefs.setFloat(ScreenAnimKey, if (on) 1f else 0f) }
     }
 
+    val oldEngine = rememberOldEngineConfig()
+
+    fun setOldEngine(on: Boolean) {
+        scope.launch { prefs.setFloat(OldEngineOnKey, if (on) 1f else 0f) }
+    }
+
     AboutScaffold(title = stringResource(R.string.anim_title)) {
         item(key = "tabs") {
             AboutSectionCard(title = stringResource(R.string.anim_title)) {
@@ -97,6 +104,14 @@ fun AnimationScreen() {
                     icon = Icons.Default.Settings,
                     onClick = { backStack.add(RowsAnimationRoute) },
                     trailingContent = { Switch(checked = rows.on, onCheckedChange = ::setRowsOn) },
+                )
+                AboutItemDivider()
+                AboutRow(
+                    title = stringResource(R.string.old_engine_title),
+                    subtitle = stringResource(R.string.old_engine_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { backStack.add(OldEngineRoute) },
+                    trailingContent = { Switch(checked = oldEngine.on, onCheckedChange = ::setOldEngine) },
                 )
             }
         }

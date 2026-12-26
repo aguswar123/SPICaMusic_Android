@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="old_engine_title">Open/close animation</string>
+    <string name="old_engine_desc">Old slide and zoom when pages open and close</string>
+    <string name="old_engine_stiffness">Spring stiffness</string>
+    <string name="old_engine_damping">Spring damping</string>
+    <string name="old_engine_start">New page start size</string>
+    <string name="old_engine_corner">New page corner radius</string>
+    <string name="old_engine_shadow">New page shadow</string>
+    <string name="old_engine_behind">Screen behind size</string>
+    <string name="old_engine_shift">Screen behind shift</string>
+    <string name="old_engine_blur_on">Blur</string>
+    <string name="old_engine_blur_on_desc">Blur the screen behind (Android 12+)</string>
+    <string name="old_engine_blur">Blur strength</string>
+    <string name="old_engine_reset">Reset to old values</string>
+</resources>
