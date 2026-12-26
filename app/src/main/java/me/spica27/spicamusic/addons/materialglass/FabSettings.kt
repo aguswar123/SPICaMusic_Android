@@ -44,9 +44,9 @@ internal enum class FabOpt(
     ButtonSize("button_size", R.string.material_glass_set_button_size, 40f, 80f, 56f, "dp"),
     ButtonRadius("button_radius", R.string.material_glass_set_button_radius, 0f, 40f, 16f, "dp"),
     TextSize("text_size", R.string.material_glass_set_text_size, 11f, 22f, 16f, "sp"),
-    IconSize("icon_size", R.string.material_glass_set_icon_size, 16f, 36f, 24f, "dp"),
+    IconSize("icon_size", R.string.material_glass_set_icon_size, 10f, 36f, 24f, "dp"),
     ItemWidth("item_width", R.string.material_glass_set_item_width, 96f, 260f, 96f, "dp"),
-    ItemHeight("item_height", R.string.material_glass_set_item_height, 40f, 64f, 56f, "dp"),
+    ItemHeight("item_height", R.string.material_glass_set_item_height, 28f, 64f, 56f, "dp"),
     ItemGap("item_gap", R.string.material_glass_set_item_gap, 2f, 16f, 4f, "dp"),
     ;
 

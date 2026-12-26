@@ -226,7 +226,7 @@ fun MaterialGlassFabScreen() {
                             val merge = TravelMerge.toPx() * (4f * e * (1f - e)).coerceIn(0f, 1f) * mergeScale.value
                             // The pill squishes into a small-cornered rect while held.
                             val round = h / 2f
-                            val radius = round + (16.dp.toPx() - round) * held.coerceAtMost(1f)
+                            val radius = round + (h * 16f / 56f - round) * held.coerceAtMost(1f)
                             add(GlassShape(rect, radius * scale, merge))
                         }
                     }
