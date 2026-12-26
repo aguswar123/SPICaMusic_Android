@@ -5,9 +5,12 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +46,9 @@ import me.spica27.spicamusic.ui.navigation.ScreenRoute
 import kotlin.math.pow
 
 internal val OldEngineOnKey = stringPreferencesKey("old_engine_on")
+internal val SimpleFadeOnKey = stringPreferencesKey("old_engine_fade_on")
+internal val SimpleFadeOpenKey = stringPreferencesKey("old_engine_fade_open")
+internal val SimpleFadeCloseKey = stringPreferencesKey("old_engine_fade_close")
 internal val OldEngineStiffnessKey = stringPreferencesKey("old_engine_stiffness")
 internal val OldEngineDampingKey = stringPreferencesKey("old_engine_damping")
 internal val OldEngineStartKey = stringPreferencesKey("old_engine_start")
@@ -66,6 +72,10 @@ internal data class OldEngineConfig(
     val shift: Float = 6f,
     val blurOn: Boolean = true,
     val blur: Float = 24f,
+    // Simple fade: both pages only change transparency; the values above are then not used.
+    val fade: Boolean = true,
+    val fadeOpen: Float = 180f,
+    val fadeClose: Float = 140f,
 )
 
 @Composable
@@ -82,6 +92,9 @@ internal fun rememberOldEngineConfig(): OldEngineConfig {
         shift = rememberTabsValue(OldEngineShiftKey, d.shift),
         blurOn = rememberTabsValue(OldEngineBlurOnKey, 1f) > 0.5f,
         blur = rememberTabsValue(OldEngineBlurKey, d.blur),
+        fade = rememberTabsValue(SimpleFadeOnKey, 1f) > 0.5f,
+        fadeOpen = rememberTabsValue(SimpleFadeOpenKey, d.fadeOpen),
+        fadeClose = rememberTabsValue(SimpleFadeCloseKey, d.fadeClose),
     )
 }
 
@@ -96,6 +109,7 @@ internal class OldEngine {
     /** The page that is opening or closing, or null when this engine is not used. */
     private var front by mutableStateOf<Route?>(null)
     private var top: Route? = null
+    private var closing = false
     private var previousTop: Route? = null
 
     // The home page is kept outside NavDisplay, which would throw it away while another page
@@ -116,11 +130,20 @@ internal class OldEngine {
         }
     }
 
-    fun forward(): ContentTransform? = start(top)
+    fun forward(): ContentTransform? {
+        closing = false
+        return start(top)
+    }
 
-    fun back(): ContentTransform? = start(previousTop)
+    fun back(): ContentTransform? {
+        closing = true
+        return start(previousTop)
+    }
 
-    fun predictiveBack(): ContentTransform? = start(top)
+    fun predictiveBack(): ContentTransform? {
+        closing = true
+        return start(top)
+    }
 
     private fun start(route: Route?): ContentTransform? {
         front = route.takeIf { active }
@@ -155,6 +178,11 @@ internal class OldEngine {
                 transitionSpec = {
                     if (front == null) {
                         snap()
+                    } else if (config.fade) {
+                        tween(
+                            durationMillis = (if (closing) config.fadeClose else config.fadeOpen).toInt(),
+                            easing = if (closing) FastOutLinearInEasing else LinearOutSlowInEasing,
+                        )
                     } else {
                         spring(
                             dampingRatio = config.damping / 100f,
@@ -170,12 +198,18 @@ internal class OldEngine {
         // Only drawn while moving, so a resting page looks as it always did.
         val backdrop = MaterialTheme.colorScheme.background
         val effect =
-            when (moving) {
-                null ->
+            when {
+                moving == null ->
                     Modifier.drawBehind {
                         if (transition.currentState != transition.targetState) drawRect(backdrop)
                     }
-                route ->
+                // One transparency value per page, applied to its saved GPU picture.
+                config.fade ->
+                    Modifier.graphicsLayer {
+                        alpha = presence.value.coerceIn(0f, 1f)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
+                moving == route ->
                     Modifier
                         .graphicsLayer {
                             val enter = presence.value

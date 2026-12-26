@@ -41,6 +41,25 @@ fun OldEngineScreen() {
     fun flag(on: Boolean) = if (on) 1f else 0f
 
     AboutScaffold(title = stringResource(R.string.old_engine_title)) {
+        item(key = "simple_fade") {
+            AboutSectionCard(title = stringResource(R.string.simple_fade_title)) {
+                AboutRow(
+                    title = stringResource(R.string.simple_fade_title),
+                    subtitle = stringResource(R.string.simple_fade_desc),
+                    icon = Icons.Default.Settings,
+                    onClick = { save(SimpleFadeOnKey, flag(!config.fade)) },
+                    trailingContent = {
+                        Switch(checked = config.fade, onCheckedChange = { save(SimpleFadeOnKey, flag(it)) })
+                    },
+                )
+                AboutItemDivider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    OldSlider(R.string.simple_fade_open, config.fadeOpen, 80f..400f, " ms") { save(SimpleFadeOpenKey, it) }
+                    OldSlider(R.string.simple_fade_close, config.fadeClose, 60f..400f, " ms") { save(SimpleFadeCloseKey, it) }
+                }
+            }
+        }
+
         item(key = "settings") {
             AboutSectionCard(title = stringResource(R.string.old_engine_title)) {
                 AboutRow(
@@ -90,6 +109,8 @@ fun OldEngineScreen() {
                         save(OldEngineShiftKey, d.shift)
                         save(OldEngineBlurOnKey, flag(d.blurOn))
                         save(OldEngineBlurKey, d.blur)
+                        save(SimpleFadeOpenKey, d.fadeOpen)
+                        save(SimpleFadeCloseKey, d.fadeClose)
                     },
                 )
             }
