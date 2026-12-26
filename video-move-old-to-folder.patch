@@ -1,0 +1,352 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+index 4f2572e..0d35193 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtistArtworkStore.kt
+@@ -13,6 +13,8 @@ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.Mutex
++import kotlinx.coroutines.sync.withLock
+ import kotlinx.coroutines.withContext
+ import me.spica27.spicamusic.addons.albumpage.AlbumPageSavedCover
+ import me.spica27.spicamusic.addons.core.AddonManager
+@@ -116,7 +118,7 @@ internal object ArtistArtworkStore {
+         logos = logos - key
+     }
+ 
+-    private fun key(name: String): String =
++    fun key(name: String): String =
+         keys.getOrPut(name) {
+             MessageDigest.getInstance("SHA-1").digest(name.toByteArray()).joinToString("") { "%02x".format(it) }
+         }
+@@ -243,18 +245,22 @@ internal object ArtistArtworkStore {
+         ThumbRuntime.bump()
+     }
+ 
+-    private fun videoDir() = File(app.filesDir, "artist_video")
++    /** One video change at a time: saving a new one and moving old ones. */
++    val videoLock = Mutex()
++
++    fun videoDir() = File(app.filesDir, "artist_video")
+ 
+     // One small text file per artist or album: where its video is in the user's folder.
+     private fun linkDir() = File(app.filesDir, "artist_video_link")
+ 
+     /** Key of artist -> address of the video in the user's folder. */
+-    private var links = emptyMap<String, String>()
++    var links = emptyMap<String, String>()
++        private set
+ 
+     private fun readLinks(): Map<String, String> =
+         stamps(linkDir()).keys.associateWith { File(linkDir(), it).readText() }
+ 
+-    private fun saveLink(
++    fun saveLink(
+         key: String,
+         uri: Uri,
+     ) {
+@@ -321,11 +327,13 @@ internal object ArtistArtworkStore {
+                         retriever.release()
+                     } ?: throw IOException("This phone cannot read that video. Try an H.264 one.")
+                 // Saved in the user's folder only: no second copy inside the app.
+-                val uri =
+-                    ArtworkFolder.saveVideo(app, target.folder) { out ->
+-                        temp.inputStream().use { it.copyTo(out) }
+-                    }
+-                saveLink(key, uri)
++                videoLock.withLock {
++                    val uri =
++                        ArtworkFolder.saveVideo(app, target.folder) { out ->
++                            temp.inputStream().use { it.copyTo(out) }
++                        }
++                    saveLink(key, uri)
++                }
+                 setPicture(target, frame, bigCover = false)
+             } finally {
+                 temp.delete()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
+index 9442856..da76030 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/ArtworkFolder.kt
+@@ -110,6 +110,12 @@ internal object ArtworkFolder {
+         return result
+     }
+ 
++    /** Address of a file found by [videos]. */
++    fun uriOf(
++        context: Context,
++        id: String,
++    ): Uri? = prefs(context).getString(KEY_TREE, null)?.let { DocumentsContract.buildDocumentUriUsingTree(Uri.parse(it), id) }
++
+     /**
+      * Writes a new video and returns its address. The older one is deleted only after the new
+      * one is completely written. Throws if the folder is gone.
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artwork/VideoMove.kt b/app/src/main/java/me/spica27/spicamusic/addons/artwork/VideoMove.kt
+new file mode 100644
+index 0000000..fc14b8f
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artwork/VideoMove.kt
+@@ -0,0 +1,133 @@
++package me.spica27.spicamusic.addons.artwork
++
++import android.content.Context
++import android.net.Uri
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.sync.withLock
++import timber.log.Timber
++import java.io.DataInputStream
++import java.io.File
++
++internal data class VideoMoveState(
++    val running: Boolean,
++    val done: Int,
++    val total: Int,
++    val moved: Int,
++    val kept: Int,
++)
++
++/**
++ * Moves videos of earlier versions to the user's folder. An app copy is deleted only after the
++ * folder holds exactly the same bytes; on any problem it stays in the app.
++ */
++internal object VideoMove {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
++
++    var state by mutableStateOf<VideoMoveState?>(null)
++        private set
++
++    fun start(
++        context: Context,
++        targets: suspend () -> List<ArtworkTarget>,
++    ) {
++        if (state?.running == true) return
++        state = VideoMoveState(true, 0, 0, 0, 0)
++        val app = context.applicationContext
++        scope.launch {
++            try {
++                run(app, targets())
++            } catch (e: Exception) {
++                Timber.w(e, "Moving videos failed")
++            } finally {
++                state = state?.copy(running = false)
++            }
++        }
++    }
++
++    private suspend fun run(
++        context: Context,
++        targets: List<ArtworkTarget>,
++    ) {
++        val store = ArtistArtworkStore
++        val byKey = targets.associateBy { store.key(it.identity) }
++        val copies =
++            store.videoDir().listFiles().orEmpty().filter { it.isFile && !it.name.endsWith(".tmp") }
++        val folder = ArtworkFolder.videos(context) ?: return
++        var moved = 0
++        copies.forEachIndexed { index, copy ->
++            state = VideoMoveState(true, index + 1, copies.size, moved, index - moved)
++            val target = byKey[copy.name] ?: return@forEachIndexed
++            val name = ArtworkFolder.safeName(target.folder.last())
++            // Two names that end up in one folder would overwrite each other: keep those in the app.
++            val shared =
++                byKey.any { (key, other) ->
++                    key != copy.name &&
++                        other.isAlbum == target.isAlbum &&
++                        ArtworkFolder.safeName(other.folder.last()).equals(name, ignoreCase = true) &&
++                        (File(store.videoDir(), key).exists() || key in store.links)
++                }
++            if (shared) return@forEachIndexed
++            val ok =
++                runCatching {
++                    store.videoLock.withLock {
++                        if (!copy.exists()) return@withLock false
++                        val linked = store.links[copy.name]?.let { Uri.parse(it) }
++                        if (linked != null && readable(context, linked)) {
++                            // A newer video already plays from the folder.
++                            copy.delete()
++                        } else {
++                            val found =
++                                folder
++                                    .filter { it.isAlbum == target.isAlbum && it.folder.equals(name, ignoreCase = true) }
++                                    .filter { it.bytes == copy.length() }
++                                    .mapNotNull { ArtworkFolder.uriOf(context, it.id) }
++                                    .firstOrNull { same(context, copy, it) }
++                            val uri =
++                                found
++                                    ?: ArtworkFolder.saveVideo(context, target.folder) { out ->
++                                        copy.inputStream().use { it.copyTo(out) }
++                                    }
++                            if (!same(context, copy, uri)) return@withLock false
++                            store.saveLink(copy.name, uri)
++                            true
++                        }
++                    }
++                }.onFailure { Timber.w(it, "Video stays in the app") }.getOrDefault(false)
++            if (ok) moved++
++        }
++        state = VideoMoveState(true, copies.size, copies.size, moved, copies.size - moved)
++    }
++
++    private fun readable(
++        context: Context,
++        uri: Uri,
++    ): Boolean = runCatching { context.contentResolver.openInputStream(uri)?.use { it.read() >= 0 } == true }.getOrDefault(false)
++
++    private fun same(
++        context: Context,
++        file: File,
++        uri: Uri,
++    ): Boolean =
++        runCatching {
++            context.contentResolver.openInputStream(uri)?.use { stream ->
++                val other = DataInputStream(stream)
++                val a = ByteArray(64 * 1024)
++                val b = ByteArray(64 * 1024)
++                file.inputStream().use { own ->
++                    var read = own.read(a)
++                    while (read >= 0) {
++                        other.readFully(b, 0, read)
++                        for (i in 0 until read) if (a[i] != b[i]) return@runCatching false
++                        read = own.read(a)
++                    }
++                }
++                other.read() < 0
++            } == true
++        }.getOrDefault(false)
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/storage/MoveVideosCard.kt b/app/src/main/java/me/spica27/spicamusic/addons/storage/MoveVideosCard.kt
+new file mode 100644
+index 0000000..fac3d34
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/storage/MoveVideosCard.kt
+@@ -0,0 +1,73 @@
++package me.spica27.spicamusic.addons.storage
++
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.Button
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.platform.LocalContext
++import androidx.compose.ui.res.stringResource
++import kotlinx.coroutines.flow.first
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.artwork.ArtworkFolder
++import me.spica27.spicamusic.addons.artwork.VideoMove
++import me.spica27.spicamusic.addons.artwork.artworkTarget
++import me.spica27.spicamusic.storage.api.IAlbumRepository
++import me.spica27.spicamusic.storage.api.IArtistRepository
++import me.spica27.spicamusic.ui.listeningstats.StatsCard
++import me.spica27.spicamusic.ui.listeningstats.StatsCardTitle
++import org.koin.compose.koinInject
++
++/** Asks first, then moves the old app copies of videos to the user's folder. */
++@Composable
++internal fun MoveVideosCard() {
++    val context = LocalContext.current.applicationContext
++    val albums = koinInject<IAlbumRepository>()
++    val artists = koinInject<IArtistRepository>()
++    val state = VideoMove.state
++    var ask by remember { mutableStateOf(false) }
++    val hasFolder = ArtworkFolder.label != null
++    StatsCard {
++        StatsCardTitle(R.string.storage_move_title)
++        if (state != null) {
++            Text(
++                if (state.running) {
++                    stringResource(R.string.storage_move_progress, state.done, state.total)
++                } else {
++                    stringResource(R.string.storage_move_done, state.moved, state.kept)
++                },
++                style = MaterialTheme.typography.bodySmall,
++            )
++        }
++        if (!hasFolder) {
++            Text(stringResource(R.string.storage_move_no_folder), style = MaterialTheme.typography.bodySmall)
++        }
++        Button(onClick = { ask = true }, enabled = hasFolder && state?.running != true) {
++            Text(stringResource(R.string.storage_move_title))
++        }
++    }
++    if (ask) {
++        AlertDialog(
++            onDismissRequest = { ask = false },
++            title = { Text(stringResource(R.string.storage_move_title)) },
++            text = { Text(stringResource(R.string.storage_move_confirm)) },
++            confirmButton = {
++                TextButton(
++                    onClick = {
++                        ask = false
++                        VideoMove.start(context) {
++                            artists.getAllArtistsFlow().first().map { it.artworkTarget() } +
++                                albums.getAllAlbumsFlow().first().map { it.artworkTarget() }
++                        }
++                    },
++                ) { Text(stringResource(R.string.storage_move_yes)) }
++            },
++            dismissButton = { TextButton(onClick = { ask = false }) { Text(stringResource(R.string.storage_move_cancel)) } },
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt
+index bed3913..8b96328 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/storage/StorageScene.kt
+@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.artwork.VideoMove
+ import me.spica27.spicamusic.storage.api.IAlbumRepository
+ import me.spica27.spicamusic.storage.api.IArtistRepository
+ import me.spica27.spicamusic.storage.api.ISongRepository
+@@ -127,7 +128,9 @@ private fun StorageReport(
+     val songs = koinInject<ISongRepository>()
+     val albums = koinInject<IAlbumRepository>()
+     val artists = koinInject<IArtistRepository>()
+-    val groups by produceState<List<StorageGroup>?>(null) {
++    // Scanned again when moving videos starts or ends.
++    val moving = VideoMove.state?.running
++    val groups by produceState<List<StorageGroup>?>(null, moving) {
+         value = withContext(Dispatchers.IO) { scan(context, songs, albums, artists) }
+     }
+     // Titles of the open sub groups, and how many files each one shows.
+@@ -141,6 +144,10 @@ private fun StorageReport(
+             return@AboutScaffold
+         }
+         item(key = "summary") { StorageSummary(list, external) }
++        val hasAppVideos = !external && list.first().bytes > 0L
++        if (hasAppVideos || (!external && moving != null)) {
++            item(key = "move") { MoveVideosCard() }
++        }
+         items(list, key = { it.title }) { group ->
+             StatsCard {
+                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+diff --git a/app/src/main/res/values/strings_storage.xml b/app/src/main/res/values/strings_storage.xml
+index 2fda3d0..8dfae98 100644
+--- a/app/src/main/res/values/strings_storage.xml
++++ b/app/src/main/res/values/strings_storage.xml
+@@ -15,4 +15,11 @@
+     <string name="storage_total">Total</string>
+     <string name="storage_files">Files</string>
+     <string name="storage_show_more">Show more</string>
++    <string name="storage_move_title">Move videos to folder</string>
++    <string name="storage_move_confirm">Each video is checked in your SPICa Artwork folder before its copy in the app is deleted. Keep the folder where it is.</string>
++    <string name="storage_move_yes">Move</string>
++    <string name="storage_move_cancel">Cancel</string>
++    <string name="storage_move_progress">Checking %1$d of %2$d…</string>
++    <string name="storage_move_done">Moved: %1$d · kept in app: %2$d</string>
++    <string name="storage_move_no_folder">Choose your artwork folder first.</string>
+ </resources>
