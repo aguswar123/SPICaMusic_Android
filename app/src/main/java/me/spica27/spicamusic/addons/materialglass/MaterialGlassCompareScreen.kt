@@ -26,8 +26,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -64,6 +64,13 @@ fun MaterialGlassCompareScreen() {
     )
     fun value(opt: GlassOpt) = values[opt] ?: opt.default
     val tint = surface.copy(alpha = surface.alpha * look.surfaceAlpha)
+
+    val shapes = with(LocalDensity.current) {
+        val margin = Margin.toPx()
+        val rect = Rect(margin, margin, margin + PillWidth.toPx(), margin + PillHeight.toPx())
+        listOf(GlassShape(rect, PillHeight.toPx() / 2f))
+    }
+    val outline = MergedShape(shapes)
 
     Box(Modifier.fillMaxSize()) {
         Box(
@@ -111,49 +118,31 @@ fun MaterialGlassCompareScreen() {
                     backdrop = backdrop,
                     modifier = Modifier.width(PillWidth).height(PillHeight),
                 ) {}
-                Label(R.string.material_glass_plain_v2)
-                Box(
-                    Modifier
-                        .size(PillWidth, PillHeight)
-                        .drawBackdrop(
-                            backdrop = backdrop,
-                            shape = { Capsule() },
-                            effects = { look.applyEffects(this) },
-                            highlight = null,
-                            shadow = null,
-                            onDrawSurface = { drawRect(tint) },
-                        ),
-                )
                 Label(R.string.material_glass_port)
                 Box(
                     Modifier
                         .size(PillWidth + Margin * 2, PillHeight + Margin * 2)
                         .drawBackdrop(
                             backdrop = backdrop,
-                            shape = { RectangleShape },
+                            shape = { outline },
                             effects = {
                                 portLook.applyEffects(this)
-                                // toPx() here already includes the render quality scale.
-                                val margin = Margin.toPx()
-                                val rect = Rect(
-                                    margin,
-                                    margin,
-                                    margin + PillWidth.toPx(),
-                                    margin + PillHeight.toPx(),
-                                )
-                                val shapes = listOf(GlassShape(rect, PillHeight.toPx() / 2f))
+                                // The effects work in pixels scaled by the render quality.
                                 mergedLens(
-                                    shapes = shapes,
+                                    shapes = shapes.map { it.scaled(renderScale) },
                                     refractionHeight = value(GlassOpt.RefractionHeight).dp.toPx(),
                                     refractionAmount = value(GlassOpt.RefractionAmount).dp.toPx(),
                                     depthEffect = value(GlassOpt.DepthEffect) >= 0.5f,
                                     chromaticAberration = value(GlassOpt.Chromatic) >= 0.5f,
                                 )
                                 grain(value(GlassOpt.Grain) / 100f)
-                                mergedMask(shapes, tint)
                             },
-                            highlight = null,
-                            shadow = null,
+                            highlight = {
+                                look.highlight()?.let { it.copy(style = MergedHighlightStyle(it.style, shapes)) }
+                            },
+                            shadow = { look.shadow() },
+                            innerShadow = { look.innerShadow() },
+                            onDrawSurface = { drawRect(tint) },
                         ),
                 )
             }
