@@ -110,6 +110,7 @@ fun SongsSettingsScreen() {
     val allSongs by homeViewModel.allSongs.collectAsStateWithLifecycle()
     val previewOn by remember { prefs.getBoolean(SongsPreviewKey, true) }.collectAsStateWithLifecycle(initialValue = true)
     val style = rememberSongsStyle()
+    val listening = rememberSongsListening()
     AboutScaffold(title = stringResource(R.string.songs_view_settings)) {
         item(key = "preview") {
             AboutSectionCard(
@@ -145,6 +146,7 @@ fun SongsSettingsScreen() {
                                         onClick = {},
                                         onLongClick = {},
                                         style = style,
+                                        listening = listening,
                                     )
                                 }
                             }
@@ -153,6 +155,7 @@ fun SongsSettingsScreen() {
                 }
             }
         }
+        item(key = "listening") { SongsListeningSettings() }
         SongsGroup.entries.forEach { group ->
             item(key = "group_${group.name}") {
                 val on = group.enabled(v)
@@ -177,6 +180,7 @@ fun SongsSettingsScreen() {
                 onClick = {
                     scope.launch {
                         SongsOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
+                        resetSongsListening(prefs)
                     }
                 },
             ) {

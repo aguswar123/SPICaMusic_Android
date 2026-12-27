@@ -147,7 +147,11 @@ import me.spica27.spicamusic.addons.library.ArtistsStyledCard
 import me.spica27.spicamusic.addons.library.gridCell
 import me.spica27.spicamusic.addons.library.rememberArtistsStyle
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+import me.spica27.spicamusic.addons.artistpage.SongListeningLine
+import me.spica27.spicamusic.addons.artistpage.listeningText
 import me.spica27.spicamusic.addons.library.SongsCover
+import me.spica27.spicamusic.addons.library.SongsListening
+import me.spica27.spicamusic.addons.library.rememberSongsListening
 import me.spica27.spicamusic.addons.library.SongsDuration
 import me.spica27.spicamusic.addons.library.SongsOneLineText
 import me.spica27.spicamusic.addons.library.SongsGap
@@ -457,6 +461,7 @@ fun MusicPage(
     // Add-on hook (Main screen UI): its own sort orders. Null keeps the original ones.
     val addonSort = rememberAddonMusicSort(browseTab.ordinal, allSongs, albums, artists)
     val songsStyle = rememberSongsStyle()
+    val songsListening = if (songsStyle != null) rememberSongsListening(playingMediaId) else null
     val albumsStyle = rememberAlbumsStyle()
     val artistsStyle = rememberArtistsStyle()
     val sortedSongs = addonSort?.songs ?: originalSongs
@@ -880,6 +885,7 @@ fun MusicPage(
                                     },
                                     onLongClick = { backStack.add(SongMenuRoute(song)) },
                                     style = songsStyle,
+                                    listening = songsListening,
                                     modifier =
                                         Modifier
                                             .animateItem(
@@ -1432,6 +1438,8 @@ internal fun MusicSongRow(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     style: SongsStyle? = null,
+    // Add-on style: the second row (listening time and tag), or null for none.
+    listening: SongsListening? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val highlight by animateColorAsState(
@@ -1477,9 +1485,18 @@ internal fun MusicSongRow(
         }
         if (style != null) SongsGap(style.albumGap)
         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
-            if (style != null && style.oneRow) {
+            if (style != null && (style.oneRow || listening != null)) {
                 // Add-on style: title and artist on one line.
                 SongsOneLineText(style = style, song = song, titleColor = titleColor)
+                if (listening != null) {
+                    SongListeningLine(
+                        song = song,
+                        listening = listeningText(listening.times[song.mediaStoreId]),
+                        style = style,
+                        titleColor = titleColor,
+                        look = listening.look,
+                    )
+                }
             } else {
             Text(
                 text = song.displayName,
