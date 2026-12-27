@@ -39,6 +39,8 @@ import me.spica27.spicamusic.ui.navigation.AlbumPageViewRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+import androidx.compose.ui.unit.Dp
+import me.spica27.spicamusic.addons.artistpage.TitleSpacingSlider
 
 internal enum class AlbumPageKind { Slider, Switch, Choice }
 
@@ -314,6 +316,7 @@ fun AlbumPageSettingsScreen() {
                         scope.launch {
                             AlbumPageOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
                             resetAlbumListening(prefs)
+                            prefs.setFloat(AlbumTitleSpacingKey, ALBUM_TITLE_SPACING)
                         }
                     },
                 ) {
@@ -324,7 +327,9 @@ fun AlbumPageSettingsScreen() {
         item(key = "listening") { AlbumListeningSettings() }
         AlbumPageGroup.entries.forEach { group ->
             item(key = group.name) {
-                AboutSectionCard(title = stringResource(group.title)) {
+                val title =
+                    if (group == AlbumPageGroup.MoreFrom) R.string.artist_page_group_section_titles else group.title
+                AboutSectionCard(title = stringResource(title)) {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         AlbumPageOpt.entries.filter { it.group == group }.forEach { opt ->
                             key(opt) {
@@ -335,6 +340,7 @@ fun AlbumPageSettingsScreen() {
                                 )
                             }
                         }
+                        if (group == AlbumPageGroup.MoreFrom) AlbumTitleSpacingSetting()
                     }
                 }
             }
@@ -401,5 +407,28 @@ internal fun AlbumPageOptRow(
                 },
             )
         }
+    }
+}
+
+private val AlbumTitleSpacingKey = stringPreferencesKey("album_page_title_spacing")
+private const val ALBUM_TITLE_SPACING = 20f
+
+/** The space above and under the "More from" title. */
+@Composable
+private fun albumTitleSpacingValue(): Float {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(AlbumTitleSpacingKey, ALBUM_TITLE_SPACING) }
+    return flow.collectWarm("album_page_title_spacing", ALBUM_TITLE_SPACING).value
+}
+
+@Composable
+internal fun rememberAlbumTitleSpacing(): Dp = albumTitleSpacingValue().dp
+
+@Composable
+private fun AlbumTitleSpacingSetting() {
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
+    TitleSpacingSlider(albumTitleSpacingValue()) { value ->
+        scope.launch { prefs.setFloat(AlbumTitleSpacingKey, value) }
     }
 }

@@ -366,7 +366,7 @@ internal fun SongListSwitch(
 }
 
 @Composable
-private fun TitleSpacingSlider(
+internal fun TitleSpacingSlider(
     saved: Float,
     onSave: (Float) -> Unit,
 ) {

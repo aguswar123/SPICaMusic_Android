@@ -169,6 +169,7 @@ fun AlbumPageScreen(album: Album) {
     val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
     val songsStyle = rememberAlbumSongsStyle()
     val moreFromStyle = rememberMoreFromStyle()
+    val moreTitleSpacing = rememberAlbumTitleSpacing()
     val artistName = album.artistDisplay()
     val playerViewModel = LocalPlayerViewModel.current
     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
@@ -405,6 +406,8 @@ fun AlbumPageScreen(album: Album) {
                     artistName = artistName,
                     albums = otherAlbums,
                     style = moreFromStyle,
+                    values = v,
+                    titleSpacing = moreTitleSpacing,
                     titleAlign =
                         when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
                             1 -> TextAlign.Center
