@@ -240,7 +240,10 @@ fun MaterialGlassFabScreen() {
                     .align(Alignment.BottomEnd)
                     .padding(bottom = 48.dp)
                     .size(width, height)
-                    .mergedGlass(backdrop, shapes),
+                    .mergedGlass(backdrop, shapes) { saved ->
+                        val out = (items.maxOf { it.value } * 3f).coerceIn(0f, 1f)
+                        saved + (value(FabOpt.MenuOpacity) - saved) * out
+                    },
             ) {
                 Items.forEachIndexed { index, (label, icon) ->
                     val itemWidth = widths[index]

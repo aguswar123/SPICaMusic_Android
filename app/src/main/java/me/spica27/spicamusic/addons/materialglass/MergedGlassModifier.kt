@@ -18,16 +18,16 @@ import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
  * so moving shapes redraw without recomposing.
  */
 @Composable
-internal fun Modifier.mergedGlass(backdrop: Backdrop, shapes: () -> List<GlassShape>): Modifier {
+internal fun Modifier.mergedGlass(
+    backdrop: Backdrop,
+    shapes: () -> List<GlassShape>,
+    // Turns V2's saved Backdrop opacity (0..100) into the one to draw with.
+    opacity: (saved: Float) -> Float = { it },
+): Modifier {
     val surface = MaterialTheme.colorScheme.surface
     val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
     val style = rememberGlassHighlightStyle()
     val look = GlassLook(values, style)
-    // The library's lens and grain are off, both are applied after its effects.
-    val portLook = GlassLook(
-        values + (GlassOpt.RefractionHeight to 0f) + (GlassOpt.Grain to 0f),
-        style,
-    )
     fun value(opt: GlassOpt) = values[opt] ?: opt.default
     val tint = surface.copy(alpha = surface.alpha * look.surfaceAlpha)
 
@@ -35,7 +35,13 @@ internal fun Modifier.mergedGlass(backdrop: Backdrop, shapes: () -> List<GlassSh
         backdrop = backdrop,
         shape = { MergedShape(shapes()) },
         effects = {
-            portLook.applyEffects(this)
+            val saved = values[GlassOpt.BackdropOpacity] ?: GlassOpt.BackdropOpacity.default
+            // The library's lens and grain are off, both are applied after its effects.
+            GlassLook(
+                values + (GlassOpt.RefractionHeight to 0f) + (GlassOpt.Grain to 0f) +
+                    (GlassOpt.BackdropOpacity to opacity(saved)),
+                style,
+            ).applyEffects(this)
             // The effects work in pixels scaled by the render quality.
             mergedLens(
                 shapes = shapes().map { it.scaled(renderScale) },

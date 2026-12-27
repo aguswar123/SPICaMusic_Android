@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +41,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +52,8 @@ import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.icons.Icon
+import me.spica27.spicamusic.addons.icons.painterResource
 
 private const val MaxItems = 4
 private const val PressScale = 1.12f
@@ -210,7 +210,12 @@ internal fun GlassBarButtons(
                     .clickable(interactionSource = null, indication = null) { open = false },
             )
         }
-        Box(Modifier.size(nodeWidth, nodeHeight).mergedGlass(backdrop, shapes)) {
+        // The open menu has its own opacity; the closed buttons follow V2's.
+        val opacity: (Float) -> Float = { saved ->
+            val out = (bubbles.maxOf { it.value } * 3f).coerceIn(0f, 1f)
+            saved + (value(FabOpt.MenuOpacity) - saved) * out
+        }
+        Box(Modifier.size(nodeWidth, nodeHeight).mergedGlass(backdrop, shapes, opacity)) {
             if (menuShown) {
                 menu.forEachIndexed { index, (id, title) ->
                     Row(
