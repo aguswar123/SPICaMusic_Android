@@ -129,8 +129,8 @@ private fun barValues(): Map<BarOpt, Float> {
 /** Bottom bar on top, mini player below it. */
 @Composable
 internal fun AddonBottomStack(modifier: Modifier = Modifier) {
-    ColorfulXBarTheme { // add-on hook
-        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+    ColorfulXBarTheme { reveal -> // add-on hook
+        Column(modifier.then(reveal), horizontalAlignment = Alignment.CenterHorizontally) {
             AddonBottomBar()
             AddonMiniPlayer()
         }

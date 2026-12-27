@@ -74,7 +74,7 @@ internal const val CircleCloseToSpot = 0
 internal const val CircleCloseToTouch = 1
 internal const val CircleCloseGrow = 2
 
-private val CircleEase = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
+internal val CircleEase = CubicBezierEasing(0.65f, 0f, 0.35f, 1f)
 
 /** The curve of the tabs animation. */
 private val FadeEase = CubicBezierEasing(0.22f, 0.8f, 0.24f, 1f)
@@ -197,6 +197,10 @@ internal class OldEngine {
             } else if (newTop != null) {
                 origins[newTop] = lastTap
             }
+            // The bars change their colors with the same circle.
+            val closing = depth < lastDepth
+            val openedFrom = (if (closing) previousTop else newTop)?.let { origins[it] } ?: Offset.Unspecified
+            BarCircle.note(config, this.active, closing, openedFrom, closeSpot)
             // Debug recorder hook: marks where an open or close animation starts.
             DebugLog.event("nav", "page ${newTop?.javaClass?.simpleName}")
         }
