@@ -1,6 +1,7 @@
 package me.spica27.spicamusic.addons.animation
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
@@ -163,6 +164,8 @@ internal class OldEngine {
     // The newest finger position (also while moving and lifting), and the one kept for closing.
     private var lastTouch = Offset.Unspecified
     private var closeSpot = Offset.Unspecified
+    private var lastTouchTime = 0L
+    private var lastDownAtEdge = false
     private var lastDepth = 0
     private val origins = mutableMapOf<Route, Offset>()
 
@@ -172,8 +175,16 @@ internal class OldEngine {
             awaitPointerEventScope {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
-                    event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.let { lastTap = it.position }
-                    event.changes.firstOrNull()?.let { lastTouch = it.position }
+                    event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }?.let {
+                        lastTap = it.position
+                        // A finger that lands on a side edge is usually the system back swipe.
+                        val edge = 32.dp.toPx()
+                        lastDownAtEdge = it.position.x < edge || it.position.x > size.width - edge
+                    }
+                    event.changes.firstOrNull()?.let {
+                        lastTouch = it.position
+                        lastTouchTime = SystemClock.uptimeMillis()
+                    }
                 }
             }
         }
@@ -193,7 +204,10 @@ internal class OldEngine {
             top = newTop
             // A shorter stack means going back. Anything else opens a page from the last tap.
             if (depth < lastDepth) {
-                closeSpot = lastTouch
+                // A back swipe, or no recent touch (navigation bar buttons), has no spot of its
+                // own: it stays unspecified and the Back button is used.
+                val real = !lastDownAtEdge && SystemClock.uptimeMillis() - lastTouchTime < 600L
+                closeSpot = if (real) lastTouch else Offset.Unspecified
             } else if (newTop != null) {
                 origins[newTop] = lastTap
             }
@@ -290,7 +304,12 @@ internal class OldEngine {
                                 val hole = closing && config.circleCloseStyle == CircleCloseGrow
                                 val tap =
                                     if (closing && config.circleCloseStyle != CircleCloseToSpot) {
-                                        closeSpot
+                                        when {
+                                            closeSpot != Offset.Unspecified -> closeSpot
+                                            BackButtonSpot.center != Offset.Unspecified -> BackButtonSpot.center
+                                            // No bottom bar: the Back arrow at the top left.
+                                            else -> Offset(32.dp.toPx(), 56.dp.toPx())
+                                        }
                                     } else {
                                         origins[route] ?: Offset.Unspecified
                                     }

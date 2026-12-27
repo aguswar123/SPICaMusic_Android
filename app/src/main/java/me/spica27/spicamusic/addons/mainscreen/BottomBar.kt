@@ -71,6 +71,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.animation.reportBackButton
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.materialglass.GlassBarAddon
@@ -232,41 +233,44 @@ private fun AddonBottomBar() {
                 "edit_view" -> ArtistViewUi.open = true
             }
         }
-        if (glassButtons && glassBackdrop != null) {
-            GlassBarButtons(
-                backdrop = glassBackdrop,
-                size = h,
-                radius = radius.dp,
-                iconSize = iconSize,
-                spacing = v.getValue(BarOpt.LeftGap).dp,
-                showBack = backStack.lastScreenOrNull() !is HomeRoute,
-                backIcon = R.drawable.ic_bbar_back,
-                menuIcon = R.drawable.ic_bbar_dots,
-                items = dotsItems.map { it.id to it.title },
-                onBack = safeBack,
-                onSelect = onDots,
-            )
-        } else Row(horizontalArrangement = Arrangement.spacedBy(v.getValue(BarOpt.LeftGap).dp)) {
-            BarCircle(
-                size = h,
-                glassOn = glassOn,
-                icon = R.drawable.ic_bbar_back,
-                label = stringResource(R.string.bbar_back),
-                iconSize = iconSize,
-                items = noItems,
-                onSelect = {},
-                onClick = safeBack,
-            )
-            BarCircle(
-                size = h,
-                glassOn = glassOn,
-                icon = R.drawable.ic_bbar_dots,
-                label = stringResource(R.string.bbar_menu),
-                iconSize = iconSize,
-                items = dotsItems,
-                onSelect = onDots,
-                onClick = null,
-            )
+        // Add-on hook: the circle animation closes into this Back button after a back swipe.
+        Box(Modifier.reportBackButton()) {
+            if (glassButtons && glassBackdrop != null) {
+                GlassBarButtons(
+                    backdrop = glassBackdrop,
+                    size = h,
+                    radius = radius.dp,
+                    iconSize = iconSize,
+                    spacing = v.getValue(BarOpt.LeftGap).dp,
+                    showBack = backStack.lastScreenOrNull() !is HomeRoute,
+                    backIcon = R.drawable.ic_bbar_back,
+                    menuIcon = R.drawable.ic_bbar_dots,
+                    items = dotsItems.map { it.id to it.title },
+                    onBack = safeBack,
+                    onSelect = onDots,
+                )
+            } else Row(horizontalArrangement = Arrangement.spacedBy(v.getValue(BarOpt.LeftGap).dp)) {
+                BarCircle(
+                    size = h,
+                    glassOn = glassOn,
+                    icon = R.drawable.ic_bbar_back,
+                    label = stringResource(R.string.bbar_back),
+                    iconSize = iconSize,
+                    items = noItems,
+                    onSelect = {},
+                    onClick = safeBack,
+                )
+                BarCircle(
+                    size = h,
+                    glassOn = glassOn,
+                    icon = R.drawable.ic_bbar_dots,
+                    label = stringResource(R.string.bbar_menu),
+                    iconSize = iconSize,
+                    items = dotsItems,
+                    onSelect = onDots,
+                    onClick = null,
+                )
+            }
         }
         if (liquidTabs && glassBackdrop != null) {
             LiquidTabsBar(

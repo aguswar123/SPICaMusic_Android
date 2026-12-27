@@ -241,6 +241,12 @@ internal fun AddonSettingsFab(
     topBarHost: TopBarHost,
     bottomBars: Dp,
 ) {
+    // The bottom bar's dots menu has Settings, so the floating button is not needed then.
+    val manager = rememberAddonManager()
+    val barFlow = remember(manager) { manager.isActive(BottomBarAddon) }
+    val barActive by barFlow.collectWarm("warm_bottom_bar", false)
+    if (barActive) return
+
     val prefs = koinInject<PreferencesManager>()
     val backStack = LocalBackStack.current
     val scope = rememberCoroutineScope()
