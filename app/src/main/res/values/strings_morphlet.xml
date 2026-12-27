@@ -21,5 +21,4 @@
     <string name="morphlet_demo_dismissible">Dismissible</string>
     <string name="morphlet_demo_fade">Fade while dragging</string>
     <string name="morphlet_demo_row">Item %1$d</string>
-    <string name="morphlet_demo_morph">Grow from the button</string>
 </resources>

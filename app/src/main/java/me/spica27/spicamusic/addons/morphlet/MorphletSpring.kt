@@ -4,12 +4,11 @@
  */
 package me.spica27.spicamusic.addons.morphlet
 
-import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import android.os.Handler
+import android.os.Looper
+import androidx.dynamicanimation.animation.FloatValueHolder
+import androidx.dynamicanimation.animation.SpringAnimation
+import androidx.dynamicanimation.animation.SpringForce
 import kotlin.math.PI
 import kotlin.math.max
 import kotlin.math.pow
@@ -25,11 +24,10 @@ internal data class MorphletSpringConfig(
 
     fun withoutBounce(): MorphletSpringConfig = copy(damping = max(damping, criticalDamping))
 
-    val springStiffness: Float
-        get() = stiffness / mass
-
-    val dampingRatio: Float
-        get() = max(damping / criticalDamping, MINIMUM_DAMPING_RATIO)
+    fun toSpringForce(): SpringForce =
+        SpringForce()
+            .setStiffness(stiffness / mass)
+            .setDampingRatio(max(damping / criticalDamping, MINIMUM_DAMPING_RATIO))
 
     companion object {
         private const val MINIMUM_DAMPING_RATIO = 0.01f
@@ -48,46 +46,58 @@ internal data class MorphletSpringConfig(
     }
 }
 
-/**
- * A spring that reports progress from 0 to 1 (it may overshoot 1). It runs on Compose's frame
- * clock, so every value is drawn in the frame it was made for. Main thread only.
- */
+/** A spring that reports progress from 0 to 1 (it may overshoot 1). Main thread only. */
 internal class MorphletSpring private constructor(
-    private val job: Job,
+    private val animation: SpringAnimation,
 ) {
+    private var pendingStart: Runnable? = null
+
+    val isRunning: Boolean
+        get() = animation.isRunning || pendingStart != null
+
     fun cancel() {
-        job.cancel()
+        pendingStart?.let { handler.removeCallbacks(it) }
+        pendingStart = null
+        if (animation.isRunning) {
+            animation.cancel()
+        }
+    }
+
+    private fun begin(delayMillis: Long) {
+        if (delayMillis <= 0) {
+            animation.start()
+            return
+        }
+        val start =
+            Runnable {
+                pendingStart = null
+                animation.start()
+            }
+        pendingStart = start
+        handler.postDelayed(start, delayMillis)
     }
 
     companion object {
-        private const val VISIBILITY_THRESHOLD = 0.001f
+        private const val SCALE = 1000f
+        private val handler = Handler(Looper.getMainLooper())
 
         fun start(
-            scope: CoroutineScope,
             config: MorphletSpringConfig,
             velocity: Float = 0f,
             delayMillis: Long = 0,
             onUpdate: (Float) -> Unit,
             onEnd: ((Boolean) -> Unit)? = null,
-        ): MorphletSpring =
-            MorphletSpring(
-                scope.launch {
-                    if (delayMillis > 0) delay(delayMillis)
-                    animate(
-                        initialValue = 0f,
-                        targetValue = 1f,
-                        initialVelocity = velocity,
-                        animationSpec =
-                            spring(
-                                dampingRatio = config.dampingRatio,
-                                stiffness = config.springStiffness,
-                                visibilityThreshold = VISIBILITY_THRESHOLD,
-                            ),
-                    ) { value, _ -> onUpdate(value) }
-                    onUpdate(1f)
-                    onEnd?.invoke(true)
-                },
-            )
+        ): MorphletSpring {
+            val animation = SpringAnimation(FloatValueHolder(0f))
+            animation.setSpring(config.toSpringForce().setFinalPosition(SCALE))
+            animation.setStartVelocity(velocity * SCALE)
+            animation.addUpdateListener { _, value, _ -> onUpdate(value / SCALE) }
+            animation.addEndListener { _, canceled, _, _ ->
+                if (!canceled) onUpdate(1f)
+                onEnd?.invoke(!canceled)
+            }
+            return MorphletSpring(animation).also { it.begin(delayMillis) }
+        }
 
         fun lerp(
             from: Float,
