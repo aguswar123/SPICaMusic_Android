@@ -1,0 +1,45 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/GlassBarButtons.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/GlassBarButtons.kt
+index 921081c..5097adf 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/GlassBarButtons.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/GlassBarButtons.kt
+@@ -59,7 +59,6 @@ import kotlinx.coroutines.withTimeoutOrNull
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.icons.Icon
+ import me.spica27.spicamusic.addons.icons.painterResource
+-import kotlin.math.roundToInt
+ 
+ private const val MaxItems = 4
+ private const val PressScale = 1.12f
+@@ -140,8 +139,7 @@ internal fun GlassBarButtons(
+     LaunchedEffect(showBack) {
+         split.animateTo(
+             if (showBack) 1f else 0f,
+-            // Bounces out, but returns home without overshooting its spot.
+-            spring(dampingRatio = if (showBack) 0.75f else 1f, stiffness = 200f, visibilityThreshold = 0.0005f),
++            spring(dampingRatio = 0.75f, stiffness = 200f, visibilityThreshold = 0.0005f),
+         )
+     }
+     LaunchedEffect(open) {
+@@ -194,11 +192,11 @@ internal fun GlassBarButtons(
+                 return GlassShape(Rect(x - half, y - half, x + half, y + half), radius.toPx() * scale, merge)
+             }
+             // Merges only while the two are moving.
+-            val travel = size.toPx() * (4f * t * (1f - t)) * t
++            val travel = size.toPx() * (4f * t * (1f - t))
+             val morphing = chosen >= 0 && showBack
+             buildList {
+                 add(button(menuX, menuScale.value, travel))
+-                if (t > 0.02f && !morphing) add(button(backX, backScale.value, travel))
++                if (t > 0f && !morphing) add(button(backX, backScale.value, travel))
+                 menu.indices.forEach { index ->
+                     val e = bubbles[index].value.coerceAtLeast(0f)
+                     if (e <= 0.02f) return@forEach
+@@ -240,7 +238,7 @@ internal fun GlassBarButtons(
+         Modifier.layout { measurable, _ ->
+             val placeable = measurable.measure(Constraints.fixed(nodeWidth.roundToPx(), nodeHeight.roundToPx()))
+             val width = size.toPx() + step.toPx() * split.value.coerceIn(0f, 1f)
+-            layout(width.roundToInt(), size.roundToPx()) {
++            layout(width.toInt(), size.roundToPx()) {
+                 placeable.place(-Room.roundToPx(), -buttonTop.roundToPx())
+             }
+         },
