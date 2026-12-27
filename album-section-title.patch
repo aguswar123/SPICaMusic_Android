@@ -1,0 +1,158 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+index 666a0d3..dbbd2c2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+@@ -6,21 +6,18 @@ import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.lazy.LazyListScope
+-import androidx.compose.material3.MaterialTheme
+-import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.res.stringResource
+-import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextAlign
+-import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.dp
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.library.AlbumsStyle
+ import me.spica27.spicamusic.addons.library.AlbumsStyledCard
+ import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
+ import me.spica27.spicamusic.common.entity.Album
++import androidx.compose.ui.unit.Dp
+ 
+ /** More from [artist] always shows 3 albums per row, whatever the Albums view column setting is. */
+ private const val MoreFromColumns = 3
+@@ -72,22 +69,21 @@ internal fun LazyListScope.albumPageMoreFrom(
+     albums: List<Album>,
+     style: AlbumsStyle,
+     titleAlign: TextAlign,
++    // The title is styled as the info line, like the artist page's section titles.
++    values: Map<AlbumPageOpt, Float>,
++    titleSpacing: Dp,
+     onAlbumClick: (Album) -> Unit,
+ ) {
+     if (albums.isEmpty()) return
+     item(key = "more_from_title", contentType = "more_from_title") {
+-        Text(
+-            text = stringResource(R.string.more_from_artist, artistName),
++        AlbumPageInfoText(
++            line = stringResource(R.string.more_from_artist, artistName),
++            values = values,
+             modifier =
+                 Modifier
+                     .fillMaxWidth()
+-                    .padding(start = style.padding, end = style.padding, top = 28.dp, bottom = 12.dp),
+-            style = MaterialTheme.typography.titleMedium,
+-            fontWeight = FontWeight.SemiBold,
+-            color = MaterialTheme.colorScheme.onBackground,
++                    .padding(start = style.padding, end = style.padding, top = titleSpacing, bottom = titleSpacing),
+             textAlign = titleAlign,
+-            maxLines = 1,
+-            overflow = TextOverflow.Ellipsis,
+         )
+     }
+     val rows = albums.chunked(MoreFromColumns)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+index 8e7e59d..9fedd0e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageScreen.kt
+@@ -169,6 +169,7 @@ fun AlbumPageScreen(album: Album) {
+     val bubbleBackdrop = glassBackdrop.takeIf { isGlassBubbles(v) }
+     val songsStyle = rememberAlbumSongsStyle()
+     val moreFromStyle = rememberMoreFromStyle()
++    val moreTitleSpacing = rememberAlbumTitleSpacing()
+     val artistName = album.artistDisplay()
+     val playerViewModel = LocalPlayerViewModel.current
+     val currentMediaItem by playerViewModel.currentMediaItem.collectAsStateWithLifecycle()
+@@ -405,6 +406,8 @@ fun AlbumPageScreen(album: Album) {
+                     artistName = artistName,
+                     albums = otherAlbums,
+                     style = moreFromStyle,
++                    values = v,
++                    titleSpacing = moreTitleSpacing,
+                     titleAlign =
+                         when (v.getValue(AlbumPageOpt.MoreAlign).roundToInt()) {
+                             1 -> TextAlign.Center
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+index 65796be..97a01fb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+@@ -39,6 +39,8 @@ import me.spica27.spicamusic.ui.navigation.AlbumPageViewRoute
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import org.koin.compose.koinInject
+ import kotlin.math.roundToInt
++import androidx.compose.ui.unit.Dp
++import me.spica27.spicamusic.addons.artistpage.TitleSpacingSlider
+ 
+ internal enum class AlbumPageKind { Slider, Switch, Choice }
+ 
+@@ -314,6 +316,7 @@ fun AlbumPageSettingsScreen() {
+                         scope.launch {
+                             AlbumPageOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
+                             resetAlbumListening(prefs)
++                            prefs.setFloat(AlbumTitleSpacingKey, ALBUM_TITLE_SPACING)
+                         }
+                     },
+                 ) {
+@@ -324,7 +327,9 @@ fun AlbumPageSettingsScreen() {
+         item(key = "listening") { AlbumListeningSettings() }
+         AlbumPageGroup.entries.forEach { group ->
+             item(key = group.name) {
+-                AboutSectionCard(title = stringResource(group.title)) {
++                val title =
++                    if (group == AlbumPageGroup.MoreFrom) R.string.artist_page_group_section_titles else group.title
++                AboutSectionCard(title = stringResource(title)) {
+                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                         AlbumPageOpt.entries.filter { it.group == group }.forEach { opt ->
+                             key(opt) {
+@@ -335,6 +340,7 @@ fun AlbumPageSettingsScreen() {
+                                 )
+                             }
+                         }
++                        if (group == AlbumPageGroup.MoreFrom) AlbumTitleSpacingSetting()
+                     }
+                 }
+             }
+@@ -403,3 +409,26 @@ internal fun AlbumPageOptRow(
+         }
+     }
+ }
++
++private val AlbumTitleSpacingKey = stringPreferencesKey("album_page_title_spacing")
++private const val ALBUM_TITLE_SPACING = 20f
++
++/** The space above and under the "More from" title. */
++@Composable
++private fun albumTitleSpacingValue(): Float {
++    val prefs = koinInject<PreferencesManager>()
++    val flow = remember { prefs.getFloat(AlbumTitleSpacingKey, ALBUM_TITLE_SPACING) }
++    return flow.collectWarm("album_page_title_spacing", ALBUM_TITLE_SPACING).value
++}
++
++@Composable
++internal fun rememberAlbumTitleSpacing(): Dp = albumTitleSpacingValue().dp
++
++@Composable
++private fun AlbumTitleSpacingSetting() {
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    TitleSpacingSlider(albumTitleSpacingValue()) { value ->
++        scope.launch { prefs.setFloat(AlbumTitleSpacingKey, value) }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+index bc6f73b..3e1ec03 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSettings.kt
+@@ -366,7 +366,7 @@ internal fun SongListSwitch(
+ }
+ 
+ @Composable
+-private fun TitleSpacingSlider(
++internal fun TitleSpacingSlider(
+     saved: Float,
+     onSave: (Float) -> Unit,
+ ) {
