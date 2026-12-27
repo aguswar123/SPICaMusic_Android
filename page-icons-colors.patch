@@ -1,0 +1,170 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageButtons.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageButtons.kt
+index 554c4ae..f017323 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageButtons.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageButtons.kt
+@@ -39,6 +39,8 @@ import me.spica27.spicamusic.common.entity.Song
+ import me.spica27.spicamusic.ui.albumdetail.AlbumDetailViewModel
+ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+ import me.spica27.spicamusic.ui.widget.clickHighlight
++import me.spica27.spicamusic.addons.icons.Icon as CustomIcon
++import me.spica27.spicamusic.addons.icons.customIconPainter
+ 
+ /**
+  * The Play and Shuffle buttons of the new album page.
+@@ -100,6 +102,7 @@ internal fun AlbumPageButtonsRow(
+         AlbumPageButton(
+             text = stringResource(R.string.album_page_play),
+             icon = if (isPlaying && fromThisPage) Icons.Default.Pause else Icons.Default.PlayArrow,
++            iconId = if (isPlaying && fromThisPage) "page.pause" else "page.play",
+             primary = true,
+             height = height,
+             iconSize = iconSize,
+@@ -112,6 +115,7 @@ internal fun AlbumPageButtonsRow(
+         AlbumPageButton(
+             text = stringResource(R.string.album_page_shuffle),
+             icon = Icons.Default.Shuffle,
++            iconId = "page.mix",
+             primary = false,
+             height = height,
+             iconSize = iconSize,
+@@ -132,6 +136,7 @@ internal fun AlbumPageButtonsRow(
+ private fun AlbumPageButton(
+     text: String,
+     icon: ImageVector,
++    iconId: String,
+     primary: Boolean,
+     height: Float,
+     iconSize: Float,
+@@ -153,7 +158,7 @@ private fun AlbumPageButton(
+                 verticalAlignment = Alignment.CenterVertically,
+                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+             ) {
+-                AlbumPageButtonLabel(text, icon, iconSize, color)
++                AlbumPageButtonLabel(text, icon, iconId, iconSize, color)
+             }
+         }
+         return
+@@ -170,7 +175,7 @@ private fun AlbumPageButton(
+         verticalAlignment = Alignment.CenterVertically,
+         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+     ) {
+-        AlbumPageButtonLabel(text, icon, iconSize, content)
++        AlbumPageButtonLabel(text, icon, iconId, iconSize, content)
+     }
+ }
+ 
+@@ -178,15 +183,21 @@ private fun AlbumPageButton(
+ private fun AlbumPageButtonLabel(
+     text: String,
+     icon: ImageVector,
++    iconId: String,
+     iconSize: Float,
+     color: Color,
+ ) {
+-    Icon(
+-        imageVector = icon,
+-        contentDescription = null,
+-        modifier = Modifier.size(iconSize.dp),
+-        tint = color,
+-    )
++    val custom = customIconPainter(iconId) // Custom icons add-on
++    if (custom != null) {
++        CustomIcon(custom, contentDescription = null, modifier = Modifier.size(iconSize.dp), tint = color)
++    } else {
++        Icon(
++            imageVector = icon,
++            contentDescription = null,
++            modifier = Modifier.size(iconSize.dp),
++            tint = color,
++        )
++    }
+     Text(
+         text = text,
+         fontSize = 15.sp,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+index bf79c3a..c69b598 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+@@ -170,7 +170,8 @@ private fun AlbumPageTrackNumber(
+                     .withSongFont(font, null)
+                     .copy(shadow = font.textShadow()),
+             color =
+-                font.textColor(
++                // Same as the duration on ColorfulX pages.
++                LocalPageTextPalette.current?.first?.copy(alpha = style.durationAlpha) ?: font.textColor(
+                     title = style.titleFont,
+                     current = colors.onSurfaceVariant.copy(alpha = style.durationAlpha),
+                     base = titleColor,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+index e85ad9f..c6f9dc0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+@@ -181,7 +181,8 @@ private fun ColorfulXPageTheme(
+                 first = first,
+                 second = live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor(),
+                 third = third,
+-                featured = first.copy(alpha = live.featuredAlpha),
++                // Featured artists take the Second color.
++                featured = (live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor()).copy(alpha = live.featuredAlpha),
+                 logo = third.takeIf { live.tintLogo },
+             )
+         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
+index 0ddb244..5f19502 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
+@@ -119,6 +119,9 @@ import androidx.compose.material.icons.rounded.SwapHoriz as RSwapHoriz
+ import androidx.compose.material.icons.rounded.Tune as RTune
+ import androidx.compose.ui.graphics.vector.ImageVector
+ import me.spica27.spicamusic.R
++import androidx.compose.material.icons.filled.PlayArrow as PagePlayArrow
++import androidx.compose.material.icons.filled.Pause as PagePause
++import androidx.compose.material.icons.filled.Shuffle as PageShuffle
+ 
+ /** Groups of the icon list. Titles live in strings_icons.xml. */
+ internal enum class IconGroup(
+@@ -133,6 +136,7 @@ internal enum class IconGroup(
+     Shared(R.string.icons_group_shared),
+     AddOns(R.string.icons_group_addons),
+     AudioLogo(R.string.icons_group_audio_logo),
++    PageButtons(R.string.icons_group_page_buttons),
+ }
+ 
+ /**
+@@ -165,6 +169,10 @@ private fun e(
+ 
+ internal val IconRegistry: List<IconEntry> by lazy {
+     listOf(
++        // The buttons of the new album and artist pages only. The player's play and pause stay locked.
++        IconEntry("page.play", "Play", IconGroup.PageButtons, vector = Icons.Filled.PagePlayArrow),
++        IconEntry("page.pause", "Pause", IconGroup.PageButtons, vector = Icons.Filled.PagePause),
++        IconEntry("page.mix", "Mix (shuffle)", IconGroup.PageButtons, vector = Icons.Filled.PageShuffle),
+         // Symbols shown before the audio quality names. Their ids are the same as in AudioTag.
+         IconEntry("audio.hires", "Hi-Res", IconGroup.AudioLogo, vector = Icons.Rounded.RHighQuality),
+         IconEntry("audio.lossless", "Lossless", IconGroup.AudioLogo, vector = Icons.Filled.FGraphicEq),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+index 0ac5c59..6ece0ef 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+@@ -234,8 +234,10 @@ internal fun SongsDuration(
+     titleColor: Color = Color.Unspecified,
+ ) {
+     val colors = MaterialTheme.colorScheme
++    // ColorfulX pages: the duration takes the First color.
++    val pageFirst = LocalPageTextPalette.current?.first?.copy(alpha = style.durationAlpha)
+     val color =
+-        font.textColor(
++        pageFirst ?: font.textColor(
+             title = style.titleFont,
+             current = colors.onSurfaceVariant.copy(alpha = style.durationAlpha),
+             base = if (titleColor == Color.Unspecified) colors.onSurface else titleColor,
+diff --git a/app/src/main/res/values/strings_page_icons.xml b/app/src/main/res/values/strings_page_icons.xml
+new file mode 100644
+index 0000000..28b8fef
+--- /dev/null
++++ b/app/src/main/res/values/strings_page_icons.xml
+@@ -0,0 +1,4 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="icons_group_page_buttons">Album and artist page buttons</string>
++</resources>
