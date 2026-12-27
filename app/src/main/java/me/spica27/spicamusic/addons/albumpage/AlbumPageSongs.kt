@@ -112,7 +112,8 @@ internal fun AlbumPageSongRow(
                 style = style,
                 titleColor = titleColor,
                 spaces = extras.spaces,
-                look = listening?.look?.takeIf { it.logoBeforeTitle },
+                // Its own read: [listening] is null while the listening time is off.
+                look = rememberAlbumAudioLook().takeIf { it.logoBeforeTitle },
             ) {
                 AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, extras = extras)
             }

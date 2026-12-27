@@ -152,6 +152,7 @@ import me.spica27.spicamusic.addons.library.SongsCover
 import me.spica27.spicamusic.addons.library.SongsListening
 import me.spica27.spicamusic.addons.library.SongsListeningLine
 import me.spica27.spicamusic.addons.library.SongsTitleRow
+import me.spica27.spicamusic.addons.library.SongsTitleTag
 import me.spica27.spicamusic.addons.library.rememberSongsListening
 import me.spica27.spicamusic.addons.library.SongsDuration
 import me.spica27.spicamusic.addons.library.SongsOneLineText
@@ -1487,35 +1488,41 @@ internal fun MusicSongRow(
         }
         if (style != null) SongsGap(style.albumGap)
         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
-            if (style != null && (style.oneRow || listening != null)) {
+            // The second row only comes with the listening time.
+            val timed = listening?.takeIf { it.showTime }
+            if (style != null && (style.oneRow || timed != null)) {
                 // Add-on style: title and artist on one line.
-                if (listening != null) {
-                    SongsTitleRow(style = style, song = song, titleColor = titleColor, row = listening)
+                if (timed != null) {
+                    SongsTitleRow(style = style, song = song, titleColor = titleColor, row = timed)
                 } else {
-                    SongsOneLineText(style = style, song = song, titleColor = titleColor)
+                    SongsTitleTag(style = style, song = song, titleColor = titleColor, row = listening) {
+                        SongsOneLineText(style = style, song = song, titleColor = titleColor)
+                    }
                 }
-                if (listening != null) {
+                if (timed != null) {
                     SongsListeningLine(
                         song = song,
-                        listening = listeningText(listening.times[song.mediaStoreId]),
+                        listening = listeningText(timed.times[song.mediaStoreId]),
                         style = style,
                         titleColor = titleColor,
-                        row = listening,
+                        row = timed,
                     )
                 }
             } else {
-            Text(
-                text = song.displayName,
-                style =
-                    (style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge)
-                        .copy(shadow = style?.titleFont.textShadow()),
-                // Add-on style: the weight comes from the style (normal, or the Fonts add-on).
-                fontWeight = if (style != null) null else FontWeight.SemiBold,
-                color = style?.titleFont.textColor(null, titleColor, titleColor, colors.primary),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.offset(y = style?.titleShiftY ?: 0.dp),
-            )
+            SongsTitleTag(style = style, song = song, titleColor = titleColor, row = listening) {
+                Text(
+                    text = song.displayName,
+                    style =
+                        (style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge)
+                            .copy(shadow = style?.titleFont.textShadow()),
+                    // Add-on style: the weight comes from the style (normal, or the Fonts add-on).
+                    fontWeight = if (style != null) null else FontWeight.SemiBold,
+                    color = style?.titleFont.textColor(null, titleColor, titleColor, colors.primary),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.offset(y = style?.titleShiftY ?: 0.dp),
+                )
+            }
             Text(
                 text =
                     listOf(

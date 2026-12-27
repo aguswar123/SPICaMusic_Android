@@ -106,6 +106,8 @@ internal data class SongsListening(
     val titleDot: Boolean,
     /** The logo alone goes left of the title instead of on the second row. */
     val logoAtTitle: Boolean,
+    /** False when the listening time is off and only the logo before the title is wanted. */
+    val showTime: Boolean,
     /** Up (negative) or down (positive), in dp. */
     val timeShift: Float,
     val tagShift: Float,
@@ -124,26 +126,32 @@ internal fun rememberSongsArtistShift(): Float = warm(ArtistShiftKey, 0f)
  */
 @Composable
 internal fun rememberSongsListening(playing: Any? = null): SongsListening? {
-    if (!rememberShow()) return null
-    val history = koinInject<PlayHistoryUseCases>()
-    val times by produceState(ArtistPageIndex.listened, history, playing) {
-        // Read again shortly after: the play that just ended may be saved a moment after the song changes.
-        repeat(2) { round ->
-            if (round > 0) delay(2_000)
-            val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.totalDuration }
-            ArtistPageIndex.listened = loaded
-            value = loaded
+    val showTime = rememberShow()
+    val logoAtTitle = warm(LogoLeftKey, 0f).roundToInt() == LOGO_BEFORE_TITLE
+    // The logo before the title works without the listening time.
+    if (!showTime && !logoAtTitle) return null
+    var times: Map<Long, Long>? = emptyMap()
+    if (showTime) {
+        val history = koinInject<PlayHistoryUseCases>()
+        val loadedTimes by produceState(ArtistPageIndex.listened, history, playing) {
+            // Read again shortly after: the play that just ended may be saved a moment after the song changes.
+            repeat(2) { round ->
+                if (round > 0) delay(2_000)
+                val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.totalDuration }
+                ArtistPageIndex.listened = loaded
+                value = loaded
+            }
         }
+        times = loadedTimes
     }
     val look = rememberLook()
     val swapFonts = warm(SwapFontsKey, 0f) >= 0.5f
     val titleSpaces = warm(TitleSpacesKey, 1f).roundToInt()
     val tagSpaces = warm(TagSpacesKey, 1f).roundToInt()
     val titleDot = warm(TitleDotKey, 0f) >= 0.5f
-    val logoAtTitle = warm(LogoLeftKey, 0f).roundToInt() == LOGO_BEFORE_TITLE
     val timeShift = warm(TimeShiftKey, 0f)
     val tagShift = warm(TagShiftKey, 0f)
-    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, titleDot, logoAtTitle, timeShift, tagShift) }
+    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, titleDot, logoAtTitle, showTime, timeShift, tagShift) }
 }
 
 internal suspend fun resetSongsListening(prefs: PreferencesManager) {
@@ -164,7 +172,7 @@ internal suspend fun resetSongsListening(prefs: PreferencesManager) {
     prefs.setFloat(TitleDotKey, 0f)
 }
 
-/** The first row, with the logo left of the title when that position is chosen. */
+/** The first row while the second row is on. */
 @Composable
 internal fun SongsTitleRow(
     style: SongsStyle,
@@ -172,14 +180,23 @@ internal fun SongsTitleRow(
     titleColor: Color,
     row: SongsListening,
 ) {
-    val tag = remember(song) { audioTagOf(song) }
-
-    @Composable
-    fun text() {
+    SongsTitleTag(style = style, song = song, titleColor = titleColor, row = row) {
         SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = row.titleSpaces, dot = row.titleDot)
     }
-    if (!row.logoAtTitle || tag == null) {
-        text()
+}
+
+/** [title] with the logo on its left when that position is chosen and the song has a tag. */
+@Composable
+internal fun SongsTitleTag(
+    style: SongsStyle?,
+    song: Song,
+    titleColor: Color,
+    row: SongsListening?,
+    title: @Composable () -> Unit,
+) {
+    val tag = remember(song) { audioTagOf(song) }
+    if (style == null || row == null || !row.logoAtTitle || tag == null) {
+        title()
         return
     }
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
@@ -197,7 +214,7 @@ internal fun SongsTitleRow(
             )
         }
         Text(text = " ".repeat(row.titleSpaces), style = titleStyle, maxLines = 1)
-        Box(Modifier.weight(1f)) { text() }
+        Box(Modifier.weight(1f)) { title() }
     }
 }
 

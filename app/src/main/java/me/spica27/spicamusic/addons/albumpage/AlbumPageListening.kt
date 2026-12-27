@@ -57,7 +57,7 @@ private fun warm(
 private fun rememberShow() = warm(ShowKey, 0f) >= 0.5f
 
 @Composable
-private fun rememberAlbumAudioLook() =
+internal fun rememberAlbumAudioLook() =
     AudioLineLook(
         iconSize = warm(IconSizeKey, 100f),
         dolbyWeight = warm(DolbyWeightKey, 0f),

@@ -89,14 +89,12 @@ internal fun ArtistPageSongRow(
                     logoOnly = rememberLogoOnly(),
                     logoBeforeTitle = rememberLogoPosition() == ROW_LOGO_BEFORE_TITLE,
                 )
-            // The switch, not [listening]: the last song before "Show all" has no second row.
-            val showTag = rememberShowListeningTime() && look.logoBeforeTitle
             TitleWithLogo(
                 song = song,
                 style = style,
                 titleColor = titleColor,
                 spaces = extras.spaces,
-                look = look.takeIf { showTag },
+                look = look.takeIf { it.logoBeforeTitle },
             ) {
                 AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, extras = extras)
             }
