@@ -1,0 +1,109 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
+index 30ad26b..35ba7f4 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
+@@ -59,6 +59,7 @@ private val TitleShiftKey = stringPreferencesKey("songs_list_title_offset")
+ private val ArtistShiftKey = stringPreferencesKey("songs_list_artist_offset")
+ private val TimeShiftKey = stringPreferencesKey("songs_list_time_offset")
+ private val TagShiftKey = stringPreferencesKey("songs_list_tag_offset")
++private val TitleDotKey = stringPreferencesKey("songs_list_title_dot")
+ 
+ @Composable
+ private fun warm(
+@@ -95,6 +96,8 @@ internal data class SongsListening(
+     val titleSpaces: Int,
+     /** Spaces between listening time and tag. */
+     val tagSpaces: Int,
++    /** A dot in the middle of the spaces between title and artist. */
++    val titleDot: Boolean,
+     /** Up (negative) or down (positive), in dp. */
+     val timeShift: Float,
+     val tagShift: Float,
+@@ -128,9 +131,10 @@ internal fun rememberSongsListening(playing: Any? = null): SongsListening? {
+     val swapFonts = warm(SwapFontsKey, 0f) >= 0.5f
+     val titleSpaces = warm(TitleSpacesKey, 1f).roundToInt()
+     val tagSpaces = warm(TagSpacesKey, 1f).roundToInt()
++    val titleDot = warm(TitleDotKey, 0f) >= 0.5f
+     val timeShift = warm(TimeShiftKey, 0f)
+     val tagShift = warm(TagShiftKey, 0f)
+-    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, timeShift, tagShift) }
++    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, titleDot, timeShift, tagShift) }
+ }
+ 
+ internal suspend fun resetSongsListening(prefs: PreferencesManager) {
+@@ -148,6 +152,7 @@ internal suspend fun resetSongsListening(prefs: PreferencesManager) {
+     prefs.setFloat(ArtistShiftKey, 0f)
+     prefs.setFloat(TimeShiftKey, 0f)
+     prefs.setFloat(TagShiftKey, 0f)
++    prefs.setFloat(TitleDotKey, 0f)
+ }
+ 
+ /** One side of the second row: a text style of the first row, with its font settings and color. */
+@@ -226,7 +231,8 @@ internal fun SongsListeningLine(
+             tag == null -> time(left, listening, Modifier.weight(1f, fill = false).then(timeMove))
+             look.logoLeft -> {
+                 logo(left)
+-                time(right, spaces + listening, Modifier.weight(1f, fill = false).then(timeMove))
++                // A logo alone is not text: the time keeps the style it has on songs without a tag.
++                time(if (look.logoOnly) left else right, spaces + listening, Modifier.weight(1f, fill = false).then(timeMove))
+             }
+             else -> {
+                 time(left, listening, Modifier.weight(1f, fill = false).then(timeMove))
+@@ -247,6 +253,7 @@ internal fun SongsListeningSettings() {
+     val swapFonts = warm(SwapFontsKey, 0f) >= 0.5f
+     val titleSpaces = warm(TitleSpacesKey, 1f)
+     val tagSpaces = warm(TagSpacesKey, 1f)
++    val titleDot = warm(TitleDotKey, 0f) >= 0.5f
+     val shifts =
+         listOf(
+             Triple(TitleShiftKey, R.string.songs_listening_title_offset, warm(TitleShiftKey, 0f)),
+@@ -300,6 +307,7 @@ internal fun SongsListeningSettings() {
+                 },
+                 onSave = { save(AtmosWeightKey, it) },
+             )
++            SongListSwitch(R.string.songs_listening_title_dot, titleDot) { save(TitleDotKey, if (it) 1f else 0f) }
+             SteppedSlider(
+                 saved = titleSpaces,
+                 range = 1f..3f,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+index 06b46eb..0ac5c59 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+@@ -270,10 +270,13 @@ internal fun SongsOneLineText(
+     titleColor: Color,
+     // This many spaces (of the artist's font) instead of the row gap; 0 keeps the row gap.
+     spaces: Int = 0,
++    // A "·" with that many spaces on each side.
++    dot: Boolean = false,
+ ) {
+     val gap = if (spaces > 0) 0.dp else style.rowGap
+     val name = song.artist.ifBlank { stringResource(R.string.unknown_artist) }
+-    val artistName = " ".repeat(spaces) + name
++    val space = " ".repeat(spaces)
++    val artistName = if (dot && spaces > 0) "$space·$space$name" else space + name
+     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
+     val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
+     val colors = MaterialTheme.colorScheme
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index e6dcb99..7be4f72 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -1488,7 +1488,7 @@ internal fun MusicSongRow(
+         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
+             if (style != null && (style.oneRow || listening != null)) {
+                 // Add-on style: title and artist on one line.
+-                SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = listening?.titleSpaces ?: 0)
++                SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = listening?.titleSpaces ?: 0, dot = listening?.titleDot == true)
+                 if (listening != null) {
+                     SongsListeningLine(
+                         song = song,
+diff --git a/app/src/main/res/values/strings_songs_listening.xml b/app/src/main/res/values/strings_songs_listening.xml
+index f11d7ca..eb9f117 100644
+--- a/app/src/main/res/values/strings_songs_listening.xml
++++ b/app/src/main/res/values/strings_songs_listening.xml
+@@ -10,4 +10,5 @@
+     <string name="songs_listening_artist_offset">Artist up / down: %.1f dp</string>
+     <string name="songs_listening_time_offset">Listening time up / down: %.1f dp</string>
+     <string name="songs_listening_tag_offset">Audio tag up / down: %.1f dp</string>
++    <string name="songs_listening_title_dot">Dot between title and artist</string>
+ </resources>
