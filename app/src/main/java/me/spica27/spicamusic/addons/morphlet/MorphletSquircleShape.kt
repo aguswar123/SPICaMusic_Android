@@ -31,7 +31,7 @@ internal data class MorphletSquircleShape(
         density: Density,
     ): Outline {
         val radiusPx = with(density) { cornerRadius.toPx() }
-        return Outline.Generic(build(size.width, size.height, radiusPx, smoothing.coerceIn(0f, 1f)).asComposePath())
+        return Outline.Generic(morphletSquirclePath(size.width, size.height, radiusPx, smoothing.coerceIn(0f, 1f)).asComposePath())
     }
 }
 
@@ -40,7 +40,7 @@ private val HALF_PI = (PI / 2).toFloat()
 private val QUARTER_PI = (PI / 4).toFloat()
 private val SQRT_TWO = sqrt(2f)
 
-private fun build(
+internal fun morphletSquirclePath(
     width: Float,
     height: Float,
     cornerRadius: Float,
