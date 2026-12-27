@@ -139,7 +139,8 @@ internal fun GlassBarButtons(
     LaunchedEffect(showBack) {
         split.animateTo(
             if (showBack) 1f else 0f,
-            spring(dampingRatio = 0.75f, stiffness = 200f, visibilityThreshold = 0.0005f),
+            // A weaker bounce on the way home: at 0.75 the button passed its spot and hopped back.
+            spring(dampingRatio = if (showBack) 0.75f else 0.9f, stiffness = 200f, visibilityThreshold = 0.0005f),
         )
     }
     LaunchedEffect(open) {
