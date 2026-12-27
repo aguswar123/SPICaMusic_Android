@@ -1,0 +1,1219 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FieldGlass.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FieldGlass.kt
+new file mode 100644
+index 0000000..06008d5
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FieldGlass.kt
+@@ -0,0 +1,129 @@
++package me.spica27.spicamusic.addons.materialglass
++
++import android.os.Build
++import androidx.annotation.RequiresApi
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Outline
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.drawscope.DrawScope
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
++import androidx.compose.ui.unit.dp
++import com.kyant.backdrop.Backdrop
++import com.kyant.backdrop.RuntimeShader
++import com.kyant.backdrop.RuntimeShaderCache
++import com.kyant.backdrop.asAndroidRuntimeShader
++import com.kyant.backdrop.drawBackdrop
++import com.kyant.backdrop.effects.runtimeShaderEffect
++import com.kyant.backdrop.highlight.HighlightStyle
++import me.spica27.spicamusic.addons.liquidglass.utils.EdgeHighlightStyle
++import me.spica27.spicamusic.addons.liquidglass.utils.GlassLook
++import me.spica27.spicamusic.addons.liquidglass.utils.grain
++import me.spica27.spicamusic.addons.mainscreen.GlassCard
++import me.spica27.spicamusic.addons.mainscreen.GlassOpt
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
++import me.spica27.spicamusic.addons.materialglass.morph.GlassMorphFrame
++import me.spica27.spicamusic.addons.materialglass.morph.MorphSurface
++import kotlin.math.PI
++
++private class FieldShape(val path: Path, val revision: Int) : Shape {
++    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
++        Outline.Generic(path)
++
++    override fun equals(other: Any?) = other is FieldShape && other.path === path && other.revision == revision
++
++    override fun hashCode() = revision
++}
++
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++private class FieldHighlightStyle(
++    private val base: HighlightStyle,
++    private val surface: MorphSurface,
++) : HighlightStyle by base {
++
++    override fun DrawScope.createShader(shape: Shape, runtimeShaderCache: RuntimeShaderCache): RuntimeShader? {
++        val light = { ambient: Float, angle: Float, falloff: Float, color: androidx.compose.ui.graphics.Color ->
++            runtimeShaderCache.obtainRuntimeShader("MaterialGlassFieldLight", FieldLightShader).apply {
++                surface.texture.bind(asAndroidRuntimeShader())
++                setFloatUniform("ambient", ambient)
++                setColorUniform("color", color.copy(alpha = 1f))
++                setFloatUniform("angle", angle * (PI / 180f).toFloat())
++                setFloatUniform("falloff", falloff)
++            }
++        }
++        return when (base) {
++            is HighlightStyle.Default -> light(0f, base.angle, base.falloff, base.color)
++            is HighlightStyle.Ambient -> light(1f, 45f, 1f, base.color)
++            is EdgeHighlightStyle ->
++                runtimeShaderCache.obtainRuntimeShader("MaterialGlassFieldEdge", FieldEdgeShader).apply {
++                    surface.texture.bind(asAndroidRuntimeShader())
++                    setFloatUniform("angle", base.angle * (PI / 180f).toFloat())
++                    setFloatUniform("curvature", 0.75f * base.falloff)
++                    setFloatUniform("height", base.heightDp * density)
++                    setFloatUniform("strength", base.strength)
++                    setFloatUniform("bottom", base.bottom)
++                    setFloatUniform("upper", base.upper)
++                    setFloatUniform("shade", base.shade * 0.3f)
++                    setFloatUniform("shadeOffset", 8f * density)
++                    setFloatUniform("shadeSigma", 5f * density)
++                    setFloatUniform("shadeWidth", 4f * density)
++                }
++
++            else -> null
++        }
++    }
++}
++
++/** V2 glass on the menu's morphing shape. */
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++@Composable
++internal fun Modifier.fieldGlass(backdrop: Backdrop, surface: MorphSurface, frame: GlassMorphFrame): Modifier {
++    val color = MaterialTheme.colorScheme.surface
++    val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
++    val style = rememberGlassHighlightStyle()
++    val look = GlassLook(values, style)
++    val portLook = GlassLook(values + (GlassOpt.RefractionHeight to 0f) + (GlassOpt.Grain to 0f), style)
++    fun value(opt: GlassOpt) = values[opt] ?: opt.default
++    val tint = color.copy(alpha = color.alpha * look.surfaceAlpha)
++
++    return drawBackdrop(
++        backdrop = backdrop,
++        shape = { FieldShape(surface.path, surface.revision) },
++        effects = {
++            surface.revision
++            portLook.applyEffects(this)
++            val height = value(GlassOpt.RefractionHeight).dp.toPx()
++            val amount = value(GlassOpt.RefractionAmount).dp.toPx()
++            if (height > 0f && amount > 0f) {
++                val bounds = frame.bounds
++                val pad = padding
++                val scale = renderScale
++                runtimeShaderEffect("MaterialGlassFieldLens", FieldLensShader, "content") {
++                    surface.texture.bind(asAndroidRuntimeShader())
++                    setFloatUniform("padding", pad)
++                    setFloatUniform("renderScale", scale)
++                    setFloatUniform("refractionHeight", height)
++                    setFloatUniform("refractionAmount", -amount)
++                    setFloatUniform("depthEffect", if (value(GlassOpt.DepthEffect) >= 0.5f) 1f else 0f)
++                    setFloatUniform("chromaticAberration", if (value(GlassOpt.Chromatic) >= 0.5f) 1f else 0f)
++                    setFloatUniform("center", bounds.centerX(), bounds.centerY())
++                    setFloatUniform("halfSize", bounds.width() / 2f, bounds.height() / 2f)
++                }
++            }
++            grain(value(GlassOpt.Grain) / 100f)
++        },
++        highlight = {
++            surface.revision
++            look.highlight()?.let { it.copy(style = FieldHighlightStyle(it.style, surface)) }
++        },
++        shadow = { look.shadow() },
++        innerShadow = { look.innerShadow() },
++        onDrawSurface = { drawRect(tint, Offset.Zero) },
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FieldShaders.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FieldShaders.kt
+new file mode 100644
+index 0000000..743eb84
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/FieldShaders.kt
+@@ -0,0 +1,180 @@
++package me.spica27.spicamusic.addons.materialglass
++
++// V2's lens, highlight and edge math (Backdrop, Copyright 2025 Kyant, Apache License 2.0),
++// reading the menu's distance field instead of a rounded rect.
++
++internal const val FieldSampling = """
++uniform shader smoothedField;
++uniform float smoothedFieldEnabled;
++uniform float2 fieldCoordinateScale;
++uniform float2 fieldCoordinateOffset;
++uniform float2 fieldExtent;
++
++// x = distance (negative inside), yz = outward direction.
++float3 fieldAt(float2 p) {
++    float2 q = clamp(p * fieldCoordinateScale + fieldCoordinateOffset, float2(0.5), fieldExtent - 0.5);
++    return float3(smoothedField.eval(q).xyz);
++}
++"""
++
++internal const val FieldLightShader = FieldSampling + """
++uniform float ambient;
++layout(color) uniform half4 color;
++uniform float angle;
++uniform float falloff;
++
++half4 main(float2 coord) {
++    float2 grad = fieldAt(coord).yz;
++    grad = grad / max(length(grad), 0.0001);
++    float d = dot(grad, float2(cos(angle), sin(angle)));
++    float intensity = pow(abs(d), falloff);
++    if (ambient > 0.5) {
++        float t = step(0.0, d);
++        return half4(t, t, t, 1.0) * intensity;
++    }
++    return color * intensity;
++}
++"""
++
++internal const val FieldEdgeShader = FieldSampling + """
++float scene(float2 p) {
++    return fieldAt(p).x;
++}
++
++uniform float angle;
++uniform float curvature;
++uniform float height;
++uniform float strength;
++uniform float shade;
++uniform float shadeOffset;
++uniform float shadeSigma;
++uniform float shadeWidth;
++uniform float bottom;
++uniform float upper;
++
++float strip(float depth, float h, float curv, float aa) {
++    float u = clamp(depth / max(h, 0.000001), 0.0, 1.0);
++    float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curv);
++    return profile * clamp(depth / aa + 0.5, 0.0, 1.0) * clamp((h - depth) / aa + 0.5, 0.0, 1.0);
++}
++
++float angular(float a, float t) {
++    return clamp((a - t) / max(1.0 - t, 0.000001), 0.0, 1.0);
++}
++
++float tailFn(float v) {
++    float x = clamp(v, -2.0, 2.0);
++    float q = x * x;
++    return (((0.00295448 * q - 0.0344543) * q + 0.168213) * q - 0.560546) * x + 0.5;
++}
++
++float biasC(float c, float b) {
++    return c / max(1.0 + b * (1.0 - c), 0.000001);
++}
++
++half4 main(float2 coord) {
++    float depth = -scene(coord);
++    float reach = max(height * 8.0, shade > 0.0 ? shadeOffset + shadeSigma * 2.03 : 0.0) + 2.0;
++    if (depth < -1.0 || depth > reach) return half4(0.0);
++
++    float e = 0.5;
++    float2 g = float2(
++        scene(coord + float2(e, 0.0)) - scene(coord - float2(e, 0.0)),
++        scene(coord + float2(0.0, e)) - scene(coord - float2(0.0, e))
++    );
++    float2 n = g / max(length(g), 0.0001);
++    float aa = max(abs(n.x) + abs(n.y), 0.0001);
++    float al = dot(n, float2(sin(angle), -cos(angle)));
++
++    float direct = strip(depth, height, curvature, aa);
++    float diffuse = strip(depth, height * 8.0, 1.0, aa);
++    float spread = cos(1.3962634);
++    float dSpread = cos(1.3962634 * 0.65);
++    float m = direct * angular(al, spread) + direct * angular(-al, spread)
++        + biasC(diffuse * angular(al, dSpread), 11.333333)
++        + biasC(diffuse * angular(-al, dSpread), 11.333333);
++    float w = clamp(m * strength * mix(1.0, bottom, smoothstep(0.0, 1.0, n.y))
++        * mix(1.0, upper, smoothstep(0.0, 1.0, -n.y)), 0.0, 1.0);
++
++    float dsh = scene(coord - float2(0.0, shadeOffset));
++    float sa = -dsh / shadeSigma * 0.7071068;
++    float sb = (-dsh + shadeWidth) / shadeSigma * 0.7071068;
++    float ring = clamp(tailFn(sa) - tailFn(sb), 0.0, 1.0) * shade;
++
++    float a = w + ring * (1.0 - w);
++    return half4(half3(w), half(a));
++}
++"""
++
++private const val FieldDispersion = """
++    half4 color = half4(0.0);
++
++    half4 red = content.eval(refracted + spread);
++    color.r += red.r / 3.5;
++    color.a += red.a / 7.0;
++
++    half4 orange = content.eval(refracted + spread * (2.0 / 3.0));
++    color.r += orange.r / 3.5;
++    color.g += orange.g / 7.0;
++    color.a += orange.a / 7.0;
++
++    half4 yellow = content.eval(refracted + spread * (1.0 / 3.0));
++    color.r += yellow.r / 3.5;
++    color.g += yellow.g / 3.5;
++    color.a += yellow.a / 7.0;
++
++    half4 green = content.eval(refracted);
++    color.g += green.g / 3.5;
++    color.a += green.a / 7.0;
++
++    half4 cyan = content.eval(refracted - spread * (1.0 / 3.0));
++    color.g += cyan.g / 3.5;
++    color.b += cyan.b / 3.0;
++    color.a += cyan.a / 7.0;
++
++    half4 blue = content.eval(refracted - spread * (2.0 / 3.0));
++    color.b += blue.b / 3.0;
++    color.a += blue.a / 7.0;
++
++    half4 purple = content.eval(refracted - spread);
++    color.r += purple.r / 7.0;
++    color.b += purple.b / 3.0;
++    color.a += purple.a / 7.0;
++
++    return color;
++}
++"""
++
++internal const val FieldLensShader = """
++uniform shader content;
++uniform float padding;
++uniform float renderScale;
++uniform float refractionHeight;
++uniform float refractionAmount;
++uniform float depthEffect;
++uniform float chromaticAberration;
++uniform float2 center;
++uniform float2 halfSize;
++""" + FieldSampling + """
++float circleMap(float x) {
++    return 1.0 - sqrt(1.0 - x * x);
++}
++
++half4 main(float2 coord) {
++    float2 p = (coord - float2(padding)) / renderScale;
++    float3 field = fieldAt(p);
++    float sd = field.x * renderScale;
++    if (-sd >= refractionHeight) {
++        return content.eval(coord);
++    }
++    sd = min(sd, 0.0);
++    float2 centered = p - center;
++    float d = circleMap(1.0 - -sd / refractionHeight) * refractionAmount;
++    float2 direction = field.yz + depthEffect * centered / max(length(centered), 0.0001);
++    float2 grad = direction / max(length(direction), 0.0001);
++    float2 refracted = coord + d * grad;
++    if (chromaticAberration <= 0.0) {
++        return content.eval(refracted);
++    }
++    float2 spread = d * grad * clamp((centered.x * centered.y) / (halfSize.x * halfSize.y), -1.0, 1.0);
++""" + FieldDispersion
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/WindowMenuScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/WindowMenuScreen.kt
+index 37b938e..ed2c190 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/WindowMenuScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/WindowMenuScreen.kt
+@@ -2,7 +2,16 @@ package me.spica27.spicamusic.addons.materialglass
+ 
+ import android.graphics.RectF
+ import android.os.Build
++import android.graphics.RenderEffect
++import android.graphics.Shader
+ import androidx.activity.compose.BackHandler
++import androidx.annotation.RequiresApi
++import androidx.compose.foundation.background
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.BoxScope
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.navigationBarsPadding
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+@@ -22,6 +31,7 @@ import androidx.compose.material3.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.mutableIntStateOf
+@@ -33,7 +43,9 @@ import androidx.compose.runtime.withFrameNanos
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+-import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.ui.graphics.asComposeRenderEffect
++import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.stringArrayResource
+@@ -41,9 +53,11 @@ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.unit.dp
+ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
++import com.kyant.backdrop.backdrops.LayerBackdrop
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.materialglass.morph.GlassMorphTuning
+ import me.spica27.spicamusic.addons.materialglass.morph.GlassMotion
++import me.spica27.spicamusic.addons.materialglass.morph.MorphSurface
+ 
+ private val ButtonSide = 56.dp
+ private val WindowWidth = 250.dp
+@@ -57,7 +71,35 @@ private val SeparatorBlock = 21.dp
+ private val Near = 40.dp
+ private val Far = 96.dp
+ 
+-/** The button that grows into a window. Core motion only: the rows are placeholders. */
++// Half the side of the square the window grows from on a touch.
++private val PressRadius = 22.dp
++
++private enum class Trigger(val label: Int) {
++    Button(R.string.window_menu_type_button),
++    Icon(R.string.window_menu_type_icon),
++    Touch(R.string.window_menu_type_touch),
++}
++
++// The original portal effect: cuts the rows to the glass and bends them at its rim.
++private const val PortalShader = """
++uniform shader content;
++uniform float height;
++uniform float amount;
++""" + FieldSampling + """
++half4 main(float2 coord) {
++    float3 field = fieldAt(coord);
++    float inside = -field.x;
++    float aa = max(abs(field.y) + abs(field.z), 0.0001);
++    float coverage = inside < -5.0 ? 0.0 : clamp(inside / aa + 0.5, 0.0, 1.0);
++    if (coverage < 0.0039) return half4(0.0);
++    float t = clamp(inside / max(height, 0.0001), 0.0, 1.0);
++    float profile = sqrt(max(1.0 - (1.0 - t) * (1.0 - t), 0.0));
++    float innerAA = clamp((height - inside) / aa + 0.5, 0.0, 1.0);
++    return content.eval(coord + amount * field.yz * (1.0 - profile) * innerAA) * half(coverage);
++}
++"""
++
++/** The three ways the original menu opens. The rows are still placeholders. */
+ @Composable
+ fun WindowMenuScreen() {
+     val backdrop = rememberLayerBackdrop()
+@@ -71,22 +113,46 @@ fun WindowMenuScreen() {
+             return@DemoStage
+         }
+ 
++        WindowMenu(backdrop)
++    }
++}
++
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++@Composable
++private fun BoxScope.WindowMenu(backdrop: LayerBackdrop) {
+         val density = LocalDensity.current
+-        var open by rememberSaveable { mutableStateOf(false) }
++        var trigger by rememberSaveable { mutableStateOf(Trigger.Button) }
++        var open by remember { mutableStateOf(false) }
+         var frameCount by remember { mutableIntStateOf(0) }
+-        val motion = remember(density) {
+-            GlassMotion().apply {
+-                with(density) {
+-                    val near = Near.toPx()
+-                    val button = RectF(near, near, near + ButtonSide.toPx(), near + ButtonSide.toPx())
+-                    val window = RectF(near, near, near + WindowWidth.toPx(), near + WindowHeight.toPx())
+-                    initialize(
+-                        button, window, WindowRadius.toPx(), density.density, button,
+-                        false, GlassMorphTuning(null, null),
+-                    )
+-                }
++        val hasSource = trigger != Trigger.Icon
++        val sourceWidth = if (trigger == Trigger.Touch) WindowWidth else ButtonSide
++        val surface = remember(density, trigger) { MorphSurface(density.density) }
++        val motion = remember(density, trigger) { GlassMotion() }
++
++        // Places the menu. [pressX] is where the finger is, from the trigger's left edge.
++        fun prepare(pressX: Float?) = with(density) {
++            val near = Near.toPx()
++            val source = RectF(near, near, near + sourceWidth.toPx(), near + ButtonSide.toPx())
++            val window = RectF(near, near, near + WindowWidth.toPx(), near + WindowHeight.toPx())
++            val through = if (pressX == null) {
++                source
++            } else {
++                val half = minOf(source.height() / 2f, PressRadius.toPx())
++                val x = (near + pressX).coerceIn(source.left + half, source.right - half)
++                RectF(x - half, source.centerY() - half, x + half, source.centerY() + half)
+             }
++            motion.initialize(
++                source, window, WindowRadius.toPx(), this.density, through,
++                pressX != null, GlassMorphTuning(null, null),
++            )
++            surface.update(motion.frame, hasSource)
++            frameCount++
++        }
++        DisposableEffect(motion) {
++            prepare(null)
++            onDispose {}
+         }
++
+         LaunchedEffect(open, motion) {
+             if (open == motion.expanded) return@LaunchedEffect
+             motion.retarget(open)
+@@ -96,30 +162,17 @@ fun WindowMenuScreen() {
+                 val seconds = ((now - last) / 1_000_000_000f).coerceAtMost(1f / 30f)
+                 last = now
+                 val settled = motion.advanceBy(seconds)
++                surface.update(motion.frame, hasSource)
+                 frameCount++
+                 if (settled) break
+             }
+         }
+-        // A tap on the button while it is still moving turns it around.
+         BackHandler(enabled = open) { open = false }
+ 
+-        val shapes: () -> List<GlassShape> = {
+-            frameCount // Redraws each frame of the motion.
+-            val frame = motion.frame
+-            fun RectF.shape(radius: Float, merge: Float) = GlassShape(
+-                Rect(left, top, right, bottom),
+-                radius.coerceAtMost(minOf(width(), height()) / 2f),
+-                merge,
+-            )
+-            listOf(
+-                frame.sourceLobe.shape(frame.sourceRadius, frame.smoothing),
+-                frame.bounds.shape(minOf(frame.radiusX, frame.radiusY), frame.smoothing),
+-            )
+-        }
+-
+         if (open) {
+             Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) { open = false })
+         }
++        val portal = remember { android.graphics.RuntimeShader(PortalShader) }
+         val tint = MaterialTheme.colorScheme.onSurface
+         Box(
+             Modifier
+@@ -129,39 +182,73 @@ fun WindowMenuScreen() {
+                 .offset(16.dp - Near, -Near)
+                 .wrapContentSize(Alignment.TopStart, unbounded = true)
+                 .requiredSize(Near + WindowWidth + Far, Near + WindowHeight + Far)
+-                .mergedGlass(backdrop, shapes),
+         ) {
+-            Column(
++            Box(
+                 Modifier
+-                    .offset(Near, Near)
+-                    .size(WindowWidth, WindowHeight)
++                    .fillMaxSize()
++                    // Without a source there is no glass at rest: it fades in with the window.
+                     .graphicsLayer {
+                         frameCount
+-                        alpha = motion.frame.rowsOpacity
++                        alpha = if (hasSource) 1f else motion.frame.contentProgress
+                     }
+-                    .padding(horizontal = 28.dp, vertical = 10.dp),
++                    .fieldGlass(backdrop, surface, motion.frame),
++            )
++            Box(
++                Modifier
++                    .fillMaxSize()
++                    .graphicsLayer {
++                        frameCount
++                        val frame = motion.frame
++                        alpha = frame.rowsOpacity
++                        compositingStrategy = CompositingStrategy.Offscreen
++                        surface.texture.bind(portal)
++                        portal.setFloatUniform("height", maxOf(frame.lensHeight, 0.001f))
++                        portal.setFloatUniform("amount", frame.lensAmount)
++                        val cut = RenderEffect.createRuntimeShaderEffect(portal, "content")
++                        val blur = frame.contentBlur + frame.portalBlur
++                        val effect = if (blur > 0.5f) {
++                            RenderEffect.createChainEffect(
++                                cut, RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL),
++                            )
++                        } else {
++                            cut
++                        }
++                        renderEffect = effect.asComposeRenderEffect()
++                    },
+             ) {
+-                val groups = listOf(
+-                    R.string.window_menu_sort to R.array.window_menu_sort_rows,
+-                    R.string.window_menu_sort_by to R.array.window_menu_sort_by_rows,
+-                    R.string.window_menu_grid to R.array.window_menu_grid_rows,
+-                )
+-                groups.forEachIndexed { index, (heading, rows) ->
+-                    if (index > 0) Box(Modifier.height(SeparatorBlock))
+-                    Box(Modifier.height(HeadingHeight), contentAlignment = Alignment.CenterStart) {
+-                        Text(stringResource(heading), color = tint, fontWeight = FontWeight.Bold)
+-                    }
+-                    stringArrayResource(rows).forEach { row ->
+-                        Box(
+-                            Modifier
+-                                .width(WindowWidth)
+-                                .height(RowHeight)
+-                                .clickable(enabled = open, interactionSource = null, indication = null) {
+-                                    open = false
+-                                },
+-                            contentAlignment = Alignment.CenterStart,
+-                        ) {
+-                            Text(row, color = tint)
++                Column(
++                    Modifier
++                        .offset(Near, Near)
++                        .size(WindowWidth, WindowHeight)
++                        .graphicsLayer {
++                            frameCount
++                            scaleX = motion.frame.contentZoom
++                            scaleY = motion.frame.contentZoom
++                        }
++                        .padding(horizontal = 28.dp, vertical = 10.dp),
++                ) {
++                    val groups = listOf(
++                        R.string.window_menu_sort to R.array.window_menu_sort_rows,
++                        R.string.window_menu_sort_by to R.array.window_menu_sort_by_rows,
++                        R.string.window_menu_grid to R.array.window_menu_grid_rows,
++                    )
++                    groups.forEachIndexed { index, (heading, rows) ->
++                        if (index > 0) Box(Modifier.height(SeparatorBlock))
++                        Box(Modifier.height(HeadingHeight), contentAlignment = Alignment.CenterStart) {
++                            Text(stringResource(heading), color = tint, fontWeight = FontWeight.Bold)
++                        }
++                        stringArrayResource(rows).forEach { row ->
++                            Box(
++                                Modifier
++                                    .width(WindowWidth)
++                                    .height(RowHeight)
++                                    .clickable(enabled = open, interactionSource = null, indication = null) {
++                                        open = false
++                                    },
++                                contentAlignment = Alignment.CenterStart,
++                            ) {
++                                Text(row, color = tint)
++                            }
+                         }
+                     }
+                 }
+@@ -169,26 +256,67 @@ fun WindowMenuScreen() {
+             Box(
+                 Modifier
+                     .offset(Near, Near)
+-                    .size(ButtonSide)
++                    .size(sourceWidth, ButtonSide)
+                     .graphicsLayer {
+                         frameCount
+                         alpha = motion.frame.sourceOpacity
++                        val blur = motion.frame.sourceBlur
++                        renderEffect = if (blur > 0.5f) {
++                            RenderEffect.createBlurEffect(blur, blur, Shader.TileMode.DECAL).asComposeRenderEffect()
++                        } else {
++                            null
++                        }
+                     }
+                     .clip(CircleShape)
+                     .then(
+-                        // Open, the button is gone and its spot belongs to the window.
+-                        if (open) Modifier else Modifier.clickable(interactionSource = null, indication = null) {
+-                            open = true
++                        // Open, the trigger is gone and its spot belongs to the window.
++                        if (open) {
++                            Modifier
++                        } else {
++                            Modifier.pointerInput(motion) {
++                                detectTapGestures { at ->
++                                    // A tap while still closing just turns the motion around.
++                                    val resting = motion.frame.contentProgress < 0.02f
++                                    if (trigger == Trigger.Touch && resting) prepare(at.x)
++                                    open = true
++                                }
++                            }
+                         },
+                     ),
+                 contentAlignment = Alignment.Center,
+             ) {
+-                Icon(
+-                    Icons.AutoMirrored.Filled.Sort,
+-                    contentDescription = stringResource(R.string.window_menu_title),
+-                    tint = tint,
++                if (trigger == Trigger.Touch) {
++                    Text(stringResource(R.string.window_menu_touch_hint), color = tint)
++                } else {
++                    Icon(
++                        Icons.AutoMirrored.Filled.Sort,
++                        contentDescription = stringResource(R.string.window_menu_title),
++                        tint = tint,
++                    )
++                }
++            }
++        }
++
++        Row(
++            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 16.dp),
++            horizontalArrangement = Arrangement.spacedBy(8.dp),
++        ) {
++            Trigger.entries.forEach { kind ->
++                val selected = kind == trigger
++                Text(
++                    stringResource(kind.label),
++                    color = if (selected) MaterialTheme.colorScheme.onPrimary else tint,
++                    modifier = Modifier
++                        .clip(CircleShape)
++                        .background(
++                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
++                        )
++                        .clickable {
++                            open = false
++                            trigger = kind
++                        }
++                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                 )
+             }
+         }
+-    }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/GlassFieldTexture.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/GlassFieldTexture.kt
+new file mode 100644
+index 0000000..ac12d99
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/GlassFieldTexture.kt
+@@ -0,0 +1,104 @@
++// Ported from expo-glass-custom-menu (github.com/rit3zh/expo-glass-custom-menu), MIT License.
++// See LICENSE.txt in this folder.
++package me.spica27.spicamusic.addons.materialglass.morph
++
++import android.graphics.Bitmap
++import android.graphics.BitmapShader
++import android.graphics.ColorSpace
++import android.graphics.RuntimeShader
++import android.graphics.Shader
++import android.os.Build
++import android.util.Half
++import androidx.annotation.RequiresApi
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++internal class GlassFieldTexture {
++  private class Buffer(val bitmap: Bitmap) {
++    val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
++      filterMode = BitmapShader.FILTER_MODE_LINEAR
++    }
++  }
++
++  private val buffers = ArrayList<Buffer>(RingSize)
++  private var slot = -1
++  private var current: Buffer? = null
++  private var field: GlassGaussianField? = null
++  private var generation = Long.MIN_VALUE
++  private var upload: ByteBuffer? = null
++  private val empty = BitmapShader(Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888), Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
++
++  fun preallocate() {
++    while (buffers.size < RingSize) buffers.add(createBuffer(PreparedSize, PreparedSize))
++    if (upload == null) {
++      upload = ByteBuffer.allocateDirect(buffers[0].bitmap.byteCount).order(ByteOrder.nativeOrder())
++    }
++  }
++
++  private fun createBuffer(width: Int, height: Int): Buffer = Buffer(
++    Bitmap.createBitmap(
++      width, height, Bitmap.Config.RGBA_F16, false,
++      ColorSpace.get(ColorSpace.Named.LINEAR_EXTENDED_SRGB),
++    ).apply { isPremultiplied = false },
++  )
++
++  fun update(value: GlassGaussianField?) {
++    field = value
++    if (value == null) {
++      current = null
++      generation = Long.MIN_VALUE
++      return
++    }
++    if (generation == value.generation) return
++    generation = value.generation
++    slot = (slot + 1) % RingSize
++    var buffer = buffers.getOrNull(slot)
++    if (buffer == null || buffer.bitmap.width < value.width || buffer.bitmap.height < value.height) {
++      buffer = createBuffer((value.width + 63) / 64 * 64, (value.height + 63) / 64 * 64)
++      if (slot < buffers.size) buffers[slot] = buffer else buffers.add(buffer)
++    }
++    current = buffer
++    val size = buffer.bitmap.byteCount
++    val bytes = upload?.takeIf { it.capacity() >= size }
++      ?: ByteBuffer.allocateDirect(size).order(ByteOrder.nativeOrder()).also { upload = it }
++    bytes.clear()
++    val stride = buffer.bitmap.rowBytes
++    val source = value.rgba
++    for (row in 0 until value.height) {
++      bytes.position(row * stride)
++      val start = row * value.width * 4
++      for (index in start until start + value.width * 4) bytes.putShort(Half.toHalf(source[index]))
++    }
++    bytes.rewind()
++    buffer.bitmap.copyPixelsFromBuffer(bytes)
++  }
++
++  fun bindPrepared(shader: RuntimeShader) {
++    shader.setInputBuffer("smoothedField", buffers[0].shader)
++    shader.setFloatUniform("smoothedFieldEnabled", 1f)
++    shader.setFloatUniform("fieldCoordinateScale", 1f, 1f)
++    shader.setFloatUniform("fieldCoordinateOffset", .5f, .5f)
++    shader.setFloatUniform("fieldExtent", PreparedSize.toFloat(), PreparedSize.toFloat())
++  }
++
++  fun bind(shader: RuntimeShader) {
++    val value = field
++    val input = if (value != null) current?.shader else null
++    shader.setInputBuffer("smoothedField", input ?: empty)
++    shader.setFloatUniform("smoothedFieldEnabled", if (input != null) 1f else 0f)
++    val step = value?.step ?: 1f
++    shader.setFloatUniform("fieldCoordinateScale", 1f / step, 1f / step)
++    shader.setFloatUniform(
++      "fieldCoordinateOffset",
++      -(value?.originX ?: 0f) / step + 0.5f,
++      -(value?.originY ?: 0f) / step + 0.5f,
++    )
++    shader.setFloatUniform("fieldExtent", (value?.width ?: 1).toFloat(), (value?.height ?: 1).toFloat())
++  }
++
++  private companion object {
++    const val RingSize = 4
++    const val PreparedSize = 128
++  }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/GlassGaussianField.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/GlassGaussianField.kt
+new file mode 100644
+index 0000000..70b171f
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/GlassGaussianField.kt
+@@ -0,0 +1,182 @@
++// Ported from expo-glass-custom-menu (github.com/rit3zh/expo-glass-custom-menu), MIT License.
++// See LICENSE.txt in this folder.
++package me.spica27.spicamusic.addons.materialglass.morph
++
++import android.graphics.RectF
++import kotlin.math.abs
++import kotlin.math.ceil
++import kotlin.math.exp
++import kotlin.math.floor
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sqrt
++
++internal class GlassGaussianField(private val minimumStep: Float) {
++  var originX = 0f
++    private set
++  var originY = 0f
++    private set
++  var step = 1f
++    private set
++  var width = 0
++    private set
++  var height = 0
++    private set
++  var rgba = FloatArray(0)
++    private set
++  var generation = 0L
++    private set
++
++  private var raw = FloatArray(0)
++  private var horizontal = FloatArray(0)
++  private val weights = FloatArray(17)
++  private val incoming = RoundedField()
++  private val outgoing = RoundedField()
++  private var hasOutgoing = false
++  private var blend = 0f
++
++  fun update(
++    incomingRect: RectF, radiusX: Float, radiusY: Float,
++    outgoingRect: RectF?, outgoingRadius: Float, smoothing: Float, lockedStep: Float = 0f,
++  ): Boolean {
++    // Also built at rest, where nothing is smoothed.
++    val sigma = max(smoothing, 0.001f)
++    var left = incomingRect.left
++    var top = incomingRect.top
++    var right = incomingRect.right
++    var bottom = incomingRect.bottom
++    if (outgoingRect != null) {
++      left = min(left, outgoingRect.left)
++      top = min(top, outgoingRect.top)
++      right = max(right, outgoingRect.right)
++      bottom = max(bottom, outgoingRect.bottom)
++    }
++    val grow = if (outgoingRect != null) sigma * 0.25f * max(radiusX, radiusY) / max(min(radiusX, radiusY), 0.01f) else 0f
++    left -= grow
++    top -= grow
++    right += grow
++    bottom += grow
++    step = if (lockedStep > 0f) {
++      max(lockedStep, minimumStep)
++    } else {
++      max(max(minimumStep, sigma / 4f), max(right - left, bottom - top) / MaximumCells)
++    }
++    val localSigma = sigma / step
++    val maximumRadius = min(ceil(localSigma * 4f).toInt(), weights.lastIndex)
++    var sum = 0f
++    for (index in 0..maximumRadius) {
++      val value = exp(-index * index / (2f * localSigma * localSigma))
++      weights[index] = value
++      sum += if (index == 0) value else value * 2f
++    }
++    for (index in 0..maximumRadius) weights[index] /= sum
++    var radius = maximumRadius
++    while (radius > 0 && weights[radius] < 0.002f) radius--
++    sum = weights[0]
++    for (index in 1..radius) sum += weights[index] * 2f
++    for (index in 0..radius) weights[index] /= sum
++
++    incoming.set(incomingRect, radiusX, radiusY)
++    hasOutgoing = outgoingRect != null
++    if (outgoingRect != null) outgoing.set(outgoingRect, outgoingRadius, outgoingRadius)
++    blend = sigma
++    originX = floor(left / step) * step - step
++    originY = floor(top / step) * step - step
++    width = max(2, ceil((right - originX) / step).toInt() + 2)
++    height = max(2, ceil((bottom - originY) / step).toInt() + 2)
++    val paddedWidth = width + radius * 2
++    val paddedHeight = height + radius * 2
++    if (rgba.size < width * height * 4) rgba = FloatArray(width * height * 4 + 4096)
++    if (raw.size < paddedWidth * paddedHeight * 3) raw = FloatArray(paddedWidth * paddedHeight * 3 + 4096)
++    if (horizontal.size < width * paddedHeight * 3) horizontal = FloatArray(width * paddedHeight * 3 + 4096)
++
++    for (row in 0 until paddedHeight) {
++      val y = originY + (row - radius) * step
++      for (column in 0 until paddedWidth) {
++        sample(originX + (column - radius) * step, y, (row * paddedWidth + column) * 3)
++      }
++    }
++    for (row in 0 until paddedHeight) {
++      for (column in 0 until width) {
++        val center = (row * paddedWidth + column + radius) * 3
++        var distance = raw[center] * weights[0]
++        var nx = raw[center + 1] * weights[0]
++        var ny = raw[center + 2] * weights[0]
++        for (offset in 1..radius) {
++          val a = center - offset * 3
++          val b = center + offset * 3
++          val weight = weights[offset]
++          distance += (raw[a] + raw[b]) * weight
++          nx += (raw[a + 1] + raw[b + 1]) * weight
++          ny += (raw[a + 2] + raw[b + 2]) * weight
++        }
++        val output = (row * width + column) * 3
++        horizontal[output] = distance
++        horizontal[output + 1] = nx
++        horizontal[output + 2] = ny
++      }
++    }
++    for (row in 0 until height) {
++      for (column in 0 until width) {
++        val center = ((row + radius) * width + column) * 3
++        var distance = horizontal[center] * weights[0]
++        var nx = horizontal[center + 1] * weights[0]
++        var ny = horizontal[center + 2] * weights[0]
++        for (offset in 1..radius) {
++          val a = center - offset * width * 3
++          val b = center + offset * width * 3
++          val weight = weights[offset]
++          distance += (horizontal[a] + horizontal[b]) * weight
++          nx += (horizontal[a + 1] + horizontal[b + 1]) * weight
++          ny += (horizontal[a + 2] + horizontal[b + 2]) * weight
++        }
++        val length = sqrt(nx * nx + ny * ny)
++        val output = (row * width + column) * 4
++        rgba[output] = distance
++        rgba[output + 1] = if (length > 0.000001f) nx / length else 0f
++        rgba[output + 2] = if (length > 0.000001f) ny / length else 0f
++        rgba[output + 3] = 1f
++      }
++    }
++    generation++
++    return true
++  }
++
++  private companion object {
++    const val MaximumCells = 96f
++  }
++
++  private fun sample(x: Float, y: Float, index: Int) {
++    val a = incoming.distance(x, y)
++    incoming.gradient(x, y)
++    val ax = incoming.gradientX
++    val ay = incoming.gradientY
++    if (!hasOutgoing) {
++      raw[index] = a
++      raw[index + 1] = ax
++      raw[index + 2] = ay
++      return
++    }
++    val b = outgoing.distance(x, y)
++    outgoing.gradient(x, y)
++    val bx = outgoing.gradientX
++    val by = outgoing.gradientY
++    if (abs(a - b) >= blend) {
++      val first = a <= b
++      raw[index] = min(a, b)
++      raw[index + 1] = if (first) ax else bx
++      raw[index + 2] = if (first) ay else by
++      return
++    }
++    val alignment = ax * bx + ay * by
++    val radius = blend * (0.5f - 0.5f * alignment).coerceIn(0f, 1f)
++    val weight = if (radius <= 0.000001f) {
++      if (a <= b) 0f else 1f
++    } else {
++      (0.5f + 0.5f * (a - b) / radius).coerceIn(0f, 1f)
++    }
++    raw[index] = a + (b - a) * weight - radius * weight * (1f - weight)
++    raw[index + 1] = ax + (bx - ax) * weight
++    raw[index + 2] = ay + (by - ay) * weight
++  }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/MorphSurface.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/MorphSurface.kt
+new file mode 100644
+index 0000000..fa7cbc0
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/MorphSurface.kt
+@@ -0,0 +1,95 @@
++package me.spica27.spicamusic.addons.materialglass.morph
++
++import android.os.Build
++import androidx.annotation.RequiresApi
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.graphics.Path
++import kotlin.math.max
++
++/**
++ * The menu's shape for one frame: the original's smoothed distance field, as a texture for the
++ * shaders and as a traced outline for V2's clip and shadows.
++ */
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++internal class MorphSurface(minimumStep: Float) {
++    private val field = GlassGaussianField(minimumStep)
++    val texture = GlassFieldTexture()
++    var path = Path()
++        private set
++
++    /** Read it while drawing to redraw when the shape changes. */
++    var revision by mutableIntStateOf(0)
++        private set
++    private var count = 0
++
++    fun update(frame: GlassMorphFrame, hasSource: Boolean) {
++        val built = field.update(
++            frame.bounds, frame.radiusX, frame.radiusY,
++            if (hasSource) frame.sourceLobe else null, frame.sourceRadius, frame.smoothing,
++        )
++        if (!built) return
++        texture.update(field)
++        path = trace()
++        revision = ++count
++    }
++
++    /** Marching squares over the field's distances, joined into closed loops. */
++    private fun trace(): Path {
++        val outline = Path()
++        val columns = field.width
++        val rows = field.height
++        val step = field.step
++        val values = FloatArray(columns * rows) {
++            val border = it % columns == 0 || it % columns == columns - 1 || it < columns || it >= columns * (rows - 1)
++            // The border is always outside, so every loop closes.
++            if (border) max(field.rgba[it * 4], 0.5f) else field.rgba[it * 4]
++        }
++        val next = HashMap<Int, Int>()
++        val px = HashMap<Int, Float>()
++        val py = HashMap<Int, Float>()
++        val cx = IntArray(4)
++        val cy = IntArray(4)
++        val keys = IntArray(4)
++        val types = IntArray(4)
++        for (j in 0 until rows - 1) {
++            for (i in 0 until columns - 1) {
++                cx[0] = i; cy[0] = j
++                cx[1] = i + 1; cy[1] = j
++                cx[2] = i + 1; cy[2] = j + 1
++                cx[3] = i; cy[3] = j + 1
++                for (e in 0 until 4) {
++                    val n = (e + 1) % 4
++                    val a = values[cy[e] * columns + cx[e]]
++                    val b = values[cy[n] * columns + cx[n]]
++                    types[e] = 0
++                    if ((a < 0f) == (b < 0f)) continue
++                    types[e] = if (b < 0f) 1 else 2
++                    val key = (minOf(cy[e], cy[n]) * columns + minOf(cx[e], cx[n])) * 2 + if (cy[e] == cy[n]) 0 else 1
++                    keys[e] = key
++                    val t = a / (a - b)
++                    px[key] = field.originX + (cx[e] + (cx[n] - cx[e]) * t) * step
++                    py[key] = field.originY + (cy[e] + (cy[n] - cy[e]) * t) * step
++                }
++                for (e in 0 until 4) {
++                    if (types[e] != 1) continue
++                    var n = (e + 1) % 4
++                    while (types[n] != 2) n = (n + 1) % 4
++                    next[keys[e]] = keys[n]
++                }
++            }
++        }
++        while (next.isNotEmpty()) {
++            val start = next.keys.first()
++            outline.moveTo(px.getValue(start), py.getValue(start))
++            var key = next.remove(start)
++            while (key != null && key != start) {
++                outline.lineTo(px.getValue(key), py.getValue(key))
++                key = next.remove(key)
++            }
++            outline.close()
++        }
++        return outline
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/RoundedField.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/RoundedField.kt
+new file mode 100644
+index 0000000..1b8d336
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/morph/RoundedField.kt
+@@ -0,0 +1,121 @@
++// Ported from expo-glass-custom-menu (github.com/rit3zh/expo-glass-custom-menu), MIT License.
++// See LICENSE.txt in this folder.
++package me.spica27.spicamusic.addons.materialglass.morph
++
++import android.graphics.RectF
++import kotlin.math.abs
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sqrt
++
++internal class RoundedField {
++  private var centerX = 0f
++  private var centerY = 0f
++  private var inverseAxisX = 1f
++  private var inverseAxisY = 1f
++  private var halfWidth = 0f
++  private var halfHeight = 0f
++  private var radius = 0f
++  private var expandedRadius = 0f
++  private var curvatureX = 0f
++  private var curvatureY = 0f
++  private var baseRadius = 0f
++  private var circular = false
++  var gradientX = 0f
++    private set
++  var gradientY = 0f
++    private set
++
++  fun set(bounds: RectF, radiusXIn: Float, radiusYIn: Float) {
++    centerX = bounds.centerX()
++    centerY = bounds.centerY()
++    val rx = max(radiusXIn, 0.01f)
++    val ry = max(radiusYIn, 0.01f)
++    radius = min(rx, ry)
++    inverseAxisX = radius / rx
++    inverseAxisY = radius / ry
++    halfWidth = bounds.width() / 2f * inverseAxisX
++    halfHeight = bounds.height() / 2f * inverseAxisY
++    expandedRadius = radius * CornerExpansion
++    curvatureX = (2.8915570351735034f - 1.4457785175867517f * (halfWidth * 2f) / expandedRadius).coerceIn(0f, 1f)
++    curvatureY = (2.8915570351735034f - 1.4457785175867517f * (halfHeight * 2f) / expandedRadius).coerceIn(0f, 1f)
++    baseRadius = radius * (CornerExpansion - CornerAdjustment * max(curvatureX, curvatureY))
++    circular = curvatureX == 1f && curvatureY == 1f
++  }
++
++  fun distance(x: Float, y: Float): Float {
++    val qx = abs((x - centerX) * inverseAxisX) - halfWidth
++    val qy = abs((y - centerY) * inverseAxisY) - halfHeight
++    val circularX = qx + baseRadius
++    val circularY = qy + baseRadius
++    val interior = min(max(circularX, circularY), 0f)
++    if (circular) {
++      val dx = max(circularX, 0f)
++      val dy = max(circularY, 0f)
++      return interior + sqrt(dx * dx + dy * dy) - radius
++    }
++    val ux = (qx + expandedRadius) / expandedRadius
++    val uy = (qy + expandedRadius) / expandedRadius
++    val zx = max(ux, 0f)
++    val zy = max(uy, 0f)
++    val maximum = max(zx, zy)
++    val t = if (maximum > 0f) min(zx, zy) / maximum else 0f
++    val length = sqrt(zx * zx + zy * zy)
++    val polynomial = ((((-0.9260540008544922f * t + 3.1560099124908447f) * t -
++      3.6412200927734375f) * t + 1.268030047416687f) * t + 0.2685309946537018f) * t * t
++    val continuous = length + 1f - 1f / (1f - polynomial * min(length, 1f))
++    val ax = max(CornerExpansion * ux - CornerAdjustment, 0f)
++    val ay = max(CornerExpansion * uy - CornerAdjustment, 0f)
++    val correction = 0.3458344340324402f - continuous + 0.6541655659675598f * sqrt(ax * ax + ay * ay)
++    val weight = ((if (zx < zy) 1f else -1f) * (t - 1f) + 0.5f).coerceIn(0f, 1f)
++    val corner = continuous - 1f + correction * (curvatureX + (curvatureY - curvatureX) * weight)
++    return interior + expandedRadius * corner
++  }
++
++  fun gradient(x: Float, y: Float) {
++    val localX = (x - centerX) * inverseAxisX
++    val localY = (y - centerY) * inverseAxisY
++    val qx = abs(localX) - halfWidth + baseRadius
++    val qy = abs(localY) - halfHeight + baseRadius
++    var nx = max(qx, 0f)
++    var ny = max(qy, 0f)
++    val cornerLength = sqrt(nx * nx + ny * ny)
++    if (cornerLength > 0.000001f) {
++      nx /= cornerLength
++      ny /= cornerLength
++    } else if (qx > qy) {
++      nx = 1f
++      ny = 0f
++    } else {
++      nx = 0f
++      ny = 1f
++    }
++    if (localX < 0f) nx = -nx
++    if (localY < 0f) ny = -ny
++    var ovalX = localX
++    var ovalY = localY * halfWidth / max(halfHeight, 0.000001f)
++    val ovalLength = sqrt(ovalX * ovalX + ovalY * ovalY)
++    if (ovalLength > 0.000001f) {
++      ovalX /= ovalLength
++      ovalY /= ovalLength
++    } else {
++      ovalX = nx
++      ovalY = ny
++    }
++    nx += ovalX
++    ny += ovalY
++    val length = sqrt(nx * nx + ny * ny)
++    if (length <= 0.000001f) {
++      gradientX = 0f
++      gradientY = 0f
++      return
++    }
++    gradientX = nx / length * inverseAxisX
++    gradientY = ny / length * inverseAxisY
++  }
++
++  private companion object {
++    const val CornerExpansion = 1.5286649465560913f
++    const val CornerAdjustment = 0.5286649465560913f
++  }
++}
+diff --git a/app/src/main/res/values/strings_window_menu.xml b/app/src/main/res/values/strings_window_menu.xml
+index 43bd69d..7b07b7f 100644
+--- a/app/src/main/res/values/strings_window_menu.xml
++++ b/app/src/main/res/values/strings_window_menu.xml
+@@ -20,4 +20,8 @@
+         <item>2 per row</item>
+         <item>3 per row</item>
+     </string-array>
++    <string name="window_menu_type_button">Button</string>
++    <string name="window_menu_type_icon">Icon only</string>
++    <string name="window_menu_type_touch">Touch</string>
++    <string name="window_menu_touch_hint">Touch anywhere here</string>
+ </resources>
