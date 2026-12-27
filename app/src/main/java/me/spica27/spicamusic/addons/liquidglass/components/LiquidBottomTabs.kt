@@ -25,6 +25,14 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.toRect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.isSpecified
@@ -43,6 +51,7 @@ import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.spica27.spicamusic.addons.liquidglass.utils.DampedDragAnimation
@@ -274,10 +283,25 @@ fun LiquidBottomTabs(
                 .then(interactiveHighlight.modifier)
                 .height(barHeight)
                 .fillMaxWidth()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                // The pill draws the accent icon itself, so leave out the plain icon under it.
+                .drawWithContent {
+                    val width = size.width / tabsCount
+                    val start = dampedDragAnimation.value * width
+                    val left = if (isLtr) start else size.width - start - width
+                    clipRect(left, 0f, left + width, size.height, ClipOp.Difference) {
+                        this@drawWithContent.drawContent()
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
+
+        // The page behind the pill only shows while it is held: at rest the pill is a flat colour.
+        val fadeByPress: DrawScope.(DrawScope.() -> Unit) -> Unit = remember(dampedDragAnimation) {
+            { draw -> drawWithAlpha(dampedDragAnimation.pressProgress, draw) }
+        }
+        val pageWhileHeld = rememberBackdrop(backdrop, fadeByPress)
 
         CompositionLocalProvider(
             LocalLiquidBottomTabScale provides {
@@ -293,7 +317,7 @@ fun LiquidBottomTabs(
                         translationX = panelOffset
                     }
                     .drawBackdrop(
-                        backdrop = backdrop,
+                        backdrop = pageWhileHeld,
                         shape = { indicatorShape ?: barShape ?: Capsule() },
                         effects = {
                             val progress = dampedDragAnimation.pressProgress
@@ -315,7 +339,8 @@ fun LiquidBottomTabs(
                             val progress = dampedDragAnimation.pressProgress
                             Highlight.Default.copy(alpha = progress)
                         },
-                        onDrawSurface = { drawRect(containerColor) }
+                        shadow = { Shadow(alpha = dampedDragAnimation.pressProgress) },
+                        onDrawSurface = { drawRect(containerColor, alpha = dampedDragAnimation.pressProgress) }
                     )
                     .then(interactiveHighlight.modifier)
                     .height(indicatorHeight)
@@ -338,7 +363,7 @@ fun LiquidBottomTabs(
                 .then(interactiveHighlight.gestureModifier)
                 .then(dampedDragAnimation.modifier)
                 .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                    backdrop = rememberCombinedBackdrop(pageWhileHeld, tabsBackdrop),
                     shape = { indicatorShape ?: Capsule() },
                     effects = {
                         val progress = dampedDragAnimation.pressProgress
@@ -383,5 +408,20 @@ fun LiquidBottomTabs(
                 .height(indicatorHeight)
                 .fillMaxWidth(1f / tabsCount)
         )
+    }
+}
+
+private fun DrawScope.drawWithAlpha(alpha: Float, draw: DrawScope.() -> Unit) {
+    if (alpha <= 0f) return
+    if (alpha >= 1f) {
+        draw()
+        return
+    }
+    drawIntoCanvas { canvas ->
+        // Wider than the layer, so blur and lens padding are included.
+        val bounds: Rect = size.toRect().inflate(size.maxDimension)
+        canvas.saveLayer(bounds, Paint().apply { this.alpha = alpha })
+        draw()
+        canvas.restore()
     }
 }
