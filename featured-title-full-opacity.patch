@@ -1,0 +1,134 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+index c69b598..80b6c41 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+@@ -194,7 +194,7 @@ internal fun AlbumPageOneLineText(
+     extras: FeaturedLook,
+ ) {
+     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
+-    // The featured artists use the second text's font settings.
++    // Featured artists copy the title, or use the second text's font settings.
+     val colors = MaterialTheme.colorScheme
+     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
+     val titleShadow = style.titleFont.textShadow()
+@@ -221,8 +221,8 @@ internal fun AlbumPageOneLineText(
+             if (featured.isNotEmpty()) {
+                 Text(
+                     text = featuredText,
+-                    style = artistStyle,
+-                    color = featuredColor,
++                    style = if (extras.matchTitle) titleStyle.copy(shadow = titleShadow) else artistStyle,
++                    color = if (extras.matchTitle) titleTextColor else featuredColor,
+                     maxLines = 1,
+                     overflow = TextOverflow.Ellipsis,
+                 )
+@@ -251,7 +251,9 @@ internal fun AlbumPageOneLineText(
+             titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2 + extras.titleShift.dp.roundToPx())
+             artistPlaceable?.placeRelative(
+                 titlePlaceable.width + gapPx,
+-                (height - artistPlaceable.height) / 2 + extras.featuredShift.dp.roundToPx(),
++                // Same shift as the title when matching, so both stay on one line.
++                (height - artistPlaceable.height) / 2 +
++                    (if (extras.matchTitle) extras.titleShift else extras.featuredShift).dp.roundToPx(),
+             )
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/FeaturedExtras.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/FeaturedExtras.kt
+index 98eb6b7..fa2ab47 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/FeaturedExtras.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/FeaturedExtras.kt
+@@ -40,6 +40,8 @@ internal const val ROW_LOGO_BEFORE_TITLE = 2
+ 
+ private fun dotKey(page: String) = stringPreferencesKey("${page}_title_dot")
+ 
++private fun matchTitleKey(page: String) = stringPreferencesKey("${page}_featured_match_title")
++
+ private fun spacesKey(page: String) = stringPreferencesKey("${page}_title_spaces")
+ 
+ // Up (negative) or down (positive) of one item: title, artist, time or tag.
+@@ -67,6 +69,8 @@ internal data class FeaturedLook(
+     val featuredShift: Float,
+     val timeShift: Float,
+     val tagShift: Float,
++    // The featured artists look exactly like the title: font, size and color.
++    val matchTitle: Boolean,
+ )
+ 
+ @Composable
+@@ -76,6 +80,8 @@ internal fun rememberFeaturedLook(page: String): FeaturedLook {
+     val spacesFlow = remember(page) { prefs.getFloat(spacesKey(page), 1f) }
+     val dot = dotFlow.collectWarm(dotKey(page).name, 1f).value >= 0.5f
+     val spaces = spacesFlow.collectWarm(spacesKey(page).name, 1f).value.roundToInt()
++    val matchFlow = remember(page) { prefs.getFloat(matchTitleKey(page), 1f) }
++    val matchTitle = matchFlow.collectWarm(matchTitleKey(page).name, 1f).value >= 0.5f
+     return FeaturedLook(
+         dot,
+         spaces,
+@@ -83,6 +89,7 @@ internal fun rememberFeaturedLook(page: String): FeaturedLook {
+         rememberOffset(page, "artist"),
+         rememberOffset(page, "time"),
+         rememberOffset(page, "tag"),
++        matchTitle,
+     )
+ }
+ 
+@@ -92,6 +99,7 @@ internal suspend fun resetFeaturedLook(
+ ) {
+     prefs.setFloat(dotKey(page), 1f)
+     prefs.setFloat(spacesKey(page), 1f)
++    prefs.setFloat(matchTitleKey(page), 1f)
+     listOf("title", "artist", "time", "tag").forEach { prefs.setFloat(offsetKey(page, it), 0f) }
+ }
+ 
+@@ -101,6 +109,9 @@ internal fun FeaturedSettings(page: String) {
+     val prefs = koinInject<PreferencesManager>()
+     val scope = rememberCoroutineScope()
+     val look = rememberFeaturedLook(page)
++    SongListSwitch(R.string.featured_match_title, look.matchTitle) { on ->
++        scope.launch { prefs.setFloat(matchTitleKey(page), if (on) 1f else 0f) }
++    }
+     SongListSwitch(R.string.featured_dot, look.dot) { on ->
+         scope.launch { prefs.setFloat(dotKey(page), if (on) 1f else 0f) }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+index 252cafc..65f1c8e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+@@ -181,7 +181,7 @@ private fun ColorfulXPageTheme(
+                 second = live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor(),
+                 third = third,
+                 // Featured artists take the Second color.
+-                featured = (live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor()).copy(alpha = live.featuredAlpha),
++                featured = live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor(),
+                 logo = third.takeIf { live.tintLogo },
+             )
+         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtworkScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtworkScene.kt
+index c31e23b..91041c7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtworkScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtworkScene.kt
+@@ -484,13 +484,6 @@ internal fun ArtworkEditSheet(
+                     },
+                 )
+                 if (artistView) {
+-                    BackgroundSlider(
+-                        title = stringResource(R.string.colorfulx_art_featured),
+-                        subtitle = stringResource(R.string.colorfulx_art_featured_desc),
+-                        value = live.featuredAlpha,
+-                        range = ColorfulXLimits.featuredAlpha,
+-                        text = "${(live.featuredAlpha * 100).roundToInt()}%",
+-                    ) { onChange(live.copy(featuredAlpha = it)) }
+                     Row(verticalAlignment = Alignment.CenterVertically) {
+                         Text(stringResource(R.string.colorfulx_art_tint_logo), Modifier.weight(1f))
+                         Switch(checked = live.tintLogo, onCheckedChange = { onChange(live.copy(tintLogo = it)) })
+diff --git a/app/src/main/res/values/strings_featured_extras.xml b/app/src/main/res/values/strings_featured_extras.xml
+index e8458d9..e541f32 100644
+--- a/app/src/main/res/values/strings_featured_extras.xml
++++ b/app/src/main/res/values/strings_featured_extras.xml
+@@ -1,5 +1,6 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
++    <string name="featured_match_title">Featured artists match title</string>
+     <string name="featured_dot">Dot between title and featured artists</string>
+     <string name="featured_spaces">Title / featured artists spaces: %d</string>
+ </resources>
