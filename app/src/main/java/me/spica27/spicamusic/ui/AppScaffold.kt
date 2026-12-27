@@ -10,6 +10,7 @@ import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import me.spica27.spicamusic.addons.animation.instantTransform
 import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
 import me.spica27.spicamusic.addons.debug.DebugRecorderOverlay
+import me.spica27.spicamusic.addons.morphlet.MorphletHost
 import android.app.Activity
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.fillMaxSize
@@ -166,6 +167,7 @@ fun AppScaffold() {
                     }
                 }
             }
+            MorphletHost() // add-on hook: trays above all pages and bars
             DebugRecorderOverlay() // add-on hook: floating debug record button
         }
     }

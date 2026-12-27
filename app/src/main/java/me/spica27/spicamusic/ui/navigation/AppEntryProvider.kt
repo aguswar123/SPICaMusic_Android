@@ -12,6 +12,7 @@ import me.spica27.spicamusic.addons.artistpage.ArtistPageOrOriginal
 import me.spica27.spicamusic.addons.artistpage.ArtistPageSettingsScreen
 import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeHubScreen
+import me.spica27.spicamusic.addons.morphlet.MorphletScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeScreen
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeSupportScreen
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXArtworkScreen
@@ -126,6 +127,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
                 is FontsRoute -> NavEntry(key) { FontsScreen() }
                 is ArtistSeparatorRoute -> NavEntry(key) { ArtistSeparatorScreen() }
+                is MorphletRoute -> NavEntry(key) { MorphletScreen() } // add-on hook
                 is ColorDodgeRoute -> NavEntry(key) { ColorDodgeHubScreen() }
                 is ColorDodgeSettingsRoute -> NavEntry(key) { ColorDodgeScreen() }
                 is ColorDodgeSupportRoute -> NavEntry(key) { ColorDodgeSupportScreen() }

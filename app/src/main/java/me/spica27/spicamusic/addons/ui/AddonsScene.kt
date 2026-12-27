@@ -21,6 +21,7 @@ import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.debug.DebugEntryRow
 import me.spica27.spicamusic.addons.fonts.FontsEntryRow
 import me.spica27.spicamusic.addons.mainscreen.MainScreenUiEntryRow
+import me.spica27.spicamusic.addons.morphlet.MorphletEntryRow
 import me.spica27.spicamusic.addons.materialglass.MaterialGlassEntryRow
 import me.spica27.spicamusic.addons.thumbnails.ThumbnailsEntryRow
 import me.spica27.spicamusic.ui.about.AboutItemDivider
@@ -60,6 +61,8 @@ fun AddonsScreen() {
                 ColorfulXEntryRow()
                 AboutItemDivider()
                 MaterialGlassEntryRow()
+                AboutItemDivider()
+                MorphletEntryRow()
                 AboutItemDivider()
                 DebugEntryRow()
                 AboutItemDivider()

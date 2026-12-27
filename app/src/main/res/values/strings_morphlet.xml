@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="morphlet_title">Morphlet</string>
+    <string name="morphlet_desc">Floating trays with spring animations.</string>
+    <string name="morphlet_entry_on">On</string>
+    <string name="morphlet_entry_off">Off</string>
+    <string name="morphlet_enable">Enable Morphlet</string>
+    <string name="morphlet_master_off">Add-ons are turned off in Settings.</string>
+    <string name="morphlet_demo_title">Demo</string>
+    <string name="morphlet_demo_hint">Try the tray here. It works even when the switch is off.</string>
+    <string name="morphlet_preset">Animation</string>
+    <string name="morphlet_preset_default">Default</string>
+    <string name="morphlet_preset_smooth">Smooth</string>
+    <string name="morphlet_preset_snappy">Snappy</string>
+    <string name="morphlet_preset_bouncy">Bouncy</string>
+    <string name="morphlet_demo_button">Open demo tray</string>
+    <string name="morphlet_tray_title">Hello</string>
+    <string name="morphlet_tray_text">A tray that springs into place. Tap outside, press Back or use the button to close it.</string>
+    <string name="morphlet_tray_close">Done</string>
+</resources>
