@@ -65,6 +65,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.liquidglass.components.LiquidButton
 import kotlin.math.abs
 
 private val FabGap = 8.dp
@@ -347,6 +348,24 @@ fun MaterialGlassFabScreen() {
                             translationY = translationX
                         },
                     )
+                }
+            }
+
+            // Real Liquid Glass V2 pills at the same heights and sizes, to compare with the port.
+            if (open) {
+                Box(Modifier.align(Alignment.BottomStart).padding(bottom = 48.dp).size(width, height)) {
+                    Items.forEachIndexed { index, (label, icon) ->
+                        LiquidButton(
+                            onClick = {},
+                            backdrop = backdrop,
+                            modifier = Modifier
+                                .offset(8.dp, restTop(index))
+                                .size(widths[index], bubbleHeight),
+                        ) {
+                            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(iconSize))
+                            Text(stringResource(label), color = tint, style = labelStyle, maxLines = 1)
+                        }
+                    }
                 }
             }
 
