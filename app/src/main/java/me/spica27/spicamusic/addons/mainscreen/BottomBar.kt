@@ -67,10 +67,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.Addon
 import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.addons.materialglass.GlassBarAddon
+import me.spica27.spicamusic.addons.materialglass.GlassBarButtons
+import me.spica27.spicamusic.addons.materialglass.MaterialGlassAddon
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutSectionCard
@@ -197,6 +201,13 @@ private fun AddonBottomBar() {
         }
     val noItems = remember { emptyList<BarMenuItem>() }
 
+    // Material Glass add-on: replaces the back and dots buttons when it can draw them.
+    val glassBarFlow = remember(manager) {
+        combine(manager.isActive(GlassBarAddon), manager.addonSwitch(MaterialGlassAddon)) { own, parent -> own && parent }
+    }
+    val glassBar by glassBarFlow.collectWarm("warm_glass_bar", false)
+    val glassButtons = glassBar && liquidTabs
+
     Row(
         Modifier
             .widthIn(max = 480.dp)
@@ -211,7 +222,30 @@ private fun AddonBottomBar() {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(v.getValue(BarOpt.LeftGap).dp)) {
+        // Material Glass add-on hook.
+        val onDots: (String) -> Unit = {
+            when (it) {
+                "settings" -> if (backStack.lastScreenOrNull() !is SettingsRoute) backStack.add(SettingsRoute)
+                "playlist" -> chrome?.playlistMenu?.invoke()
+                "artwork" -> ArtworkUi.open = true
+                "edit_view" -> ArtistViewUi.open = true
+            }
+        }
+        if (glassButtons && glassBackdrop != null) {
+            GlassBarButtons(
+                backdrop = glassBackdrop,
+                size = h,
+                radius = radius.dp,
+                iconSize = iconSize,
+                spacing = v.getValue(BarOpt.LeftGap).dp,
+                showBack = backStack.lastScreenOrNull() !is HomeRoute,
+                backIcon = R.drawable.ic_bbar_back,
+                menuIcon = R.drawable.ic_bbar_dots,
+                items = dotsItems.map { it.id to it.title },
+                onBack = safeBack,
+                onSelect = onDots,
+            )
+        } else Row(horizontalArrangement = Arrangement.spacedBy(v.getValue(BarOpt.LeftGap).dp)) {
             BarCircle(
                 size = h,
                 glassOn = glassOn,
@@ -229,14 +263,7 @@ private fun AddonBottomBar() {
                 label = stringResource(R.string.bbar_menu),
                 iconSize = iconSize,
                 items = dotsItems,
-                onSelect = {
-                    when (it) {
-                        "settings" -> if (backStack.lastScreenOrNull() !is SettingsRoute) backStack.add(SettingsRoute)
-                        "playlist" -> chrome?.playlistMenu?.invoke()
-                        "artwork" -> ArtworkUi.open = true
-                        "edit_view" -> ArtistViewUi.open = true
-                    }
-                },
+                onSelect = onDots,
                 onClick = null,
             )
         }

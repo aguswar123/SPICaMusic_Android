@@ -67,7 +67,30 @@ fun MaterialGlassScreen() {
                     icon = Icons.Default.Extension,
                     onClick = { backStack.add(MaterialGlassFabRoute) },
                 )
+                AboutItemDivider()
+                GlassBarRow()
             }
         }
     }
+}
+
+/** Switch for the bottom bar's glass back and menu buttons. */
+@Composable
+private fun GlassBarRow() {
+    val manager = rememberAddonManager()
+    val on by manager.addonSwitch(GlassBarAddon)
+        .collectAsStateWithLifecycle(initialValue = GlassBarAddon.defaultEnabled)
+    val scope = rememberCoroutineScope()
+    AboutRow(
+        title = stringResource(R.string.material_glass_bar_title),
+        subtitle = stringResource(R.string.material_glass_bar_desc),
+        icon = Icons.Default.Extension,
+        onClick = { scope.launch { manager.setEnabled(GlassBarAddon, !on) } },
+        trailingContent = {
+            Switch(
+                checked = on,
+                onCheckedChange = { scope.launch { manager.setEnabled(GlassBarAddon, it) } },
+            )
+        },
+    )
 }

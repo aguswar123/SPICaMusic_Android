@@ -27,4 +27,6 @@
     <string name="material_glass_set_auto">Auto</string>
     <string name="material_glass_set_reset">Reset to default</string>
     <string name="material_glass_settings">Menu settings</string>
+    <string name="material_glass_bar_title">Glass back and menu buttons</string>
+    <string name="material_glass_bar_desc">For the bottom bar. Needs Liquid Glass V2 and Android 13</string>
 </resources>
