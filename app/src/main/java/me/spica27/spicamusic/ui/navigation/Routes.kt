@@ -98,6 +98,9 @@ data object MaterialGlassMergeRoute : ScreenRoute
 data object MaterialGlassFabRoute : ScreenRoute
 
 @Serializable
+data object MaterialGlassWindowRoute : ScreenRoute
+
+@Serializable
 data object MainScreenUiRoute : ScreenRoute
 
 @Serializable

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="window_menu_title">Window menu</string>
+    <string name="window_menu_desc">A button that grows into a window</string>
+    <string name="window_menu_sort">Sort</string>
+    <string name="window_menu_sort_by">Sort by</string>
+    <string name="window_menu_grid">Grid count</string>
+    <string-array name="window_menu_sort_rows">
+        <item>Ascending</item>
+        <item>Descending</item>
+    </string-array>
+    <string-array name="window_menu_sort_by_rows">
+        <item>Name</item>
+        <item>Artist</item>
+        <item>Year</item>
+        <item>Song count</item>
+        <item>Date added</item>
+    </string-array>
+    <string-array name="window_menu_grid_rows">
+        <item>2 per row</item>
+        <item>3 per row</item>
+    </string-array>
+</resources>
