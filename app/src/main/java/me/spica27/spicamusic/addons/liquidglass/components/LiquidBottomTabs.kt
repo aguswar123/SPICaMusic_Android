@@ -41,6 +41,7 @@ import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import com.kyant.backdrop.Backdrop
+import com.kyant.backdrop.BackdropEffectScope
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -89,6 +90,11 @@ class LiquidTabsLook(
     // Render quality of the bar glass (1 = full size) and the two-step smooth shrink below 0.5.
     val renderScale: Float = 1f,
     val smoothDownscale: Boolean = false,
+    // Shared V2 Glass look for the bar. When set, these replace the bar values above.
+    // The Float scales the lens (the hidden layer under the bubble grows it while pressed).
+    val barEffects: (BackdropEffectScope.(Float) -> Unit)? = null,
+    val barShadow: (() -> Shadow?)? = null,
+    val barInnerShadow: (() -> InnerShadow?)? = null,
 )
 
 @Composable
@@ -223,26 +229,39 @@ fun LiquidBottomTabs(
                     backdrop = backdrop,
                     shape = { barShape ?: Capsule() },
                     effects = {
-                        // First: it scales the blur and lens sizes below.
-                        renderScale = look.renderScale
-                        smoothDownscale = look.smoothDownscale
-                        if (look.vibrancy) vibrancy()
-                        blur(look.blur.toPx())
-                        lens(
-                            look.lensHeight.toPx(),
-                            look.lensAmount.toPx(),
-                            chromaticAberration = look.chromatic
-                        )
+                        val shared = look.barEffects
+                        if (shared != null) {
+                            shared(1f)
+                        } else {
+                            // First: it scales the blur and lens sizes below.
+                            renderScale = look.renderScale
+                            smoothDownscale = look.smoothDownscale
+                            if (look.vibrancy) vibrancy()
+                            blur(look.blur.toPx())
+                            lens(
+                                look.lensHeight.toPx(),
+                                look.lensAmount.toPx(),
+                                chromaticAberration = look.chromatic
+                            )
+                        }
                     },
                     highlight = {
                         if (look.useBarHighlight) look.barHighlight else Highlight.Default.copy(alpha = look.highlightAlpha)
                     },
-                    shadow = { Shadow(alpha = look.shadowAlpha) },
+                    shadow = {
+                        val shared = look.barShadow
+                        if (shared != null) shared() else Shadow(alpha = look.shadowAlpha)
+                    },
                     innerShadow = {
-                        InnerShadow(
-                            radius = look.innerShadowRadius,
-                            alpha = look.innerShadowAlpha
-                        )
+                        val shared = look.barInnerShadow
+                        if (shared != null) {
+                            shared()
+                        } else {
+                            InnerShadow(
+                                radius = look.innerShadowRadius,
+                                alpha = look.innerShadowAlpha
+                            )
+                        }
                     },
                     layerBlock = {
                         val progress = dampedDragAnimation.pressProgress
@@ -277,15 +296,20 @@ fun LiquidBottomTabs(
                         backdrop = backdrop,
                         shape = { indicatorShape ?: barShape ?: Capsule() },
                         effects = {
-                            renderScale = look.renderScale
-                            smoothDownscale = look.smoothDownscale
                             val progress = dampedDragAnimation.pressProgress
-                            if (look.vibrancy) vibrancy()
-                            blur(look.blur.toPx())
-                            lens(
-                                look.lensHeight.toPx() * progress,
-                                look.lensAmount.toPx() * progress
-                            )
+                            val shared = look.barEffects
+                            if (shared != null) {
+                                shared(progress)
+                            } else {
+                                renderScale = look.renderScale
+                                smoothDownscale = look.smoothDownscale
+                                if (look.vibrancy) vibrancy()
+                                blur(look.blur.toPx())
+                                lens(
+                                    look.lensHeight.toPx() * progress,
+                                    look.lensAmount.toPx() * progress
+                                )
+                            }
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress

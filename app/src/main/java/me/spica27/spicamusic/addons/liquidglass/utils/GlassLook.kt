@@ -41,7 +41,7 @@ internal class GlassLook(
     val surfaceAlpha: Float get() = pct(GlassOpt.SurfaceAlpha)
 
     /** Vibrancy, color controls, opacity, blur and lens, in the order of the library. */
-    fun applyEffects(scope: BackdropEffectScope) {
+    fun applyEffects(scope: BackdropEffectScope, lensScale: Float = 1f) {
         with(scope) {
             // Must come first: it scales the blur, lens and corner sizes that follow.
             renderScale = pct(GlassOpt.RenderQuality)
@@ -52,8 +52,8 @@ internal class GlassLook(
             if (backdropAlpha < 1f) opacity(backdropAlpha)
             blur(f(GlassOpt.BlurRadius).dp.toPx())
             lens(
-                f(GlassOpt.RefractionHeight).dp.toPx(),
-                f(GlassOpt.RefractionAmount).dp.toPx(),
+                f(GlassOpt.RefractionHeight).dp.toPx() * lensScale,
+                f(GlassOpt.RefractionAmount).dp.toPx() * lensScale,
                 on(GlassOpt.DepthEffect),
                 on(GlassOpt.Chromatic),
             )
