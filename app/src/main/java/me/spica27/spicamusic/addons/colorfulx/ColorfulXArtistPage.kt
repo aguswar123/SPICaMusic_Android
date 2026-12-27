@@ -181,7 +181,8 @@ private fun ColorfulXPageTheme(
                 first = first,
                 second = live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor(),
                 third = third,
-                featured = first.copy(alpha = live.featuredAlpha),
+                // Featured artists take the Second color.
+                featured = (live.artBody?.let { argb -> Color(argb) } ?: it.body.toColor()).copy(alpha = live.featuredAlpha),
                 logo = third.takeIf { live.tintLogo },
             )
         }

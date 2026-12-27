@@ -234,8 +234,10 @@ internal fun SongsDuration(
     titleColor: Color = Color.Unspecified,
 ) {
     val colors = MaterialTheme.colorScheme
+    // ColorfulX pages: the duration takes the First color.
+    val pageFirst = LocalPageTextPalette.current?.first?.copy(alpha = style.durationAlpha)
     val color =
-        font.textColor(
+        pageFirst ?: font.textColor(
             title = style.titleFont,
             current = colors.onSurfaceVariant.copy(alpha = style.durationAlpha),
             base = if (titleColor == Color.Unspecified) colors.onSurface else titleColor,

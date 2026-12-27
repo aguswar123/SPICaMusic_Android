@@ -119,6 +119,9 @@ import androidx.compose.material.icons.rounded.SwapHoriz as RSwapHoriz
 import androidx.compose.material.icons.rounded.Tune as RTune
 import androidx.compose.ui.graphics.vector.ImageVector
 import me.spica27.spicamusic.R
+import androidx.compose.material.icons.filled.PlayArrow as PagePlayArrow
+import androidx.compose.material.icons.filled.Pause as PagePause
+import androidx.compose.material.icons.filled.Shuffle as PageShuffle
 
 /** Groups of the icon list. Titles live in strings_icons.xml. */
 internal enum class IconGroup(
@@ -133,6 +136,7 @@ internal enum class IconGroup(
     Shared(R.string.icons_group_shared),
     AddOns(R.string.icons_group_addons),
     AudioLogo(R.string.icons_group_audio_logo),
+    PageButtons(R.string.icons_group_page_buttons),
 }
 
 /**
@@ -165,6 +169,10 @@ private fun e(
 
 internal val IconRegistry: List<IconEntry> by lazy {
     listOf(
+        // The buttons of the new album and artist pages only. The player's play and pause stay locked.
+        IconEntry("page.play", "Play", IconGroup.PageButtons, vector = Icons.Filled.PagePlayArrow),
+        IconEntry("page.pause", "Pause", IconGroup.PageButtons, vector = Icons.Filled.PagePause),
+        IconEntry("page.mix", "Mix (shuffle)", IconGroup.PageButtons, vector = Icons.Filled.PageShuffle),
         // Symbols shown before the audio quality names. Their ids are the same as in AudioTag.
         IconEntry("audio.hires", "Hi-Res", IconGroup.AudioLogo, vector = Icons.Rounded.RHighQuality),
         IconEntry("audio.lossless", "Lossless", IconGroup.AudioLogo, vector = Icons.Filled.FGraphicEq),

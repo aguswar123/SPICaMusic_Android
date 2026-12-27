@@ -170,7 +170,8 @@ private fun AlbumPageTrackNumber(
                     .withSongFont(font, null)
                     .copy(shadow = font.textShadow()),
             color =
-                font.textColor(
+                // Same as the duration on ColorfulX pages.
+                LocalPageTextPalette.current?.first?.copy(alpha = style.durationAlpha) ?: font.textColor(
                     title = style.titleFont,
                     current = colors.onSurfaceVariant.copy(alpha = style.durationAlpha),
                     base = titleColor,

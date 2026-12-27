@@ -39,6 +39,8 @@ import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.ui.albumdetail.AlbumDetailViewModel
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.widget.clickHighlight
+import me.spica27.spicamusic.addons.icons.Icon as CustomIcon
+import me.spica27.spicamusic.addons.icons.customIconPainter
 
 /**
  * The Play and Shuffle buttons of the new album page.
@@ -100,6 +102,7 @@ internal fun AlbumPageButtonsRow(
         AlbumPageButton(
             text = stringResource(R.string.album_page_play),
             icon = if (isPlaying && fromThisPage) Icons.Default.Pause else Icons.Default.PlayArrow,
+            iconId = if (isPlaying && fromThisPage) "page.pause" else "page.play",
             primary = true,
             height = height,
             iconSize = iconSize,
@@ -112,6 +115,7 @@ internal fun AlbumPageButtonsRow(
         AlbumPageButton(
             text = stringResource(R.string.album_page_shuffle),
             icon = Icons.Default.Shuffle,
+            iconId = "page.mix",
             primary = false,
             height = height,
             iconSize = iconSize,
@@ -132,6 +136,7 @@ internal fun AlbumPageButtonsRow(
 private fun AlbumPageButton(
     text: String,
     icon: ImageVector,
+    iconId: String,
     primary: Boolean,
     height: Float,
     iconSize: Float,
@@ -153,7 +158,7 @@ private fun AlbumPageButton(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
             ) {
-                AlbumPageButtonLabel(text, icon, iconSize, color)
+                AlbumPageButtonLabel(text, icon, iconId, iconSize, color)
             }
         }
         return
@@ -170,7 +175,7 @@ private fun AlbumPageButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        AlbumPageButtonLabel(text, icon, iconSize, content)
+        AlbumPageButtonLabel(text, icon, iconId, iconSize, content)
     }
 }
 
@@ -178,15 +183,21 @@ private fun AlbumPageButton(
 private fun AlbumPageButtonLabel(
     text: String,
     icon: ImageVector,
+    iconId: String,
     iconSize: Float,
     color: Color,
 ) {
-    Icon(
-        imageVector = icon,
-        contentDescription = null,
-        modifier = Modifier.size(iconSize.dp),
-        tint = color,
-    )
+    val custom = customIconPainter(iconId) // Custom icons add-on
+    if (custom != null) {
+        CustomIcon(custom, contentDescription = null, modifier = Modifier.size(iconSize.dp), tint = color)
+    } else {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(iconSize.dp),
+            tint = color,
+        )
+    }
     Text(
         text = text,
         fontSize = 15.sp,
