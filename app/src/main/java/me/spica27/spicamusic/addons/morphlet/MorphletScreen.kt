@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
@@ -82,6 +83,10 @@ fun MorphletScreen() {
     var longContent by remember { mutableStateOf(false) }
     var dismissible by remember { mutableStateOf(true) }
     var fadeOnDrag by remember { mutableStateOf(true) }
+    var morph by remember { mutableStateOf(true) }
+    val buttonColor = MaterialTheme.colorScheme.primary
+    val buttonTextColor = MaterialTheme.colorScheme.onPrimary
+    val origin = rememberMorphletOrigin(buttonColor, 20.dp)
 
     AboutScaffold(title = stringResource(R.string.morphlet_title)) {
         item(key = "switch") {
@@ -125,11 +130,20 @@ fun MorphletScreen() {
                             )
                         }
                     }
+                    DemoSwitch(R.string.morphlet_demo_morph, morph) { morph = it }
                     DemoSwitch(R.string.morphlet_demo_long, longContent) { longContent = it }
                     DemoSwitch(R.string.morphlet_demo_dismissible, dismissible) { dismissible = it }
                     DemoSwitch(R.string.morphlet_demo_fade, fadeOnDrag) { fadeOnDrag = it }
-                    Button(onClick = { demoOpen = true }, modifier = Modifier.fillMaxWidth()) {
-                        Text(stringResource(R.string.morphlet_demo_button))
+                    MorphletOriginBox(
+                        origin = origin,
+                        onClick = { demoOpen = true },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.morphlet_demo_button),
+                            color = buttonTextColor,
+                            style = MaterialTheme.typography.labelLarge,
+                        )
                     }
                 }
             }
@@ -144,6 +158,7 @@ fun MorphletScreen() {
         title = stringResource(R.string.morphlet_tray_title),
         dismissible = dismissible,
         fadeOnDrag = fadeOnDrag,
+        origin = origin.takeIf { morph },
     ) {
         Column(
             modifier = Modifier.morphletScroll().padding(24.dp),
