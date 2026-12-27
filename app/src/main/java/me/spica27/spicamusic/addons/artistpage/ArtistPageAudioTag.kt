@@ -114,32 +114,34 @@ internal fun ArtistAudioTag(
     Spacer(Modifier.width(5.dp))
 
     val label = stringResource(tag.label)
-    // Only the word "Dolby" takes its own weight.
-    val dolby =
-        remember(font, dolbyWeight) {
-            if (dolbyWeight <= 0f) {
-                null
-            } else {
-                val weight = dolbyWeight.roundToInt()
-                val def = font?.def
-                if (def == null) {
-                    SpanStyle(fontWeight = FontWeight(weight), fontSynthesis = FontSynthesis.All)
-                } else {
-                    val (fontWeight, synthesis) = weightFor(def, weight)
-                    SpanStyle(fontFamily = familyOf(def, weight), fontWeight = fontWeight, fontSynthesis = synthesis)
-                }
-            }
-        }
+    // The words "Dolby" and "Atmos" each take their own weight.
+    val dolby = remember(font, dolbyWeight) { wordWeight(font, dolbyWeight) }
+    val atmos = remember(font, look.atmosWeight) { wordWeight(font, look.atmosWeight) }
     val text =
         buildAnnotatedString {
-            if (tag == AudioTag.Atmos && dolby != null && label.startsWith("Dolby")) {
-                withStyle(dolby) { append("Dolby") }
-                append(label.removePrefix("Dolby"))
+            if (tag == AudioTag.Atmos && (dolby != null || atmos != null) && label.startsWith("Dolby")) {
+                if (dolby != null) withStyle(dolby) { append("Dolby") } else append("Dolby")
+                val rest = label.removePrefix("Dolby")
+                val word = rest.trimStart()
+                append(rest.dropLast(word.length))
+                if (atmos != null) withStyle(atmos) { append(word) } else append(word)
             } else {
                 append(label)
             }
         }
     Text(text = text, style = textStyle, color = color, maxLines = 1)
+}
+
+/** The span of a word with its own weight; null when 0 (the same as the text). */
+private fun wordWeight(
+    font: RoleStyle?,
+    value: Float,
+): SpanStyle? {
+    if (value <= 0f) return null
+    val weight = value.roundToInt()
+    val def = font?.def ?: return SpanStyle(fontWeight = FontWeight(weight), fontSynthesis = FontSynthesis.All)
+    val (fontWeight, synthesis) = weightFor(def, weight)
+    return SpanStyle(fontFamily = familyOf(def, weight), fontWeight = fontWeight, fontSynthesis = synthesis)
 }
 
 /** How the audio tag looks on one page. */
@@ -149,6 +151,8 @@ internal data class AudioLineLook(
     val logoOffset: Float,
     val logoLeft: Boolean,
     val logoOnly: Boolean,
+    /** Weight of the word "Atmos", 0 = the same as the text. */
+    val atmosWeight: Float = 0f,
 )
 
 /** The second row of a song: "15 min listened · [logo] Lossless", in the second text row's font. */

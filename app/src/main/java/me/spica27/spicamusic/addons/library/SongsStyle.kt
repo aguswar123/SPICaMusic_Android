@@ -104,6 +104,9 @@ internal class SongsStyle(
     val titleFont: RoleStyle? = null,
     val artistFont: RoleStyle? = null,
     val durationFont: RoleStyle? = null,
+    // Up/down of the title and the artist alone
+    val titleShiftY: Dp = 0.dp,
+    val artistShiftY: Dp = 0.dp,
 ) {
     val verticalPadding: Dp get() = spacing / 2
     val albumGap: Dp get() = max(0f, textFromAlbum).dp
@@ -265,12 +268,12 @@ internal fun SongsOneLineText(
     style: SongsStyle,
     song: Song,
     titleColor: Color,
-    // Exactly one space (of the artist's font) instead of the row gap.
-    oneSpace: Boolean = false,
+    // This many spaces (of the artist's font) instead of the row gap; 0 keeps the row gap.
+    spaces: Int = 0,
 ) {
-    val gap = if (oneSpace) 0.dp else style.rowGap
+    val gap = if (spaces > 0) 0.dp else style.rowGap
     val name = song.artist.ifBlank { stringResource(R.string.unknown_artist) }
-    val artistName = if (oneSpace) " $name" else name
+    val artistName = " ".repeat(spaces) + name
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
     val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
     val colors = MaterialTheme.colorScheme
@@ -310,8 +313,8 @@ internal fun SongsOneLineText(
         val width = (if (c.hasBoundedWidth) c.maxWidth else title.width + gapPx + artist.width).coerceIn(c.minWidth, c.maxWidth)
         val height = max(title.height, artist.height)
         layout(width, height) {
-            title.placeRelative(0, (height - title.height) / 2)
-            artist.placeRelative(title.width + gapPx, (height - artist.height) / 2)
+            title.placeRelative(0, (height - title.height) / 2 + style.titleShiftY.roundToPx())
+            artist.placeRelative(title.width + gapPx, (height - artist.height) / 2 + style.artistShiftY.roundToPx())
         }
     }
 }
@@ -354,7 +357,9 @@ internal fun rememberSongsStyle(): SongsStyle? {
     val v = rememberSongsValues()
     val lineColor = MaterialTheme.colorScheme.onSurface
     val fontRoles = LocalFontRoles.current
-    return remember(active, v, lineColor, fontRoles) {
+    val titleShift = rememberSongsTitleShift()
+    val artistShift = rememberSongsArtistShift()
+    return remember(active, v, lineColor, fontRoles, titleShift, artistShift) {
         if (!active) {
             null
         } else {
@@ -390,6 +395,8 @@ internal fun rememberSongsStyle(): SongsStyle? {
                 titleFont = fontRoles?.get(FontRole.SongTitle),
                 artistFont = fontRoles?.get(FontRole.SongArtist),
                 durationFont = fontRoles?.get(FontRole.SongDuration),
+                titleShiftY = titleShift.dp,
+                artistShiftY = artistShift.dp,
             )
         }
     }

@@ -1,5 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="songs_listening_title">Listening time and quality tag</string>
+    <string name="songs_listening_title">Listening time, tag and positions</string>
     <string name="songs_listening_swap_fonts">Swap fonts</string>
+    <string name="songs_listening_atmos_weight">Atmos weight: %d</string>
+    <string name="songs_listening_atmos_weight_same">Atmos weight: same as text</string>
+    <string name="songs_listening_title_spaces">Title / artist spaces: %d</string>
+    <string name="songs_listening_tag_spaces">Time / tag spaces: %d</string>
+    <string name="songs_listening_title_offset">Title up / down: %.1f dp</string>
+    <string name="songs_listening_artist_offset">Artist up / down: %.1f dp</string>
+    <string name="songs_listening_time_offset">Listening time up / down: %.1f dp</string>
+    <string name="songs_listening_tag_offset">Audio tag up / down: %.1f dp</string>
 </resources>

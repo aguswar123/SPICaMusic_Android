@@ -41,6 +41,7 @@ import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.feature.library.domain.PlayHistoryUseCases
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import org.koin.compose.koinInject
+import androidx.compose.ui.graphics.graphicsLayer
 
 /* The second row of the Songs list: listening time and quality tag, saved apart from the artist and album pages. */
 
@@ -51,6 +52,13 @@ private val LogoOffsetKey = stringPreferencesKey("songs_list_logo_offset")
 private val LogoLeftKey = stringPreferencesKey("songs_list_logo_left")
 private val LogoOnlyKey = stringPreferencesKey("songs_list_logo_only")
 private val SwapFontsKey = stringPreferencesKey("songs_list_swap_fonts")
+private val AtmosWeightKey = stringPreferencesKey("songs_list_atmos_weight")
+private val TitleSpacesKey = stringPreferencesKey("songs_list_title_spaces")
+private val TagSpacesKey = stringPreferencesKey("songs_list_tag_spaces")
+private val TitleShiftKey = stringPreferencesKey("songs_list_title_offset")
+private val ArtistShiftKey = stringPreferencesKey("songs_list_artist_offset")
+private val TimeShiftKey = stringPreferencesKey("songs_list_time_offset")
+private val TagShiftKey = stringPreferencesKey("songs_list_tag_offset")
 
 @Composable
 private fun warm(
@@ -73,6 +81,7 @@ private fun rememberLook() =
         logoOffset = warm(LogoOffsetKey, 0f),
         logoLeft = warm(LogoLeftKey, 0f) >= 0.5f,
         logoOnly = warm(LogoOnlyKey, 0f) >= 0.5f,
+        atmosWeight = warm(AtmosWeightKey, 0f),
     )
 
 /** What the second row needs: time listened per song and how the tag looks. */
@@ -82,7 +91,21 @@ internal data class SongsListening(
     val look: AudioLineLook,
     /** Left takes the artist's text style and right the title's, instead of the other way round. */
     val swapFonts: Boolean,
+    /** Spaces between title and artist. */
+    val titleSpaces: Int,
+    /** Spaces between listening time and tag. */
+    val tagSpaces: Int,
+    /** Up (negative) or down (positive), in dp. */
+    val timeShift: Float,
+    val tagShift: Float,
 )
+
+/** Up/down of the title and the artist, used with and without the second row. */
+@Composable
+internal fun rememberSongsTitleShift(): Float = warm(TitleShiftKey, 0f)
+
+@Composable
+internal fun rememberSongsArtistShift(): Float = warm(ArtistShiftKey, 0f)
 
 /**
  * null while the switch is off, or until the times are loaded. The times are read again when
@@ -103,7 +126,11 @@ internal fun rememberSongsListening(playing: Any? = null): SongsListening? {
     }
     val look = rememberLook()
     val swapFonts = warm(SwapFontsKey, 0f) >= 0.5f
-    return times?.let { SongsListening(it, look, swapFonts) }
+    val titleSpaces = warm(TitleSpacesKey, 1f).roundToInt()
+    val tagSpaces = warm(TagSpacesKey, 1f).roundToInt()
+    val timeShift = warm(TimeShiftKey, 0f)
+    val tagShift = warm(TagShiftKey, 0f)
+    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, timeShift, tagShift) }
 }
 
 internal suspend fun resetSongsListening(prefs: PreferencesManager) {
@@ -114,6 +141,13 @@ internal suspend fun resetSongsListening(prefs: PreferencesManager) {
     prefs.setFloat(LogoLeftKey, 0f)
     prefs.setFloat(LogoOnlyKey, 0f)
     prefs.setFloat(SwapFontsKey, 0f)
+    prefs.setFloat(AtmosWeightKey, 0f)
+    prefs.setFloat(TitleSpacesKey, 1f)
+    prefs.setFloat(TagSpacesKey, 1f)
+    prefs.setFloat(TitleShiftKey, 0f)
+    prefs.setFloat(ArtistShiftKey, 0f)
+    prefs.setFloat(TimeShiftKey, 0f)
+    prefs.setFloat(TagShiftKey, 0f)
 }
 
 /** One side of the second row: a text style of the first row, with its font settings and color. */
@@ -174,17 +208,30 @@ internal fun SongsListeningLine(
             modifier = modifier,
         )
     }
+    val spaces = " ".repeat(row.tagSpaces)
+    // Moves only the drawing, so the row height stays the same.
+    val timeMove = Modifier.graphicsLayer { translationY = row.timeShift.dp.toPx() }
+
+    @Composable
+    fun logo(side: SideText) {
+        Row(
+            modifier = Modifier.graphicsLayer { translationY = row.tagShift.dp.toPx() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (tag != null) ArtistAudioTag(tag = tag, textStyle = side.style, font = side.font, color = side.color, look = look)
+        }
+    }
     Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
         when {
-            tag == null -> time(left, listening, Modifier.weight(1f, fill = false))
+            tag == null -> time(left, listening, Modifier.weight(1f, fill = false).then(timeMove))
             look.logoLeft -> {
-                ArtistAudioTag(tag = tag, textStyle = left.style, font = left.font, color = left.color, look = look)
-                time(right, " $listening", Modifier.weight(1f, fill = false))
+                logo(left)
+                time(right, spaces + listening, Modifier.weight(1f, fill = false).then(timeMove))
             }
             else -> {
-                time(left, listening, Modifier.weight(1f, fill = false))
-                Text(text = " ", style = right.style, maxLines = 1)
-                ArtistAudioTag(tag = tag, textStyle = right.style, font = right.font, color = right.color, look = look)
+                time(left, listening, Modifier.weight(1f, fill = false).then(timeMove))
+                Text(text = spaces, style = right.style, maxLines = 1)
+                logo(right)
             }
         }
     }
@@ -198,6 +245,16 @@ internal fun SongsListeningSettings() {
     val show = rememberShow()
     val look = rememberLook()
     val swapFonts = warm(SwapFontsKey, 0f) >= 0.5f
+    val titleSpaces = warm(TitleSpacesKey, 1f)
+    val tagSpaces = warm(TagSpacesKey, 1f)
+    val shifts =
+        listOf(
+            Triple(TitleShiftKey, R.string.songs_listening_title_offset, warm(TitleShiftKey, 0f)),
+            Triple(ArtistShiftKey, R.string.songs_listening_artist_offset, warm(ArtistShiftKey, 0f)),
+            Triple(TimeShiftKey, R.string.songs_listening_time_offset, warm(TimeShiftKey, 0f)),
+            Triple(TagShiftKey, R.string.songs_listening_tag_offset, warm(TagShiftKey, 0f)),
+        )
+    val atmosWeight = look.atmosWeight
 
     fun save(
         key: Preferences.Key<String>,
@@ -230,6 +287,42 @@ internal fun SongsListeningSettings() {
                 },
                 onSave = { save(DolbyWeightKey, it) },
             )
+            SteppedSlider(
+                saved = atmosWeight,
+                range = 0f..900f,
+                step = 100f,
+                label = {
+                    if (it <= 0f) {
+                        stringResource(R.string.songs_listening_atmos_weight_same)
+                    } else {
+                        stringResource(R.string.songs_listening_atmos_weight, it.roundToInt())
+                    }
+                },
+                onSave = { save(AtmosWeightKey, it) },
+            )
+            SteppedSlider(
+                saved = titleSpaces,
+                range = 1f..3f,
+                step = 1f,
+                label = { stringResource(R.string.songs_listening_title_spaces, it.roundToInt()) },
+                onSave = { save(TitleSpacesKey, it) },
+            )
+            SteppedSlider(
+                saved = tagSpaces,
+                range = 1f..3f,
+                step = 1f,
+                label = { stringResource(R.string.songs_listening_tag_spaces, it.roundToInt()) },
+                onSave = { save(TagSpacesKey, it) },
+            )
+            shifts.forEach { (key, name, value) ->
+                SteppedSlider(
+                    saved = value,
+                    range = -6f..6f,
+                    step = 0.1f,
+                    label = { stringResource(name, it) },
+                    onSave = { save(key, it) },
+                )
+            }
             SteppedSlider(
                 saved = look.logoOffset,
                 range = -6f..6f,

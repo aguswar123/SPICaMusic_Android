@@ -192,6 +192,7 @@ import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import me.spica27.spicamusic.ui.widget.displayName
 import me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect
 import org.koin.compose.viewmodel.koinActivityViewModel
+import androidx.compose.foundation.layout.offset
 
 /** 音乐页：歌曲 / 专辑 / 歌手浏览 */
 
@@ -1487,7 +1488,7 @@ internal fun MusicSongRow(
         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
             if (style != null && (style.oneRow || listening != null)) {
                 // Add-on style: title and artist on one line.
-                SongsOneLineText(style = style, song = song, titleColor = titleColor, oneSpace = listening != null)
+                SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = listening?.titleSpaces ?: 0)
                 if (listening != null) {
                     SongsListeningLine(
                         song = song,
@@ -1508,6 +1509,7 @@ internal fun MusicSongRow(
                 color = style?.titleFont.textColor(null, titleColor, titleColor, colors.primary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.offset(y = style?.titleShiftY ?: 0.dp),
             )
             Text(
                 text =
@@ -1523,7 +1525,7 @@ internal fun MusicSongRow(
                 color = style?.artistFont.textColor(style?.titleFont, colors.onSurfaceVariant, titleColor, colors.primary),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = style?.artistModifier() ?: Modifier,
+                modifier = (style?.artistModifier() ?: Modifier).offset(y = style?.artistShiftY ?: 0.dp),
             )
             }
         }
