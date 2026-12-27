@@ -26,6 +26,7 @@ import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+import androidx.compose.ui.graphics.graphicsLayer
 
 /* Settings shared by the artist and album song rows, saved apart for each page ([page] is the key prefix). */
 
@@ -41,11 +42,31 @@ private fun dotKey(page: String) = stringPreferencesKey("${page}_title_dot")
 
 private fun spacesKey(page: String) = stringPreferencesKey("${page}_title_spaces")
 
+// Up (negative) or down (positive) of one item: title, artist, time or tag.
+private fun offsetKey(
+    page: String,
+    item: String,
+) = stringPreferencesKey("${page}_${item}_offset")
+
+@Composable
+private fun rememberOffset(
+    page: String,
+    item: String,
+): Float {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember(page, item) { prefs.getFloat(offsetKey(page, item), 0f) }
+    return flow.collectWarm(offsetKey(page, item).name, 0f).value
+}
+
 /** What goes between the title and the featured artists. */
 @Immutable
 internal data class FeaturedLook(
     val dot: Boolean,
     val spaces: Int,
+    val titleShift: Float,
+    val featuredShift: Float,
+    val timeShift: Float,
+    val tagShift: Float,
 )
 
 @Composable
@@ -55,7 +76,14 @@ internal fun rememberFeaturedLook(page: String): FeaturedLook {
     val spacesFlow = remember(page) { prefs.getFloat(spacesKey(page), 1f) }
     val dot = dotFlow.collectWarm(dotKey(page).name, 1f).value >= 0.5f
     val spaces = spacesFlow.collectWarm(spacesKey(page).name, 1f).value.roundToInt()
-    return FeaturedLook(dot, spaces)
+    return FeaturedLook(
+        dot,
+        spaces,
+        rememberOffset(page, "title"),
+        rememberOffset(page, "artist"),
+        rememberOffset(page, "time"),
+        rememberOffset(page, "tag"),
+    )
 }
 
 internal suspend fun resetFeaturedLook(
@@ -64,6 +92,7 @@ internal suspend fun resetFeaturedLook(
 ) {
     prefs.setFloat(dotKey(page), 1f)
     prefs.setFloat(spacesKey(page), 1f)
+    listOf("title", "artist", "time", "tag").forEach { prefs.setFloat(offsetKey(page, it), 0f) }
 }
 
 /** The dot switch and the spaces slider. */
@@ -82,6 +111,20 @@ internal fun FeaturedSettings(page: String) {
         label = { stringResource(R.string.featured_spaces, it.roundToInt()) },
         onSave = { value -> scope.launch { prefs.setFloat(spacesKey(page), value) } },
     )
+    listOf(
+        Triple("title", R.string.songs_listening_title_offset, look.titleShift),
+        Triple("artist", R.string.songs_listening_artist_offset, look.featuredShift),
+        Triple("time", R.string.songs_listening_time_offset, look.timeShift),
+        Triple("tag", R.string.songs_listening_tag_offset, look.tagShift),
+    ).forEach { (item, name, value) ->
+        SteppedSlider(
+            saved = value,
+            range = -6f..6f,
+            step = 0.1f,
+            label = { stringResource(name, it) },
+            onSave = { saved -> scope.launch { prefs.setFloat(offsetKey(page, item), saved) } },
+        )
+    }
 }
 
 @Composable
@@ -121,13 +164,18 @@ internal fun TitleWithLogo(
     }
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge).copy(shadow = style.titleFont.textShadow())
     Row(verticalAlignment = Alignment.CenterVertically) {
-        ArtistAudioTag(
-            tag = tag,
-            textStyle = titleStyle,
-            font = style.titleFont,
-            color = style.titleFont.textColor(null, titleColor, titleColor, MaterialTheme.colorScheme.primary),
-            look = look.copy(logoOnly = true),
-        )
+        Row(
+            modifier = Modifier.graphicsLayer { translationY = look.tagShift.dp.toPx() },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ArtistAudioTag(
+                tag = tag,
+                textStyle = titleStyle,
+                font = style.titleFont,
+                color = style.titleFont.textColor(null, titleColor, titleColor, MaterialTheme.colorScheme.primary),
+                look = look.copy(logoOnly = true),
+            )
+        }
         Text(text = " ".repeat(spaces), style = titleStyle, maxLines = 1)
         Box(Modifier.weight(1f)) { title() }
     }

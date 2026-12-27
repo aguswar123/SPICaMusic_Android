@@ -88,6 +88,8 @@ internal fun ArtistPageSongRow(
                     logoLeft = rememberLogoLeft(),
                     logoOnly = rememberLogoOnly(),
                     logoBeforeTitle = rememberLogoPosition() == ROW_LOGO_BEFORE_TITLE,
+                    timeShift = extras.timeShift,
+                    tagShift = extras.tagShift,
                 )
             TitleWithLogo(
                 song = song,

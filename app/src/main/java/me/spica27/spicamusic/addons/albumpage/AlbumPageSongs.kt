@@ -113,7 +113,7 @@ internal fun AlbumPageSongRow(
                 titleColor = titleColor,
                 spaces = extras.spaces,
                 // Its own read: [listening] is null while the listening time is off.
-                look = rememberAlbumAudioLook().takeIf { it.logoBeforeTitle },
+                look = rememberAlbumAudioLook().copy(tagShift = extras.tagShift).takeIf { it.logoBeforeTitle },
             ) {
                 AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, extras = extras)
             }
@@ -123,7 +123,7 @@ internal fun AlbumPageSongRow(
                     listening = listeningText(listening.times[song.mediaStoreId]),
                     style = style,
                     titleColor = titleColor,
-                    look = listening.look,
+                    look = listening.look.copy(timeShift = extras.timeShift, tagShift = extras.tagShift),
                 )
             }
         }
@@ -247,8 +247,11 @@ internal fun AlbumPageOneLineText(
             ).coerceIn(c.minWidth, c.maxWidth)
         val height = max(titlePlaceable.height, artistPlaceable?.height ?: 0)
         layout(width, height) {
-            titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2)
-            artistPlaceable?.placeRelative(titlePlaceable.width + gapPx, (height - artistPlaceable.height) / 2)
+            titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2 + extras.titleShift.dp.roundToPx())
+            artistPlaceable?.placeRelative(
+                titlePlaceable.width + gapPx,
+                (height - artistPlaceable.height) / 2 + extras.featuredShift.dp.roundToPx(),
+            )
         }
     }
 }

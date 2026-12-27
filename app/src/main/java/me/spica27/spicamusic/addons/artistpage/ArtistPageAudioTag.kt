@@ -155,6 +155,9 @@ internal data class AudioLineLook(
     val atmosWeight: Float = 0f,
     /** The logo is drawn left of the title, so the second row has no tag. */
     val logoBeforeTitle: Boolean = false,
+    /** Up/down of the listening time and of the tag, in dp. */
+    val timeShift: Float = 0f,
+    val tagShift: Float = 0f,
 )
 
 /** The second row of a song: "15 min listened · [logo] Lossless", in the second text row's font. */
@@ -173,7 +176,12 @@ internal fun SongListeningLine(
     Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
         val logo: @Composable () -> Unit = {
             if (tag != null) {
-                ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor, look = look)
+                Row(
+                    modifier = Modifier.graphicsLayer { translationY = look.tagShift.dp.toPx() },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ArtistAudioTag(tag = tag, textStyle = lineStyle, font = style.artistFont, color = lineColor, look = look)
+                }
             }
         }
         val dot: @Composable () -> Unit = {
@@ -197,7 +205,7 @@ internal fun SongListeningLine(
             color = lineColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
+            modifier = Modifier.weight(1f, fill = false).graphicsLayer { translationY = look.timeShift.dp.toPx() },
         )
         if (!look.logoLeft) {
             dot()
