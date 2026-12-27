@@ -1,0 +1,868 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletOrigin.kt b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletOrigin.kt
+deleted file mode 100644
+index 9dce5d6..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletOrigin.kt
++++ /dev/null
+@@ -1,121 +0,0 @@
+-/*
+- * Kotlin / Compose port of Morphlet (https://github.com/rit3zh/morphlet).
+- * Copyright (c) 2026 rit3zh. MIT License, see NOTICE.md.
+- */
+-package me.spica27.spicamusic.addons.morphlet
+-
+-import androidx.compose.foundation.background
+-import androidx.compose.foundation.clickable
+-import androidx.compose.foundation.layout.Box
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.DisposableEffect
+-import androidx.compose.runtime.SideEffect
+-import androidx.compose.runtime.getValue
+-import androidx.compose.runtime.mutableFloatStateOf
+-import androidx.compose.runtime.mutableStateOf
+-import androidx.compose.runtime.remember
+-import androidx.compose.runtime.setValue
+-import androidx.compose.ui.Alignment
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.clip
+-import androidx.compose.ui.draw.drawWithContent
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.geometry.Rect
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.Paint
+-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+-import androidx.compose.ui.graphics.layer.GraphicsLayer
+-import androidx.compose.ui.graphics.layer.drawLayer
+-import androidx.compose.ui.graphics.rememberGraphicsLayer
+-import androidx.compose.ui.layout.LayoutCoordinates
+-import androidx.compose.ui.layout.onGloballyPositioned
+-import androidx.compose.ui.layout.positionInRoot
+-import androidx.compose.ui.unit.Dp
+-import androidx.compose.ui.unit.toSize
+-
+-/** The item a tray grows out of and folds back into. */
+-internal class MorphletOrigin(
+-    val layer: GraphicsLayer,
+-) {
+-    var coordinates: LayoutCoordinates? = null
+-    var color by mutableStateOf(Color.Transparent)
+-    var cornerRadius by mutableStateOf(Dp(0f))
+-    var released = false
+-    var hidden by mutableStateOf(false)
+-    var alpha by mutableFloatStateOf(1f)
+-
+-    /** Where the item is now, relative to [overlay], or null if it left the screen's content. */
+-    fun boundsIn(overlay: Offset): Rect? {
+-        val current = coordinates ?: return null
+-        if (released || !current.isAttached || current.size.width <= 0 || current.size.height <= 0) return null
+-        return Rect(current.positionInRoot() - overlay, current.size.toSize())
+-    }
+-
+-    fun show() {
+-        hidden = false
+-        alpha = 1f
+-    }
+-}
+-
+-@Composable
+-internal fun rememberMorphletOrigin(
+-    color: Color,
+-    cornerRadius: Dp,
+-): MorphletOrigin {
+-    val layer = rememberGraphicsLayer()
+-    val origin = remember(layer) { MorphletOrigin(layer) }
+-    SideEffect {
+-        origin.color = color
+-        origin.cornerRadius = cornerRadius
+-    }
+-    DisposableEffect(origin) {
+-        origin.released = false
+-        onDispose { origin.released = true }
+-    }
+-    return origin
+-}
+-
+-/**
+- * A tappable surface a tray can grow from. The box draws the background and [content] is copied
+- * into the morphing card, so keep padding inside [content].
+- */
+-@Composable
+-internal fun MorphletOriginBox(
+-    origin: MorphletOrigin,
+-    onClick: () -> Unit,
+-    modifier: Modifier = Modifier,
+-    content: @Composable () -> Unit,
+-) {
+-    // The same corner shape as the card, so the corners do not jump when they swap.
+-    val shape = MorphletSquircleShape(origin.cornerRadius, MorphletDefaults.CORNER_SMOOTHING)
+-    Box(
+-        modifier
+-            .onGloballyPositioned { origin.coordinates = it }
+-            .drawWithContent {
+-                if (origin.hidden) return@drawWithContent
+-                val alpha = origin.alpha.coerceIn(0f, 1f)
+-                if (alpha >= 1f) {
+-                    drawContent()
+-                } else {
+-                    drawIntoCanvas { canvas ->
+-                        canvas.saveLayer(Rect(Offset.Zero, size), Paint().apply { this.alpha = alpha })
+-                        drawContent()
+-                        canvas.restore()
+-                    }
+-                }
+-            }.background(origin.color, shape)
+-            .clip(shape)
+-            .clickable(onClick = onClick),
+-        propagateMinConstraints = true,
+-    ) {
+-        Box(
+-            Modifier.drawWithContent {
+-                origin.layer.record { this@drawWithContent.drawContent() }
+-                drawLayer(origin.layer)
+-            },
+-            contentAlignment = Alignment.Center,
+-        ) {
+-            content()
+-        }
+-    }
+-}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletScreen.kt
+index e35614b..759ed0d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletScreen.kt
+@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxWidth
+-import androidx.compose.foundation.layout.height
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.rememberScrollState
+ import androidx.compose.material.icons.Icons
+@@ -83,10 +82,6 @@ fun MorphletScreen() {
+     var longContent by remember { mutableStateOf(false) }
+     var dismissible by remember { mutableStateOf(true) }
+     var fadeOnDrag by remember { mutableStateOf(true) }
+-    var morph by remember { mutableStateOf(true) }
+-    val buttonColor = MaterialTheme.colorScheme.primary
+-    val buttonTextColor = MaterialTheme.colorScheme.onPrimary
+-    val origin = rememberMorphletOrigin(buttonColor, 20.dp)
+ 
+     AboutScaffold(title = stringResource(R.string.morphlet_title)) {
+         item(key = "switch") {
+@@ -130,20 +125,11 @@ fun MorphletScreen() {
+                             )
+                         }
+                     }
+-                    DemoSwitch(R.string.morphlet_demo_morph, morph) { morph = it }
+                     DemoSwitch(R.string.morphlet_demo_long, longContent) { longContent = it }
+                     DemoSwitch(R.string.morphlet_demo_dismissible, dismissible) { dismissible = it }
+                     DemoSwitch(R.string.morphlet_demo_fade, fadeOnDrag) { fadeOnDrag = it }
+-                    MorphletOriginBox(
+-                        origin = origin,
+-                        onClick = { demoOpen = true },
+-                        modifier = Modifier.fillMaxWidth().height(48.dp),
+-                    ) {
+-                        Text(
+-                            stringResource(R.string.morphlet_demo_button),
+-                            color = buttonTextColor,
+-                            style = MaterialTheme.typography.labelLarge,
+-                        )
++                    Button(onClick = { demoOpen = true }, modifier = Modifier.fillMaxWidth()) {
++                        Text(stringResource(R.string.morphlet_demo_button))
+                     }
+                 }
+             }
+@@ -158,7 +144,6 @@ fun MorphletScreen() {
+         title = stringResource(R.string.morphlet_tray_title),
+         dismissible = dismissible,
+         fadeOnDrag = fadeOnDrag,
+-        origin = origin.takeIf { morph },
+     ) {
+         Column(
+             modifier = Modifier.morphletScroll().padding(24.dp),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletSpring.kt b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletSpring.kt
+index 1201d7f..ee7fefc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletSpring.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletSpring.kt
+@@ -4,12 +4,11 @@
+  */
+ package me.spica27.spicamusic.addons.morphlet
+ 
+-import androidx.compose.animation.core.animate
+-import androidx.compose.animation.core.spring
+-import kotlinx.coroutines.CoroutineScope
+-import kotlinx.coroutines.Job
+-import kotlinx.coroutines.delay
+-import kotlinx.coroutines.launch
++import android.os.Handler
++import android.os.Looper
++import androidx.dynamicanimation.animation.FloatValueHolder
++import androidx.dynamicanimation.animation.SpringAnimation
++import androidx.dynamicanimation.animation.SpringForce
+ import kotlin.math.PI
+ import kotlin.math.max
+ import kotlin.math.pow
+@@ -25,11 +24,10 @@ internal data class MorphletSpringConfig(
+ 
+     fun withoutBounce(): MorphletSpringConfig = copy(damping = max(damping, criticalDamping))
+ 
+-    val springStiffness: Float
+-        get() = stiffness / mass
+-
+-    val dampingRatio: Float
+-        get() = max(damping / criticalDamping, MINIMUM_DAMPING_RATIO)
++    fun toSpringForce(): SpringForce =
++        SpringForce()
++            .setStiffness(stiffness / mass)
++            .setDampingRatio(max(damping / criticalDamping, MINIMUM_DAMPING_RATIO))
+ 
+     companion object {
+         private const val MINIMUM_DAMPING_RATIO = 0.01f
+@@ -48,46 +46,58 @@ internal data class MorphletSpringConfig(
+     }
+ }
+ 
+-/**
+- * A spring that reports progress from 0 to 1 (it may overshoot 1). It runs on Compose's frame
+- * clock, so every value is drawn in the frame it was made for. Main thread only.
+- */
++/** A spring that reports progress from 0 to 1 (it may overshoot 1). Main thread only. */
+ internal class MorphletSpring private constructor(
+-    private val job: Job,
++    private val animation: SpringAnimation,
+ ) {
++    private var pendingStart: Runnable? = null
++
++    val isRunning: Boolean
++        get() = animation.isRunning || pendingStart != null
++
+     fun cancel() {
+-        job.cancel()
++        pendingStart?.let { handler.removeCallbacks(it) }
++        pendingStart = null
++        if (animation.isRunning) {
++            animation.cancel()
++        }
++    }
++
++    private fun begin(delayMillis: Long) {
++        if (delayMillis <= 0) {
++            animation.start()
++            return
++        }
++        val start =
++            Runnable {
++                pendingStart = null
++                animation.start()
++            }
++        pendingStart = start
++        handler.postDelayed(start, delayMillis)
+     }
+ 
+     companion object {
+-        private const val VISIBILITY_THRESHOLD = 0.001f
++        private const val SCALE = 1000f
++        private val handler = Handler(Looper.getMainLooper())
+ 
+         fun start(
+-            scope: CoroutineScope,
+             config: MorphletSpringConfig,
+             velocity: Float = 0f,
+             delayMillis: Long = 0,
+             onUpdate: (Float) -> Unit,
+             onEnd: ((Boolean) -> Unit)? = null,
+-        ): MorphletSpring =
+-            MorphletSpring(
+-                scope.launch {
+-                    if (delayMillis > 0) delay(delayMillis)
+-                    animate(
+-                        initialValue = 0f,
+-                        targetValue = 1f,
+-                        initialVelocity = velocity,
+-                        animationSpec =
+-                            spring(
+-                                dampingRatio = config.dampingRatio,
+-                                stiffness = config.springStiffness,
+-                                visibilityThreshold = VISIBILITY_THRESHOLD,
+-                            ),
+-                    ) { value, _ -> onUpdate(value) }
+-                    onUpdate(1f)
+-                    onEnd?.invoke(true)
+-                },
+-            )
++        ): MorphletSpring {
++            val animation = SpringAnimation(FloatValueHolder(0f))
++            animation.setSpring(config.toSpringForce().setFinalPosition(SCALE))
++            animation.setStartVelocity(velocity * SCALE)
++            animation.addUpdateListener { _, value, _ -> onUpdate(value / SCALE) }
++            animation.addEndListener { _, canceled, _, _ ->
++                if (!canceled) onUpdate(1f)
++                onEnd?.invoke(!canceled)
++            }
++            return MorphletSpring(animation).also { it.begin(delayMillis) }
++        }
+ 
+         fun lerp(
+             from: Float,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletTray.kt b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletTray.kt
+index aa9488b..c057424 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletTray.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletTray.kt
+@@ -33,52 +33,34 @@ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.SideEffect
+ import androidx.compose.runtime.currentCompositionLocalContext
+-import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableFloatStateOf
+ import androidx.compose.runtime.mutableStateListOf
+ import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+-import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.drawBehind
+-import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.geometry.Rect
+-import androidx.compose.ui.geometry.lerp
+ import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.Outline
+-import androidx.compose.ui.graphics.Paint
+-import androidx.compose.ui.graphics.compositeOver
+-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+-import androidx.compose.ui.graphics.drawscope.clipPath
+-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+-import androidx.compose.ui.graphics.drawscope.translate
+ import androidx.compose.ui.graphics.graphicsLayer
+-import androidx.compose.ui.graphics.layer.drawLayer
+-import androidx.compose.ui.graphics.lerp
+ import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+ import androidx.compose.ui.input.nestedscroll.nestedScroll
+ import androidx.compose.ui.input.pointer.pointerInput
+-import androidx.compose.ui.layout.onGloballyPositioned
+-import androidx.compose.ui.layout.positionInRoot
++import androidx.compose.ui.layout.onSizeChanged
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.semantics.paneTitle
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.unit.Velocity
+ import androidx.compose.ui.unit.dp
+-import androidx.compose.ui.unit.toSize
+-import kotlinx.coroutines.CoroutineScope
+ import me.spica27.spicamusic.addons.morphlet.MorphletSpring.Companion.lerp
+ import kotlin.math.abs
+ import kotlin.math.max
+ import kotlin.math.min
+-import kotlin.math.roundToInt
+ 
+ private enum class MorphletPhase { Dismissed, Presenting, Presented, Dismissing }
+ 
+@@ -94,9 +76,7 @@ private const val UPWARD_RESISTANCE = 60f
+ private const val DOWNWARD_RESISTANCE = 180f
+ 
+ /** State and animations of one tray. */
+-private class MorphletController(
+-    private val scope: CoroutineScope,
+-) {
++private class MorphletController {
+     var phase by mutableStateOf(MorphletPhase.Dismissed)
+         private set
+     var translationY by mutableFloatStateOf(OFFSCREEN_SENTINEL)
+@@ -108,35 +88,6 @@ private class MorphletController(
+     var isDragging = false
+         private set
+ 
+-    // Morph state. A null frame means the card has its normal place and size.
+-    var frame by mutableStateOf<Rect?>(null)
+-        private set
+-    var frameRadius by mutableFloatStateOf(0f)
+-        private set
+-    var coverColor by mutableStateOf(Color.Transparent)
+-        private set
+-    var coverAlpha by mutableFloatStateOf(0f)
+-        private set
+-    var snapshot by mutableStateOf<MorphletOrigin?>(null)
+-        private set
+-    var snapshotAlpha by mutableFloatStateOf(0f)
+-        private set
+-    var handingOff by mutableStateOf(false)
+-        private set
+-    var handOffAlpha by mutableFloatStateOf(1f)
+-        private set
+-    private var isMorphing by mutableStateOf(false)
+-
+-    var origin: MorphletOrigin? = null
+-    var cardColor = Color.White
+-
+-    /** The card's normal place inside the overlay. */
+-    var cardRect = Rect.Zero
+-        private set
+-    private var overlayPosition = Offset.Zero
+-    private var morphedOrigin: MorphletOrigin? = null
+-    private val effectSprings = mutableListOf<MorphletSpring>()
+-
+     var content by mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(null)
+     var locals by mutableStateOf<CompositionLocalContext?>(null)
+     var title by mutableStateOf("")
+@@ -156,7 +107,7 @@ private class MorphletController(
+     private var dragOffset = 0f
+ 
+     fun canDrag(): Boolean =
+-        draggable && !isMorphing && offscreenOffset > 0f &&
++        draggable && offscreenOffset > 0f &&
+             (phase == MorphletPhase.Presenting || phase == MorphletPhase.Presented)
+ 
+     fun beginDrag() {
+@@ -225,7 +176,6 @@ private class MorphletController(
+         spring?.cancel()
+         spring =
+             MorphletSpring.start(
+-                scope,
+                 animation.drag,
+                 velocity = relativeVelocity,
+                 onUpdate = { progress ->
+@@ -254,27 +204,21 @@ private class MorphletController(
+         onDismissRequest()
+     }
+ 
+-    fun onCardPlaced(
+-        rect: Rect,
+-        overlay: Offset,
+-        offscreen: Float,
+-    ) {
++    fun onCardMeasured(offscreen: Float) {
+         val first = offscreenOffset == 0f
+-        cardRect = rect
+-        overlayPosition = overlay
+         offscreenOffset = offscreen
+-        if (first && phase == MorphletPhase.Presenting) enter()
++        if (first && phase == MorphletPhase.Presenting) slideIn()
+     }
+ 
+     /** The caller left the screen: stop at once. */
+     fun drop() {
+         wantsOpen = false
+-        cancelAnimations()
++        spring?.cancel()
++        spring = null
+         reset()
+     }
+ 
+     private fun reset() {
+-        clearMorph()
+         phase = MorphletPhase.Dismissed
+         translationY = OFFSCREEN_SENTINEL
+         backdropAlpha = 0f
+@@ -287,184 +231,16 @@ private class MorphletController(
+     private fun startPresenting() {
+         phase = MorphletPhase.Presenting
+         // Otherwise the card starts the slide once it has been measured.
+-        if (offscreenOffset > 0f) enter()
+-    }
+-
+-    private fun enter() {
+-        val from = origin
+-        val bounds = from?.boundsIn(overlayPosition)
+-        if (from != null && bounds != null) morphIn(from, bounds) else slideIn()
+-    }
+-
+-    private fun morphIn(
+-        from: MorphletOrigin,
+-        bounds: Rect,
+-    ) {
+-        cancelAnimations()
+-        val originRadius = radiusOf(from, bounds)
+-        val originColor = from.color.compositeOver(cardColor)
+-        isMorphing = true
+-        morphedOrigin = from
+-        from.alpha = 1f
+-        from.hidden = true
+-        snapshot = from
+-        snapshotAlpha = 1f
+-        coverColor = originColor
+-        coverAlpha = 1f
+-        frame = bounds
+-        frameRadius = originRadius
+-        translationY = 0f
+-        cardAlpha = 1f
+-        backdropAlpha = 0f
+-
+-        val targetRadius = MorphletDefaults.CORNER_RADIUS * density
+-        spring =
+-            MorphletSpring.start(
+-                scope,
+-                animation.morph,
+-                onUpdate = { progress ->
+-                    frame = lerp(bounds, cardRect, progress)
+-                    frameRadius = max(0f, lerp(originRadius, targetRadius, progress))
+-                },
+-                onEnd = { finished -> if (finished) endMorphIn() },
+-            )
+-        effectSprings +=
+-            MorphletSpring.start(
+-                scope,
+-                animation.morph,
+-                onUpdate = { progress ->
+-                    backdropAlpha = lerp(0f, MorphletDefaults.BACKDROP_OPACITY, progress).coerceIn(0f, 1f)
+-                },
+-            )
+-        effectSprings +=
+-            MorphletSpring.start(
+-                scope,
+-                response(0.18f),
+-                onUpdate = { progress -> snapshotAlpha = (1f - progress).coerceIn(0f, 1f) },
+-            )
+-        effectSprings +=
+-            MorphletSpring.start(
+-                scope,
+-                response(0.32f),
+-                delayMillis = 40,
+-                onUpdate = { progress ->
+-                    coverColor = lerp(originColor, cardColor, progress.coerceIn(0f, 1f))
+-                    coverAlpha = (1f - progress).coerceIn(0f, 1f)
+-                },
+-            )
+-    }
+-
+-    private fun endMorphIn() {
+-        if (!isMorphing || phase != MorphletPhase.Presenting) return
+-        isMorphing = false
+-        frame = null
+-        snapshot = null
+-        phase = MorphletPhase.Presented
+-    }
+-
+-    /** Folds the card back into the item it came from. */
+-    private fun morphOut(
+-        into: MorphletOrigin,
+-        bounds: Rect,
+-    ) {
+-        val from = frame ?: cardRect
+-        val fromRadius = if (frame != null) frameRadius else MorphletDefaults.CORNER_RADIUS * density
+-        val fromBackdrop = backdropAlpha
+-        val surface = cardColor
+-        val originColor = into.color.compositeOver(surface)
+-        val originRadius = radiusOf(into, bounds)
+-        val morph = animation.morph.withoutBounce()
+-        isMorphing = true
+-        translationY = 0f
+-        cardAlpha = 1f
+-        frame = from
+-        frameRadius = fromRadius
+-        snapshot = into
+-        snapshotAlpha = 0f
+-        coverColor = surface
+-        coverAlpha = 0f
+-
+-        spring =
+-            MorphletSpring.start(
+-                scope,
+-                morph,
+-                onUpdate = { progress ->
+-                    frame = lerp(from, bounds, progress)
+-                    frameRadius = max(0f, lerp(fromRadius, originRadius, progress))
+-                },
+-                onEnd = { finished -> if (finished) handOff() },
+-            )
+-        effectSprings +=
+-            MorphletSpring.start(
+-                scope,
+-                morph,
+-                onUpdate = { progress -> backdropAlpha = lerp(fromBackdrop, 0f, progress).coerceIn(0f, 1f) },
+-            )
+-        effectSprings +=
+-            MorphletSpring.start(
+-                scope,
+-                response(0.22f),
+-                onUpdate = { progress ->
+-                    coverColor = lerp(surface, originColor, progress.coerceIn(0f, 1f))
+-                    coverAlpha = progress.coerceIn(0f, 1f)
+-                },
+-            )
+-        effectSprings +=
+-            MorphletSpring.start(
+-                scope,
+-                response(0.25f),
+-                delayMillis = 100,
+-                onUpdate = { progress -> snapshotAlpha = progress.coerceIn(0f, 1f) },
+-            )
+-    }
+-
+-    /** The card sits exactly on the item: show the item and fade the card off it. */
+-    private fun handOff() {
+-        if (phase != MorphletPhase.Dismissing) return
+-        morphedOrigin?.show()
+-        handingOff = true
+-        spring =
+-            MorphletSpring.start(
+-                scope,
+-                response(0.2f),
+-                onUpdate = { progress -> handOffAlpha = (1f - progress).coerceIn(0f, 1f) },
+-                onEnd = { finished -> if (finished) finishDismissing() },
+-            )
+-    }
+-
+-    private fun response(seconds: Float) = MorphletSpringConfig.fromResponse(seconds, 1f)
+-
+-    private fun radiusOf(
+-        item: MorphletOrigin,
+-        bounds: Rect,
+-    ): Float = min(item.cornerRadius.value * density, min(bounds.width, bounds.height) / 2f)
+-
+-    private fun cancelAnimations() {
+-        spring?.cancel()
+-        spring = null
+-        effectSprings.forEach { it.cancel() }
+-        effectSprings.clear()
+-    }
+-
+-    private fun clearMorph() {
+-        morphedOrigin?.show()
+-        morphedOrigin = null
+-        isMorphing = false
+-        frame = null
+-        snapshot = null
+-        coverAlpha = 0f
+-        handingOff = false
+-        handOffAlpha = 1f
++        if (offscreenOffset > 0f) slideIn()
+     }
+ 
+     private fun slideIn() {
+-        cancelAnimations()
++        spring?.cancel()
+         val from = offscreenOffset
+         translationY = from
+         cardAlpha = 1f
+         spring =
+             MorphletSpring.start(
+-                scope,
+                 animation.present,
+                 onUpdate = { progress ->
+                     translationY = lerp(from, 0f, progress)
+@@ -477,39 +253,23 @@ private class MorphletController(
+     }
+ 
+     private fun startDismissing(velocity: Float = 0f) {
+-        cancelAnimations()
++        spring?.cancel()
+         isDragging = false
+-        isMorphing = false
+         phase = MorphletPhase.Dismissing
+         if (translationY >= OFFSCREEN_SENTINEL) {
+             finishDismissing()
+             return
+         }
+-        val into = morphedOrigin
+-        val bounds = into?.boundsIn(overlayPosition)
+-        // A card that was dragged away slides out; otherwise it folds back into its item.
+-        if (into != null && bounds != null && abs(translationY) < 1f) {
+-            morphOut(into, bounds)
+-            return
+-        }
+-        frame = null
+-        snapshot = null
+-        coverAlpha = 0f
+-        val hidden = into?.takeIf { it.hidden }
+-        hidden?.alpha = 0f
+-        hidden?.hidden = false
+         val from = translationY
+         val to = offscreenOffset
+         val fromBackdrop = backdropAlpha
+         spring =
+             MorphletSpring.start(
+-                scope,
+                 animation.dismiss,
+                 velocity = velocity / max(1f, to - from),
+                 onUpdate = { progress ->
+                     translationY = lerp(from, to, progress)
+                     backdropAlpha = lerp(fromBackdrop, 0f, progress).coerceIn(0f, 1f)
+-                    hidden?.alpha = progress.coerceIn(0f, 1f)
+                 },
+                 onEnd = { finished -> if (finished) finishDismissing() },
+             )
+@@ -517,8 +277,7 @@ private class MorphletController(
+ 
+     private fun finishDismissing() {
+         if (phase != MorphletPhase.Dismissing) return
+-        cancelAnimations()
+-        clearMorph()
++        spring = null
+         if (wantsOpen) {
+             startPresenting()
+         } else {
+@@ -546,11 +305,9 @@ internal fun MorphletTray(
+     dismissible: Boolean = true,
+     draggable: Boolean = true,
+     fadeOnDrag: Boolean = true,
+-    origin: MorphletOrigin? = null,
+     content: @Composable ColumnScope.() -> Unit,
+ ) {
+-    val scope = rememberCoroutineScope()
+-    val controller = remember { MorphletController(scope) }
++    val controller = remember { MorphletController() }
+     val locals = currentCompositionLocalContext
+     SideEffect {
+         controller.content = content
+@@ -560,7 +317,6 @@ internal fun MorphletTray(
+         controller.draggable = draggable
+         controller.fadesOnDrag = fadeOnDrag
+         controller.animation = animation
+-        controller.origin = origin
+         controller.onDismissRequest = onDismissRequest
+     }
+     LaunchedEffect(open) {
+@@ -622,67 +378,6 @@ private class MorphletScrollConnection(
+     }
+ }
+ 
+-private fun Rect.snapped() =
+-    Rect(
+-        left.roundToInt().toFloat(),
+-        top.roundToInt().toFloat(),
+-        right.roundToInt().toFloat(),
+-        bottom.roundToInt().toFloat(),
+-    )
+-
+-/**
+- * Draws the card, its content and, while morphing, the copy of the item it came from. While
+- * morphing, the card's frame moves and the content stays anchored to the frame's bottom centre.
+- */
+-private fun ContentDrawScope.drawCard(
+-    controller: MorphletController,
+-    cardColor: Color,
+-) {
+-    val morphFrame = controller.frame
+-    val cardRect = controller.cardRect
+-    // Whole pixels, so text does not shimmer while a spring settles.
+-    val frame = morphFrame?.translate(-cardRect.left, -cardRect.top)?.snapped() ?: Rect(Offset.Zero, size)
+-    val radius =
+-        if (morphFrame != null) controller.frameRadius.toDp() else MorphletDefaults.CORNER_RADIUS.dp
+-    val outline =
+-        MorphletSquircleShape(radius, MorphletDefaults.CORNER_SMOOTHING)
+-            .createOutline(frame.size, layoutDirection, this)
+-    val path = (outline as Outline.Generic).path
+-    if (morphFrame == null) {
+-        drawPath(path, cardColor)
+-        drawContent()
+-        return
+-    }
+-    val handingOff = controller.handingOff
+-    // Fading off the item: draw only what matches it, or the tray content would show through.
+-    val fade = if (handingOff) controller.handOffAlpha else 1f
+-    translate(frame.left, frame.top) {
+-        if (!handingOff) drawPath(path, cardColor)
+-        clipPath(path) {
+-            val contentX = ((frame.width - this@drawCard.size.width) / 2f).roundToInt().toFloat()
+-            translate(contentX, frame.height - this@drawCard.size.height) {
+-                if (!handingOff) this@drawCard.drawContent()
+-            }
+-            if (controller.coverAlpha > 0f) {
+-                drawPath(path, controller.coverColor, alpha = controller.coverAlpha * fade)
+-            }
+-            val item = controller.snapshot
+-            val alpha = controller.snapshotAlpha * fade
+-            if (item != null && alpha > 0f && !item.released && !item.layer.isReleased) {
+-                val width = item.layer.size.width.toFloat()
+-                val height = item.layer.size.height.toFloat()
+-                translate(((frame.width - width) / 2f).roundToInt().toFloat(), frame.height - height) {
+-                    drawIntoCanvas { canvas ->
+-                        canvas.saveLayer(Rect(0f, 0f, width, height), Paint().apply { this.alpha = alpha })
+-                        drawLayer(item.layer)
+-                        canvas.restore()
+-                    }
+-                }
+-            }
+-        }
+-    }
+-}
+-
+ /** Placed once at the root of the app, after everything it must cover. */
+ @Composable
+ internal fun MorphletHost() {
+@@ -695,12 +390,8 @@ internal fun MorphletHost() {
+ private fun MorphletWindow(controller: MorphletController) {
+     val locals = controller.locals ?: return
+     val content = controller.content ?: return
+-    // Derived, so the tray is not recomposed when the opening animation ends.
+-    val active by remember(controller) {
+-        derivedStateOf {
+-            controller.phase == MorphletPhase.Presenting || controller.phase == MorphletPhase.Presented
+-        }
+-    }
++    val active =
++        controller.phase == MorphletPhase.Presenting || controller.phase == MorphletPhase.Presented
+ 
+     BackHandler(enabled = active) { controller.requestDismiss() }
+ 
+@@ -727,7 +418,8 @@ private fun MorphletWindow(controller: MorphletController) {
+         Box(
+             Modifier
+                 .fillMaxSize()
+-                .drawBehind { drawRect(Color.Black, alpha = controller.backdropAlpha.coerceIn(0f, 1f)) }
++                .graphicsLayer { alpha = controller.backdropAlpha }
++                .background(Color.Black)
+                 // While it closes, touches go to the app again.
+                 .then(
+                     if (active) {
+@@ -741,9 +433,7 @@ private fun MorphletWindow(controller: MorphletController) {
+         val colors = MaterialTheme.colorScheme
+         val dark = colors.background.luminance() < 0.5f
+         val cardColor = if (dark) DarkCardColor else Color.White
+-        SideEffect { controller.cardColor = cardColor }
+-        val cardShape =
+-            remember { MorphletSquircleShape(MorphletDefaults.CORNER_RADIUS.dp, MorphletDefaults.CORNER_SMOOTHING) }
++        val shape = remember { MorphletSquircleShape(MorphletDefaults.CORNER_RADIUS.dp, MorphletDefaults.CORNER_SMOOTHING) }
+         // The gestures sit on a box that does not move, so finger positions stay steady.
+         Box(
+             Modifier
+@@ -751,12 +441,9 @@ private fun MorphletWindow(controller: MorphletController) {
+                 .padding(bottom = bottomGap)
+                 .width(width)
+                 .heightIn(max = maxCardHeight)
+-                .onGloballyPositioned { coordinates ->
+-                    val overlay = coordinates.parentLayoutCoordinates ?: return@onGloballyPositioned
+-                    val overlayPosition = overlay.positionInRoot()
+-                    val rect = Rect(coordinates.positionInRoot() - overlayPosition, coordinates.size.toSize())
+-                    val extra = with(density) { 8.dp.toPx() }
+-                    controller.onCardPlaced(rect, overlayPosition, max(1f, overlay.size.height - rect.top + extra))
++                .onSizeChanged { size ->
++                    val extra = with(density) { (bottomGap + 8.dp).toPx() }
++                    controller.onCardMeasured(max(1f, size.height + extra))
+                 }.nestedScroll(scrollConnection)
+                 .draggable(
+                     state = dragState,
+@@ -769,15 +456,10 @@ private fun MorphletWindow(controller: MorphletController) {
+             Box(
+                 Modifier
+                     .graphicsLayer {
+-                        translationY = controller.translationY.roundToInt().toFloat()
++                        translationY = controller.translationY
+                         alpha = controller.cardAlpha
+-                    }.drawWithContent { drawCard(controller, cardColor) }
+-                    // The content has its own layer, so moving the card does not redraw it.
+-                    .graphicsLayer {
+-                        // While morphing, drawCard clips to the moving frame instead.
+-                        clip = controller.frame == null
+-                        shape = cardShape
+-                    }
++                    }.background(cardColor, shape)
++                    .clip(shape)
+                     // Taps on the card must not reach the backdrop.
+                     .pointerInput(Unit) { detectTapGestures { } }
+                     .semantics { paneTitle = controller.title },
+diff --git a/app/src/main/res/values/strings_morphlet.xml b/app/src/main/res/values/strings_morphlet.xml
+index b356902..8f9cbf5 100644
+--- a/app/src/main/res/values/strings_morphlet.xml
++++ b/app/src/main/res/values/strings_morphlet.xml
+@@ -21,5 +21,4 @@
+     <string name="morphlet_demo_dismissible">Dismissible</string>
+     <string name="morphlet_demo_fade">Fade while dragging</string>
+     <string name="morphlet_demo_row">Item %1$d</string>
+-    <string name="morphlet_demo_morph">Grow from the button</string>
+ </resources>
