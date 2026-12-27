@@ -79,21 +79,34 @@ internal fun ArtistPageSongRow(
         SongsCover(style = style, song = song, isPlaying = isPlaying)
         SongsGap(style.albumGap)
         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
-            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, separator = true)
+            val extras = rememberFeaturedLook(ARTIST_ROWS)
+            val look =
+                AudioLineLook(
+                    iconSize = rememberAudioIconSize(),
+                    dolbyWeight = rememberDolbyWeight(),
+                    logoOffset = rememberLogoOffset(),
+                    logoLeft = rememberLogoLeft(),
+                    logoOnly = rememberLogoOnly(),
+                    logoBeforeTitle = rememberLogoPosition() == ROW_LOGO_BEFORE_TITLE,
+                )
+            // The switch, not [listening]: the last song before "Show all" has no second row.
+            val showTag = rememberShowListeningTime() && look.logoBeforeTitle
+            TitleWithLogo(
+                song = song,
+                style = style,
+                titleColor = titleColor,
+                spaces = extras.spaces,
+                look = look.takeIf { showTag },
+            ) {
+                AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, extras = extras)
+            }
             if (listening != null) {
                 SongListeningLine(
                     song = song,
                     listening = listening,
                     style = style,
                     titleColor = titleColor,
-                    look =
-                        AudioLineLook(
-                            iconSize = rememberAudioIconSize(),
-                            dolbyWeight = rememberDolbyWeight(),
-                            logoOffset = rememberLogoOffset(),
-                            logoLeft = rememberLogoLeft(),
-                            logoOnly = rememberLogoOnly(),
-                        ),
+                    look = look,
                 )
             }
         }

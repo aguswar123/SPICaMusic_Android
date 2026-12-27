@@ -147,7 +147,15 @@ internal fun rememberLogoOffset(): Float {
 internal fun rememberLogoLeft(): Boolean {
     val prefs = koinInject<PreferencesManager>()
     val flow = remember { prefs.getFloat(LogoLeftKey, 0f) }
-    return flow.collectWarm("artist_page_logo_left", 0f).value >= 0.5f
+    return flow.collectWarm("artist_page_logo_left", 0f).value.roundToInt() == ROW_LOGO_LEFT
+}
+
+/** Right, left or before the title. */
+@Composable
+internal fun rememberLogoPosition(): Int {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember { prefs.getFloat(LogoLeftKey, 0f) }
+    return flow.collectWarm("artist_page_logo_left", 0f).value.roundToInt()
 }
 
 private val LogoOnlyKey = stringPreferencesKey("artist_page_logo_only")
@@ -212,7 +220,7 @@ fun ArtistPageSettingsScreen() {
     val audioIconSize = rememberAudioIconSize()
     val dolbyWeight = rememberDolbyWeight()
     val logoOffset = rememberLogoOffset()
-    val logoLeft = rememberLogoLeft()
+    val logoPosition = rememberLogoPosition()
     val logoOnly = rememberLogoOnly()
     AboutScaffold(title = stringResource(R.string.artist_page_settings_title)) {
         item(key = "intro") {
@@ -234,6 +242,7 @@ fun ArtistPageSettingsScreen() {
                             prefs.setFloat(LogoOffsetKey, 0f)
                             prefs.setFloat(LogoLeftKey, 0f)
                             prefs.setFloat(LogoOnlyKey, 0f)
+                            resetFeaturedLook(prefs, ARTIST_ROWS)
                         }
                     },
                 ) {
@@ -301,15 +310,8 @@ fun ArtistPageSettingsScreen() {
                         onSave = { value -> scope.launch { prefs.setFloat(LogoOffsetKey, value) } },
                     )
                     Text(stringResource(R.string.artist_page_logo_position))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf(false to R.string.artist_page_logo_right, true to R.string.artist_page_logo_left).forEach { (left, name) ->
-                            FilterChip(
-                                selected = logoLeft == left,
-                                onClick = { scope.launch { prefs.setFloat(LogoLeftKey, if (left) 1f else 0f) } },
-                                label = { Text(stringResource(name)) },
-                            )
-                        }
-                    }
+                    LogoPositionChips(logoPosition) { position -> scope.launch { prefs.setFloat(LogoLeftKey, position.toFloat()) } }
+                    FeaturedSettings(ARTIST_ROWS)
                 }
             }
         }

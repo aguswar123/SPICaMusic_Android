@@ -39,6 +39,10 @@ import me.spica27.spicamusic.addons.library.rememberSongsStyle
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.ui.widget.combinedClickHighlight
 import kotlin.math.max
+import me.spica27.spicamusic.addons.artistpage.ALBUM_ROWS
+import me.spica27.spicamusic.addons.artistpage.FeaturedLook
+import me.spica27.spicamusic.addons.artistpage.TitleWithLogo
+import me.spica27.spicamusic.addons.artistpage.rememberFeaturedLook
 
 /**
  * The song rows of the new album page. The listening time can add a second row. They use your Songs view settings ([SongsStyle]) directly,
@@ -102,7 +106,16 @@ internal fun AlbumPageSongRow(
         val textModifier =
             if (showTrack) Modifier.padding(start = trackGap).offset(y = style.textShiftY) else style.columnModifier()
         Column(modifier = Modifier.weight(1f).then(textModifier)) {
-            AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, separator = true)
+            val extras = rememberFeaturedLook(ALBUM_ROWS)
+            TitleWithLogo(
+                song = song,
+                style = style,
+                titleColor = titleColor,
+                spaces = extras.spaces,
+                look = listening?.look?.takeIf { it.logoBeforeTitle },
+            ) {
+                AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, extras = extras)
+            }
             if (listening != null) {
                 SongListeningLine(
                     song = song,
@@ -175,17 +188,25 @@ internal fun AlbumPageOneLineText(
     title: String,
     featured: String,
     titleColor: Color,
-    // A "·" between the title and the featured artists (artist page).
-    separator: Boolean = false,
+    // The spaces and the optional "·" between the title and the featured artists.
+    extras: FeaturedLook,
 ) {
-    // The dot brings its own space on both sides.
-    val gap = if (separator) 0.dp else style.rowGap
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
-    // The whole first row, featured artists included, uses the first row's font settings.
+    // The featured artists use the second text's font settings.
     val colors = MaterialTheme.colorScheme
     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
     val titleShadow = style.titleFont.textShadow()
-    val featuredColor = LocalPageTextPalette.current?.featured ?: titleTextColor
+    val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
+    val featuredColor =
+        LocalPageTextPalette.current?.featured
+            ?: style.artistFont.textColor(
+                title = style.titleFont,
+                current = colors.onSurfaceVariant.copy(alpha = style.artistAlpha),
+                base = titleColor,
+                accent = colors.primary,
+            )
+    val space = " ".repeat(extras.spaces)
+    val featuredText = if (extras.dot) "$space·$space$featured" else space + featured
     Layout(
         content = {
             Text(
@@ -197,8 +218,8 @@ internal fun AlbumPageOneLineText(
             )
             if (featured.isNotEmpty()) {
                 Text(
-                    text = if (separator) " · $featured" else featured,
-                    style = titleStyle.copy(shadow = titleShadow),
+                    text = featuredText,
+                    style = artistStyle,
                     color = featuredColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -206,7 +227,8 @@ internal fun AlbumPageOneLineText(
             }
         },
     ) { measurables, c ->
-        val gapPx = gap.roundToPx()
+        // The spaces are part of the second text.
+        val gapPx = 0
         val loose = c.copy(minWidth = 0, minHeight = 0)
         val titlePlaceable = measurables[0].measure(loose)
         val artistPlaceable =

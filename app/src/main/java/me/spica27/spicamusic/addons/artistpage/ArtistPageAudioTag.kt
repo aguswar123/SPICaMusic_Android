@@ -153,6 +153,8 @@ internal data class AudioLineLook(
     val logoOnly: Boolean,
     /** Weight of the word "Atmos", 0 = the same as the text. */
     val atmosWeight: Float = 0f,
+    /** The logo is drawn left of the title, so the second row has no tag. */
+    val logoBeforeTitle: Boolean = false,
 )
 
 /** The second row of a song: "15 min listened · [logo] Lossless", in the second text row's font. */
@@ -167,7 +169,7 @@ internal fun SongListeningLine(
     val colors = MaterialTheme.colorScheme
     val lineStyle = style.artistStyle(MaterialTheme.typography.bodySmall).copy(shadow = style.artistFont.textShadow())
     val lineColor = style.artistFont.textColor(style.titleFont, colors.onSurfaceVariant, titleColor, colors.primary)
-    val tag = remember(song) { audioTagOf(song) }
+    val tag = remember(song, look.logoBeforeTitle) { if (look.logoBeforeTitle) null else audioTagOf(song) }
     Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
         val logo: @Composable () -> Unit = {
             if (tag != null) {

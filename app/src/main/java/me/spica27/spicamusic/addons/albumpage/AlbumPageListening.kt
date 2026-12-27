@@ -27,6 +27,12 @@ import me.spica27.spicamusic.feature.library.domain.PlayHistoryUseCases
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
+import me.spica27.spicamusic.addons.artistpage.ALBUM_ROWS
+import me.spica27.spicamusic.addons.artistpage.FeaturedSettings
+import me.spica27.spicamusic.addons.artistpage.LogoPositionChips
+import me.spica27.spicamusic.addons.artistpage.ROW_LOGO_BEFORE_TITLE
+import me.spica27.spicamusic.addons.artistpage.ROW_LOGO_LEFT
+import me.spica27.spicamusic.addons.artistpage.resetFeaturedLook
 
 /* The second row of the album page songs: listening time and quality tag, saved apart from the artist page. */
 
@@ -56,7 +62,8 @@ private fun rememberAlbumAudioLook() =
         iconSize = warm(IconSizeKey, 100f),
         dolbyWeight = warm(DolbyWeightKey, 0f),
         logoOffset = warm(LogoOffsetKey, 0f),
-        logoLeft = warm(LogoLeftKey, 0f) >= 0.5f,
+        logoLeft = warm(LogoLeftKey, 0f).roundToInt() == ROW_LOGO_LEFT,
+        logoBeforeTitle = warm(LogoLeftKey, 0f).roundToInt() == ROW_LOGO_BEFORE_TITLE,
         logoOnly = warm(LogoOnlyKey, 0f) >= 0.5f,
     )
 
@@ -87,6 +94,7 @@ internal suspend fun resetAlbumListening(prefs: PreferencesManager) {
     prefs.setFloat(LogoOffsetKey, 0f)
     prefs.setFloat(LogoLeftKey, 0f)
     prefs.setFloat(LogoOnlyKey, 0f)
+    resetFeaturedLook(prefs, ALBUM_ROWS)
 }
 
 /** The settings card on Album page settings. */
@@ -132,15 +140,9 @@ internal fun AlbumListeningSettings() {
                 onSave = { value -> scope.launch { prefs.setFloat(LogoOffsetKey, value) } },
             )
             Text(stringResource(R.string.artist_page_logo_position))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(false to R.string.artist_page_logo_right, true to R.string.artist_page_logo_left).forEach { (left, name) ->
-                    FilterChip(
-                        selected = look.logoLeft == left,
-                        onClick = { scope.launch { prefs.setFloat(LogoLeftKey, if (left) 1f else 0f) } },
-                        label = { Text(stringResource(name)) },
-                    )
-                }
-            }
+            val position = warm(LogoLeftKey, 0f).roundToInt()
+            LogoPositionChips(position) { value -> scope.launch { prefs.setFloat(LogoLeftKey, value.toFloat()) } }
+            FeaturedSettings(ALBUM_ROWS)
         }
     }
 }
