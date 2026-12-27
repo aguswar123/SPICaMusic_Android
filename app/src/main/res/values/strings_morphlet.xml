@@ -21,4 +21,21 @@
     <string name="morphlet_demo_dismissible">Dismissible</string>
     <string name="morphlet_demo_fade">Fade while dragging</string>
     <string name="morphlet_demo_row">Item %1$d</string>
+    <string name="morphlet_transition">Page transition</string>
+    <string name="morphlet_transition_morph">Morph</string>
+    <string name="morphlet_transition_slide">Slide</string>
+    <string name="morphlet_transition_fade">Fade</string>
+    <string name="morphlet_transition_scale">Scale</string>
+    <string name="morphlet_wallet_title">iCloud Backup</string>
+    <string name="morphlet_wallet_key">View Private Key</string>
+    <string name="morphlet_wallet_words">View Recovery Phrase</string>
+    <string name="morphlet_key_title">Private Key</string>
+    <string name="morphlet_key_text">Your private key is used to back up your wallet. Keep it secret and secure at all times.</string>
+    <string name="morphlet_key_tips">✓ Keep your private key safe\n✓ Do not share it with anyone\n⚠ If you lose it, we cannot recover it</string>
+    <string name="morphlet_cancel">Cancel</string>
+    <string name="morphlet_reveal">Reveal</string>
+    <string name="morphlet_words_title">Recovery Phrase</string>
+    <string name="morphlet_words_text">Write these 12 words down in order and store them somewhere safe.</string>
+    <string name="morphlet_saved">I have saved it</string>
+    <string name="morphlet_close">Close</string>
 </resources>

@@ -16,7 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -82,6 +80,8 @@ fun MorphletScreen() {
     var longContent by remember { mutableStateOf(false) }
     var dismissible by remember { mutableStateOf(true) }
     var fadeOnDrag by remember { mutableStateOf(true) }
+    var transition by remember { mutableStateOf(MorphletTransition.Morph) }
+    var page by remember { mutableStateOf(MorphletWalletPage.Menu) }
 
     AboutScaffold(title = stringResource(R.string.morphlet_title)) {
         item(key = "switch") {
@@ -125,10 +125,29 @@ fun MorphletScreen() {
                             )
                         }
                     }
+                    Text(stringResource(R.string.morphlet_transition))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MorphletTransition.entries.forEach { item ->
+                            FilterChip(
+                                selected = item == transition,
+                                onClick = { transition = item },
+                                label = { Text(stringResource(item.label())) },
+                            )
+                        }
+                    }
                     DemoSwitch(R.string.morphlet_demo_long, longContent) { longContent = it }
                     DemoSwitch(R.string.morphlet_demo_dismissible, dismissible) { dismissible = it }
                     DemoSwitch(R.string.morphlet_demo_fade, fadeOnDrag) { fadeOnDrag = it }
-                    Button(onClick = { demoOpen = true }, modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            page = MorphletWalletPage.Menu
+                            demoOpen = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Text(stringResource(R.string.morphlet_demo_button))
                     }
                 }
@@ -145,27 +164,30 @@ fun MorphletScreen() {
         dismissible = dismissible,
         fadeOnDrag = fadeOnDrag,
     ) {
-        Column(
-            modifier = Modifier.morphletScroll().padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                stringResource(R.string.morphlet_tray_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+        MorphletPages(
+            page = page,
+            transition = transition,
+            animation = animation,
+            isBack = { _, to -> to == MorphletWalletPage.Menu },
+        ) { item ->
+            MorphletWalletContent(
+                page = item,
+                longContent = longContent,
+                onPage = { page = it },
+                onClose = { demoOpen = false },
             )
-            Text(stringResource(R.string.morphlet_tray_text), style = MaterialTheme.typography.bodyMedium)
-            if (longContent) {
-                repeat(20) { index ->
-                    Text(stringResource(R.string.morphlet_demo_row, index + 1), Modifier.padding(vertical = 8.dp))
-                }
-            }
-            Button(onClick = { demoOpen = false }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.morphlet_tray_close))
-            }
         }
     }
 }
+
+@StringRes
+private fun MorphletTransition.label(): Int =
+    when (this) {
+        MorphletTransition.Morph -> R.string.morphlet_transition_morph
+        MorphletTransition.Slide -> R.string.morphlet_transition_slide
+        MorphletTransition.Fade -> R.string.morphlet_transition_fade
+        MorphletTransition.Scale -> R.string.morphlet_transition_scale
+    }
 
 @Composable
 private fun DemoSwitch(
