@@ -28,9 +28,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,10 +53,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kyant.backdrop.Backdrop
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.icons.painterResource
+import kotlin.math.roundToInt
 
 private const val MaxItems = 4
 private const val PressScale = 1.12f
@@ -87,8 +93,16 @@ internal fun GlassBarButtons(
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
 
+    var open by remember { mutableStateOf(false) }
+    val bubbles = remember { List(MaxItems) { Animatable(0f) } }
+    // The glass only grows to menu size while bubbles are out.
+    val menuShown by remember { derivedStateOf { bubbles.any { it.value > 0f } } }
+    val live = open || menuShown
+    // Taken when the menu opens: a page change while it closes must not move or swap it.
+    var openItems by remember { mutableStateOf(items) }
+    var openedWithBack by remember { mutableStateOf(showBack) }
     // Nearest to the button first.
-    val menu = items.takeLast(MaxItems).reversed()
+    val menu = (if (live) openItems else items).takeLast(MaxItems).reversed()
     val widths = menu.map { (_, title) ->
         val fixed = value(FabOpt.ItemWidth)
         if (fixed > FabOpt.ItemWidth.min) {
@@ -99,22 +113,42 @@ internal fun GlassBarButtons(
         }
     }
 
-    var open by remember { mutableStateOf(false) }
     // Another page means another set of items.
     LaunchedEffect(items, showBack) { open = false }
     BackHandler(enabled = open) { open = false }
+
+    // A bubble tapped on home turns into the back button.
+    var chosen by remember { mutableIntStateOf(-1) }
+    val morph = remember { Animatable(0f) }
+    val backShown by rememberUpdatedState(showBack)
+    LaunchedEffect(chosen) {
+        val picked = chosen
+        if (picked < 0) return@LaunchedEffect
+        val navigated = withTimeoutOrNull(300L) { snapshotFlow { backShown }.first { it } } != null
+        if (navigated) {
+            morph.animateTo(1f, spring(dampingRatio = 1f, stiffness = 180f, visibilityThreshold = 0.0005f))
+            bubbles[picked].snapTo(0f)
+            morph.snapTo(0f)
+        } else {
+            // It didn't open a page: close like the others.
+            bubbles[picked].animateTo(0f, spring(stiffness = 120f, visibilityThreshold = 0.0005f))
+        }
+        chosen = -1
+    }
 
     val split = remember { Animatable(if (showBack) 1f else 0f) }
     LaunchedEffect(showBack) {
         split.animateTo(
             if (showBack) 1f else 0f,
-            spring(dampingRatio = 0.75f, stiffness = 200f, visibilityThreshold = 0.0005f),
+            // Bounces out, but returns home without overshooting its spot.
+            spring(dampingRatio = if (showBack) 0.75f else 1f, stiffness = 200f, visibilityThreshold = 0.0005f),
         )
     }
-    val bubbles = remember { List(MaxItems) { Animatable(0f) } }
     LaunchedEffect(open) {
         val target = if (open) 1f else 0f
         bubbles.forEachIndexed { index, bubble ->
+            // The tapped bubble is moved by the morph instead.
+            if (!open && index == chosen) return@forEachIndexed
             launch {
                 delay(40L * if (open) index else MaxItems - 1 - index)
                 bubble.animateTo(
@@ -128,9 +162,6 @@ internal fun GlassBarButtons(
             }
         }
     }
-    // The glass only grows to menu size while bubbles are out.
-    val menuShown by remember { derivedStateOf { bubbles.any { it.value > 0f } } }
-
     val backSource = remember { MutableInteractionSource() }
     val menuSource = remember { MutableInteractionSource() }
     val backHeld by backSource.collectIsPressedAsState()
@@ -140,9 +171,9 @@ internal fun GlassBarButtons(
     val menuScale = animateFloatAsState(if (menuHeld) PressScale else 1f, bounce, label = "menu")
 
     val step = size + spacing
-    // Bubbles line up with wherever the menu button is: at the left edge on home.
-    val anchor = if (showBack) step else 0.dp
-    val expanded = open || menuShown
+    // Bubbles line up with where the menu button was when they opened.
+    val anchor = if (if (live) openedWithBack else showBack) step else 0.dp
+    val expanded = live
     val widest = widths.maxOfOrNull { it.value }?.dp ?: 0.dp
     val rowWidth = step + size
     val nodeWidth = (if (expanded) maxOf(rowWidth, anchor + widest) else rowWidth) + Room * 2
@@ -163,13 +194,30 @@ internal fun GlassBarButtons(
                 return GlassShape(Rect(x - half, y - half, x + half, y + half), radius.toPx() * scale, merge)
             }
             // Merges only while the two are moving.
-            val travel = size.toPx() * (4f * t * (1f - t))
+            val travel = size.toPx() * (4f * t * (1f - t)) * t
+            val morphing = chosen >= 0 && showBack
             buildList {
                 add(button(menuX, menuScale.value, travel))
-                if (t > 0f) add(button(backX, backScale.value, travel))
+                if (t > 0.02f && !morphing) add(button(backX, backScale.value, travel))
                 menu.indices.forEach { index ->
                     val e = bubbles[index].value.coerceAtLeast(0f)
                     if (e <= 0.02f) return@forEach
+                    val m = if (morphing && index == chosen) morph.value.coerceIn(0f, 1f) else 0f
+                    if (m > 0f) {
+                        // From the bubble's resting place down into the back button.
+                        fun mix(from: Float, to: Float) = from + (to - from) * m
+                        val top = bubbleTop(index).toPx()
+                        val half = size.toPx() / 2f
+                        val rect = Rect(
+                            mix((Room + anchor).toPx(), backX - half),
+                            mix(top, y - half),
+                            mix((Room + anchor + widths[index]).toPx(), backX + half),
+                            mix(top + bubbleHeight.toPx(), y + half),
+                        )
+                        val round = mix(bubbleHeight.toPx() / 2f, radius.toPx())
+                        add(GlassShape(rect, round, size.toPx() * 4f * m * (1f - m)))
+                        return@forEach
+                    }
                     val widen = ((e - 0.5f) / 0.5f).coerceIn(0f, 1f)
                     val h = bubbleHeight.toPx()
                     val grow = (e / 0.4f).coerceAtMost(1f)
@@ -192,7 +240,7 @@ internal fun GlassBarButtons(
         Modifier.layout { measurable, _ ->
             val placeable = measurable.measure(Constraints.fixed(nodeWidth.roundToPx(), nodeHeight.roundToPx()))
             val width = size.toPx() + step.toPx() * split.value.coerceIn(0f, 1f)
-            layout(width.toInt(), size.roundToPx()) {
+            layout(width.roundToInt(), size.roundToPx()) {
                 placeable.place(-Room.roundToPx(), -buttonTop.roundToPx())
             }
         },
@@ -224,11 +272,16 @@ internal fun GlassBarButtons(
                             .size(widths[index], bubbleHeight)
                             .graphicsLayer {
                                 val e = bubbles[index].value.coerceAtLeast(0f)
-                                translationY = (buttonTop + size / 2 - bubbleTop(index) - bubbleHeight / 2).toPx() * (1f - e)
-                                alpha = ((e - 0.8f) / 0.2f).coerceIn(0f, 1f)
+                                val m = if (index == chosen) morph.value.coerceIn(0f, 1f) else 0f
+                                val drop = (buttonTop + size / 2 - bubbleTop(index) - bubbleHeight / 2).toPx()
+                                translationY = drop * (1f - e) + drop * m
+                                translationX = (size / 2 - widths[index] / 2).toPx() * m
+                                alpha = ((e - 0.8f) / 0.2f).coerceIn(0f, 1f) * (1f - m * 3f).coerceIn(0f, 1f)
                             }
                             .clip(CircleShape)
                             .clickable(enabled = open) {
+                                // Settings opens a page, so on home its bubble can become "back".
+                                if (!showBack && id == "settings") chosen = index
                                 open = false
                                 onSelect(id)
                             }
@@ -268,7 +321,15 @@ internal fun GlassBarButtons(
                     .offset(Room + anchor, buttonTop)
                     .size(size)
                     .clip(RoundedCornerShape(radius))
-                    .clickable(interactionSource = menuSource, indication = null) { open = !open },
+                    .clickable(interactionSource = menuSource, indication = null) {
+                        if (chosen < 0) {
+                            if (!open) {
+                                openItems = items
+                                openedWithBack = showBack
+                            }
+                            open = !open
+                        }
+                    },
             )
             // The icons ride with their glass.
             Icon(
@@ -280,7 +341,12 @@ internal fun GlassBarButtons(
                     .size(iconSize)
                     .graphicsLayer {
                         val t = split.value.coerceIn(0f, 1f)
-                        alpha = t * t
+                        // While a bubble is turning into back, the arrow arrives with it.
+                        alpha = if (chosen >= 0 && showBack) {
+                            ((morph.value - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                        } else {
+                            t * t
+                        }
                         scaleX = backScale.value
                         scaleY = backScale.value
                     },
