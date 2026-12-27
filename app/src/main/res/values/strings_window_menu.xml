@@ -20,4 +20,8 @@
         <item>2 per row</item>
         <item>3 per row</item>
     </string-array>
+    <string name="window_menu_type_button">Button</string>
+    <string name="window_menu_type_icon">Icon only</string>
+    <string name="window_menu_type_touch">Touch</string>
+    <string name="window_menu_touch_hint">Touch anywhere here</string>
 </resources>
