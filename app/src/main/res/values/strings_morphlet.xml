@@ -15,6 +15,10 @@
     <string name="morphlet_preset_bouncy">Bouncy</string>
     <string name="morphlet_demo_button">Open demo tray</string>
     <string name="morphlet_tray_title">Hello</string>
-    <string name="morphlet_tray_text">A tray that springs into place. Tap outside, press Back or use the button to close it.</string>
+    <string name="morphlet_tray_text">A tray that springs into place. Swipe down, tap outside, press Back or use the button to close it.</string>
     <string name="morphlet_tray_close">Done</string>
+    <string name="morphlet_demo_long">Long content (scrolling)</string>
+    <string name="morphlet_demo_dismissible">Dismissible</string>
+    <string name="morphlet_demo_fade">Fade while dragging</string>
+    <string name="morphlet_demo_row">Item %1$d</string>
 </resources>

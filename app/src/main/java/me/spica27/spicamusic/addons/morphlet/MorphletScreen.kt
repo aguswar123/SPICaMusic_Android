@@ -4,6 +4,7 @@
  */
 package me.spica27.spicamusic.addons.morphlet
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material3.Button
@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +78,10 @@ fun MorphletScreen() {
     val presetId by presetFlow.collectAsStateWithLifecycle(initialValue = MorphletPreset.Default.id)
     val preset = MorphletPreset.of(presetId)
     var demoOpen by remember { mutableStateOf(false) }
+    // Test switches for the demo only; they are not saved.
+    var longContent by remember { mutableStateOf(false) }
+    var dismissible by remember { mutableStateOf(true) }
+    var fadeOnDrag by remember { mutableStateOf(true) }
 
     AboutScaffold(title = stringResource(R.string.morphlet_title)) {
         item(key = "switch") {
@@ -120,6 +125,9 @@ fun MorphletScreen() {
                             )
                         }
                     }
+                    DemoSwitch(R.string.morphlet_demo_long, longContent) { longContent = it }
+                    DemoSwitch(R.string.morphlet_demo_dismissible, dismissible) { dismissible = it }
+                    DemoSwitch(R.string.morphlet_demo_fade, fadeOnDrag) { fadeOnDrag = it }
                     Button(onClick = { demoOpen = true }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.morphlet_demo_button))
                     }
@@ -134,9 +142,11 @@ fun MorphletScreen() {
         onDismissRequest = { demoOpen = false },
         animation = animation,
         title = stringResource(R.string.morphlet_tray_title),
+        dismissible = dismissible,
+        fadeOnDrag = fadeOnDrag,
     ) {
         Column(
-            modifier = Modifier.verticalScroll(rememberScrollState()).padding(24.dp),
+            modifier = Modifier.morphletScroll().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -145,9 +155,30 @@ fun MorphletScreen() {
                 fontWeight = FontWeight.SemiBold,
             )
             Text(stringResource(R.string.morphlet_tray_text), style = MaterialTheme.typography.bodyMedium)
+            if (longContent) {
+                repeat(20) { index ->
+                    Text(stringResource(R.string.morphlet_demo_row, index + 1), Modifier.padding(vertical = 8.dp))
+                }
+            }
             Button(onClick = { demoOpen = false }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.morphlet_tray_close))
             }
         }
+    }
+}
+
+@Composable
+private fun DemoSwitch(
+    @StringRes label: Int,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(stringResource(label))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }
