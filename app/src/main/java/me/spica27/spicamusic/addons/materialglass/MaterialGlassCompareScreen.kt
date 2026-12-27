@@ -56,7 +56,7 @@ fun MaterialGlassCompareScreen() {
                 Box(
                     Modifier
                         .size(PillWidth + Margin * 2, PillHeight + Margin * 2)
-                        .mergedGlass(backdrop) { shapes },
+                        .mergedGlass(backdrop, { shapes }),
                 )
                 Label(R.string.material_glass_demo)
                 MergeDemo(backdrop)
