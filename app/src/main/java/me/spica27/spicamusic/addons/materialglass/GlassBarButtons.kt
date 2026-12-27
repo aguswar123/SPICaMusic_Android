@@ -140,10 +140,12 @@ internal fun GlassBarButtons(
     val menuScale = animateFloatAsState(if (menuHeld) PressScale else 1f, bounce, label = "menu")
 
     val step = size + spacing
+    // Bubbles line up with wherever the menu button is: at the left edge on home.
+    val anchor = if (showBack) step else 0.dp
     val expanded = open || menuShown
     val widest = widths.maxOfOrNull { it.value }?.dp ?: 0.dp
     val rowWidth = step + size
-    val nodeWidth = (if (expanded) maxOf(rowWidth, step + widest) else rowWidth) + Room * 2
+    val nodeWidth = (if (expanded) maxOf(rowWidth, anchor + widest) else rowWidth) + Room * 2
     val menuHeight = if (expanded) MenuGap + (bubbleHeight + bubbleGap) * menu.size else 0.dp
     val nodeHeight = size + menuHeight + Room * 2
     val buttonTop = nodeHeight - Room - size
@@ -173,7 +175,7 @@ internal fun GlassBarButtons(
                     val grow = (e / 0.4f).coerceAtMost(1f)
                     val w = h + (widths[index].toPx() - h) * widen
                     // From the menu button's center up to the left edge above it.
-                    val left = menuX - h / 2f + ((Room + step).toPx() - (menuX - h / 2f)) * widen
+                    val left = menuX - h / 2f + ((Room + anchor).toPx() - (menuX - h / 2f)) * widen
                     val centerY = y + ((bubbleTop(index) + bubbleHeight / 2).toPx() - y) * e
                     val rect = Rect(Offset(left, centerY - h * grow / 2f), Size(w * grow, h * grow))
                     val merge = size.toPx() * (4f * e * (1f - e)).coerceIn(0f, 1f)
@@ -213,7 +215,7 @@ internal fun GlassBarButtons(
                 menu.forEachIndexed { index, (id, title) ->
                     Row(
                         modifier = Modifier
-                            .offset(Room + step, bubbleTop(index))
+                            .offset(Room + anchor, bubbleTop(index))
                             .size(widths[index], bubbleHeight)
                             .graphicsLayer {
                                 val e = bubbles[index].value.coerceAtLeast(0f)
@@ -258,7 +260,7 @@ internal fun GlassBarButtons(
             }
             Box(
                 Modifier
-                    .offset(Room + if (showBack) step else 0.dp, buttonTop)
+                    .offset(Room + anchor, buttonTop)
                     .size(size)
                     .clip(RoundedCornerShape(radius))
                     .clickable(interactionSource = menuSource, indication = null) { open = !open },
