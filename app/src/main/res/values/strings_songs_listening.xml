@@ -10,4 +10,5 @@
     <string name="songs_listening_artist_offset">Artist up / down: %.1f dp</string>
     <string name="songs_listening_time_offset">Listening time up / down: %.1f dp</string>
     <string name="songs_listening_tag_offset">Audio tag up / down: %.1f dp</string>
+    <string name="songs_listening_title_dot">Dot between title and artist</string>
 </resources>

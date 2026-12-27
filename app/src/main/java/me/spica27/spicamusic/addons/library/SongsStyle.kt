@@ -270,10 +270,13 @@ internal fun SongsOneLineText(
     titleColor: Color,
     // This many spaces (of the artist's font) instead of the row gap; 0 keeps the row gap.
     spaces: Int = 0,
+    // A "·" with that many spaces on each side.
+    dot: Boolean = false,
 ) {
     val gap = if (spaces > 0) 0.dp else style.rowGap
     val name = song.artist.ifBlank { stringResource(R.string.unknown_artist) }
-    val artistName = " ".repeat(spaces) + name
+    val space = " ".repeat(spaces)
+    val artistName = if (dot && spaces > 0) "$space·$space$name" else space + name
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
     val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
     val colors = MaterialTheme.colorScheme

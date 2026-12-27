@@ -1488,7 +1488,7 @@ internal fun MusicSongRow(
         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
             if (style != null && (style.oneRow || listening != null)) {
                 // Add-on style: title and artist on one line.
-                SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = listening?.titleSpaces ?: 0)
+                SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = listening?.titleSpaces ?: 0, dot = listening?.titleDot == true)
                 if (listening != null) {
                     SongsListeningLine(
                         song = song,
