@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.mainscreen
 
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXBarTheme
 import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
+import me.spica27.spicamusic.addons.colorfulx.fadeColor
 import me.spica27.spicamusic.addons.artwork.ArtistArtworkStore
 import me.spica27.spicamusic.addons.artwork.ArtworkUi
 import me.spica27.spicamusic.addons.colorfulx.ArtistViewUi
@@ -129,8 +130,8 @@ private fun barValues(): Map<BarOpt, Float> {
 /** Bottom bar on top, mini player below it. */
 @Composable
 internal fun AddonBottomStack(modifier: Modifier = Modifier) {
-    ColorfulXBarTheme { reveal -> // add-on hook
-        Column(modifier.then(reveal), horizontalAlignment = Alignment.CenterHorizontally) {
+    ColorfulXBarTheme { // add-on hook
+        Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
             AddonBottomBar()
             AddonMiniPlayer()
         }
@@ -170,7 +171,7 @@ private fun AddonBottomBar() {
     val cellShape = continuousShape(minOf(radius, v.getValue(BarOpt.Height) / 2f - 4f).dp)
     val selectedBg = if (dark) Color(0xD9141418) else Color(0xC7000000)
     val palette = LocalPageTextPalette.current // ColorfulX add-on
-    val dim = palette?.first?.copy(alpha = 0.6f) ?: colors.onSurfaceVariant
+    val dim = fadeColor(palette?.first?.copy(alpha = 0.6f) ?: colors.onSurfaceVariant)
 
     // Back only goes back inside the app. It never closes the app.
     val safeBack = rememberSafeBack()
@@ -390,7 +391,7 @@ private fun TabCell(
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = if (selected) LocalPageTextPalette.current?.first ?: Color.White else dim, modifier = Modifier.size(iconSize))
+        Icon(icon, contentDescription = null, tint = if (selected) fadeColor(LocalPageTextPalette.current?.first ?: Color.White) else dim, modifier = Modifier.size(iconSize))
     }
 }
 

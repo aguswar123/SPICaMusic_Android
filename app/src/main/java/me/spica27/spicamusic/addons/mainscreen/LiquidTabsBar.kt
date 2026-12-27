@@ -53,6 +53,9 @@ import me.spica27.spicamusic.addons.liquidglass.components.LiquidBottomTabs
 import me.spica27.spicamusic.addons.liquidglass.components.LiquidTabsLook
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.compose.koinInject
+import me.spica27.spicamusic.addons.colorfulx.fadeColor
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.Color
 
 /** The picture behind the bar (set by the Main screen canvas). Null = no glass possible. */
 internal val LocalGlassBackdrop = staticCompositionLocalOf<Backdrop?> { null }
@@ -116,9 +119,13 @@ internal fun LiquidTabsBar(
             val flow = remember(accentKey) { prefs.getString(accentKey, GlassAccentIos) }
             flow.collectWarm(accentKey.name, GlassAccentIos).value
         }
+    // The blue is the tabs' own default accent, written out so a change to or from it can fade.
+    val defaultAccent = if (isSystemInDarkTheme()) Color(0xFF0091FF) else Color(0xFF0088FF)
     val accent =
-        LocalPageTextPalette.current?.first // ColorfulX add-on
-            ?: if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else null
+        fadeColor(
+            LocalPageTextPalette.current?.first // ColorfulX add-on
+                ?: if (accentId == GlassAccentApp) MaterialTheme.colorScheme.primary else defaultAccent,
+        )
     // The tabs are the original Discover / Music / Library pages. The page lives in HomeViewModel.
     val homeVm: HomeViewModel = koinActivityViewModel()
     val page by homeVm.currentPage.collectAsStateWithLifecycle()

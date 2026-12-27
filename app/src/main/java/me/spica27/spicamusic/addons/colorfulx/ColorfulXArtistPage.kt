@@ -33,7 +33,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import me.spica27.spicamusic.addons.animation.rememberBarReveal
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.fonts.LocalFontRoles
@@ -279,7 +278,7 @@ internal class BarColors(
 
 /** Gives the bottom bar and mini player the artist or album page's colors while that page is on top. */
 @Composable
-internal fun ColorfulXBarTheme(content: @Composable (Modifier) -> Unit) {
+internal fun ColorfulXBarTheme(content: @Composable () -> Unit) {
     val page =
         when (val route = LocalBackStack.current.lastScreenOrNull()) {
             is ArtistDetailRoute -> ArtistViewUi.artistPage(route.artist.artistId)
@@ -307,17 +306,15 @@ internal fun ColorfulXBarTheme(content: @Composable (Modifier) -> Unit) {
     }
     val bar = page?.let { ArtistViewUi.bars[it] } ?: shown[0].takeIf { themed && !waitedEnough }
     SideEffect { shown[0] = bar }
-    // With circle open, new colors arrive through the page's circle.
-    val reveal = rememberBarReveal(bar)
-    val colors = reveal.shown
-    val contentColor = colors?.palette?.first ?: LocalContentColor.current
-    MaterialTheme(colorScheme = colors?.scheme ?: MaterialTheme.colorScheme) {
+    // New colors fade in.
+    val contentColor = fadeColor(bar?.palette?.first ?: LocalContentColor.current)
+    val scheme = (bar?.scheme ?: MaterialTheme.colorScheme).faded()
+    MaterialTheme(colorScheme = scheme) {
         CompositionLocalProvider(
             LocalContentColor provides contentColor,
-            LocalPageTextPalette provides colors?.palette,
-        ) {
-            content(reveal.modifier)
-        }
+            LocalPageTextPalette provides bar?.palette,
+            content = content,
+        )
     }
 }
 
