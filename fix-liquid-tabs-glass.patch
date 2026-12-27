@@ -1,0 +1,177 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+index f2447c7..3cc5eac 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/components/LiquidBottomTabs.kt
+@@ -41,6 +41,7 @@ import androidx.compose.ui.util.fastCoerceIn
+ import androidx.compose.ui.util.fastRoundToInt
+ import androidx.compose.ui.util.lerp
+ import com.kyant.backdrop.Backdrop
++import com.kyant.backdrop.BackdropEffectScope
+ import com.kyant.backdrop.backdrops.layerBackdrop
+ import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
+ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+@@ -89,6 +90,11 @@ class LiquidTabsLook(
+     // Render quality of the bar glass (1 = full size) and the two-step smooth shrink below 0.5.
+     val renderScale: Float = 1f,
+     val smoothDownscale: Boolean = false,
++    // Shared V2 Glass look for the bar. When set, these replace the bar values above.
++    // The Float scales the lens (the hidden layer under the bubble grows it while pressed).
++    val barEffects: (BackdropEffectScope.(Float) -> Unit)? = null,
++    val barShadow: (() -> Shadow?)? = null,
++    val barInnerShadow: (() -> InnerShadow?)? = null,
+ )
+ 
+ @Composable
+@@ -223,26 +229,39 @@ fun LiquidBottomTabs(
+                     backdrop = backdrop,
+                     shape = { barShape ?: Capsule() },
+                     effects = {
+-                        // First: it scales the blur and lens sizes below.
+-                        renderScale = look.renderScale
+-                        smoothDownscale = look.smoothDownscale
+-                        if (look.vibrancy) vibrancy()
+-                        blur(look.blur.toPx())
+-                        lens(
+-                            look.lensHeight.toPx(),
+-                            look.lensAmount.toPx(),
+-                            chromaticAberration = look.chromatic
+-                        )
++                        val shared = look.barEffects
++                        if (shared != null) {
++                            shared(1f)
++                        } else {
++                            // First: it scales the blur and lens sizes below.
++                            renderScale = look.renderScale
++                            smoothDownscale = look.smoothDownscale
++                            if (look.vibrancy) vibrancy()
++                            blur(look.blur.toPx())
++                            lens(
++                                look.lensHeight.toPx(),
++                                look.lensAmount.toPx(),
++                                chromaticAberration = look.chromatic
++                            )
++                        }
+                     },
+                     highlight = {
+                         if (look.useBarHighlight) look.barHighlight else Highlight.Default.copy(alpha = look.highlightAlpha)
+                     },
+-                    shadow = { Shadow(alpha = look.shadowAlpha) },
++                    shadow = {
++                        val shared = look.barShadow
++                        if (shared != null) shared() else Shadow(alpha = look.shadowAlpha)
++                    },
+                     innerShadow = {
+-                        InnerShadow(
+-                            radius = look.innerShadowRadius,
+-                            alpha = look.innerShadowAlpha
+-                        )
++                        val shared = look.barInnerShadow
++                        if (shared != null) {
++                            shared()
++                        } else {
++                            InnerShadow(
++                                radius = look.innerShadowRadius,
++                                alpha = look.innerShadowAlpha
++                            )
++                        }
+                     },
+                     layerBlock = {
+                         val progress = dampedDragAnimation.pressProgress
+@@ -277,15 +296,20 @@ fun LiquidBottomTabs(
+                         backdrop = backdrop,
+                         shape = { indicatorShape ?: barShape ?: Capsule() },
+                         effects = {
+-                            renderScale = look.renderScale
+-                            smoothDownscale = look.smoothDownscale
+                             val progress = dampedDragAnimation.pressProgress
+-                            if (look.vibrancy) vibrancy()
+-                            blur(look.blur.toPx())
+-                            lens(
+-                                look.lensHeight.toPx() * progress,
+-                                look.lensAmount.toPx() * progress
+-                            )
++                            val shared = look.barEffects
++                            if (shared != null) {
++                                shared(progress)
++                            } else {
++                                renderScale = look.renderScale
++                                smoothDownscale = look.smoothDownscale
++                                if (look.vibrancy) vibrancy()
++                                blur(look.blur.toPx())
++                                lens(
++                                    look.lensHeight.toPx() * progress,
++                                    look.lensAmount.toPx() * progress
++                                )
++                            }
+                         },
+                         highlight = {
+                             val progress = dampedDragAnimation.pressProgress
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
+index f78c098..bd532b8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
+@@ -41,7 +41,7 @@ internal class GlassLook(
+     val surfaceAlpha: Float get() = pct(GlassOpt.SurfaceAlpha)
+ 
+     /** Vibrancy, color controls, opacity, blur and lens, in the order of the library. */
+-    fun applyEffects(scope: BackdropEffectScope) {
++    fun applyEffects(scope: BackdropEffectScope, lensScale: Float = 1f) {
+         with(scope) {
+             // Must come first: it scales the blur, lens and corner sizes that follow.
+             renderScale = pct(GlassOpt.RenderQuality)
+@@ -52,8 +52,8 @@ internal class GlassLook(
+             if (backdropAlpha < 1f) opacity(backdropAlpha)
+             blur(f(GlassOpt.BlurRadius).dp.toPx())
+             lens(
+-                f(GlassOpt.RefractionHeight).dp.toPx(),
+-                f(GlassOpt.RefractionAmount).dp.toPx(),
++                f(GlassOpt.RefractionHeight).dp.toPx() * lensScale,
++                f(GlassOpt.RefractionAmount).dp.toPx() * lensScale,
+                 on(GlassOpt.DepthEffect),
+                 on(GlassOpt.Chromatic),
+             )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index 7cc52df..bc02d65 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -81,25 +81,17 @@ internal fun LiquidTabsBar(
+     val scope = rememberCoroutineScope()
+     // Own settings of the tabs (accent, bubble, glow) and the shared Glass look (the bar).
+     val v = rememberGlassValues(GlassOpt.entries.filter { it.group == GlassGroup.TabsGroup })
+-    val g = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
+-    fun gv(o: GlassOpt) = g.getValue(o)
+     val glowOn = v.getValue(GlassOpt.TabsGlowOn) >= 0.5f
+     val glassLook = rememberGlassLook()
+     val look =
+         LiquidTabsLook(
+-            blur = gv(GlassOpt.BlurRadius).dp,
+-            vibrancy = gv(GlassOpt.Vibrancy) >= 0.5f,
+-            lensHeight = gv(GlassOpt.RefractionHeight).dp,
+-            lensAmount = gv(GlassOpt.RefractionAmount).dp,
+-            chromatic = gv(GlassOpt.Chromatic) >= 0.5f,
+-            highlightAlpha = if (gv(GlassOpt.HighlightOn) >= 0.5f) gv(GlassOpt.HighlightAlpha) / 100f else 0f,
+-            // Width, blur, angle, falloff and style come from the same Glass look as the mini player.
++            // The bar uses the whole shared V2 Glass look, the same as the mini player.
++            barEffects = { lensScale -> glassLook.applyEffects(this, lensScale) },
++            barShadow = { glassLook.shadow() },
++            barInnerShadow = { glassLook.innerShadow() },
+             barHighlight = glassLook.highlight(),
+             useBarHighlight = true,
+-            shadowAlpha = if (gv(GlassOpt.ShadowOn) >= 0.5f) gv(GlassOpt.ShadowAlpha) / 10f else 0f,
+-            innerShadowRadius = gv(GlassOpt.InnerShadowRadius).dp,
+-            innerShadowAlpha = if (gv(GlassOpt.InnerShadowOn) >= 0.5f) gv(GlassOpt.InnerShadowAlpha) / 15f else 0f,
+-            surfaceAlpha = gv(GlassOpt.SurfaceAlpha) / 100f,
++            surfaceAlpha = glassLook.surfaceAlpha,
+             surfaceColor = MaterialTheme.colorScheme.surface,
+             bubbleLensHeight = v.getValue(GlassOpt.TabsBubbleLensHeight).dp,
+             bubbleLensAmount = v.getValue(GlassOpt.TabsBubbleLensAmount).dp,
+@@ -107,9 +99,6 @@ internal fun LiquidTabsBar(
+             shine = v.getValue(GlassOpt.TabsShine) / 100f,
+             glowStrength = if (glowOn) v.getValue(GlassOpt.TabsGlowStrength) / 100f else 0f,
+             glowSize = v.getValue(GlassOpt.TabsGlowSize) / 100f,
+-            // Same Render quality and Smooth downscale as the other glass pieces.
+-            renderScale = gv(GlassOpt.RenderQuality) / 100f,
+-            smoothDownscale = gv(GlassOpt.SmoothDownscale) >= 0.5f,
+         )
+     val accentKey = GlassCard.Tabs.accentKey
+     val accentId =
