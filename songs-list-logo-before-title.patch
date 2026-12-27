@@ -1,0 +1,168 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
+index 35ba7f4..7ed8323 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
+@@ -1,6 +1,7 @@
+ package me.spica27.spicamusic.addons.library
+ 
+ import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.padding
+@@ -45,6 +46,11 @@ import androidx.compose.ui.graphics.graphicsLayer
+ 
+ /* The second row of the Songs list: listening time and quality tag, saved apart from the artist and album pages. */
+ 
++// Values of the logo position setting.
++private const val LOGO_RIGHT = 0
++private const val LOGO_LEFT = 1
++private const val LOGO_BEFORE_TITLE = 2
++
+ private val ShowKey = stringPreferencesKey("songs_list_listening_time")
+ private val IconSizeKey = stringPreferencesKey("songs_list_audio_icon_size")
+ private val DolbyWeightKey = stringPreferencesKey("songs_list_dolby_weight")
+@@ -80,7 +86,7 @@ private fun rememberLook() =
+         iconSize = warm(IconSizeKey, 100f),
+         dolbyWeight = warm(DolbyWeightKey, 0f),
+         logoOffset = warm(LogoOffsetKey, 0f),
+-        logoLeft = warm(LogoLeftKey, 0f) >= 0.5f,
++        logoLeft = warm(LogoLeftKey, 0f).roundToInt() == LOGO_LEFT,
+         logoOnly = warm(LogoOnlyKey, 0f) >= 0.5f,
+         atmosWeight = warm(AtmosWeightKey, 0f),
+     )
+@@ -98,6 +104,8 @@ internal data class SongsListening(
+     val tagSpaces: Int,
+     /** A dot in the middle of the spaces between title and artist. */
+     val titleDot: Boolean,
++    /** The logo alone goes left of the title instead of on the second row. */
++    val logoAtTitle: Boolean,
+     /** Up (negative) or down (positive), in dp. */
+     val timeShift: Float,
+     val tagShift: Float,
+@@ -132,9 +140,10 @@ internal fun rememberSongsListening(playing: Any? = null): SongsListening? {
+     val titleSpaces = warm(TitleSpacesKey, 1f).roundToInt()
+     val tagSpaces = warm(TagSpacesKey, 1f).roundToInt()
+     val titleDot = warm(TitleDotKey, 0f) >= 0.5f
++    val logoAtTitle = warm(LogoLeftKey, 0f).roundToInt() == LOGO_BEFORE_TITLE
+     val timeShift = warm(TimeShiftKey, 0f)
+     val tagShift = warm(TagShiftKey, 0f)
+-    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, titleDot, timeShift, tagShift) }
++    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, titleDot, logoAtTitle, timeShift, tagShift) }
+ }
+ 
+ internal suspend fun resetSongsListening(prefs: PreferencesManager) {
+@@ -155,6 +164,43 @@ internal suspend fun resetSongsListening(prefs: PreferencesManager) {
+     prefs.setFloat(TitleDotKey, 0f)
+ }
+ 
++/** The first row, with the logo left of the title when that position is chosen. */
++@Composable
++internal fun SongsTitleRow(
++    style: SongsStyle,
++    song: Song,
++    titleColor: Color,
++    row: SongsListening,
++) {
++    val tag = remember(song) { audioTagOf(song) }
++
++    @Composable
++    fun text() {
++        SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = row.titleSpaces, dot = row.titleDot)
++    }
++    if (!row.logoAtTitle || tag == null) {
++        text()
++        return
++    }
++    val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
++    Row(verticalAlignment = Alignment.CenterVertically) {
++        Row(
++            modifier = Modifier.graphicsLayer { translationY = row.tagShift.dp.toPx() },
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            ArtistAudioTag(
++                tag = tag,
++                textStyle = titleStyle,
++                font = style.titleFont,
++                color = style.titleFont.textColor(null, titleColor, titleColor, MaterialTheme.colorScheme.primary),
++                look = row.look.copy(logoOnly = true),
++            )
++        }
++        Text(text = " ".repeat(row.titleSpaces), style = titleStyle, maxLines = 1)
++        Box(Modifier.weight(1f)) { text() }
++    }
++}
++
+ /** One side of the second row: a text style of the first row, with its font settings and color. */
+ private class SideText(
+     val style: TextStyle,
+@@ -228,7 +274,7 @@ internal fun SongsListeningLine(
+     }
+     Row(modifier = style.artistModifier(), verticalAlignment = Alignment.CenterVertically) {
+         when {
+-            tag == null -> time(left, listening, Modifier.weight(1f, fill = false).then(timeMove))
++            tag == null || row.logoAtTitle -> time(left, listening, Modifier.weight(1f, fill = false).then(timeMove))
+             look.logoLeft -> {
+                 logo(left)
+                 // A logo alone is not text: the time keeps the style it has on songs without a tag.
+@@ -262,6 +308,7 @@ internal fun SongsListeningSettings() {
+             Triple(TagShiftKey, R.string.songs_listening_tag_offset, warm(TagShiftKey, 0f)),
+         )
+     val atmosWeight = look.atmosWeight
++    val logoPosition = warm(LogoLeftKey, 0f).roundToInt()
+ 
+     fun save(
+         key: Preferences.Key<String>,
+@@ -340,10 +387,14 @@ internal fun SongsListeningSettings() {
+             )
+             Text(stringResource(R.string.artist_page_logo_position))
+             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+-                listOf(false to R.string.artist_page_logo_right, true to R.string.artist_page_logo_left).forEach { (left, name) ->
++                listOf(
++                    LOGO_RIGHT to R.string.artist_page_logo_right,
++                    LOGO_LEFT to R.string.artist_page_logo_left,
++                    LOGO_BEFORE_TITLE to R.string.songs_listening_logo_before_title,
++                ).forEach { (position, name) ->
+                     FilterChip(
+-                        selected = look.logoLeft == left,
+-                        onClick = { save(LogoLeftKey, if (left) 1f else 0f) },
++                        selected = logoPosition == position,
++                        onClick = { save(LogoLeftKey, position.toFloat()) },
+                         label = { Text(stringResource(name)) },
+                     )
+                 }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 7be4f72..6a2eb26 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -151,6 +151,7 @@ import me.spica27.spicamusic.addons.artistpage.listeningText
+ import me.spica27.spicamusic.addons.library.SongsCover
+ import me.spica27.spicamusic.addons.library.SongsListening
+ import me.spica27.spicamusic.addons.library.SongsListeningLine
++import me.spica27.spicamusic.addons.library.SongsTitleRow
+ import me.spica27.spicamusic.addons.library.rememberSongsListening
+ import me.spica27.spicamusic.addons.library.SongsDuration
+ import me.spica27.spicamusic.addons.library.SongsOneLineText
+@@ -1488,7 +1489,11 @@ internal fun MusicSongRow(
+         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
+             if (style != null && (style.oneRow || listening != null)) {
+                 // Add-on style: title and artist on one line.
+-                SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = listening?.titleSpaces ?: 0, dot = listening?.titleDot == true)
++                if (listening != null) {
++                    SongsTitleRow(style = style, song = song, titleColor = titleColor, row = listening)
++                } else {
++                    SongsOneLineText(style = style, song = song, titleColor = titleColor)
++                }
+                 if (listening != null) {
+                     SongsListeningLine(
+                         song = song,
+diff --git a/app/src/main/res/values/strings_songs_listening.xml b/app/src/main/res/values/strings_songs_listening.xml
+index eb9f117..56dcece 100644
+--- a/app/src/main/res/values/strings_songs_listening.xml
++++ b/app/src/main/res/values/strings_songs_listening.xml
+@@ -11,4 +11,5 @@
+     <string name="songs_listening_time_offset">Listening time up / down: %.1f dp</string>
+     <string name="songs_listening_tag_offset">Audio tag up / down: %.1f dp</string>
+     <string name="songs_listening_title_dot">Dot between title and artist</string>
++    <string name="songs_listening_logo_before_title">Before title</string>
+ </resources>
