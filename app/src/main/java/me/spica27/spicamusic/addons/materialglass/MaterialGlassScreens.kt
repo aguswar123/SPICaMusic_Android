@@ -19,7 +19,6 @@ import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.MaterialGlassFabRoute
 import me.spica27.spicamusic.ui.navigation.MaterialGlassMergeRoute
 import me.spica27.spicamusic.ui.navigation.MaterialGlassRoute
-import me.spica27.spicamusic.ui.navigation.MaterialGlassWindowRoute
 
 /** Row in the add-on list. Off: a tap turns it on. On: a tap opens it. */
 @Composable
@@ -67,13 +66,6 @@ fun MaterialGlassScreen() {
                     subtitle = stringResource(R.string.material_glass_fab_desc),
                     icon = Icons.Default.Extension,
                     onClick = { backStack.add(MaterialGlassFabRoute) },
-                )
-                AboutItemDivider()
-                AboutRow(
-                    title = stringResource(R.string.window_menu_title),
-                    subtitle = stringResource(R.string.window_menu_desc),
-                    icon = Icons.Default.Extension,
-                    onClick = { backStack.add(MaterialGlassWindowRoute) },
                 )
                 AboutItemDivider()
                 GlassBarRow()
