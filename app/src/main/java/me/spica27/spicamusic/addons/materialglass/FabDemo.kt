@@ -77,9 +77,9 @@ private const val StaggerMillis = 40L
 // MaterialGlass's press growth and expansion springs.
 private const val PressScale = 1.12f
 
-private fun expansionSpec(opening: Boolean) = spring(
+private fun expansionSpec(opening: Boolean, speed: Float) = spring(
     dampingRatio = if (opening) Spring.DampingRatioLowBouncy else Spring.DampingRatioNoBouncy,
-    stiffness = Spring.StiffnessVeryLow,
+    stiffness = Spring.StiffnessVeryLow * speed * speed,
     visibilityThreshold = 0.0001f,
 )
 
@@ -115,16 +115,17 @@ fun MaterialGlassFabScreen() {
             // Eased, so tapping again mid-flight doesn't pop the shapes.
             val mergeScale = remember { Animatable(if (open) 1f else CloseMergeScale) }
             val turn = remember { Animatable(if (open) 1f else 0f) }
+            val speed = rememberFabValues().getValue(FabOpt.AnimSpeed) / 100f
             LaunchedEffect(open) {
                 val target = if (open) 1f else 0f
                 launch { mergeScale.animateTo(if (open) 1f else CloseMergeScale) }
-                launch { turn.animateTo(target, expansionSpec(open)) }
+                launch { turn.animateTo(target, expansionSpec(open, speed)) }
                 items.forEachIndexed { index, item ->
                     // Only items still at their start wait their turn; a re-tap turns the rest at once.
                     val waiting = abs(item.value - (1f - target)) < 0.05f
                     launch {
-                        if (waiting) delay(StaggerMillis * if (open) index else items.lastIndex - index)
-                        item.animateTo(target, expansionSpec(open))
+                        if (waiting) delay((StaggerMillis * (if (open) index else items.lastIndex - index) / speed).toLong())
+                        item.animateTo(target, expansionSpec(open, speed))
                     }
                 }
             }

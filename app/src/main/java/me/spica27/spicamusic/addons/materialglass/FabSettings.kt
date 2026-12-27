@@ -49,6 +49,7 @@ internal enum class FabOpt(
     ItemHeight("item_height", R.string.material_glass_set_item_height, 28f, 64f, 56f, "dp"),
     ItemGap("item_gap", R.string.material_glass_set_item_gap, 2f, 16f, 4f, "dp"),
     MenuOpacity("menu_opacity", R.string.material_glass_set_menu_opacity, 0f, 100f, 100f, "%"),
+    AnimSpeed("anim_speed", R.string.material_glass_set_anim_speed, 50f, 200f, 100f, "%"),
     ;
 
     val key = stringPreferencesKey("material_glass_fab_$id")

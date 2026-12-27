@@ -30,4 +30,5 @@
     <string name="material_glass_bar_title">Glass back and menu buttons</string>
     <string name="material_glass_bar_desc">For the bottom bar. Needs Liquid Glass V2 and Android 13</string>
     <string name="material_glass_set_menu_opacity">Menu opacity</string>
+    <string name="material_glass_set_anim_speed">Animation speed</string>
 </resources>

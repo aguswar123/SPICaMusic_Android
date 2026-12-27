@@ -3,9 +3,11 @@ package me.spica27.spicamusic.addons.materialglass
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -62,6 +64,13 @@ import me.spica27.spicamusic.addons.icons.painterResource
 
 private const val MaxItems = 4
 private const val PressScale = 1.12f
+
+// Back budding out and merging home take the same time at 100% animation speed.
+private const val BackMillis = 500
+private val BackEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
+
+// The same ease with a very small bounce at the end, for the way out only.
+private val BackOutEasing = CubicBezierEasing(0.4f, 0f, 0.2f, 1.2f)
 private val Room = 24.dp
 private val MenuGap = 8.dp
 
@@ -90,6 +99,8 @@ internal fun GlassBarButtons(
     val bubbleIcon = value(FabOpt.IconSize).dp
     val labelStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = value(FabOpt.TextSize).sp)
     val measurer = rememberTextMeasurer()
+    val speed = value(FabOpt.AnimSpeed) / 100f
+    val backMillis = (BackMillis / speed).toInt()
     val density = LocalDensity.current
 
     var open by remember { mutableStateOf(false) }
@@ -125,12 +136,12 @@ internal fun GlassBarButtons(
         if (picked < 0) return@LaunchedEffect
         val navigated = withTimeoutOrNull(300L) { snapshotFlow { backShown }.first { it } } != null
         if (navigated) {
-            morph.animateTo(1f, spring(dampingRatio = 1f, stiffness = 180f, visibilityThreshold = 0.0005f))
+            morph.animateTo(1f, tween(backMillis, easing = BackEasing))
             bubbles[picked].snapTo(0f)
             morph.snapTo(0f)
         } else {
             // It didn't open a page: close like the others.
-            bubbles[picked].animateTo(0f, spring(stiffness = 120f, visibilityThreshold = 0.0005f))
+            bubbles[picked].animateTo(0f, spring(stiffness = 70f * speed * speed, visibilityThreshold = 0.0005f))
         }
         chosen = -1
     }
@@ -139,8 +150,7 @@ internal fun GlassBarButtons(
     LaunchedEffect(showBack) {
         split.animateTo(
             if (showBack) 1f else 0f,
-            // A weaker bounce on the way home: at 0.75 the button passed its spot and hopped back.
-            spring(dampingRatio = if (showBack) 0.75f else 0.9f, stiffness = 200f, visibilityThreshold = 0.0005f),
+            tween(backMillis, easing = if (showBack) BackOutEasing else BackEasing),
         )
     }
     LaunchedEffect(open) {
@@ -149,12 +159,12 @@ internal fun GlassBarButtons(
             // The tapped bubble is moved by the morph instead.
             if (!open && index == chosen) return@forEachIndexed
             launch {
-                delay(40L * if (open) index else MaxItems - 1 - index)
+                delay((40L * (if (open) index else MaxItems - 1 - index) / speed).toLong())
                 bubble.animateTo(
                     target,
                     spring(
                         dampingRatio = if (open) Spring.DampingRatioLowBouncy else Spring.DampingRatioNoBouncy,
-                        stiffness = 120f,
+                        stiffness = 70f * speed * speed,
                         visibilityThreshold = 0.0005f,
                     ),
                 )
@@ -193,7 +203,8 @@ internal fun GlassBarButtons(
                 return GlassShape(Rect(x - half, y - half, x + half, y + half), radius.toPx() * scale, merge)
             }
             // Merges only while the two are moving.
-            val travel = size.toPx() * (4f * t * (1f - t))
+            // Stronger late in the move, so the neck stretches longer before it lets go.
+            val travel = size.toPx() * (4f * t * (1f - t)) * (0.7f + 0.8f * t)
             val morphing = chosen >= 0 && showBack
             buildList {
                 add(button(menuX, menuScale.value, travel))
@@ -342,7 +353,7 @@ internal fun GlassBarButtons(
                         val t = split.value.coerceIn(0f, 1f)
                         // While a bubble is turning into back, the arrow arrives with it.
                         alpha = if (chosen >= 0 && showBack) {
-                            ((morph.value - 0.6f) / 0.4f).coerceIn(0f, 1f)
+                            ((morph.value - 0.4f) / 0.6f).coerceIn(0f, 1f)
                         } else {
                             t * t
                         }
