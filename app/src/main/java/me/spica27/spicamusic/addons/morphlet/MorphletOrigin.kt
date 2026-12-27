@@ -7,7 +7,6 @@ package me.spica27.spicamusic.addons.morphlet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
@@ -39,8 +38,8 @@ internal class MorphletOrigin(
     val layer: GraphicsLayer,
 ) {
     var coordinates: LayoutCoordinates? = null
-    var color = Color.Transparent
-    var cornerRadius = Dp(0f)
+    var color by mutableStateOf(Color.Transparent)
+    var cornerRadius by mutableStateOf(Dp(0f))
     var released = false
     var hidden by mutableStateOf(false)
     var alpha by mutableFloatStateOf(1f)
@@ -87,6 +86,8 @@ internal fun MorphletOriginBox(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    // The same corner shape as the card, so the corners do not jump when they swap.
+    val shape = MorphletSquircleShape(origin.cornerRadius, MorphletDefaults.CORNER_SMOOTHING)
     Box(
         modifier
             .onGloballyPositioned { origin.coordinates = it }
@@ -102,8 +103,8 @@ internal fun MorphletOriginBox(
                         canvas.restore()
                     }
                 }
-            }.clip(RoundedCornerShape(origin.cornerRadius))
-            .background(origin.color)
+            }.background(origin.color, shape)
+            .clip(shape)
             .clickable(onClick = onClick),
         propagateMinConstraints = true,
     ) {
