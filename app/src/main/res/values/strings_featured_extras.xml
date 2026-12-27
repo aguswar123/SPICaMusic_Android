@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="featured_match_title">Featured artists match title</string>
     <string name="featured_dot">Dot between title and featured artists</string>
     <string name="featured_spaces">Title / featured artists spaces: %d</string>
 </resources>

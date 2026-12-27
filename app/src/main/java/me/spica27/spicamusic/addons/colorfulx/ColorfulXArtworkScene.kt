@@ -484,13 +484,6 @@ internal fun ArtworkEditSheet(
                     },
                 )
                 if (artistView) {
-                    BackgroundSlider(
-                        title = stringResource(R.string.colorfulx_art_featured),
-                        subtitle = stringResource(R.string.colorfulx_art_featured_desc),
-                        value = live.featuredAlpha,
-                        range = ColorfulXLimits.featuredAlpha,
-                        text = "${(live.featuredAlpha * 100).roundToInt()}%",
-                    ) { onChange(live.copy(featuredAlpha = it)) }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.colorfulx_art_tint_logo), Modifier.weight(1f))
                         Switch(checked = live.tintLogo, onCheckedChange = { onChange(live.copy(tintLogo = it)) })

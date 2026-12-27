@@ -194,7 +194,7 @@ internal fun AlbumPageOneLineText(
     extras: FeaturedLook,
 ) {
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
-    // The featured artists use the second text's font settings.
+    // Featured artists copy the title, or use the second text's font settings.
     val colors = MaterialTheme.colorScheme
     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
     val titleShadow = style.titleFont.textShadow()
@@ -221,8 +221,8 @@ internal fun AlbumPageOneLineText(
             if (featured.isNotEmpty()) {
                 Text(
                     text = featuredText,
-                    style = artistStyle,
-                    color = featuredColor,
+                    style = if (extras.matchTitle) titleStyle.copy(shadow = titleShadow) else artistStyle,
+                    color = if (extras.matchTitle) titleTextColor else featuredColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -251,7 +251,9 @@ internal fun AlbumPageOneLineText(
             titlePlaceable.placeRelative(0, (height - titlePlaceable.height) / 2 + extras.titleShift.dp.roundToPx())
             artistPlaceable?.placeRelative(
                 titlePlaceable.width + gapPx,
-                (height - artistPlaceable.height) / 2 + extras.featuredShift.dp.roundToPx(),
+                // Same shift as the title when matching, so both stay on one line.
+                (height - artistPlaceable.height) / 2 +
+                    (if (extras.matchTitle) extras.titleShift else extras.featuredShift).dp.roundToPx(),
             )
         }
     }

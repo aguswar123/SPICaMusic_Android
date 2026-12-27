@@ -40,6 +40,8 @@ internal const val ROW_LOGO_BEFORE_TITLE = 2
 
 private fun dotKey(page: String) = stringPreferencesKey("${page}_title_dot")
 
+private fun matchTitleKey(page: String) = stringPreferencesKey("${page}_featured_match_title")
+
 private fun spacesKey(page: String) = stringPreferencesKey("${page}_title_spaces")
 
 // Up (negative) or down (positive) of one item: title, artist, time or tag.
@@ -67,6 +69,8 @@ internal data class FeaturedLook(
     val featuredShift: Float,
     val timeShift: Float,
     val tagShift: Float,
+    // The featured artists look exactly like the title: font, size and color.
+    val matchTitle: Boolean,
 )
 
 @Composable
@@ -76,6 +80,8 @@ internal fun rememberFeaturedLook(page: String): FeaturedLook {
     val spacesFlow = remember(page) { prefs.getFloat(spacesKey(page), 1f) }
     val dot = dotFlow.collectWarm(dotKey(page).name, 1f).value >= 0.5f
     val spaces = spacesFlow.collectWarm(spacesKey(page).name, 1f).value.roundToInt()
+    val matchFlow = remember(page) { prefs.getFloat(matchTitleKey(page), 1f) }
+    val matchTitle = matchFlow.collectWarm(matchTitleKey(page).name, 1f).value >= 0.5f
     return FeaturedLook(
         dot,
         spaces,
@@ -83,6 +89,7 @@ internal fun rememberFeaturedLook(page: String): FeaturedLook {
         rememberOffset(page, "artist"),
         rememberOffset(page, "time"),
         rememberOffset(page, "tag"),
+        matchTitle,
     )
 }
 
@@ -92,6 +99,7 @@ internal suspend fun resetFeaturedLook(
 ) {
     prefs.setFloat(dotKey(page), 1f)
     prefs.setFloat(spacesKey(page), 1f)
+    prefs.setFloat(matchTitleKey(page), 1f)
     listOf("title", "artist", "time", "tag").forEach { prefs.setFloat(offsetKey(page, it), 0f) }
 }
 
@@ -101,6 +109,9 @@ internal fun FeaturedSettings(page: String) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     val look = rememberFeaturedLook(page)
+    SongListSwitch(R.string.featured_match_title, look.matchTitle) { on ->
+        scope.launch { prefs.setFloat(matchTitleKey(page), if (on) 1f else 0f) }
+    }
     SongListSwitch(R.string.featured_dot, look.dot) { on ->
         scope.launch { prefs.setFloat(dotKey(page), if (on) 1f else 0f) }
     }
