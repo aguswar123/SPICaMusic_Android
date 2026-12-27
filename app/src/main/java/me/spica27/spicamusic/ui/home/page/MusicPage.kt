@@ -147,10 +147,10 @@ import me.spica27.spicamusic.addons.library.ArtistsStyledCard
 import me.spica27.spicamusic.addons.library.gridCell
 import me.spica27.spicamusic.addons.library.rememberArtistsStyle
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
-import me.spica27.spicamusic.addons.artistpage.SongListeningLine
 import me.spica27.spicamusic.addons.artistpage.listeningText
 import me.spica27.spicamusic.addons.library.SongsCover
 import me.spica27.spicamusic.addons.library.SongsListening
+import me.spica27.spicamusic.addons.library.SongsListeningLine
 import me.spica27.spicamusic.addons.library.rememberSongsListening
 import me.spica27.spicamusic.addons.library.SongsDuration
 import me.spica27.spicamusic.addons.library.SongsOneLineText
@@ -1487,14 +1487,14 @@ internal fun MusicSongRow(
         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
             if (style != null && (style.oneRow || listening != null)) {
                 // Add-on style: title and artist on one line.
-                SongsOneLineText(style = style, song = song, titleColor = titleColor)
+                SongsOneLineText(style = style, song = song, titleColor = titleColor, oneSpace = listening != null)
                 if (listening != null) {
-                    SongListeningLine(
+                    SongsListeningLine(
                         song = song,
                         listening = listeningText(listening.times[song.mediaStoreId]),
                         style = style,
                         titleColor = titleColor,
-                        look = listening.look,
+                        row = listening,
                     )
                 }
             } else {
