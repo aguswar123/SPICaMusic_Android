@@ -1,0 +1,225 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt
+index ed75ae8..ed98a57 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageListening.kt
+@@ -57,7 +57,7 @@ private fun warm(
+ private fun rememberShow() = warm(ShowKey, 0f) >= 0.5f
+ 
+ @Composable
+-private fun rememberAlbumAudioLook() =
++internal fun rememberAlbumAudioLook() =
+     AudioLineLook(
+         iconSize = warm(IconSizeKey, 100f),
+         dolbyWeight = warm(DolbyWeightKey, 0f),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+index 0b1a3b7..f0c5a00 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+@@ -112,7 +112,8 @@ internal fun AlbumPageSongRow(
+                 style = style,
+                 titleColor = titleColor,
+                 spaces = extras.spaces,
+-                look = listening?.look?.takeIf { it.logoBeforeTitle },
++                // Its own read: [listening] is null while the listening time is off.
++                look = rememberAlbumAudioLook().takeIf { it.logoBeforeTitle },
+             ) {
+                 AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, extras = extras)
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+index 885c1fb..01770e1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+@@ -89,14 +89,12 @@ internal fun ArtistPageSongRow(
+                     logoOnly = rememberLogoOnly(),
+                     logoBeforeTitle = rememberLogoPosition() == ROW_LOGO_BEFORE_TITLE,
+                 )
+-            // The switch, not [listening]: the last song before "Show all" has no second row.
+-            val showTag = rememberShowListeningTime() && look.logoBeforeTitle
+             TitleWithLogo(
+                 song = song,
+                 style = style,
+                 titleColor = titleColor,
+                 spaces = extras.spaces,
+-                look = look.takeIf { showTag },
++                look = look.takeIf { it.logoBeforeTitle },
+             ) {
+                 AlbumPageOneLineText(style = style, title = song.displayName, featured = featured, titleColor = titleColor, extras = extras)
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
+index 7ed8323..4f93d55 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsListening.kt
+@@ -106,6 +106,8 @@ internal data class SongsListening(
+     val titleDot: Boolean,
+     /** The logo alone goes left of the title instead of on the second row. */
+     val logoAtTitle: Boolean,
++    /** False when the listening time is off and only the logo before the title is wanted. */
++    val showTime: Boolean,
+     /** Up (negative) or down (positive), in dp. */
+     val timeShift: Float,
+     val tagShift: Float,
+@@ -124,26 +126,32 @@ internal fun rememberSongsArtistShift(): Float = warm(ArtistShiftKey, 0f)
+  */
+ @Composable
+ internal fun rememberSongsListening(playing: Any? = null): SongsListening? {
+-    if (!rememberShow()) return null
+-    val history = koinInject<PlayHistoryUseCases>()
+-    val times by produceState(ArtistPageIndex.listened, history, playing) {
+-        // Read again shortly after: the play that just ended may be saved a moment after the song changes.
+-        repeat(2) { round ->
+-            if (round > 0) delay(2_000)
+-            val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.totalDuration }
+-            ArtistPageIndex.listened = loaded
+-            value = loaded
++    val showTime = rememberShow()
++    val logoAtTitle = warm(LogoLeftKey, 0f).roundToInt() == LOGO_BEFORE_TITLE
++    // The logo before the title works without the listening time.
++    if (!showTime && !logoAtTitle) return null
++    var times: Map<Long, Long>? = emptyMap()
++    if (showTime) {
++        val history = koinInject<PlayHistoryUseCases>()
++        val loadedTimes by produceState(ArtistPageIndex.listened, history, playing) {
++            // Read again shortly after: the play that just ended may be saved a moment after the song changes.
++            repeat(2) { round ->
++                if (round > 0) delay(2_000)
++                val loaded = history.getTopSongsByDuration(Int.MAX_VALUE).associate { it.songId to it.totalDuration }
++                ArtistPageIndex.listened = loaded
++                value = loaded
++            }
+         }
++        times = loadedTimes
+     }
+     val look = rememberLook()
+     val swapFonts = warm(SwapFontsKey, 0f) >= 0.5f
+     val titleSpaces = warm(TitleSpacesKey, 1f).roundToInt()
+     val tagSpaces = warm(TagSpacesKey, 1f).roundToInt()
+     val titleDot = warm(TitleDotKey, 0f) >= 0.5f
+-    val logoAtTitle = warm(LogoLeftKey, 0f).roundToInt() == LOGO_BEFORE_TITLE
+     val timeShift = warm(TimeShiftKey, 0f)
+     val tagShift = warm(TagShiftKey, 0f)
+-    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, titleDot, logoAtTitle, timeShift, tagShift) }
++    return times?.let { SongsListening(it, look, swapFonts, titleSpaces, tagSpaces, titleDot, logoAtTitle, showTime, timeShift, tagShift) }
+ }
+ 
+ internal suspend fun resetSongsListening(prefs: PreferencesManager) {
+@@ -164,7 +172,7 @@ internal suspend fun resetSongsListening(prefs: PreferencesManager) {
+     prefs.setFloat(TitleDotKey, 0f)
+ }
+ 
+-/** The first row, with the logo left of the title when that position is chosen. */
++/** The first row while the second row is on. */
+ @Composable
+ internal fun SongsTitleRow(
+     style: SongsStyle,
+@@ -172,14 +180,23 @@ internal fun SongsTitleRow(
+     titleColor: Color,
+     row: SongsListening,
+ ) {
+-    val tag = remember(song) { audioTagOf(song) }
+-
+-    @Composable
+-    fun text() {
++    SongsTitleTag(style = style, song = song, titleColor = titleColor, row = row) {
+         SongsOneLineText(style = style, song = song, titleColor = titleColor, spaces = row.titleSpaces, dot = row.titleDot)
+     }
+-    if (!row.logoAtTitle || tag == null) {
+-        text()
++}
++
++/** [title] with the logo on its left when that position is chosen and the song has a tag. */
++@Composable
++internal fun SongsTitleTag(
++    style: SongsStyle?,
++    song: Song,
++    titleColor: Color,
++    row: SongsListening?,
++    title: @Composable () -> Unit,
++) {
++    val tag = remember(song) { audioTagOf(song) }
++    if (style == null || row == null || !row.logoAtTitle || tag == null) {
++        title()
+         return
+     }
+     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
+@@ -197,7 +214,7 @@ internal fun SongsTitleRow(
+             )
+         }
+         Text(text = " ".repeat(row.titleSpaces), style = titleStyle, maxLines = 1)
+-        Box(Modifier.weight(1f)) { text() }
++        Box(Modifier.weight(1f)) { title() }
+     }
+ }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 6a2eb26..f0a92a4 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -152,6 +152,7 @@ import me.spica27.spicamusic.addons.library.SongsCover
+ import me.spica27.spicamusic.addons.library.SongsListening
+ import me.spica27.spicamusic.addons.library.SongsListeningLine
+ import me.spica27.spicamusic.addons.library.SongsTitleRow
++import me.spica27.spicamusic.addons.library.SongsTitleTag
+ import me.spica27.spicamusic.addons.library.rememberSongsListening
+ import me.spica27.spicamusic.addons.library.SongsDuration
+ import me.spica27.spicamusic.addons.library.SongsOneLineText
+@@ -1487,35 +1488,41 @@ internal fun MusicSongRow(
+         }
+         if (style != null) SongsGap(style.albumGap)
+         Column(modifier = Modifier.weight(1f).then(style?.columnModifier() ?: Modifier)) {
+-            if (style != null && (style.oneRow || listening != null)) {
++            // The second row only comes with the listening time.
++            val timed = listening?.takeIf { it.showTime }
++            if (style != null && (style.oneRow || timed != null)) {
+                 // Add-on style: title and artist on one line.
+-                if (listening != null) {
+-                    SongsTitleRow(style = style, song = song, titleColor = titleColor, row = listening)
++                if (timed != null) {
++                    SongsTitleRow(style = style, song = song, titleColor = titleColor, row = timed)
+                 } else {
+-                    SongsOneLineText(style = style, song = song, titleColor = titleColor)
++                    SongsTitleTag(style = style, song = song, titleColor = titleColor, row = listening) {
++                        SongsOneLineText(style = style, song = song, titleColor = titleColor)
++                    }
+                 }
+-                if (listening != null) {
++                if (timed != null) {
+                     SongsListeningLine(
+                         song = song,
+-                        listening = listeningText(listening.times[song.mediaStoreId]),
++                        listening = listeningText(timed.times[song.mediaStoreId]),
+                         style = style,
+                         titleColor = titleColor,
+-                        row = listening,
++                        row = timed,
+                     )
+                 }
+             } else {
+-            Text(
+-                text = song.displayName,
+-                style =
+-                    (style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge)
+-                        .copy(shadow = style?.titleFont.textShadow()),
+-                // Add-on style: the weight comes from the style (normal, or the Fonts add-on).
+-                fontWeight = if (style != null) null else FontWeight.SemiBold,
+-                color = style?.titleFont.textColor(null, titleColor, titleColor, colors.primary),
+-                maxLines = 1,
+-                overflow = TextOverflow.Ellipsis,
+-                modifier = Modifier.offset(y = style?.titleShiftY ?: 0.dp),
+-            )
++            SongsTitleTag(style = style, song = song, titleColor = titleColor, row = listening) {
++                Text(
++                    text = song.displayName,
++                    style =
++                        (style?.titleStyle(MaterialTheme.typography.bodyLarge) ?: MaterialTheme.typography.bodyLarge)
++                            .copy(shadow = style?.titleFont.textShadow()),
++                    // Add-on style: the weight comes from the style (normal, or the Fonts add-on).
++                    fontWeight = if (style != null) null else FontWeight.SemiBold,
++                    color = style?.titleFont.textColor(null, titleColor, titleColor, colors.primary),
++                    maxLines = 1,
++                    overflow = TextOverflow.Ellipsis,
++                    modifier = Modifier.offset(y = style?.titleShiftY ?: 0.dp),
++                )
++            }
+             Text(
+                 text =
+                     listOf(
