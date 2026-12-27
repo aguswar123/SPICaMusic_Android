@@ -1,0 +1,152 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletOrigin.kt b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletOrigin.kt
+index a06b7ff..9dce5d6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletOrigin.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletOrigin.kt
+@@ -7,7 +7,6 @@ package me.spica27.spicamusic.addons.morphlet
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Box
+-import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.SideEffect
+@@ -39,8 +38,8 @@ internal class MorphletOrigin(
+     val layer: GraphicsLayer,
+ ) {
+     var coordinates: LayoutCoordinates? = null
+-    var color = Color.Transparent
+-    var cornerRadius = Dp(0f)
++    var color by mutableStateOf(Color.Transparent)
++    var cornerRadius by mutableStateOf(Dp(0f))
+     var released = false
+     var hidden by mutableStateOf(false)
+     var alpha by mutableFloatStateOf(1f)
+@@ -87,6 +86,8 @@ internal fun MorphletOriginBox(
+     modifier: Modifier = Modifier,
+     content: @Composable () -> Unit,
+ ) {
++    // The same corner shape as the card, so the corners do not jump when they swap.
++    val shape = MorphletSquircleShape(origin.cornerRadius, MorphletDefaults.CORNER_SMOOTHING)
+     Box(
+         modifier
+             .onGloballyPositioned { origin.coordinates = it }
+@@ -102,8 +103,8 @@ internal fun MorphletOriginBox(
+                         canvas.restore()
+                     }
+                 }
+-            }.clip(RoundedCornerShape(origin.cornerRadius))
+-            .background(origin.color)
++            }.background(origin.color, shape)
++            .clip(shape)
+             .clickable(onClick = onClick),
+         propagateMinConstraints = true,
+     ) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletTray.kt b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletTray.kt
+index 3369899..eceb7ca 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletTray.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/morphlet/MorphletTray.kt
+@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.SideEffect
+ import androidx.compose.runtime.currentCompositionLocalContext
++import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+ import androidx.compose.runtime.mutableFloatStateOf
+@@ -42,12 +43,12 @@ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
+ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.geometry.lerp
+ import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.CompositingStrategy
+ import androidx.compose.ui.graphics.Outline
+ import androidx.compose.ui.graphics.Paint
+ import androidx.compose.ui.graphics.compositeOver
+@@ -620,17 +621,25 @@ private fun ContentDrawScope.drawCard(
+         MorphletSquircleShape(radius, MorphletDefaults.CORNER_SMOOTHING)
+             .createOutline(frame.size, layoutDirection, this)
+     val path = (outline as Outline.Generic).path
+-    translate(frame.left, frame.top) {
++    if (morphFrame == null) {
+         drawPath(path, cardColor)
++        drawContent()
++        return
++    }
++    val handingOff = controller.handingOff
++    // Fading off the item: draw only what matches it, or the tray content would show through.
++    val fade = if (handingOff) controller.handOffAlpha else 1f
++    translate(frame.left, frame.top) {
++        if (!handingOff) drawPath(path, cardColor)
+         clipPath(path) {
+             translate((frame.width - this@drawCard.size.width) / 2f, frame.height - this@drawCard.size.height) {
+-                this@drawCard.drawContent()
++                if (!handingOff) this@drawCard.drawContent()
+             }
+             if (controller.coverAlpha > 0f) {
+-                drawPath(path, controller.coverColor, alpha = controller.coverAlpha)
++                drawPath(path, controller.coverColor, alpha = controller.coverAlpha * fade)
+             }
+             val item = controller.snapshot
+-            val alpha = controller.snapshotAlpha
++            val alpha = controller.snapshotAlpha * fade
+             if (item != null && alpha > 0f && !item.released && !item.layer.isReleased) {
+                 val width = item.layer.size.width.toFloat()
+                 val height = item.layer.size.height.toFloat()
+@@ -658,8 +667,12 @@ internal fun MorphletHost() {
+ private fun MorphletWindow(controller: MorphletController) {
+     val locals = controller.locals ?: return
+     val content = controller.content ?: return
+-    val active =
+-        controller.phase == MorphletPhase.Presenting || controller.phase == MorphletPhase.Presented
++    // Derived, so the tray is not recomposed when the opening animation ends.
++    val active by remember(controller) {
++        derivedStateOf {
++            controller.phase == MorphletPhase.Presenting || controller.phase == MorphletPhase.Presented
++        }
++    }
+ 
+     BackHandler(enabled = active) { controller.requestDismiss() }
+ 
+@@ -686,8 +699,7 @@ private fun MorphletWindow(controller: MorphletController) {
+         Box(
+             Modifier
+                 .fillMaxSize()
+-                .graphicsLayer { alpha = controller.backdropAlpha }
+-                .background(Color.Black)
++                .drawBehind { drawRect(Color.Black, alpha = controller.backdropAlpha.coerceIn(0f, 1f)) }
+                 // While it closes, touches go to the app again.
+                 .then(
+                     if (active) {
+@@ -702,6 +714,8 @@ private fun MorphletWindow(controller: MorphletController) {
+         val dark = colors.background.luminance() < 0.5f
+         val cardColor = if (dark) DarkCardColor else Color.White
+         SideEffect { controller.cardColor = cardColor }
++        val cardShape =
++            remember { MorphletSquircleShape(MorphletDefaults.CORNER_RADIUS.dp, MorphletDefaults.CORNER_SMOOTHING) }
+         // The gestures sit on a box that does not move, so finger positions stay steady.
+         Box(
+             Modifier
+@@ -728,11 +742,14 @@ private fun MorphletWindow(controller: MorphletController) {
+                 Modifier
+                     .graphicsLayer {
+                         translationY = controller.translationY
+-                        alpha = controller.cardAlpha * controller.handOffAlpha
+-                        // Without this, the fade would cut off a card drawn away from its own place.
+-                        compositingStrategy =
+-                            if (controller.handingOff) CompositingStrategy.ModulateAlpha else CompositingStrategy.Auto
++                        alpha = controller.cardAlpha
+                     }.drawWithContent { drawCard(controller, cardColor) }
++                    // The content has its own layer, so moving the card does not redraw it.
++                    .graphicsLayer {
++                        // While morphing, drawCard clips to the moving frame instead.
++                        clip = controller.frame == null
++                        shape = cardShape
++                    }
+                     // Taps on the card must not reach the backdrop.
+                     .pointerInput(Unit) { detectTapGestures { } }
+                     .semantics { paneTitle = controller.title },
