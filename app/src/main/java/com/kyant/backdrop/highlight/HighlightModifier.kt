@@ -1,5 +1,8 @@
 package com.kyant.backdrop.highlight
 
+import android.os.Build
+import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioGlass
+import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioRenderer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Outline
@@ -88,6 +91,10 @@ internal class HighlightNode(
 
     private var prevStyle: HighlightStyle? = null
 
+    // Add-on hook: the Glasmio outline.
+    private val glasmio =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) GlasmioRenderer() else null
+
     override fun ContentDrawScope.draw() {
         val highlight = highlight()
         if (highlight == null || highlight.width.value <= 0f) {
@@ -96,21 +103,25 @@ internal class HighlightNode(
 
         drawContent()
 
+        // Add-on hook: the Glasmio style replaces the highlight of every glass piece.
+        val glasmioMode = GlasmioGlass.mode
+        if (glasmioMode != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            glasmio?.draw(this, shapeProvider.shape, highlight.alpha, glasmioMode)
+            return
+        }
+
         // Optional dark ring just outside the edge (the highlight itself is clipped to the shape).
         val ringWidth = highlight.style.outlineWidth.toPx()
         val ringColor = highlight.style.outlineColor
-        val ringBrush =
-            with(highlight.style) { outlineBrush(shapeProvider.shape, runtimeShaderCache) }
-        if (ringWidth > 0f && (ringBrush != null || ringColor.alpha > 0f)) {
+        if (ringWidth > 0f && ringColor.alpha > 0f) {
             val ringOutline = shapeProvider.shape.createOutline(size, layoutDirection, this)
             val ringPath = Path().apply { addOutline(ringOutline) }
             clipPath(ringPath, ClipOp.Difference) {
-                val stroke = Stroke(width = ringWidth * 2f)
-                if (ringBrush != null) {
-                    drawOutline(outline = ringOutline, brush = ringBrush, style = stroke)
-                } else {
-                    drawOutline(outline = ringOutline, color = ringColor, style = stroke)
-                }
+                drawOutline(
+                    outline = ringOutline,
+                    color = ringColor,
+                    style = Stroke(width = ringWidth * 2f)
+                )
             }
         }
 

@@ -1,7 +1,6 @@
 package me.spica27.spicamusic.addons.liquidglass.utils
 
 import android.os.Build
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
@@ -23,7 +22,6 @@ import me.spica27.spicamusic.addons.mainscreen.GlassHighlightEdge
 import me.spica27.spicamusic.addons.mainscreen.GlassHighlightGlasmio
 import me.spica27.spicamusic.addons.mainscreen.GlassHighlightPlain
 import me.spica27.spicamusic.addons.mainscreen.GlassOpt
-import me.spica27.spicamusic.addons.materialglass.GlassShape
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
 import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
 
@@ -33,8 +31,6 @@ private val GlassLookOpts: List<GlassOpt> = GlassOpt.entries.filter { it.group.c
 internal class GlassLook(
     private val v: Map<GlassOpt, Float>,
     private val style: String,
-    /** Color of the surface tint drawn over the glass. */
-    private val surface: Color = Color.Unspecified,
 ) {
     private fun f(o: GlassOpt) = v[o] ?: o.default
 
@@ -46,7 +42,7 @@ internal class GlassLook(
     val surfaceAlpha: Float get() = pct(GlassOpt.SurfaceAlpha)
 
     /** Vibrancy, color controls, opacity, blur and lens, in the order of the library. */
-    fun applyEffects(scope: BackdropEffectScope, lensScale: Float = 1f, edges: Boolean = true) {
+    fun applyEffects(scope: BackdropEffectScope, lensScale: Float = 1f) {
         with(scope) {
             // Must come first: it scales the blur, lens and corner sizes that follow.
             renderScale = pct(GlassOpt.RenderQuality)
@@ -65,25 +61,11 @@ internal class GlassLook(
             // Last, so the noise is not blurred or bent by the effects before it.
             grain(pct(GlassOpt.Grain))
         }
-        if (edges) applyEdges(scope, lensScale)
-    }
-
-    /** The Glasmio edges, when that style is selected. Must be the last effect. */
-    fun applyEdges(
-        scope: BackdropEffectScope,
-        strength: Float = 1f,
-        shapes: List<GlassShape>? = null,
-    ) {
-        if (style != GlassHighlightGlasmio || !on(GlassOpt.HighlightOn)) return
-        val tint = if (surface == Color.Unspecified) surface else surface.copy(alpha = surface.alpha * surfaceAlpha)
-        scope.glasmioEdges(tint, strength.coerceIn(0f, 1f), shapes)
     }
 
     fun highlight(): Highlight? {
-        if (style == GlassHighlightGlasmio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (!on(GlassOpt.HighlightOn)) return null
-            return Highlight(width = 1.dp, blurRadius = 0.dp, alpha = 1f, style = GlasmioRimStyle())
-        }
+        // Glasmio has fixed values. GlasmioGlass swaps in its drawing for every glass piece.
+        if (style == GlassHighlightGlasmio) return if (on(GlassOpt.HighlightOn)) Highlight.Default else null
         if (style == GlassHighlightEdge && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (!on(GlassOpt.HighlightOn)) return null
             val strength = if (on(GlassOpt.EdgeHighlightOn)) pct(GlassOpt.EdgeStrength) else 0f
@@ -148,6 +130,5 @@ internal class GlassLook(
 internal fun rememberGlassLook(): GlassLook {
     val values = rememberGlassValues(GlassLookOpts)
     val style = rememberGlassHighlightStyle()
-    val surface = MaterialTheme.colorScheme.surface
-    return remember(values, style, surface) { GlassLook(values, style, surface) }
+    return remember(values, style) { GlassLook(values, style) }
 }

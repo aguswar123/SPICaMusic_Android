@@ -1,5 +1,6 @@
 package com.kyant.backdrop.shadow
 
+import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioGlass
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.BlurEffect
@@ -80,7 +81,8 @@ internal class InnerShadowNode(
 
         if (!isRenderEffectSupported()) return
 
-        val shadow = shadow() ?: return
+        // Add-on hook: the Glasmio glass has no inner shadow.
+        val shadow = (if (GlasmioGlass.active) null else shadow()) ?: return
 
         val shadowLayer = shadowLayer
         if (shadowLayer != null) {

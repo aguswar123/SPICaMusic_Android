@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="lg_style_glasmio">Glasmio</string>
+    <string name="lg_group_glasmio">Glasmio outline</string>
+    <string name="lg_glasmio_type">Glasmio highlight type</string>
+    <string name="lg_glasmio_width">Width</string>
+    <string name="lg_glasmio_opacity">Opacity</string>
+    <string name="lg_glasmio_angle">Angle</string>
+    <string name="lg_glasmio_falloff">Falloff</string>
+    <string name="lg_glasmio_edges">Dark outline and shade</string>
+    <string name="lg_glasmio_outline">Dark outline strength</string>
+    <string name="lg_glasmio_clear">Clear</string>
+    <string name="lg_glasmio_reset">Glasmio defaults</string>
 </resources>

@@ -7,6 +7,7 @@ import me.spica27.spicamusic.addons.library.NormalCornersSync
 import me.spica27.spicamusic.ui.navigation.HomeRoute
 import androidx.compose.foundation.layout.Box
 import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
+import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioGlassSync
 import me.spica27.spicamusic.addons.animation.LocalEntranceOff
 import me.spica27.spicamusic.addons.animation.instantTransform
 import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
@@ -131,6 +132,7 @@ fun AppScaffold() {
             Box(Modifier.fillMaxSize().then(oldEngine.tapTracker)) {
                 // 页面层单独提供模糊源，避免对话框采样到自身。
                 // Add-on hook: the permanent bottom bar and mini player sit above all pages.
+                GlasmioGlassSync() // add-on hook
                 AddonAppChrome(Modifier.fillMaxSize().liquidGlassSource(dialogHazeState)) {
                     SharedTransitionLayout {
                         // Add-on hook: with the default page animations off, screens change instantly.

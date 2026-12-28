@@ -67,6 +67,7 @@ internal enum class GlassGroup(
     Lens(GlassCard.Glass, R.string.lg_group_lens),
     Highlight(GlassCard.Glass, R.string.lg_group_highlight),
     EdgeLight(GlassCard.Glass, R.string.lg_group_edge_light),
+    GlasmioLight(GlassCard.Glass, R.string.lg_group_glasmio),
     Shadow(GlassCard.Glass, R.string.lg_group_shadow),
     InnerShadow(GlassCard.Glass, R.string.lg_group_inner_shadow),
     Surface(GlassCard.Glass, R.string.lg_group_surface),
@@ -128,6 +129,15 @@ internal enum class GlassOpt(
     EdgeOutlineWidth("edge_outline_width", GlassGroup.EdgeLight, R.string.lg_edge_outline_width, 0.25f, 2f, 0.5f, "dp", 20f),
     EdgeOutlineStrength("edge_outline_strength", GlassGroup.EdgeLight, R.string.lg_edge_outline_strength, 0f, 100f, 35f, "%"),
     EdgeShade("edge_shade", GlassGroup.EdgeLight, R.string.lg_edge_shade, 0f, 100f, 40f, "%"),
+
+    // Glasmio's own highlight settings, at Glasmio's default values.
+    GlasmioType("glasmio_type", GlassGroup.GlasmioLight, R.string.lg_glasmio_type, 0f, 3f, 0f),
+    GlasmioWidth("glasmio_width", GlassGroup.GlasmioLight, R.string.lg_glasmio_width, 0f, 4f, 1f, "dp", 4f),
+    GlasmioOpacity("glasmio_opacity", GlassGroup.GlasmioLight, R.string.lg_glasmio_opacity, 0f, 100f, 100f, "%"),
+    GlasmioAngle("glasmio_angle", GlassGroup.GlasmioLight, R.string.lg_glasmio_angle, 0f, 360f, 0f, "°"),
+    GlasmioFalloff("glasmio_falloff", GlassGroup.GlasmioLight, R.string.lg_glasmio_falloff, 0f, 300f, 100f, "%"),
+    GlasmioEdges("glasmio_edges", GlassGroup.GlasmioLight, R.string.lg_glasmio_edges, 0f, 1f, 1f),
+    GlasmioOutline("glasmio_outline", GlassGroup.GlasmioLight, R.string.lg_glasmio_outline, 0f, 100f, 100f, "%"),
 
     ShadowOn("shadow_on", GlassGroup.Shadow, R.string.lg_shadow_on, 0f, 1f, 1f),
     ShadowRadius("shadow_radius", GlassGroup.Shadow, R.string.lg_shadow_radius, 0f, 48f, 24f, "dp"),
@@ -255,6 +265,7 @@ internal fun GlassCardSection(
             GlassGroup.entries.filter { it.card == card }.forEach { group ->
                 // Edge light has its own settings. The Default style sliders are hidden while it is on.
                 if (group == GlassGroup.EdgeLight && style != GlassHighlightEdge) return@forEach
+                if (group == GlassGroup.GlasmioLight && style != GlassHighlightGlasmio) return@forEach
                 key(group) {
                     group.label?.let {
                         Text(
@@ -273,6 +284,17 @@ internal fun GlassCardSection(
                             )
                     }.forEach { opt ->
                         key(opt) { GlassOptRow(opt, v.getValue(opt), style) }
+                    }
+                    if (group == GlassGroup.GlasmioLight) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    GlassOpt.entries.filter { it.group == group }.forEach { prefs.setFloat(it.key, it.default) }
+                                }
+                            },
+                        ) {
+                            Text(stringResource(R.string.lg_glasmio_reset))
+                        }
                     }
                 }
             }
@@ -299,7 +321,26 @@ private fun GlassOptRow(
 ) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
-    if (opt.isSwitch) {
+    if (opt == GlassOpt.GlasmioType) {
+        Text(stringResource(opt.label))
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            listOf(
+                R.string.lg_style_default,
+                R.string.lg_glasmio_clear,
+                R.string.lg_style_ambient,
+                R.string.lg_style_plain,
+            ).forEachIndexed { index, res ->
+                FilterChip(
+                    selected = saved.toInt() == index,
+                    onClick = { scope.launch { prefs.setFloat(opt.key, index.toFloat()) } },
+                    label = { Text(stringResource(res)) },
+                )
+            }
+        }
+    } else if (opt.isSwitch) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(opt.label), Modifier.weight(1f))
             Switch(

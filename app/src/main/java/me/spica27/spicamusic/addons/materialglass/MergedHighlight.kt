@@ -11,7 +11,7 @@ import kotlin.math.PI
 // Highlight math from the Backdrop library (Copyright 2025 Kyant, Apache License 2.0) and the
 // V2 edge shader, changed to work on several shapes. V2 still does the stroke, blur and clip.
 
-internal const val ShapesShader = """
+private const val ShapesShader = """
 uniform int count;
 uniform float4 rects[8];
 uniform float radii[8];

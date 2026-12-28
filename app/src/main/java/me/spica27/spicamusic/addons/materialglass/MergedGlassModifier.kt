@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
-import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioRimStyle
 import me.spica27.spicamusic.addons.liquidglass.utils.GlassLook
 import me.spica27.spicamusic.addons.liquidglass.utils.grain
 import me.spica27.spicamusic.addons.mainscreen.GlassCard
@@ -28,7 +27,7 @@ internal fun Modifier.mergedGlass(
     val surface = MaterialTheme.colorScheme.surface
     val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
     val style = rememberGlassHighlightStyle()
-    val look = GlassLook(values, style, surface)
+    val look = GlassLook(values, style)
     fun value(opt: GlassOpt) = values[opt] ?: opt.default
     val tint = surface.copy(alpha = surface.alpha * look.surfaceAlpha)
 
@@ -42,7 +41,7 @@ internal fun Modifier.mergedGlass(
                 values + (GlassOpt.RefractionHeight to 0f) + (GlassOpt.Grain to 0f) +
                     (GlassOpt.BackdropOpacity to opacity(saved)),
                 style,
-            ).applyEffects(this, edges = false)
+            ).applyEffects(this)
             // The effects work in pixels scaled by the render quality.
             mergedLens(
                 shapes = shapes().map { it.scaled(renderScale) },
@@ -52,14 +51,9 @@ internal fun Modifier.mergedGlass(
                 chromaticAberration = value(GlassOpt.Chromatic) >= 0.5f,
             )
             grain(value(GlassOpt.Grain) / 100f)
-            look.applyEdges(this, shapes = shapes().map { it.scaled(renderScale) })
         },
         highlight = {
-            look.highlight()?.let {
-                val merged =
-                    if (it.style is GlasmioRimStyle) GlasmioRimStyle(shapes()) else MergedHighlightStyle(it.style, shapes())
-                it.copy(style = merged)
-            }
+            look.highlight()?.let { it.copy(style = MergedHighlightStyle(it.style, shapes())) }
         },
         shadow = { look.shadow() },
         innerShadow = { look.innerShadow() },
