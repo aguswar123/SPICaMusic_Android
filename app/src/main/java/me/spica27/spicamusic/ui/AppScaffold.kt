@@ -103,7 +103,7 @@ fun AppScaffold() {
     val entryProvider = appEntryProvider()
     // Add-on hook: the old open/close page animation.
     val (oldEngine, oldEngineActive, oldEngineConfig) = rememberOldEngine()
-    val pageProvider = remember(oldEngine, entryProvider) { homeLookEntries(oldEngine.wrap(entryProvider)) } // add-on hook
+    val pageProvider = remember(oldEngine, entryProvider) { oldEngine.wrap(homeLookEntries(entryProvider)) } // add-on hook
     val pageAnimation = rememberPageAnimation() // add-on hook: user settings
     val dialogHazeState = rememberHazeState()
 
