@@ -314,12 +314,14 @@ internal fun ColorfulXBarTheme(content: @Composable () -> Unit) {
     // New colors fade in.
     val contentColor = fadeColor(bar?.palette?.first ?: LocalContentColor.current)
     val scheme = (bar?.scheme ?: MaterialTheme.colorScheme).faded()
-    MaterialTheme(colorScheme = scheme) {
-        CompositionLocalProvider(
-            LocalContentColor provides contentColor,
-            LocalPageTextPalette provides bar?.palette,
-            content = content,
-        )
+    ForceDark(home?.dark) {
+        MaterialTheme(colorScheme = scheme) {
+            CompositionLocalProvider(
+                LocalContentColor provides contentColor,
+                LocalPageTextPalette provides bar?.palette,
+                content = content,
+            )
+        }
     }
 }
 
@@ -376,7 +378,7 @@ private fun RoleStyle.withoutColor(): RoleStyle {
 }
 
 // How many artist pages want light status bar icons, so a page that closes late does not undo it.
-private var lightIconPages = 0
+internal var lightIconPages = 0
 
 /** White status bar icons while the page is shown, also in the light theme. */
 @Composable
