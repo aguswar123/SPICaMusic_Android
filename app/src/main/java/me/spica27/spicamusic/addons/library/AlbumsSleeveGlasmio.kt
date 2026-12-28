@@ -82,13 +82,11 @@ internal object SleeveGlasmioEdge {
     private val clear by lazy { blender(GlasmioClearMatrix) }
 
     private fun blender(matrix: FloatArray) =
-        RuntimeXfermode(
-            android.graphics.RuntimeShader(GlasmioHighlightBlender).apply {
-                for (row in 0..3) setFloatUniform("nativeVibrantRow$row", matrix.copyOfRange(row * 5, row * 5 + 4))
-                setFloatUniform("nativeVibrantBias", matrix[4], matrix[9], matrix[14], matrix[19])
-                setFloatUniform("nativeVibrantClamp", 1.2f, 0f)
-            },
-        )
+        RuntimeXfermode(GlasmioHighlightBlender).apply {
+            for (row in 0..3) setFloatUniform("nativeVibrantRow$row", matrix.copyOfRange(row * 5, row * 5 + 4))
+            setFloatUniform("nativeVibrantBias", matrix[4], matrix[9], matrix[14], matrix[19])
+            setFloatUniform("nativeVibrantClamp", 1.2f, 0f)
+        }
 
     private val paint = Paint()
 
