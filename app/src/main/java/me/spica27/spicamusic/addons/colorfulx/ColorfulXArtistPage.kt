@@ -364,7 +364,7 @@ private fun pageScheme(
 }
 
 /** The same font style, with its own color choice switched off. */
-private fun RoleStyle.withoutColor(): RoleStyle {
+internal fun RoleStyle.withoutColor(): RoleStyle {
     val textLook = look ?: return this
     return RoleStyle(
         family = family,

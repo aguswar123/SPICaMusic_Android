@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.colorfulx
 
+import me.spica27.spicamusic.addons.fonts.LocalFontRoles
 import kotlinx.coroutines.delay
 import me.spica27.spicamusic.common.entity.Album
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -152,7 +153,9 @@ private fun rememberPlayingLook(settings: ColorfulXSettings): HomeLook? {
     if (item == null) return null
     val album = rememberPlayingAlbum()
     val found = album?.let { rememberAlbumColors(it, settings) }
-    val sliders = rememberSliders(ADAPTIVE)
+    val shared = rememberSliders(ADAPTIVE)
+    val own = album?.let { rememberSliders(HomeSliders.albumMode(it.title, it.artist)) } ?: HomeSliders()
+    val sliders = own.copy(speed = shared.speed)
     if (found != null) {
         val first by animateColorAsState(found.first, tween(600), label = "homeFirst")
         val second by animateColorAsState(found.second, tween(600), label = "homeSecond")
@@ -203,7 +206,7 @@ private fun makeLook(
     sliders: HomeSliders,
 ): HomeLook {
     val level = sliders.background
-    val shaded = colors.map { ColorfulXColor(it.r * level, it.g * level, it.b * level) }
+    val shaded = colors.map { ColorfulXColor((it.r * level).coerceAtMost(1f), (it.g * level).coerceAtMost(1f), (it.b * level).coerceAtMost(1f)) }
     val page = shaded.first().let { Color(it.r, it.g, it.b) }
     // Text and icons fade toward the background as the slider goes down.
     return buildLook(dark, s, shaded, page, lerp(page, first, sliders.colors), lerp(page, second, sliders.colors))
@@ -247,8 +250,13 @@ private fun HomeAppearanceEditor(onClose: () -> Unit) {
     val dark = mode != LIGHT
     val sliderMode = if (playing) ADAPTIVE else if (dark) DARK else LIGHT
 
-    val savedSliders = rememberSliders(sliderMode)
-    var sliderEdit by remember(sliderMode) { mutableStateOf<HomeSliders?>(null) }
+    val shared = rememberSliders(sliderMode)
+    val album = if (playing) rememberPlayingAlbum() else null
+    val albumMode = album?.let { HomeSliders.albumMode(it.title, it.artist) }
+    val own = albumMode?.let { rememberSliders(it) }
+    if (playing && own == null) return
+    val savedSliders = own?.copy(speed = shared.speed) ?: shared
+    var sliderEdit by remember(sliderMode, albumMode) { mutableStateOf<HomeSliders?>(null) }
     val sliders = sliderEdit ?: savedSliders
     val key = homeViewKey(dark)
     val savedFlow = remember(prefs, dark) { prefs.getString(key, "") }
@@ -257,10 +265,14 @@ private fun HomeAppearanceEditor(onClose: () -> Unit) {
 
     fun save() {
         val view = edit?.let { ArtistView.of(it, settings).encode() }
-        val values = sliderEdit?.encode()
+        val values = sliderEdit
         scope.launch {
             if (view != null) prefs.setString(key, view)
-            if (values != null) prefs.setString(HomeSliders.key(sliderMode), values)
+            if (values != null) {
+                // The speed goes to the mode (shared by all albums), the rest to the album.
+                prefs.setString(HomeSliders.key(sliderMode), values.encode())
+                if (albumMode != null) prefs.setString(HomeSliders.key(albumMode), values.encode())
+            }
         }
     }
     LaunchedEffect(edit, sliderEdit) {
@@ -398,10 +410,14 @@ internal fun HomeTheme(
     val scheme =
         look?.scheme?.let { if (clearBackground) it.copy(background = it.background.copy(alpha = 0f)) else it }
             ?: MaterialTheme.colorScheme
+    val fonts = LocalFontRoles.current
+    val pageFonts =
+        remember(fonts, look != null) { if (look != null) fonts?.mapValues { it.value.withoutColor() } else fonts }
     ForceDark(look?.dark) {
         MaterialTheme(colorScheme = scheme) {
             CompositionLocalProvider(
                 LocalHomeThemed provides (look != null),
+                LocalFontRoles provides pageFonts,
                 LocalHomeAccent provides look?.palette?.first,
                 LocalContentColor provides (look?.palette?.first ?: LocalContentColor.current),
                 content = content,

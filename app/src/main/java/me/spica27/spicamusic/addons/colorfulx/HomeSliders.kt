@@ -15,6 +15,13 @@ internal data class HomeSliders(
 
     companion object {
         val range = 0.1f..1f
+        val backgroundRange = 0.1f..2f
+
+        /** Adaptive keeps both brightness values per album. */
+        fun albumMode(
+            title: String,
+            artist: String,
+        ) = "album_${artist}_$title"
 
         fun key(mode: String) = stringPreferencesKey("colorfulx_home_sliders_$mode")
 
@@ -22,7 +29,7 @@ internal data class HomeSliders(
             val parts = text.split(";")
             return HomeSliders(
                 speed = parts.getOrNull(0)?.toFloatOrNull()?.coerceIn(ColorfulXLimits.speed),
-                background = parts.getOrNull(1)?.toFloatOrNull()?.coerceIn(range) ?: 1f,
+                background = parts.getOrNull(1)?.toFloatOrNull()?.coerceIn(backgroundRange) ?: 1f,
                 colors = parts.getOrNull(2)?.toFloatOrNull()?.coerceIn(range) ?: 1f,
             )
         }
@@ -47,7 +54,7 @@ internal fun HomeSliderRows(
         title = stringResource(R.string.homelook_background),
         subtitle = stringResource(R.string.homelook_background_desc),
         value = values.background,
-        range = HomeSliders.range,
+        range = HomeSliders.backgroundRange,
         text = "${(values.background * 100).toInt()}%",
     ) { onChange(values.copy(background = it)) }
     BackgroundSlider(
