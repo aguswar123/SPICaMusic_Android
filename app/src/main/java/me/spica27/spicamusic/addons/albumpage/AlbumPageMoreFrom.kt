@@ -55,6 +55,7 @@ internal fun rememberMoreFromStyle(): AlbumsStyle {
             lineAlpha = albums?.lineAlpha ?: 0.35f,
             titleFont = albums?.titleFont,
             artistFont = albums?.artistFont,
+            sleeve = albums?.sleeve ?: false,
             recordBlurSpec = false,
         )
     }
