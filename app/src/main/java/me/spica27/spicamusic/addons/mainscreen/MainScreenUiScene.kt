@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXBarTheme
 import me.spica27.spicamusic.addons.topbar.TopBarOverlay
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -199,7 +200,7 @@ internal fun MainScreenUiCanvas() {
                     bottomBase = 0.dp,
                     drawBottom = false,
                 )
-                TopBarOverlay(Modifier.align(Alignment.TopCenter).onFocusChanged { topFocused = it.hasFocus })
+                ColorfulXBarTheme { TopBarOverlay(Modifier.align(Alignment.TopCenter).onFocusChanged { topFocused = it.hasFocus }) }
                 AddonSettingsFab(topBarHost, bottomInset)
             }
         }

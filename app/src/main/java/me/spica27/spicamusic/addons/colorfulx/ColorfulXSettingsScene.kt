@@ -395,6 +395,9 @@ fun ColorfulXSettingsScreen() {
                     }
                 }
                 item(key = "apply") {
+                    val otherPrefs = koinInject<PreferencesManager>()
+                    val otherFlow = remember(otherPrefs) { otherPrefs.getBoolean(ApplyOtherKey, false) }
+                    val otherOn by otherFlow.collectAsStateWithLifecycle(initialValue = false)
                     AboutSectionCard(
                         title = stringResource(R.string.colorfulx_apply_title),
                         subtitle = stringResource(R.string.colorfulx_apply_desc),
@@ -407,6 +410,7 @@ fun ColorfulXSettingsScreen() {
                         ).forEach {
                             val artist = it == R.string.colorfulx_apply_artist
                             val album = it == R.string.colorfulx_apply_album
+                            val other = it == R.string.colorfulx_apply_other
                             SwitchRow(
                                 title = stringResource(it),
                                 subtitle =
@@ -414,15 +418,20 @@ fun ColorfulXSettingsScreen() {
                                         when {
                                             artist -> R.string.colorfulx_apply_artist_desc
                                             album -> R.string.colorfulx_apply_album_desc
+                                            other -> R.string.homelook_other_desc
                                             else -> R.string.colorfulx_apply_soon
                                         },
                                     ),
-                                checked = (artist && live.applyArtist) || (album && live.applyAlbum),
+                                checked = (artist && live.applyArtist) || (album && live.applyAlbum) || (other && otherOn),
                                 onChange = { on ->
-                                    live = if (album) live.copy(applyAlbum = on) else live.copy(applyArtist = on)
-                                    finish()
+                                    if (other) {
+                                        scope.launch { otherPrefs.setBoolean(ApplyOtherKey, on) }
+                                    } else {
+                                        live = if (album) live.copy(applyAlbum = on) else live.copy(applyArtist = on)
+                                        finish()
+                                    }
                                 },
-                                enabled = artist || album,
+                                enabled = artist || album || other,
                             )
                         }
                     }

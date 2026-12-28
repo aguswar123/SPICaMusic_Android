@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.colorfulx
 
+import me.spica27.spicamusic.ui.navigation.HomeRoute
 import androidx.datastore.preferences.core.Preferences
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
@@ -304,7 +305,11 @@ internal fun ColorfulXBarTheme(content: @Composable () -> Unit) {
         delay(BAR_HOLD_MS)
         waitedEnough = true
     }
-    val bar = page?.let { ArtistViewUi.bars[it] } ?: shown[0].takeIf { themed && !waitedEnough }
+    val home = if (route is HomeRoute) rememberHomeLook() else null
+    val bar =
+        home?.let { BarColors(it.palette, it.scheme) }
+            ?: page?.let { ArtistViewUi.bars[it] }
+            ?: shown[0].takeIf { themed && !waitedEnough }
     SideEffect { shown[0] = bar }
     // New colors fade in.
     val contentColor = fadeColor(bar?.palette?.first ?: LocalContentColor.current)

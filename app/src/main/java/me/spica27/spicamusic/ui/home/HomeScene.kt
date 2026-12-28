@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.home
 
+import me.spica27.spicamusic.addons.colorfulx.HomeBackdrop
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -128,15 +129,17 @@ fun HomeScreen() {
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().liquidGlassSource(hazeState)) {
-            pageStateHolder.SaveableStateProvider(currentPage) {
-                when (currentPage) {
-                    HomePage.Finder -> FinderPage(bottomContentPadding = padding.calculateBottomPadding())
-                    HomePage.Music ->
-                        MusicPage(
-                            bottomContentPadding = padding.calculateBottomPadding(),
-                            active = !sheetState.isVisible && backStack.lastOrNull() is HomeRoute,
-                        )
-                    HomePage.Library -> LibraryPage(bottomContentPadding = padding.calculateBottomPadding())
+            HomeBackdrop { // add-on hook
+                pageStateHolder.SaveableStateProvider(currentPage) {
+                    when (currentPage) {
+                        HomePage.Finder -> FinderPage(bottomContentPadding = padding.calculateBottomPadding())
+                        HomePage.Music ->
+                            MusicPage(
+                                bottomContentPadding = padding.calculateBottomPadding(),
+                                active = !sheetState.isVisible && backStack.lastOrNull() is HomeRoute,
+                            )
+                        HomePage.Library -> LibraryPage(bottomContentPadding = padding.calculateBottomPadding())
+                    }
                 }
             }
         }

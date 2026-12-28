@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.topbar
 
+import androidx.compose.material.icons.filled.Palette
+import me.spica27.spicamusic.addons.colorfulx.HomeAppearanceMenu
+import me.spica27.spicamusic.addons.colorfulx.isColorfulXOn
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeSettings
 import me.spica27.spicamusic.addons.colordodge.colorDodgeBlend
 import me.spica27.spicamusic.addons.colordodge.rememberColorDodgeTop
@@ -114,6 +117,7 @@ private fun iconFor(key: String): ImageVector =
         "add" -> Icons.Default.Add
         "scan" -> Icons.Default.Scanner
         "close" -> Icons.Default.Close
+        "palette" -> Icons.Default.Palette
         else -> Icons.Default.Search
     }
 
@@ -268,7 +272,10 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
             lineHeight = scaleText(baseStyle.lineHeight, textScale),
         )
 
-    val leftKey = when (page) { HomePage.Finder -> "play"; HomePage.Music -> "sort"; HomePage.Library -> "add" }
+    // With ColorfulX on, Discover's left button picks the look instead of Play.
+    val appearance = isColorfulXOn()
+    var appearanceMenu by remember { mutableStateOf(false) }
+    val leftKey = when (page) { HomePage.Finder -> if (appearance) "palette" else "play"; HomePage.Music -> "sort"; HomePage.Library -> "add" }
     val searching = page == HomePage.Music && ctrl.searching
     val rightKey = if (searching) "close" else when (page) { HomePage.Finder, HomePage.Music -> "search"; HomePage.Library -> "scan" }
     val songsLabel = stringResource(R.string.music_tab_songs)
@@ -302,6 +309,7 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
             "search" to stringResource(R.string.search),
             "add" to stringResource(R.string.create_playlist),
             "scan" to stringResource(R.string.scan_music),
+            "palette" to stringResource(R.string.homelook_appearance),
         )
 
     Box(modifier.fillMaxWidth()) {
@@ -316,17 +324,25 @@ fun TopBarOverlay(modifier: Modifier = Modifier) {
         ) {
             val leftAction: (PopupAnchor?) -> Unit = { anchor ->
                 when (page) {
-                    HomePage.Finder ->
-                        frequent.firstOrNull()?.let {
-                            player.updatePlaylistWithSongs(songs = frequent, startSong = it, autoStart = true)
+                    HomePage.Finder -> {
+                        if (appearance) {
+                            appearanceMenu = true
+                        } else {
+                            frequent.firstOrNull()?.let {
+                                player.updatePlaylistWithSongs(songs = frequent, startSong = it, autoStart = true)
+                            }
                         }
+                    }
                     HomePage.Music -> {
                         if (anchor != null) ctrl.sortRequest = anchor
                     }
                     HomePage.Library -> backStack.add(PlaylistCreatorRoute)
                 }
             }
-            TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir, leftAction)
+            Box {
+                TopCircle(h, shape, iconSize, leftKey, labels.getValue(leftKey), style, dur, td.dir, leftAction)
+                HomeAppearanceMenu(appearanceMenu) { appearanceMenu = false }
+            }
             // Color Dodge blends the whole slot, outside the change animation. Inside it the text would
             // be in its own layer while it fades, with nothing behind it to blend with.
             val middleBlend =
