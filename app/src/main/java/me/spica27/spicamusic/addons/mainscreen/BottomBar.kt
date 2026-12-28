@@ -58,7 +58,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.painter.Painter
 import me.spica27.spicamusic.addons.icons.rememberVectorPainter
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
-import me.spica27.spicamusic.addons.topbar.MusicViewMenu
 import me.spica27.spicamusic.ui.home.HomePage
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import org.koin.compose.viewmodel.koinActivityViewModel
@@ -184,17 +183,27 @@ private fun AddonBottomBar() {
     val playlistMenu = chrome?.playlistMenu
     val showPlaylistMenu = playlistMenu != null && backStack.lastScreenOrNull() is PlaylistDetailRoute
     val playlistLabel = stringResource(R.string.addon_bbar_playlist_options)
-    val artworkLabel = stringResource(R.string.artwork_title)
+    val artworkLabel = stringResource(R.string.libmenu_customize_artwork)
     val showArtworkMenu =
         ArtistArtworkStore.active &&
             backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute }
-    val editViewLabel = stringResource(R.string.colorfulx_edit_view)
+    val editViewLabel = stringResource(R.string.libmenu_customize_appearance)
     val showEditView =
         ArtistViewUi.pages > 0 &&
             backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute } // ColorfulX add-on
+    // On the Music page the dots menu picks the library view (songs, albums or artists).
+    val topHost = LocalTopBarHost.current
+    val showLibraryMenu =
+        topHost.active && currentPage == HomePage.Music && backStack.lastScreenOrNull() is HomeRoute
+    val songLibraryLabel = stringResource(R.string.libmenu_songs)
+    val albumLibraryLabel = stringResource(R.string.libmenu_albums)
+    val artistLibraryLabel = stringResource(R.string.libmenu_artists)
     val dotsItems =
-        remember(settingsLabel, playlistLabel, showPlaylistMenu, showArtworkMenu, showEditView) {
+        remember(settingsLabel, playlistLabel, showPlaylistMenu, showArtworkMenu, showEditView, showLibraryMenu) {
             listOfNotNull(
+                if (showLibraryMenu) BarMenuItem(id = "library_songs", title = songLibraryLabel) else null,
+                if (showLibraryMenu) BarMenuItem(id = "library_albums", title = albumLibraryLabel) else null,
+                if (showLibraryMenu) BarMenuItem(id = "library_artists", title = artistLibraryLabel) else null,
                 if (showPlaylistMenu) BarMenuItem(id = "playlist", title = playlistLabel) else null,
                 if (showArtworkMenu) BarMenuItem(id = "artwork", title = artworkLabel) else null,
                 if (showEditView) BarMenuItem(id = "edit_view", title = editViewLabel) else null,
@@ -231,6 +240,9 @@ private fun AddonBottomBar() {
                 "playlist" -> chrome?.playlistMenu?.invoke()
                 "artwork" -> ArtworkUi.open = true
                 "edit_view" -> ArtistViewUi.open = true
+                "library_songs" -> topHost.controls.musicView = 0
+                "library_albums" -> topHost.controls.musicView = 1
+                "library_artists" -> topHost.controls.musicView = 2
             }
         }
         // Add-on hook: the circle animation closes into this Back button after a back swipe.
@@ -291,33 +303,22 @@ private fun AddonBottomBar() {
             horizontalArrangement = Arrangement.spacedBy(2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The Music tab opens the Songs / Albums / Artists list when it is tapped while selected.
-            val topHost = LocalTopBarHost.current
-            var musicMenu by remember { mutableStateOf(false) }
             HomePage.entries.forEach { page ->
-                Box {
-                    TabCell(
-                        w = cellW,
-                        h = cellH,
-                        shape = cellShape,
-                        selected = currentPage == page,
-                        selectedBg = selectedBg,
-                        icon = rememberVectorPainter(page.icon),
-                        label = stringResource(page.titleRes),
-                        iconSize = iconSize,
-                        dim = dim,
-                        onClick = {
-                            val onHome = backStack.lastScreenOrNull() is HomeRoute
-                            if (onHome && page == HomePage.Music && currentPage == page && topHost.active) {
-                                musicMenu = true
-                            } else {
-                                backStack.returnHome()
-                                homeVm.navigateToPage(page)
-                            }
-                        },
-                    )
-                    if (page == HomePage.Music) MusicViewMenu(musicMenu) { musicMenu = false }
-                }
+                TabCell(
+                    w = cellW,
+                    h = cellH,
+                    shape = cellShape,
+                    selected = currentPage == page,
+                    selectedBg = selectedBg,
+                    icon = rememberVectorPainter(page.icon),
+                    label = stringResource(page.titleRes),
+                    iconSize = iconSize,
+                    dim = dim,
+                    onClick = {
+                        backStack.returnHome()
+                        homeVm.navigateToPage(page)
+                    },
+                )
             }
         }
     }

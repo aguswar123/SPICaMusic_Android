@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="libmenu_songs">Song Library</string>
+    <string name="libmenu_albums">Album Library</string>
+    <string name="libmenu_artists">Artist Library</string>
+    <string name="libmenu_customize_artwork">Customize Artwork</string>
+    <string name="libmenu_customize_appearance">Customize Appearance</string>
+</resources>

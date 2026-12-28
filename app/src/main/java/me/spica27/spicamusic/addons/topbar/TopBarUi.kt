@@ -45,12 +45,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Scanner
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -420,26 +417,4 @@ private fun TopSearchField(
             }
         },
     )
-}
-
-/** Songs / Albums / Artists list that opens from the Music tab of the bottom bar. */
-@Composable
-fun MusicViewMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
-) {
-    val ctrl = LocalTopBarHost.current.controls
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        listOf(R.string.music_tab_songs, R.string.music_tab_albums, R.string.music_tab_artists)
-            .forEachIndexed { i, res ->
-                DropdownMenuItem(
-                    text = { Text(stringResource(res)) },
-                    trailingIcon = if (ctrl.musicView == i) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
-                    onClick = {
-                        ctrl.musicView = i
-                        onDismiss()
-                    },
-                )
-            }
-    }
 }

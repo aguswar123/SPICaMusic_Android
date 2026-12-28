@@ -22,7 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -303,6 +306,9 @@ internal fun GlassBarButtons(
                             "settings" -> Icons.Default.Settings
                             "artwork" -> Icons.Default.Image
                             "edit_view" -> Icons.Default.Edit
+                            "library_songs" -> Icons.Default.MusicNote
+                            "library_albums" -> Icons.Default.Album
+                            "library_artists" -> Icons.Default.Person
                             else -> Icons.Default.MoreHoriz
                         }
                         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(bubbleIcon))

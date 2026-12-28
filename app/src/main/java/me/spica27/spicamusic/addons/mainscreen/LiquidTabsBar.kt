@@ -6,8 +6,6 @@ import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import me.spica27.spicamusic.addons.core.collectWarm
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
@@ -21,10 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
@@ -32,8 +28,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.draw.paint
 import me.spica27.spicamusic.addons.icons.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
-import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
-import me.spica27.spicamusic.addons.topbar.MusicViewMenu
 import me.spica27.spicamusic.ui.home.HomePage
 import me.spica27.spicamusic.ui.home.HomeViewModel
 import org.koin.compose.viewmodel.koinActivityViewModel
@@ -121,9 +115,7 @@ internal fun LiquidTabsBar(
     // The selected tab is a State, so the bar always sees a tap at once.
     var selectedIndex by remember { mutableIntStateOf(page.ordinal) }
     LaunchedEffect(page) { selectedIndex = page.ordinal }
-    var menuOpen by remember { mutableStateOf(false) }
     val backStack = LocalBackStack.current
-    val topHost = LocalTopBarHost.current
     val tint = MaterialTheme.colorScheme.onSurface
     val pages = HomePage.entries
     val painters = pages.map { rememberVectorPainter(it.icon) }
@@ -153,23 +145,16 @@ internal fun LiquidTabsBar(
             barShape = barShape,
             indicatorShape = indicatorShape,
             look = look,
-            // The Music tab opens the Songs / Albums / Artists list when it is tapped while selected.
-            onSelectedTabTap = { i ->
-                if (backStack.lastScreenOrNull() !is HomeRoute) {
-                    backStack.returnHome()
-                } else if (pages[i] == HomePage.Music && topHost.active) {
-                    menuOpen = true
-                }
+            onSelectedTabTap = {
+                if (backStack.lastScreenOrNull() !is HomeRoute) backStack.returnHome()
             },
             modifier = Modifier.width(width),
         ) {
             painters.forEachIndexed { i, painter ->
                 LiquidBottomTab(
                     onClick = {
-                        val wasSelected = selectedIndex == i && backStack.lastScreenOrNull() is HomeRoute
                         backStack.returnHome()
                         select(i)
-                        if (pages[i] == HomePage.Music && wasSelected && topHost.active) menuOpen = true
                     },
                     modifier = Modifier.semantics { contentDescription = labels[i] },
                 ) {
@@ -180,12 +165,6 @@ internal fun LiquidTabsBar(
                     )
                 }
             }
-        }
-        // The list sits outside the tabs (their content is drawn twice), under the middle tab.
-        Row(Modifier.matchParentSize()) {
-            Spacer(Modifier.weight(1f))
-            Box(Modifier.weight(1f)) { MusicViewMenu(menuOpen) { menuOpen = false } }
-            Spacer(Modifier.weight(1f))
         }
     }
 }
