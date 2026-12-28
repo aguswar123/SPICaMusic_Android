@@ -181,8 +181,11 @@ class ColorfulXEngine(
         frame.colors.fill(0f)
         for (s in speckles) {
             if (!s.enabled) continue
-            frame.points[n * 2] = s.position.x.position.toFloat()
-            frame.points[n * 2 + 1] = s.position.y.position.toFloat()
+            // Speed 0: a fixed layout that shows every color, not the moment it happened to stop.
+            // The moving positions are kept, so motion carries on from them.
+            val still = speed < STILL_SPEED
+            frame.points[n * 2] = if (still) STILL_SPOTS[n * 2] else s.position.x.position.toFloat()
+            frame.points[n * 2 + 1] = if (still) STILL_SPOTS[n * 2 + 1] else s.position.y.position.toFloat()
             val c = s.color
             frame.colors[n * 4] = c.l.toFloat()
             frame.colors[n * 4 + 1] = c.a.toFloat()
@@ -207,6 +210,16 @@ class ColorfulXEngine(
     companion object {
         /** The shader has 8 color slots. */
         const val COLOR_SLOTS = 8
+
+        /** Slider values this low count as stopped. */
+        const val STILL_SPEED = 0.005
+
+        /** x, y of each color when stopped, spread over the screen. */
+        private val STILL_SPOTS =
+            floatArrayOf(
+                0.20f, 0.15f, 0.75f, 0.85f, 0.85f, 0.35f, 0.15f, 0.65f,
+                0.80f, 0.08f, 0.25f, 0.95f, 0.50f, 0.50f, 0.50f, 0.22f,
+            )
         private const val DEFAULT_FRAME_RATE = 60
         private const val RETARGET_DISTANCE = 0.125
     }

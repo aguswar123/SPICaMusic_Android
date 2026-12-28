@@ -54,14 +54,19 @@ fun ColorfulXBackground(
     val applied = remember { AppliedColors() }
     var tick by remember { mutableIntStateOf(0) }
 
+    // Stopped: one spot per different color, so a main color can't take most of the spots.
+    val still = speed < ColorfulXEngine.STILL_SPEED
+    val shown = if (still) colors.distinct() else colors
+    val shownRepeats = repeats && !still
+
     // Before the first draw: hand the options and colors to the engine.
     SideEffect {
         engine.syncSettings(speed, bias, noise, power, transitionSpeed, frameLimit)
-        if (applied.colors != colors || applied.repeats != repeats) {
+        if (applied.colors != shown || applied.repeats != shownRepeats) {
             // The very first colors appear at once, later changes fade.
-            engine.setColors(colors, animated = applied.colors != null, repeats = repeats)
-            applied.colors = colors
-            applied.repeats = repeats
+            engine.setColors(shown, animated = applied.colors != null, repeats = shownRepeats)
+            applied.colors = shown
+            applied.repeats = shownRepeats
         }
     }
 
