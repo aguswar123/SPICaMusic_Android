@@ -1,0 +1,446 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleGlass.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleGlass.kt
+index af1cd68..73855c9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleGlass.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleGlass.kt
+@@ -1,6 +1,5 @@
+ package me.spica27.spicamusic.addons.albumpage
+ 
+-import android.os.Build
+ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+@@ -8,103 +7,51 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.unit.dp
+ import com.kyant.backdrop.Backdrop
+ import com.kyant.backdrop.drawBackdrop
+-import com.kyant.backdrop.effects.blur
+-import com.kyant.backdrop.effects.lens
+-import com.kyant.backdrop.effects.vibrancy
+-import com.kyant.backdrop.highlight.Highlight
+-import com.kyant.backdrop.highlight.HighlightStyle
+-import me.spica27.spicamusic.addons.liquidglass.utils.EdgeHighlightStyle
++import me.spica27.spicamusic.addons.liquidglass.utils.GlassLook
++import me.spica27.spicamusic.addons.mainscreen.GlassCard
++import me.spica27.spicamusic.addons.mainscreen.GlassOpt
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+ import kotlin.math.roundToInt
+ 
+ /** true = the "Bubble style" setting is Liquid glass. */
+ internal fun isGlassBubbles(values: Map<AlbumPageOpt, Float>): Boolean =
+     values.getValue(AlbumPageOpt.BubbleStyle).roundToInt() == 1
+ 
+-/** The glass settings of one kind of element (bubbles or buttons). */
++/** What bubbles or buttons keep for themselves. Everything else comes from Liquid glass v2. */
+ internal data class AlbumGlassSpec(
+     val corner: Float,
+-    val tintMode: Int,
+-    val tint: Float,
+     val blur: Float,
+     val refractHeight: Float,
+     val refractAmount: Float,
+-    val edgeWidth: Float,
+-    val white: Float,
+-    val angle: Float,
+-    val falloff: Float,
+-    val top: Float,
+-    val bottom: Float,
+-    val shade: Float,
+-    val outlineWidth: Float,
+-    val outline: Float,
+-    val darkAngle: Float,
+-    val darkFalloff: Float,
+ )
+ 
+ internal fun bubbleGlassSpec(values: Map<AlbumPageOpt, Float>): AlbumGlassSpec =
+     AlbumGlassSpec(
+         corner = values.getValue(AlbumPageOpt.BubbleCorner),
+-        tintMode = values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt(),
+-        tint = values.getValue(AlbumPageOpt.BubbleTint),
+         blur = values.getValue(AlbumPageOpt.BubbleBlur),
+         refractHeight = values.getValue(AlbumPageOpt.BubbleRefractHeight),
+         refractAmount = values.getValue(AlbumPageOpt.BubbleRefractAmount),
+-        edgeWidth = values.getValue(AlbumPageOpt.BubbleEdgeWidth),
+-        white = values.getValue(AlbumPageOpt.BubbleWhite),
+-        angle = values.getValue(AlbumPageOpt.BubbleAngle),
+-        falloff = values.getValue(AlbumPageOpt.BubbleFalloff),
+-        top = values.getValue(AlbumPageOpt.BubbleTop),
+-        bottom = values.getValue(AlbumPageOpt.BubbleBottom),
+-        shade = values.getValue(AlbumPageOpt.BubbleShade),
+-        outlineWidth = values.getValue(AlbumPageOpt.BubbleOutlineWidth),
+-        outline = values.getValue(AlbumPageOpt.BubbleOutline),
+-        darkAngle = values.getValue(AlbumPageOpt.BubbleDarkAngle),
+-        darkFalloff = values.getValue(AlbumPageOpt.BubbleDarkFalloff),
+     )
+ 
+ internal fun buttonGlassSpec(values: Map<AlbumPageOpt, Float>): AlbumGlassSpec =
+     AlbumGlassSpec(
+         corner = values.getValue(AlbumPageOpt.ButtonCorner),
+-        tintMode = values.getValue(AlbumPageOpt.ButtonTintMode).roundToInt(),
+-        tint = values.getValue(AlbumPageOpt.ButtonTint),
+         blur = values.getValue(AlbumPageOpt.ButtonBlur),
+         refractHeight = values.getValue(AlbumPageOpt.ButtonRefractHeight),
+         refractAmount = values.getValue(AlbumPageOpt.ButtonRefractAmount),
+-        edgeWidth = values.getValue(AlbumPageOpt.ButtonEdgeWidth),
+-        white = values.getValue(AlbumPageOpt.ButtonWhite),
+-        angle = values.getValue(AlbumPageOpt.ButtonAngle),
+-        falloff = values.getValue(AlbumPageOpt.ButtonFalloff),
+-        top = values.getValue(AlbumPageOpt.ButtonTop),
+-        bottom = values.getValue(AlbumPageOpt.ButtonBottom),
+-        shade = values.getValue(AlbumPageOpt.ButtonShade),
+-        outlineWidth = values.getValue(AlbumPageOpt.ButtonOutlineWidth),
+-        outline = values.getValue(AlbumPageOpt.ButtonOutline),
+-        darkAngle = values.getValue(AlbumPageOpt.ButtonDarkAngle),
+-        darkFalloff = values.getValue(AlbumPageOpt.ButtonDarkFalloff),
+     )
+ 
+ /** true = the "Button style" setting is Liquid glass. */
+ internal fun isGlassButtons(values: Map<AlbumPageOpt, Float>): Boolean =
+     values.getValue(AlbumPageOpt.ButtonStyle).roundToInt() == 1
+ 
+-/** true = dark glass with white text. "Auto" follows the app theme. */
+-@Composable
+-internal fun isDarkGlassTint(tintMode: Int): Boolean =
+-    when (tintMode) {
+-        1 -> false
+-        2 -> true
+-        else -> MaterialTheme.colorScheme.background.luminance() < 0.5f
+-    }
+-
+ /**
+- * The liquid glass of one bubble or button. It has its own settings (in the album page settings)
+- * and does not follow Liquid glass v2. Blur needs Android 12, refraction and the full edge light
+- * need Android 13.
++ * The liquid glass of one bubble or button: the Liquid glass v2 look, with its own blur radius,
++ * refraction height and refraction amount.
+  */
+ @Composable
+ internal fun Modifier.albumGlass(
+@@ -113,57 +60,28 @@ internal fun Modifier.albumGlass(
+ ): Modifier {
+     // A CornerBasedShape, so the lens and the edge light get the real corner radius.
+     val shape = remember(spec.corner) { RoundedCornerShape(spec.corner.dp) }
+-    val dark = isDarkGlassTint(spec.tintMode)
+-    val tintColor = (if (dark) Color(0xFF1A1A1A) else Color(0xFFF7F7F7)).copy(alpha = spec.tint / 100f)
+-    // Read while drawing, so a theme or setting change always redraws the glass.
+-    val surface by rememberUpdatedState(tintColor)
+-    val highlight by rememberUpdatedState(remember(spec) { glassHighlight(spec) })
++    val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
++    val style = rememberGlassHighlightStyle()
++    val look =
++        remember(values, style, spec) {
++            GlassLook(
++                values +
++                    (GlassOpt.BlurRadius to spec.blur) +
++                    (GlassOpt.RefractionHeight to spec.refractHeight) +
++                    (GlassOpt.RefractionAmount to spec.refractAmount),
++                style,
++            )
++        }
++    // Read while drawing, so a theme change always redraws the glass.
++    val surface by rememberUpdatedState(MaterialTheme.colorScheme.surface)
+ 
+-    return albumGlassOutline(spec).drawBackdrop(
++    return drawBackdrop(
+         backdrop = backdrop,
+         shape = { shape },
+-        effects = {
+-            vibrancy()
+-            blur(spec.blur.dp.toPx())
+-            lens(spec.refractHeight.dp.toPx(), spec.refractAmount.dp.toPx())
+-        },
+-        highlight = { highlight },
+-        shadow = { null },
+-        onDrawSurface = { drawRect(surface) },
+-    )
+-}
+-
+-private fun glassHighlight(spec: AlbumGlassSpec): Highlight {
+-    val width = spec.edgeWidth
+-    val strength = spec.white / 100f
+-    val angle = spec.angle
+-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+-        // The library's own highlight. It counts its angle from the side, hence the extra 90.
+-        return Highlight(
+-            width = width.dp,
+-            blurRadius = 0.dp,
+-            alpha = strength,
+-            style = HighlightStyle.Default(angle = angle + 90f, falloff = 1f),
+-        )
+-    }
+-    val shade = spec.shade / 100f
+-    return Highlight(
+-        // Wide enough for the soft glow (8x the band) and the inner shade.
+-        width = maxOf(width * 8f, if (shade > 0f) 19f else 1f).dp,
+-        blurRadius = 0.dp,
+-        alpha = 1f,
+-        style =
+-            EdgeHighlightStyle(
+-                angle = angle,
+-                falloff = spec.falloff / 100f,
+-                heightDp = width,
+-                strength = strength,
+-                // The library can only draw a full ring. The bubble draws its own dark line.
+-                outlineWidthDp = 0f,
+-                outlineStrength = 0f,
+-                shade = shade,
+-                bottom = spec.bottom / 100f,
+-                upper = spec.top / 100f,
+-            ),
++        effects = { look.applyEffects(this) },
++        highlight = { look.highlight() },
++        shadow = { look.shadow() },
++        innerShadow = { look.innerShadow() },
++        onDrawSurface = { drawRect(surface.copy(alpha = surface.alpha * look.surfaceAlpha)) },
+     )
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleOutline.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleOutline.kt
+deleted file mode 100644
+index c54b7ae..0000000
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbleOutline.kt
++++ /dev/null
+@@ -1,104 +0,0 @@
+-package me.spica27.spicamusic.addons.albumpage
+-
+-import android.graphics.RuntimeShader
+-import android.os.Build
+-import androidx.annotation.RequiresApi
+-import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.drawWithCache
+-import androidx.compose.ui.geometry.CornerRadius
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.geometry.Size
+-import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.ShaderBrush
+-import androidx.compose.ui.graphics.drawscope.Stroke
+-import androidx.compose.ui.unit.dp
+-import kotlin.math.PI
+-import kotlin.math.min
+-
+-// A thin dark line just outside the bubble. It is darkest where the edge faces the dark angle
+-// (and the opposite side) and fades as the edge turns away. Falloff 0 = a full ring.
+-private const val OutlineShader = """
+-uniform float2 size;
+-uniform float radius;
+-uniform float width;
+-uniform float strength;
+-uniform float angle;
+-uniform float falloff;
+-
+-float sdRR(float2 p, float2 hs, float r) {
+-    float2 q = abs(p) - (hs - float2(r));
+-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+-}
+-
+-half4 main(float2 coord) {
+-    float2 hs = size * 0.5;
+-    float2 cc = coord - hs;
+-    float d = sdRR(cc, hs, radius);
+-    if (d < -0.5 || d > width + 0.5) return half4(0.0);
+-    float2 g = float2(
+-        sdRR(cc + float2(0.5, 0.0), hs, radius) - sdRR(cc - float2(0.5, 0.0), hs, radius),
+-        sdRR(cc + float2(0.0, 0.5), hs, radius) - sdRR(cc - float2(0.0, 0.5), hs, radius)
+-    );
+-    float2 n = g / max(length(g), 0.0001);
+-    float facing = max(abs(dot(n, float2(sin(angle), -cos(angle)))), 0.001);
+-    float cover = clamp(width - d + 0.5, 0.0, 1.0) * clamp(d + 0.5, 0.0, 1.0);
+-    return half4(0.0, 0.0, 0.0, strength * pow(facing, falloff) * cover);
+-}
+-"""
+-
+-/** The dark outline of one glass bubble or button. Below Android 13 it is a plain full ring. */
+-internal fun Modifier.albumGlassOutline(spec: AlbumGlassSpec): Modifier {
+-    val widthDp = spec.outlineWidth
+-    val strength = spec.outline / 100f
+-    if (widthDp <= 0f || strength <= 0f) return this
+-
+-    return drawWithCache {
+-        val width = widthDp.dp.toPx()
+-        val radius = min(spec.corner.dp.toPx(), size.minDimension / 2f)
+-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+-            val brush =
+-                ShaderBrush(
+-                    outlineShader(
+-                        size = size,
+-                        radius = radius,
+-                        width = width,
+-                        strength = strength,
+-                        angle = spec.darkAngle * (PI / 180f).toFloat(),
+-                        falloff = spec.darkFalloff / 50f,
+-                    ),
+-                )
+-            val pad = width + 1f
+-            onDrawBehind {
+-                drawRect(brush, Offset(-pad, -pad), Size(size.width + 2f * pad, size.height + 2f * pad))
+-            }
+-        } else {
+-            onDrawBehind {
+-                drawRoundRect(
+-                    color = Color.Black.copy(alpha = strength),
+-                    topLeft = Offset(-width / 2f, -width / 2f),
+-                    size = Size(size.width + width, size.height + width),
+-                    cornerRadius = CornerRadius(radius + width / 2f),
+-                    style = Stroke(width),
+-                )
+-            }
+-        }
+-    }
+-}
+-
+-@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+-private fun outlineShader(
+-    size: Size,
+-    radius: Float,
+-    width: Float,
+-    strength: Float,
+-    angle: Float,
+-    falloff: Float,
+-): RuntimeShader =
+-    RuntimeShader(OutlineShader).apply {
+-        setFloatUniform("size", size.width, size.height)
+-        setFloatUniform("radius", radius)
+-        setFloatUniform("width", width)
+-        setFloatUniform("strength", strength)
+-        setFloatUniform("angle", angle)
+-        setFloatUniform("falloff", falloff)
+-    }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbles.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbles.kt
+index 0a7ae20..e576579 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbles.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageBubbles.kt
+@@ -78,14 +78,14 @@ internal fun AlbumPageBubbles(
+     val fg = LocalPageTextPalette.current?.third ?: MaterialTheme.colorScheme.onBackground
+     val container = if (onCover) Color.Black.copy(alpha = 0.38f) else fg.copy(alpha = 0.08f)
+     val line = if (onCover) Color.White.copy(alpha = 0.3f) else fg.copy(alpha = 0.16f)
+-    // Glass text follows the glass tint: dark on light glass, white on dark glass.
++    // Glass text follows the theme, like the Liquid glass v2 surface under it.
+     val dodge = rememberColorDodgeBubbleText()
+     val palette = LocalPageTextPalette.current
+     val textColor =
+         when {
+             palette != null -> palette.third
+             dodge != null && dodge.blend in LIGHTENING -> Color.White
+-            backdrop != null -> if (isDarkGlassTint(values.getValue(AlbumPageOpt.BubbleTintMode).roundToInt())) Color.White else Color(0xFF1C1C1C)
++            backdrop != null -> MaterialTheme.colorScheme.onSurface
+             onCover -> Color.White
+             else -> fg
+         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageButtons.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageButtons.kt
+index f017323..1cb4b84 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageButtons.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageButtons.kt
+@@ -147,9 +147,7 @@ private fun AlbumPageButton(
+     glass: AlbumGlassSpec? = null,
+ ) {
+     if (backdrop != null && glass != null) {
+-        val color =
+-            LocalPageTextPalette.current?.first
+-                ?: if (isDarkGlassTint(glass.tintMode)) Color.White else Color(0xFF1C1C1C)
++        val color = LocalPageTextPalette.current?.first ?: MaterialTheme.colorScheme.onSurface
+         val glassShape = remember(glass.corner) { RoundedCornerShape(glass.corner.dp) }
+         Box(modifier.height(height.dp)) {
+             Box(Modifier.matchParentSize().albumGlass(backdrop, glass))
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+index 97a01fb..864219e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSettings.kt
+@@ -112,33 +112,6 @@ internal enum class AlbumPageOpt(
+     ButtonBlur(R.string.album_bubble_blur, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 30f, 0.5f, 8f, "dp"),
+     ButtonRefractHeight(R.string.album_bubble_refract_height, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 24f, 1f, 8f, "dp"),
+     ButtonRefractAmount(R.string.album_bubble_refract_amount, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 40f, 1f, 12f, "dp"),
+-    ButtonTintMode(
+-        R.string.album_bubble_tint_mode,
+-        AlbumPageGroup.Buttons,
+-        AlbumPageKind.Choice,
+-        0f,
+-        2f,
+-        1f,
+-        0f,
+-        choices =
+-            listOf(
+-                R.string.album_bubble_tint_auto,
+-                R.string.album_bubble_tint_light,
+-                R.string.album_bubble_tint_dark,
+-            ),
+-    ),
+-    ButtonTint(R.string.album_bubble_tint, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
+-    ButtonEdgeWidth(R.string.album_bubble_edge_width, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0.5f, 4f, 0.1f, 1f, "dp"),
+-    ButtonWhite(R.string.album_bubble_white, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
+-    ButtonAngle(R.string.album_bubble_angle, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 360f, 5f, 0f, "°"),
+-    ButtonFalloff(R.string.album_bubble_falloff, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
+-    ButtonTop(R.string.album_bubble_top, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 50f, 200f, 5f, 100f, "%"),
+-    ButtonBottom(R.string.album_bubble_bottom, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 50f, 200f, 5f, 130f, "%"),
+-    ButtonShade(R.string.album_bubble_shade, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 10f, "%"),
+-    ButtonOutlineWidth(R.string.album_bubble_outline_width, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 2f, 0.25f, 0.5f, "dp"),
+-    ButtonOutline(R.string.album_bubble_outline, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 35f, "%"),
+-    ButtonDarkAngle(R.string.album_bubble_dark_angle, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 360f, 5f, 90f, "°"),
+-    ButtonDarkFalloff(R.string.album_bubble_dark_falloff, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
+ 
+     // Info bubbles
+     // "More from" heading
+@@ -206,33 +179,6 @@ internal enum class AlbumPageOpt(
+     BubbleBlur(R.string.album_bubble_blur, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 30f, 0.5f, 8f, "dp"),
+     BubbleRefractHeight(R.string.album_bubble_refract_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 24f, 1f, 8f, "dp"),
+     BubbleRefractAmount(R.string.album_bubble_refract_amount, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 40f, 1f, 12f, "dp"),
+-    BubbleTintMode(
+-        R.string.album_bubble_tint_mode,
+-        AlbumPageGroup.Bubbles,
+-        AlbumPageKind.Choice,
+-        0f,
+-        2f,
+-        1f,
+-        0f,
+-        choices =
+-            listOf(
+-                R.string.album_bubble_tint_auto,
+-                R.string.album_bubble_tint_light,
+-                R.string.album_bubble_tint_dark,
+-            ),
+-    ),
+-    BubbleTint(R.string.album_bubble_tint, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
+-    BubbleEdgeWidth(R.string.album_bubble_edge_width, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0.5f, 4f, 0.1f, 1f, "dp"),
+-    BubbleWhite(R.string.album_bubble_white, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
+-    BubbleAngle(R.string.album_bubble_angle, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 360f, 5f, 0f, "°"),
+-    BubbleFalloff(R.string.album_bubble_falloff, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
+-    BubbleTop(R.string.album_bubble_top, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 50f, 200f, 5f, 100f, "%"),
+-    BubbleBottom(R.string.album_bubble_bottom, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 50f, 200f, 5f, 130f, "%"),
+-    BubbleShade(R.string.album_bubble_shade, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 10f, "%"),
+-    BubbleOutlineWidth(R.string.album_bubble_outline_width, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 2f, 0.25f, 0.5f, "dp"),
+-    BubbleOutline(R.string.album_bubble_outline, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 35f, "%"),
+-    BubbleDarkAngle(R.string.album_bubble_dark_angle, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 360f, 5f, 90f, "°"),
+-    BubbleDarkFalloff(R.string.album_bubble_dark_falloff, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
+ 
+     // Cover blur (one still blurred picture over the bottom of the cover and the background under it)
+     CoverBlurOn(R.string.album_page_coverblur_on, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
+diff --git a/app/src/main/res/values/strings_album_bubble_glass.xml b/app/src/main/res/values/strings_album_bubble_glass.xml
+index 6637c9f..a1cecb8 100644
+--- a/app/src/main/res/values/strings_album_bubble_glass.xml
++++ b/app/src/main/res/values/strings_album_bubble_glass.xml
+@@ -6,22 +6,6 @@
+     <string name="album_bubble_blur">Glass blur</string>
+     <string name="album_bubble_refract_height">Refraction height</string>
+     <string name="album_bubble_refract_amount">Refraction amount</string>
+-    <string name="album_bubble_tint">Glass tint opacity</string>
+-    <string name="album_bubble_edge_width">Edge light width</string>
+-    <string name="album_bubble_white">White edge strength</string>
+-    <string name="album_bubble_angle">Light angle</string>
+-    <string name="album_bubble_falloff">Light falloff</string>
+-    <string name="album_bubble_bottom">Bottom light</string>
+-    <string name="album_bubble_shade">Inner shade</string>
+-    <string name="album_bubble_outline_width">Dark outline width</string>
+-    <string name="album_bubble_outline">Dark outline strength</string>
+     <string name="album_bubble_side">Bubble width (side space)</string>
+-    <string name="album_bubble_tint_mode">Glass tint color</string>
+-    <string name="album_bubble_tint_auto">Auto</string>
+-    <string name="album_bubble_tint_light">Light</string>
+-    <string name="album_bubble_tint_dark">Dark</string>
+-    <string name="album_bubble_top">Top light</string>
+-    <string name="album_bubble_dark_angle">Dark angle</string>
+-    <string name="album_bubble_dark_falloff">Dark falloff</string>
+     <string name="album_bubble_gap">Space between bubbles</string>
+ </resources>
