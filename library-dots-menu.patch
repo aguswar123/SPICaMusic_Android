@@ -1,0 +1,265 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+index 1e9b1b1..5be5fb9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/BottomBar.kt
+@@ -58,7 +58,6 @@ import androidx.compose.ui.semantics.Role
+ import androidx.compose.ui.graphics.painter.Painter
+ import me.spica27.spicamusic.addons.icons.rememberVectorPainter
+ import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+-import me.spica27.spicamusic.addons.topbar.MusicViewMenu
+ import me.spica27.spicamusic.ui.home.HomePage
+ import me.spica27.spicamusic.ui.home.HomeViewModel
+ import org.koin.compose.viewmodel.koinActivityViewModel
+@@ -184,17 +183,27 @@ private fun AddonBottomBar() {
+     val playlistMenu = chrome?.playlistMenu
+     val showPlaylistMenu = playlistMenu != null && backStack.lastScreenOrNull() is PlaylistDetailRoute
+     val playlistLabel = stringResource(R.string.addon_bbar_playlist_options)
+-    val artworkLabel = stringResource(R.string.artwork_title)
++    val artworkLabel = stringResource(R.string.libmenu_customize_artwork)
+     val showArtworkMenu =
+         ArtistArtworkStore.active &&
+             backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute }
+-    val editViewLabel = stringResource(R.string.colorfulx_edit_view)
++    val editViewLabel = stringResource(R.string.libmenu_customize_appearance)
+     val showEditView =
+         ArtistViewUi.pages > 0 &&
+             backStack.lastScreenOrNull().let { it is ArtistDetailRoute || it is AlbumDetailRoute } // ColorfulX add-on
++    // On the Music page the dots menu picks the library view (songs, albums or artists).
++    val topHost = LocalTopBarHost.current
++    val showLibraryMenu =
++        topHost.active && currentPage == HomePage.Music && backStack.lastScreenOrNull() is HomeRoute
++    val songLibraryLabel = stringResource(R.string.libmenu_songs)
++    val albumLibraryLabel = stringResource(R.string.libmenu_albums)
++    val artistLibraryLabel = stringResource(R.string.libmenu_artists)
+     val dotsItems =
+-        remember(settingsLabel, playlistLabel, showPlaylistMenu, showArtworkMenu, showEditView) {
++        remember(settingsLabel, playlistLabel, showPlaylistMenu, showArtworkMenu, showEditView, showLibraryMenu) {
+             listOfNotNull(
++                if (showLibraryMenu) BarMenuItem(id = "library_songs", title = songLibraryLabel) else null,
++                if (showLibraryMenu) BarMenuItem(id = "library_albums", title = albumLibraryLabel) else null,
++                if (showLibraryMenu) BarMenuItem(id = "library_artists", title = artistLibraryLabel) else null,
+                 if (showPlaylistMenu) BarMenuItem(id = "playlist", title = playlistLabel) else null,
+                 if (showArtworkMenu) BarMenuItem(id = "artwork", title = artworkLabel) else null,
+                 if (showEditView) BarMenuItem(id = "edit_view", title = editViewLabel) else null,
+@@ -231,6 +240,9 @@ private fun AddonBottomBar() {
+                 "playlist" -> chrome?.playlistMenu?.invoke()
+                 "artwork" -> ArtworkUi.open = true
+                 "edit_view" -> ArtistViewUi.open = true
++                "library_songs" -> topHost.controls.musicView = 0
++                "library_albums" -> topHost.controls.musicView = 1
++                "library_artists" -> topHost.controls.musicView = 2
+             }
+         }
+         // Add-on hook: the circle animation closes into this Back button after a back swipe.
+@@ -291,33 +303,22 @@ private fun AddonBottomBar() {
+             horizontalArrangement = Arrangement.spacedBy(2.dp),
+             verticalAlignment = Alignment.CenterVertically,
+         ) {
+-            // The Music tab opens the Songs / Albums / Artists list when it is tapped while selected.
+-            val topHost = LocalTopBarHost.current
+-            var musicMenu by remember { mutableStateOf(false) }
+             HomePage.entries.forEach { page ->
+-                Box {
+-                    TabCell(
+-                        w = cellW,
+-                        h = cellH,
+-                        shape = cellShape,
+-                        selected = currentPage == page,
+-                        selectedBg = selectedBg,
+-                        icon = rememberVectorPainter(page.icon),
+-                        label = stringResource(page.titleRes),
+-                        iconSize = iconSize,
+-                        dim = dim,
+-                        onClick = {
+-                            val onHome = backStack.lastScreenOrNull() is HomeRoute
+-                            if (onHome && page == HomePage.Music && currentPage == page && topHost.active) {
+-                                musicMenu = true
+-                            } else {
+-                                backStack.returnHome()
+-                                homeVm.navigateToPage(page)
+-                            }
+-                        },
+-                    )
+-                    if (page == HomePage.Music) MusicViewMenu(musicMenu) { musicMenu = false }
+-                }
++                TabCell(
++                    w = cellW,
++                    h = cellH,
++                    shape = cellShape,
++                    selected = currentPage == page,
++                    selectedBg = selectedBg,
++                    icon = rememberVectorPainter(page.icon),
++                    label = stringResource(page.titleRes),
++                    iconSize = iconSize,
++                    dim = dim,
++                    onClick = {
++                        backStack.returnHome()
++                        homeVm.navigateToPage(page)
++                    },
++                )
+             }
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+index bc02d65..00e8806 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidTabsBar.kt
+@@ -6,8 +6,6 @@ import me.spica27.spicamusic.ui.navigation.HomeRoute
+ import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import androidx.compose.foundation.layout.Box
+-import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.Spacer
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.material.icons.Icons
+@@ -21,10 +19,8 @@ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.mutableIntStateOf
+-import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberCoroutineScope
+-import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.staticCompositionLocalOf
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.ColorFilter
+@@ -32,8 +28,6 @@ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.draw.paint
+ import me.spica27.spicamusic.addons.icons.rememberVectorPainter
+ import androidx.compose.ui.layout.ContentScale
+-import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
+-import me.spica27.spicamusic.addons.topbar.MusicViewMenu
+ import me.spica27.spicamusic.ui.home.HomePage
+ import me.spica27.spicamusic.ui.home.HomeViewModel
+ import org.koin.compose.viewmodel.koinActivityViewModel
+@@ -121,9 +115,7 @@ internal fun LiquidTabsBar(
+     // The selected tab is a State, so the bar always sees a tap at once.
+     var selectedIndex by remember { mutableIntStateOf(page.ordinal) }
+     LaunchedEffect(page) { selectedIndex = page.ordinal }
+-    var menuOpen by remember { mutableStateOf(false) }
+     val backStack = LocalBackStack.current
+-    val topHost = LocalTopBarHost.current
+     val tint = MaterialTheme.colorScheme.onSurface
+     val pages = HomePage.entries
+     val painters = pages.map { rememberVectorPainter(it.icon) }
+@@ -153,23 +145,16 @@ internal fun LiquidTabsBar(
+             barShape = barShape,
+             indicatorShape = indicatorShape,
+             look = look,
+-            // The Music tab opens the Songs / Albums / Artists list when it is tapped while selected.
+-            onSelectedTabTap = { i ->
+-                if (backStack.lastScreenOrNull() !is HomeRoute) {
+-                    backStack.returnHome()
+-                } else if (pages[i] == HomePage.Music && topHost.active) {
+-                    menuOpen = true
+-                }
++            onSelectedTabTap = {
++                if (backStack.lastScreenOrNull() !is HomeRoute) backStack.returnHome()
+             },
+             modifier = Modifier.width(width),
+         ) {
+             painters.forEachIndexed { i, painter ->
+                 LiquidBottomTab(
+                     onClick = {
+-                        val wasSelected = selectedIndex == i && backStack.lastScreenOrNull() is HomeRoute
+                         backStack.returnHome()
+                         select(i)
+-                        if (pages[i] == HomePage.Music && wasSelected && topHost.active) menuOpen = true
+                     },
+                     modifier = Modifier.semantics { contentDescription = labels[i] },
+                 ) {
+@@ -181,11 +166,5 @@ internal fun LiquidTabsBar(
+                 }
+             }
+         }
+-        // The list sits outside the tabs (their content is drawn twice), under the middle tab.
+-        Row(Modifier.matchParentSize()) {
+-            Spacer(Modifier.weight(1f))
+-            Box(Modifier.weight(1f)) { MusicViewMenu(menuOpen) { menuOpen = false } }
+-            Spacer(Modifier.weight(1f))
+-        }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/GlassBarButtons.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/GlassBarButtons.kt
+index 820fd18..62a42d2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/GlassBarButtons.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/GlassBarButtons.kt
+@@ -22,7 +22,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.filled.Edit
+ import androidx.compose.material.icons.filled.Image
++import androidx.compose.material.icons.filled.Album
+ import androidx.compose.material.icons.filled.MoreHoriz
++import androidx.compose.material.icons.filled.MusicNote
++import androidx.compose.material.icons.filled.Person
+ import androidx.compose.material.icons.filled.Settings
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+@@ -303,6 +306,9 @@ internal fun GlassBarButtons(
+                             "settings" -> Icons.Default.Settings
+                             "artwork" -> Icons.Default.Image
+                             "edit_view" -> Icons.Default.Edit
++                            "library_songs" -> Icons.Default.MusicNote
++                            "library_albums" -> Icons.Default.Album
++                            "library_artists" -> Icons.Default.Person
+                             else -> Icons.Default.MoreHoriz
+                         }
+                         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(bubbleIcon))
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+index 2fad95f..d5f6059 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/topbar/TopBarUi.kt
+@@ -45,12 +45,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
+ import androidx.compose.material.icons.Icons
+ import androidx.compose.material.icons.automirrored.filled.Sort
+ import androidx.compose.material.icons.filled.Add
+-import androidx.compose.material.icons.filled.Check
+ import androidx.compose.material.icons.filled.PlayArrow
+ import androidx.compose.material.icons.filled.Scanner
+ import androidx.compose.material.icons.filled.Search
+-import androidx.compose.material3.DropdownMenu
+-import androidx.compose.material3.DropdownMenuItem
+ import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+@@ -421,25 +418,3 @@ private fun TopSearchField(
+         },
+     )
+ }
+-
+-/** Songs / Albums / Artists list that opens from the Music tab of the bottom bar. */
+-@Composable
+-fun MusicViewMenu(
+-    expanded: Boolean,
+-    onDismiss: () -> Unit,
+-) {
+-    val ctrl = LocalTopBarHost.current.controls
+-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+-        listOf(R.string.music_tab_songs, R.string.music_tab_albums, R.string.music_tab_artists)
+-            .forEachIndexed { i, res ->
+-                DropdownMenuItem(
+-                    text = { Text(stringResource(res)) },
+-                    trailingIcon = if (ctrl.musicView == i) ({ Icon(Icons.Default.Check, contentDescription = null) }) else null,
+-                    onClick = {
+-                        ctrl.musicView = i
+-                        onDismiss()
+-                    },
+-                )
+-            }
+-    }
+-}
+diff --git a/app/src/main/res/values/strings_library_menu.xml b/app/src/main/res/values/strings_library_menu.xml
+new file mode 100644
+index 0000000..de77204
+--- /dev/null
++++ b/app/src/main/res/values/strings_library_menu.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="libmenu_songs">Song Library</string>
++    <string name="libmenu_albums">Album Library</string>
++    <string name="libmenu_artists">Artist Library</string>
++    <string name="libmenu_customize_artwork">Customize Artwork</string>
++    <string name="libmenu_customize_appearance">Customize Appearance</string>
++</resources>
