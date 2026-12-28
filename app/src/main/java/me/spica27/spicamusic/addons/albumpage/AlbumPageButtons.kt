@@ -147,9 +147,7 @@ private fun AlbumPageButton(
     glass: AlbumGlassSpec? = null,
 ) {
     if (backdrop != null && glass != null) {
-        val color =
-            LocalPageTextPalette.current?.first
-                ?: if (isDarkGlassTint(glass.tintMode)) Color.White else Color(0xFF1C1C1C)
+        val color = LocalPageTextPalette.current?.first ?: MaterialTheme.colorScheme.onSurface
         val glassShape = remember(glass.corner) { RoundedCornerShape(glass.corner.dp) }
         Box(modifier.height(height.dp)) {
             Box(Modifier.matchParentSize().albumGlass(backdrop, glass))

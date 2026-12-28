@@ -112,33 +112,6 @@ internal enum class AlbumPageOpt(
     ButtonBlur(R.string.album_bubble_blur, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 30f, 0.5f, 8f, "dp"),
     ButtonRefractHeight(R.string.album_bubble_refract_height, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 24f, 1f, 8f, "dp"),
     ButtonRefractAmount(R.string.album_bubble_refract_amount, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 40f, 1f, 12f, "dp"),
-    ButtonTintMode(
-        R.string.album_bubble_tint_mode,
-        AlbumPageGroup.Buttons,
-        AlbumPageKind.Choice,
-        0f,
-        2f,
-        1f,
-        0f,
-        choices =
-            listOf(
-                R.string.album_bubble_tint_auto,
-                R.string.album_bubble_tint_light,
-                R.string.album_bubble_tint_dark,
-            ),
-    ),
-    ButtonTint(R.string.album_bubble_tint, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
-    ButtonEdgeWidth(R.string.album_bubble_edge_width, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0.5f, 4f, 0.1f, 1f, "dp"),
-    ButtonWhite(R.string.album_bubble_white, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
-    ButtonAngle(R.string.album_bubble_angle, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 360f, 5f, 0f, "°"),
-    ButtonFalloff(R.string.album_bubble_falloff, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
-    ButtonTop(R.string.album_bubble_top, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 50f, 200f, 5f, 100f, "%"),
-    ButtonBottom(R.string.album_bubble_bottom, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 50f, 200f, 5f, 130f, "%"),
-    ButtonShade(R.string.album_bubble_shade, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 10f, "%"),
-    ButtonOutlineWidth(R.string.album_bubble_outline_width, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 2f, 0.25f, 0.5f, "dp"),
-    ButtonOutline(R.string.album_bubble_outline, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 100f, 1f, 35f, "%"),
-    ButtonDarkAngle(R.string.album_bubble_dark_angle, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 360f, 5f, 90f, "°"),
-    ButtonDarkFalloff(R.string.album_bubble_dark_falloff, AlbumPageGroup.Buttons, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
 
     // Info bubbles
     // "More from" heading
@@ -206,33 +179,6 @@ internal enum class AlbumPageOpt(
     BubbleBlur(R.string.album_bubble_blur, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 30f, 0.5f, 8f, "dp"),
     BubbleRefractHeight(R.string.album_bubble_refract_height, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 24f, 1f, 8f, "dp"),
     BubbleRefractAmount(R.string.album_bubble_refract_amount, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 40f, 1f, 12f, "dp"),
-    BubbleTintMode(
-        R.string.album_bubble_tint_mode,
-        AlbumPageGroup.Bubbles,
-        AlbumPageKind.Choice,
-        0f,
-        2f,
-        1f,
-        0f,
-        choices =
-            listOf(
-                R.string.album_bubble_tint_auto,
-                R.string.album_bubble_tint_light,
-                R.string.album_bubble_tint_dark,
-            ),
-    ),
-    BubbleTint(R.string.album_bubble_tint, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 40f, "%"),
-    BubbleEdgeWidth(R.string.album_bubble_edge_width, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0.5f, 4f, 0.1f, 1f, "dp"),
-    BubbleWhite(R.string.album_bubble_white, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 100f, "%"),
-    BubbleAngle(R.string.album_bubble_angle, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 360f, 5f, 0f, "°"),
-    BubbleFalloff(R.string.album_bubble_falloff, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
-    BubbleTop(R.string.album_bubble_top, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 50f, 200f, 5f, 100f, "%"),
-    BubbleBottom(R.string.album_bubble_bottom, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 50f, 200f, 5f, 130f, "%"),
-    BubbleShade(R.string.album_bubble_shade, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 10f, "%"),
-    BubbleOutlineWidth(R.string.album_bubble_outline_width, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 2f, 0.25f, 0.5f, "dp"),
-    BubbleOutline(R.string.album_bubble_outline, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 100f, 1f, 35f, "%"),
-    BubbleDarkAngle(R.string.album_bubble_dark_angle, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 360f, 5f, 90f, "°"),
-    BubbleDarkFalloff(R.string.album_bubble_dark_falloff, AlbumPageGroup.Bubbles, AlbumPageKind.Slider, 0f, 300f, 5f, 100f, "%"),
 
     // Cover blur (one still blurred picture over the bottom of the cover and the background under it)
     CoverBlurOn(R.string.album_page_coverblur_on, AlbumPageGroup.CoverBlur, AlbumPageKind.Switch, 0f, 1f, 1f, 1f),
