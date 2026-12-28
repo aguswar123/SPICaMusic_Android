@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -54,9 +53,12 @@ private val HomeModeKey = stringPreferencesKey("colorfulx_home_mode")
 private const val DARK = "dark"
 private const val LIGHT = "light"
 
-// Gradient colors of the default Dark and Light looks.
-private val DarkColors = listOf(Color(0xFF1B1F4A), Color(0xFF3A1F52), Color(0xFF0F3350))
-private val LightColors = listOf(Color(0xFFDCE6FF), Color(0xFFF3DDF5), Color(0xFFD8F1EA))
+// Monochrome: black and grey shades for Dark, white shades for Light.
+private val DarkColors = listOf(Color(0xFF0B0B0B), Color(0xFF232323), Color(0xFF151515))
+private val LightColors = listOf(Color(0xFFF2F2F2), Color(0xFFFFFFFF), Color(0xFFE6E6E6))
+
+/** Replaces the glass sliders' own blue while the look is on. */
+internal val LocalHomeAccent = compositionLocalOf<Color?> { null }
 
 internal class HomeLook(
     val dark: Boolean,
@@ -91,16 +93,8 @@ internal fun rememberHomeLook(): HomeLook? {
 
 private fun homeLook(dark: Boolean, s: ColorfulXSettings): HomeLook {
     val base = if (dark) DarkColors else LightColors
-    // The same engine as the album page picks the text colors, from a 40 x 40 "cover".
-    val pixels = IntArray(1600) { base[if (it < 1000) 0 else if (it < 1360) 1 else 2].toArgb() }
-    val found = ColorfulXArtworkPalette.look(pixels, 6, s.saturationBoost, s.brightnessLimit, s.repeats)
-    fun text(c: ColorfulXColor): Color {
-        val color = Color(c.r, c.g, c.b)
-        // The engine makes light text. On a light background the same hue is darkened.
-        return if (dark) color else lerp(color, Color.Black, 0.7f)
-    }
-    val first = text(found.title)
-    val second = text(found.body)
+    val first = if (dark) Color(0xFFF5F5F5) else Color(0xFF111111)
+    val second = if (dark) Color(0xFFB0B0B0) else Color(0xFF555555)
     val page = base.first()
     val raised = lerp(page, Color.White, if (dark) 0.08f else 0.6f)
     val start = if (dark) darkColorScheme() else lightColorScheme()
@@ -125,6 +119,9 @@ private fun homeLook(dark: Boolean, s: ColorfulXSettings): HomeLook {
             onSurface = first,
             surfaceVariant = raised,
             onSurfaceVariant = second,
+            tertiaryContainer = raised,
+            onTertiaryContainer = first,
+            inversePrimary = second,
             surfaceContainerLowest = page,
             surfaceContainerLow = raised,
             surfaceContainer = raised,
@@ -193,6 +190,7 @@ internal fun HomeTheme(
         MaterialTheme(colorScheme = scheme) {
             CompositionLocalProvider(
                 LocalHomeThemed provides (look != null),
+                LocalHomeAccent provides look?.palette?.first,
                 LocalContentColor provides (look?.palette?.first ?: LocalContentColor.current),
                 content = content,
             )

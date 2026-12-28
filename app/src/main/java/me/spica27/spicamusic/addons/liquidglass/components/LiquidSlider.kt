@@ -56,7 +56,8 @@ fun LiquidSlider(
 ) {
     val isLightTheme = !isSystemInDarkTheme()
     val accentColor =
-        if (isLightTheme) Color(0xFF0088FF)
+        me.spica27.spicamusic.addons.colorfulx.LocalHomeAccent.current // ColorfulX add-on
+            ?: if (isLightTheme) Color(0xFF0088FF)
         else Color(0xFF0091FF)
     val trackColor =
         if (isLightTheme) Color(0xFF787878).copy(0.2f)
