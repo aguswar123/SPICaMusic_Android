@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.library.AlbumsStyle
 import me.spica27.spicamusic.addons.library.AlbumsStyledCard
+import me.spica27.spicamusic.addons.library.SleeveSource
 import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
 import me.spica27.spicamusic.common.entity.Album
 import androidx.compose.ui.unit.Dp
@@ -56,6 +57,7 @@ internal fun rememberMoreFromStyle(): AlbumsStyle {
             titleFont = albums?.titleFont,
             artistFont = albums?.artistFont,
             sleeve = albums?.sleeve ?: false,
+            sleeveSource = albums?.sleeveSource ?: SleeveSource(),
             recordBlurSpec = false,
         )
     }

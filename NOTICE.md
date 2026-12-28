@@ -75,8 +75,8 @@ Fonts with CFF outlines (.otf) are converted to TrueType outlines on the device 
 
 - Source: https://github.com/GHOSTxASR/AETHER
 - License: GPL-3.0
-- The "Sleeve" album card (board, lit edge, press motion), in
-  `app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt`, modified in 2026.
+- The "Sleeve" album card (board, lit edge, press motion, cover light), in
+  `app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeve*.kt`, modified in 2026.
 
 ## Morphlet
 

@@ -71,10 +71,13 @@ fun AlbumsSettingsScreen() {
                     val sleeve = v.getValue(AlbumOpt.Sleeve) >= 0.5f
                     listOf(
                         AlbumOpt.Sleeve to listOf(R.string.albums_sleeve_original, R.string.albums_sleeve_sleeve),
+                        AlbumOpt.SleeveColor to listOf(R.string.albums_sleeve_default, R.string.albums_sleeve_cover, R.string.albums_sleeve_theme),
                         AlbumOpt.Align to listOf(R.string.albums_blur_align_left, R.string.albums_blur_align_middle, R.string.albums_blur_align_right),
                         AlbumOpt.Outside to listOf(R.string.albums_blur_inside, R.string.albums_blur_outside),
                         AlbumOpt.Progressive to listOf(R.string.albums_blur_flat, R.string.albums_blur_progressive),
-                    ).filterNot { (opt, _) -> sleeve && (opt == AlbumOpt.Outside || opt == AlbumOpt.Progressive) }
+                    ).filterNot { (opt, _) ->
+                        if (sleeve) opt == AlbumOpt.Outside || opt == AlbumOpt.Progressive else opt == AlbumOpt.SleeveColor
+                    }
                         .forEach { (opt, labels) -> AlbumsChips(opt.label, opt.key, v.getValue(opt).toInt(), labels) }
                     // Progressive blur has no tint and no strip line, so those sliders are hidden.
                     val progressive = v.getValue(AlbumOpt.Progressive) >= 0.5f

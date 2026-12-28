@@ -30,7 +30,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
@@ -53,7 +58,6 @@ import kotlin.random.Random
 
 /** AETHER: Corners.SleeveInset, Ink.Grey and the press give. */
 private val SleeveInset = 8.dp
-private val SleeveGrey = Color(0xFF9A9A9A)
 private const val Give = 0.028f
 
 @Composable
@@ -71,9 +75,12 @@ internal fun AlbumsSleeveCard(
     val artShape = listCornerShape(artRadius)
     val touch = remember { MutableInteractionSource() }
     val give = touch.give()
+    val colors = rememberSleeveColors(album, style.sleeveSource)
+    val light = colors.board != null && colors.board.luminance() > 0.5f
+    val glow = rememberCoverLight(album.artwork())
     val words: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().padding(vertical = style.textPadV)) {
-            AlbumsCardText(album, style, detailColor = SleeveGrey)
+            AlbumsCardText(album, style, detailColor = colors.detail, titleColor = colors.title)
         }
     }
     Box(
@@ -89,9 +96,20 @@ internal fun AlbumsSleeveCard(
                 val top = if (style.textTop) size.height - inset - wide else inset
                 val place = Rect(inset, top, inset + wide, top + wide)
                 val board = SleeveBoards.of(this, place, shape, artShape, radius.toPx())
+                // AETHER's cover light: 46% of the width each way from the cover's foot, strength 0.17.
+                val reach = (wide * 0.46f).toInt()
+                val glowAt = IntOffset(0, place.bottom.toInt() - reach)
+                val glowSize = IntSize(size.width.toInt(), reach * 2)
                 onDrawBehind {
-                    drawRect(Color.Black)
-                    drawImage(board, colorFilter = WhiteLight)
+                    drawRect(colors.board ?: Color.Black)
+                    // A colored board already has its tone, so it takes only half of the light.
+                    drawImage(board, colorFilter = WhiteLight, alpha = if (colors.board == null) 1f else 0.5f)
+                    if (glow != null && !light) {
+                        drawImage(
+                            glow, IntOffset.Zero, IntSize(glow.width, glow.height), glowAt, glowSize,
+                            alpha = 0.17f, blendMode = BlendMode.Plus, filterQuality = FilterQuality.Low,
+                        )
+                    }
                 }
             }.clickHighlight(interactionSource = touch, onClick = onClick),
     ) {
@@ -109,6 +127,8 @@ internal fun AlbumsSleeveCard(
             )
             if (!style.textTop) words()
         }
+        // A white lit edge does not show on a light card.
+        if (light) Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = 0.08f), shape))
         if (style.outline > 0.dp) {
             Box(Modifier.matchParentSize().border(style.outline, Color.White.copy(alpha = style.outlineAlpha), shape))
         }

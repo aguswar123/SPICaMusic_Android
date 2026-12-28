@@ -3,4 +3,8 @@
   <string name="albums_sleeve_opt_style">Card style</string>
   <string name="albums_sleeve_original">Original</string>
   <string name="albums_sleeve_sleeve">Sleeve</string>
+  <string name="albums_sleeve_opt_colors">Card colors</string>
+  <string name="albums_sleeve_default">Default</string>
+  <string name="albums_sleeve_cover">From cover</string>
+  <string name="albums_sleeve_theme">Theme</string>
 </resources>

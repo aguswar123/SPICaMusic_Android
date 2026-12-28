@@ -73,6 +73,7 @@ internal enum class AlbumOpt(
     ArtistSize("artist_size", R.string.albums_opt_artist_size, 8f, 18f, 12f, 1f, "sp"),
     TextGap("text_gap", R.string.albums_opt_text_gap, -12f, 16f, 2f, 1f, "dp"),
     Sleeve("sleeve", R.string.albums_sleeve_opt_style, 0f, 1f, 0f, 1f, "", slider = false),
+    SleeveColor("sleeve_color", R.string.albums_sleeve_opt_colors, 0f, 2f, 0f, 1f, "", slider = false),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")
@@ -123,6 +124,7 @@ internal class AlbumsStyle(
     val recordBlurSpec: Boolean = true,
     /** The AETHER "Sleeve" card instead of the blur card. */
     val sleeve: Boolean = false,
+    val sleeveSource: SleeveSource = SleeveSource(),
 )
 
 /** null = keep the original Album grid (Main screen UI is off or still loading). */
@@ -131,7 +133,9 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
     val active = rememberMainScreenUiActive() == true
     val v = rememberAlbumsValues()
     val fontRoles = LocalFontRoles.current
-    return remember(active, v, fontRoles) {
+    val sleeveMode = if (active && v.getValue(AlbumOpt.Sleeve) >= 0.5f) v.getValue(AlbumOpt.SleeveColor).toInt() else 0
+    val sleeveSource = rememberSleeveSource(sleeveMode)
+    return remember(active, v, fontRoles, sleeveSource) {
         if (!active) {
             null
         } else {
@@ -159,6 +163,7 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
                 titleFont = fontRoles?.get(FontRole.SongTitle),
                 artistFont = fontRoles?.get(FontRole.SongArtist),
                 sleeve = v.getValue(AlbumOpt.Sleeve) >= 0.5f,
+                sleeveSource = sleeveSource,
             )
         }
     }
@@ -193,6 +198,7 @@ internal fun AlbumsCardText(
     album: Album,
     style: AlbumsStyle,
     detailColor: Color = Color.White.copy(alpha = 0.82f),
+    titleColor: Color = Color.White,
 ) {
     val scale = albumsCardMetrics(style).textScale
     val textAlign =
@@ -216,7 +222,7 @@ internal fun AlbumsCardText(
                     .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
                     .withSongFont(style.titleFont, FontWeight.Normal)
                     .copy(shadow = style.titleFont.textShadow()),
-            color = style.titleFont.textColor(null, Color.White, Color.White, accent),
+            color = style.titleFont.textColor(null, titleColor, Color.White, accent),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,
