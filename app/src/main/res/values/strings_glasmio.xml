@@ -11,4 +11,5 @@
     <string name="lg_glasmio_outline">Dark outline strength</string>
     <string name="lg_glasmio_clear">Clear</string>
     <string name="lg_glasmio_reset">Glasmio defaults</string>
+    <string name="lg_glasmio_clear_outline">Clear + outline</string>
 </resources>

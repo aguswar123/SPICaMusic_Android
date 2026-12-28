@@ -106,7 +106,8 @@ internal class HighlightNode(
         // Add-on hook: the Glasmio style replaces the highlight of every glass piece.
         val glasmioMode = GlasmioGlass.mode
         if (glasmioMode != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-            glasmio?.draw(this, shapeProvider.shape, highlight.alpha, glasmioMode)
+            // The wrapped shape hides its type, so the real one is passed for the geometry.
+            glasmio?.draw(this, shapeProvider.innerShape, shapeProvider.shape, highlight.alpha, glasmioMode)
             return
         }
 

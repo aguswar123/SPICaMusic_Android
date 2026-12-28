@@ -38,6 +38,9 @@ internal const val GlasmioTypeClear = 1
 internal const val GlasmioTypeAmbient = 2
 internal const val GlasmioTypePlain = 3
 
+/** Clear, with Default's dark outline. Not a Glasmio type. */
+internal const val GlasmioTypeClearOutline = 4
+
 internal data class GlasmioMode(
     val highlightOn: Boolean,
     val type: Int,
@@ -111,6 +114,7 @@ internal class GlasmioRenderer {
     fun draw(
         scope: DrawScope,
         shape: Shape,
+        outlineShape: Shape,
         alpha: Float,
         mode: GlasmioMode,
     ) = with(scope) {
@@ -118,14 +122,19 @@ internal class GlasmioRenderer {
         val canvas = drawContext.canvas.nativeCanvas
         if (!canvas.isHardwareAccelerated) return@with
         val packed = PackedShapes(shapesOf(shape))
-        val clear = if (mode.type == GlasmioTypeClear) 1f else 0f
+        val clearOutline = mode.type == GlasmioTypeClearOutline
+        val clear = if (mode.type == GlasmioTypeClear || clearOutline) 1f else 0f
         val pad = 2f * density
 
         if (mode.edges) {
             edgeMask.setShapes(packed, density, clear)
-            // Glasmio's key and fill limits on a normal (SDR) screen.
+            // Glasmio's key and fill limits on a normal (SDR) screen. Clear + outline keeps
+            // Default's limit, so light theme also gets the top and bottom outline.
             val regular = if (mode.dark) 1.3089969f else 1.8500490f
-            edgeMask.setFloatUniform("threshold", cos(regular + (1.3089969f - regular) * clear))
+            edgeMask.setFloatUniform(
+                "threshold",
+                cos(if (clearOutline) regular else regular + (1.3089969f - regular) * clear),
+            )
             edgeMask.setFloatUniform("strength", mode.outline * alpha)
             val t = mode.tint
             edgeBlender.setFloatUniform("tint", t.red, t.green, t.blue, t.alpha)
@@ -138,7 +147,7 @@ internal class GlasmioRenderer {
         val strength = alpha * mode.opacity
         if (width <= 0f || strength <= 0f) return@with
         path.rewind()
-        path.addOutline(shape.createOutline(size, layoutDirection, this))
+        path.addOutline(outlineShape.createOutline(size, layoutDirection, this))
         canvas.save()
         canvas.clipPath(path.asAndroidPath())
         if (mode.type == GlasmioTypePlain) {
@@ -156,7 +165,7 @@ internal class GlasmioRenderer {
             mask.setFloatUniform("height", width)
             mask.setFloatUniform("angle", if (ambient) 0f else mode.angle * (PI / 180.0).toFloat())
             mask.setFloatUniform("curvature", 0.75f * if (ambient) 1f else mode.falloff.coerceAtLeast(0.01f))
-            val matrix = if (mode.type == GlasmioTypeClear) GlasmioClearMatrix else GlasmioRegularMatrix
+            val matrix = if (clear > 0f) GlasmioClearMatrix else GlasmioRegularMatrix
             for (row in 0..3) {
                 highlightBlender.setFloatUniform("nativeVibrantRow$row", matrix.copyOfRange(row * 5, row * 5 + 4))
             }

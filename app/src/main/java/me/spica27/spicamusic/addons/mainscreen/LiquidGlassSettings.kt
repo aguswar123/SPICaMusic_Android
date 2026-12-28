@@ -131,7 +131,7 @@ internal enum class GlassOpt(
     EdgeShade("edge_shade", GlassGroup.EdgeLight, R.string.lg_edge_shade, 0f, 100f, 40f, "%"),
 
     // Glasmio's own highlight settings, at Glasmio's default values.
-    GlasmioType("glasmio_type", GlassGroup.GlasmioLight, R.string.lg_glasmio_type, 0f, 3f, 0f),
+    GlasmioType("glasmio_type", GlassGroup.GlasmioLight, R.string.lg_glasmio_type, 0f, 4f, 0f),
     GlasmioWidth("glasmio_width", GlassGroup.GlasmioLight, R.string.lg_glasmio_width, 0f, 4f, 1f, "dp", 4f),
     GlasmioOpacity("glasmio_opacity", GlassGroup.GlasmioLight, R.string.lg_glasmio_opacity, 0f, 100f, 100f, "%"),
     GlasmioAngle("glasmio_angle", GlassGroup.GlasmioLight, R.string.lg_glasmio_angle, 0f, 360f, 0f, "°"),
@@ -332,6 +332,7 @@ private fun GlassOptRow(
                 R.string.lg_glasmio_clear,
                 R.string.lg_style_ambient,
                 R.string.lg_style_plain,
+                R.string.lg_glasmio_clear_outline,
             ).forEachIndexed { index, res ->
                 FilterChip(
                     selected = saved.toInt() == index,
