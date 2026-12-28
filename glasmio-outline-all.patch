@@ -1,0 +1,1060 @@
+diff --git a/app/src/main/java/com/kyant/backdrop/highlight/HighlightModifier.kt b/app/src/main/java/com/kyant/backdrop/highlight/HighlightModifier.kt
+index ca1238e..3618a54 100644
+--- a/app/src/main/java/com/kyant/backdrop/highlight/HighlightModifier.kt
++++ b/app/src/main/java/com/kyant/backdrop/highlight/HighlightModifier.kt
+@@ -1,5 +1,8 @@
+ package com.kyant.backdrop.highlight
+ 
++import android.os.Build
++import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioGlass
++import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioRenderer
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.ClipOp
+ import androidx.compose.ui.graphics.Outline
+@@ -88,6 +91,10 @@ internal class HighlightNode(
+ 
+     private var prevStyle: HighlightStyle? = null
+ 
++    // Add-on hook: the Glasmio outline.
++    private val glasmio =
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) GlasmioRenderer() else null
++
+     override fun ContentDrawScope.draw() {
+         val highlight = highlight()
+         if (highlight == null || highlight.width.value <= 0f) {
+@@ -96,21 +103,25 @@ internal class HighlightNode(
+ 
+         drawContent()
+ 
++        // Add-on hook: the Glasmio style replaces the highlight of every glass piece.
++        val glasmioMode = GlasmioGlass.mode
++        if (glasmioMode != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
++            glasmio?.draw(this, shapeProvider.shape, highlight.alpha, glasmioMode)
++            return
++        }
++
+         // Optional dark ring just outside the edge (the highlight itself is clipped to the shape).
+         val ringWidth = highlight.style.outlineWidth.toPx()
+         val ringColor = highlight.style.outlineColor
+-        val ringBrush =
+-            with(highlight.style) { outlineBrush(shapeProvider.shape, runtimeShaderCache) }
+-        if (ringWidth > 0f && (ringBrush != null || ringColor.alpha > 0f)) {
++        if (ringWidth > 0f && ringColor.alpha > 0f) {
+             val ringOutline = shapeProvider.shape.createOutline(size, layoutDirection, this)
+             val ringPath = Path().apply { addOutline(ringOutline) }
+             clipPath(ringPath, ClipOp.Difference) {
+-                val stroke = Stroke(width = ringWidth * 2f)
+-                if (ringBrush != null) {
+-                    drawOutline(outline = ringOutline, brush = ringBrush, style = stroke)
+-                } else {
+-                    drawOutline(outline = ringOutline, color = ringColor, style = stroke)
+-                }
++                drawOutline(
++                    outline = ringOutline,
++                    color = ringColor,
++                    style = Stroke(width = ringWidth * 2f)
++                )
+             }
+         }
+ 
+diff --git a/app/src/main/java/com/kyant/backdrop/highlight/HighlightStyle.kt b/app/src/main/java/com/kyant/backdrop/highlight/HighlightStyle.kt
+index f0420a0..cdfacf0 100644
+--- a/app/src/main/java/com/kyant/backdrop/highlight/HighlightStyle.kt
++++ b/app/src/main/java/com/kyant/backdrop/highlight/HighlightStyle.kt
+@@ -5,7 +5,6 @@ import androidx.compose.foundation.shape.CornerBasedShape
+ import androidx.compose.runtime.Immutable
+ import androidx.compose.runtime.Stable
+ import androidx.compose.ui.graphics.BlendMode
+-import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+@@ -33,12 +32,6 @@ interface HighlightStyle {
+     /** Color of the ring above. Transparent = none. */
+     val outlineColor: Color get() = Color.Transparent
+ 
+-    /** Optional brush for the outside ring, used instead of [outlineColor]. */
+-    fun DrawScope.outlineBrush(
+-        shape: Shape,
+-        runtimeShaderCache: RuntimeShaderCache
+-    ): Brush? = null
+-
+     fun DrawScope.createShader(
+         shape: Shape,
+         runtimeShaderCache: RuntimeShaderCache
+diff --git a/app/src/main/java/com/kyant/backdrop/shadow/InnerShadowModifier.kt b/app/src/main/java/com/kyant/backdrop/shadow/InnerShadowModifier.kt
+index a8aecbf..e0e43d1 100644
+--- a/app/src/main/java/com/kyant/backdrop/shadow/InnerShadowModifier.kt
++++ b/app/src/main/java/com/kyant/backdrop/shadow/InnerShadowModifier.kt
+@@ -1,5 +1,6 @@
+ package com.kyant.backdrop.shadow
+ 
++import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioGlass
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.BlendMode
+ import androidx.compose.ui.graphics.BlurEffect
+@@ -80,7 +81,8 @@ internal class InnerShadowNode(
+ 
+         if (!isRenderEffectSupported()) return
+ 
+-        val shadow = shadow() ?: return
++        // Add-on hook: the Glasmio glass has no inner shadow.
++        val shadow = (if (GlasmioGlass.active) null else shadow()) ?: return
+ 
+         val shadowLayer = shadowLayer
+         if (shadowLayer != null) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlasmioEdges.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlasmioEdges.kt
+index 3d57431..2045c21 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlasmioEdges.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlasmioEdges.kt
+@@ -1,196 +1,198 @@
+ package me.spica27.spicamusic.addons.liquidglass.utils
+ 
++import android.graphics.Paint
++import android.graphics.RuntimeShader
++import android.graphics.RuntimeXfermode
++import android.os.Build
++import androidx.annotation.RequiresApi
+ import androidx.compose.foundation.shape.CornerBasedShape
+-import androidx.compose.runtime.Immutable
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.SideEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
+ import androidx.compose.ui.geometry.Rect
+-import androidx.compose.ui.graphics.BlendMode
+-import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.graphics.Shape
+-import androidx.compose.ui.graphics.ShaderBrush
++import androidx.compose.ui.graphics.addOutline
++import androidx.compose.ui.graphics.asAndroidPath
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+-import androidx.compose.ui.unit.Density
+-import androidx.compose.ui.unit.Dp
+-import androidx.compose.ui.unit.LayoutDirection
+-import androidx.compose.ui.unit.dp
+-import com.kyant.backdrop.BackdropEffectScope
+-import com.kyant.backdrop.RuntimeShader
+-import com.kyant.backdrop.RuntimeShaderCache
+-import com.kyant.backdrop.asComposeShader
+-import com.kyant.backdrop.effects.runtimeShaderEffect
+-import com.kyant.backdrop.highlight.HighlightStyle
+-import com.kyant.backdrop.isRuntimeShaderSupported
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.graphics.nativeCanvas
+ import com.kyant.shapes.RoundedRectangularShape
++import me.spica27.spicamusic.addons.mainscreen.GlassHighlightGlasmio
++import me.spica27.spicamusic.addons.mainscreen.GlassOpt
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+ import me.spica27.spicamusic.addons.materialglass.GlassShape
++import me.spica27.spicamusic.addons.materialglass.MergedShape
+ import me.spica27.spicamusic.addons.materialglass.PackedShapes
+-import me.spica27.spicamusic.addons.materialglass.ShapesShader
+-
+-// The Glasmio default edges (Apache-2.0, neoruaa/Glasmio), with its fixed values:
+-// key + fill light from the top (angle 0) and bottom, colored from the backdrop, a thin dark
+-// line on the left and right sides, and a very faint soft shade.
+-private const val EdgeCommon = """
+-float angular(float a, float t) {
+-    return clamp((a - t) / max(1.0 - t, 0.000001), 0.0, 1.0);
+-}
+-
+-float biasC(float c, float b) {
+-    return c / max(1.0 + b * (1.0 - c), 0.000001);
+-}
+-
+-float2 normalAt(float2 p) {
+-    float2 g = float2(
+-        scene(p + float2(0.5, 0.0)) - scene(p - float2(0.5, 0.0)),
+-        scene(p + float2(0.0, 0.5)) - scene(p - float2(0.0, 0.5))
+-    );
+-    return g / max(length(g), 0.0001);
+-}
+-"""
+-
+-private const val FaceShader = ShapesShader + EdgeCommon + """
+-uniform shader content;
+-uniform float pad;
+-uniform float dp;
+-uniform float strength;
+-uniform float4 tint;
+-
+-float strip(float depth, float h, float curv, float aa) {
+-    float u = clamp(depth / max(h, 0.000001), 0.0, 1.0);
+-    float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curv);
+-    return profile * clamp(depth / aa + 0.5, 0.0, 1.0) * clamp((h - depth) / aa + 0.5, 0.0, 1.0);
++import kotlin.math.PI
++import kotlin.math.ceil
++import kotlin.math.cos
++
++internal const val GlasmioTypeDefault = 0
++internal const val GlasmioTypeClear = 1
++internal const val GlasmioTypeAmbient = 2
++internal const val GlasmioTypePlain = 3
++
++internal data class GlasmioMode(
++    val highlightOn: Boolean,
++    val type: Int,
++    val widthDp: Float,
++    val opacity: Float,
++    val angle: Float,
++    val falloff: Float,
++    val edges: Boolean,
++    val outline: Float,
++    val dark: Boolean,
++    /** The surface tint drawn over the glass. */
++    val tint: Color,
++)
++
++/** App wide switch, read while drawing by every glass highlight and inner shadow. */
++internal object GlasmioGlass {
++    var mode by mutableStateOf<GlasmioMode?>(null)
++
++    val active: Boolean get() = mode != null
+ }
+ 
+-float tailFn(float v) {
+-    float x = clamp(v, -2.0, 2.0);
+-    float q = x * x;
+-    return (((0.00295448 * q - 0.0344543) * q + 0.168213) * q - 0.560546) * x + 0.5;
++/** Keeps [GlasmioGlass] in step with the settings and the theme. Call once, inside the theme. */
++@Composable
++internal fun GlasmioGlassSync() {
++    val v =
++        rememberGlassValues(
++            listOf(
++                GlassOpt.HighlightOn,
++                GlassOpt.GlasmioType,
++                GlassOpt.GlasmioWidth,
++                GlassOpt.GlasmioOpacity,
++                GlassOpt.GlasmioAngle,
++                GlassOpt.GlasmioFalloff,
++                GlassOpt.GlasmioEdges,
++                GlassOpt.GlasmioOutline,
++                GlassOpt.SurfaceAlpha,
++            ),
++        )
++
++    fun value(opt: GlassOpt) = v[opt] ?: opt.default
++    val selected = rememberGlassHighlightStyle() == GlassHighlightGlasmio
++    val surface = MaterialTheme.colorScheme.surface
++    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA
++    val mode =
++        GlasmioMode(
++            highlightOn = value(GlassOpt.HighlightOn) >= 0.5f,
++            type = value(GlassOpt.GlasmioType).toInt(),
++            widthDp = value(GlassOpt.GlasmioWidth),
++            opacity = value(GlassOpt.GlasmioOpacity) / 100f,
++            angle = value(GlassOpt.GlasmioAngle),
++            falloff = value(GlassOpt.GlasmioFalloff) / 100f,
++            edges = value(GlassOpt.GlasmioEdges) >= 0.5f,
++            outline = value(GlassOpt.GlasmioOutline) / 100f,
++            dark = surface.luminance() < 0.5f,
++            tint = surface.copy(alpha = surface.alpha * value(GlassOpt.SurfaceAlpha) / 100f),
++        )
++    SideEffect { GlasmioGlass.mode = if (selected && supported) mode else null }
+ }
+ 
+-half4 main(float2 coord) {
+-    float4 c = float4(content.eval(coord));
+-    float2 p = coord - float2(pad);
+-    float d = scene(p);
+-    float depth = -d;
+-    if (depth < -1.0 || depth > 24.0 * dp) return half4(c);
+-
+-    float2 n = normalAt(p);
+-    float aa = max(abs(n.x) + abs(n.y), 0.0001);
+-
+-    // The surface tint is drawn after this effect, so work on the tinted color and undo it below.
+-    float a = min(tint.a, 0.95);
+-    float3 base = c.rgb / max(c.a, 0.001);
+-    float3 face = mix(base, tint.rgb, a);
+-    float3 color = face;
+-
+-    float inner = 0.5333333 * dp;
+-    float side = biasC(strip(inner - d, inner, 0.75, aa) * angular(abs(n.x), 0.258819), 0.5);
+-    color *= float3(1.0) - 0.3 * side * (float3(3.0) - 2.0 * color);
+-
+-    float shifted = scene(p - float2(0.0, 8.0 * dp));
+-    float ringA = shifted / (5.0 * dp) * 0.7071068;
+-    float ringB = (shifted + 4.0 * dp) / (5.0 * dp) * 0.7071068;
+-    color *= 1.0 - clamp(tailFn(ringA) - tailFn(ringB), 0.0, 1.0) * 0.06;
+-
+-    float al = -n.y;
+-    float direct = strip(depth, dp, 0.75, aa);
+-    float diffuse = strip(depth, 8.0 * dp, 1.0, aa);
+-    float light = direct * angular(al, 0.173648) + direct * angular(-al, 0.173648)
+-        + biasC(diffuse * angular(al, 0.615661), 11.333333)
+-        + biasC(diffuse * angular(-al, 0.615661), 11.333333);
+-    float3 vibrant = float3(
+-        dot(color, float3(1.1202, -0.1894, -0.0190)),
+-        dot(color, float3(-0.0563, 0.9871, -0.0191)),
+-        dot(color, float3(-0.0563, -0.1893, 1.1574))
+-    ) + float3(0.1471);
+-    color = mix(color, clamp(vibrant, 0.0, 1.2), clamp(light, 0.0, 1.0));
+-
+-    base += (color - face) / (1.0 - a) * strength;
+-    return half4(float4(clamp(base, 0.0, 1.0) * c.a, c.a));
+-}
+-"""
+-
+-// The dark line just outside the left and right sides.
+-private const val RimShader = ShapesShader + EdgeCommon + """
+-half4 main(float2 coord) {
+-    float2 n = normalAt(coord);
+-    float side = biasC(angular(abs(n.x), 0.258819), 0.5);
+-    return half4(0.0, 0.0, 0.0, 0.69 * side);
+-}
+-"""
+-
+-private fun RuntimeShader.setShapes(shapes: List<GlassShape>) {
+-    val packed = PackedShapes(shapes)
+-    setIntUniform("count", packed.count)
+-    setFloatUniform("rects", packed.rects)
+-    setFloatUniform("radii", packed.radii)
+-    setFloatUniform("merges", packed.merges)
+-}
+-
+-/** One rounded shape covering [width] x [height], or null for a shape that is not supported. */
+-private fun singleShape(
+-    shape: Shape,
+-    width: Float,
+-    height: Float,
+-    size: androidx.compose.ui.geometry.Size,
+-    layoutDirection: LayoutDirection,
+-    density: Density,
+-): List<GlassShape>? {
+-    val radius =
+-        when (shape) {
+-            is RoundedRectangularShape -> shape.corners(size, layoutDirection, density).topLeft
+-            is CornerBasedShape -> shape.topStart.toPx(size, density)
+-            else -> return null
++/** Draws the Glasmio outline for one glass piece. Android 16+. */
++@RequiresApi(Build.VERSION_CODES.BAKLAVA)
++internal class GlasmioRenderer {
++    private val mask by lazy { RuntimeShader(GlasmioMaskShader) }
++    private val edgeMask by lazy { RuntimeShader(GlasmioEdgeMaskShader) }
++    private val edgeBlender by lazy { RuntimeXfermode(GlasmioEdgeBlender) }
++    private val highlightBlender by lazy { RuntimeXfermode(GlasmioHighlightBlender) }
++    private val edgePaint = Paint()
++    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG)
++    private val path = Path()
++
++    fun draw(
++        scope: DrawScope,
++        shape: Shape,
++        alpha: Float,
++        mode: GlasmioMode,
++    ) = with(scope) {
++        if (!mode.highlightOn || alpha <= 0f || size.minDimension <= 0f) return@with
++        val canvas = drawContext.canvas.nativeCanvas
++        if (!canvas.isHardwareAccelerated) return@with
++        val packed = PackedShapes(shapesOf(shape))
++        val clear = if (mode.type == GlasmioTypeClear) 1f else 0f
++        val pad = 2f * density
++
++        if (mode.edges) {
++            edgeMask.setShapes(packed, density, clear)
++            // Glasmio's key and fill limits on a normal (SDR) screen.
++            val regular = if (mode.dark) 1.3089969f else 1.8500490f
++            edgeMask.setFloatUniform("threshold", cos(regular + (1.3089969f - regular) * clear))
++            edgeMask.setFloatUniform("strength", mode.outline * alpha)
++            val t = mode.tint
++            edgeBlender.setFloatUniform("tint", t.red, t.green, t.blue, t.alpha)
++            edgePaint.shader = edgeMask
++            edgePaint.xfermode = edgeBlender
++            canvas.drawRect(-pad, -pad, size.width + pad, size.height + pad, edgePaint)
+         }
+-    return listOf(GlassShape(Rect(0f, 0f, width, height), radius))
+-}
+ 
+-/** Draws the edges on the backdrop. Add it after all other effects. [shapes] are in effect pixels. */
+-internal fun BackdropEffectScope.glasmioEdges(
+-    tint: Color,
+-    strength: Float,
+-    shapes: List<GlassShape>? = null,
+-) {
+-    if (strength <= 0f || !isRuntimeShaderSupported()) return
+-    val list = shapes ?: singleShape(shape, size.width, size.height, size, layoutDirection, this) ?: return
+-    val pad = padding
+-    val dp = density
+-    runtimeShaderEffect("GlasmioEdges", FaceShader, "content") {
+-        setShapes(list)
+-        setFloatUniform("pad", pad)
+-        setFloatUniform("dp", dp)
+-        setFloatUniform("strength", strength)
+-        if (tint == Color.Unspecified) {
+-            setFloatUniform("tint", 0f, 0f, 0f, 0f)
++        val width = mode.widthDp * density
++        val strength = alpha * mode.opacity
++        if (width <= 0f || strength <= 0f) return@with
++        path.rewind()
++        path.addOutline(shape.createOutline(size, layoutDirection, this))
++        canvas.save()
++        canvas.clipPath(path.asAndroidPath())
++        if (mode.type == GlasmioTypePlain) {
++            highlightPaint.shader = null
++            highlightPaint.xfermode = null
++            highlightPaint.blendMode = android.graphics.BlendMode.PLUS
++            highlightPaint.color = android.graphics.Color.WHITE
++            highlightPaint.alpha = (0.38f * strength * 255f).toInt().coerceIn(0, 255)
++            highlightPaint.style = Paint.Style.STROKE
++            highlightPaint.strokeWidth = ceil(width) * 2f
++            canvas.drawPath(path.asAndroidPath(), highlightPaint)
+         } else {
+-            setFloatUniform("tint", tint.red, tint.green, tint.blue, tint.alpha)
++            val ambient = mode.type == GlasmioTypeAmbient
++            mask.setShapes(packed, density, clear)
++            mask.setFloatUniform("height", width)
++            mask.setFloatUniform("angle", if (ambient) 0f else mode.angle * (PI / 180.0).toFloat())
++            mask.setFloatUniform("curvature", 0.75f * if (ambient) 1f else mode.falloff.coerceAtLeast(0.01f))
++            val matrix = if (mode.type == GlasmioTypeClear) GlasmioClearMatrix else GlasmioRegularMatrix
++            for (row in 0..3) {
++                highlightBlender.setFloatUniform("nativeVibrantRow$row", matrix.copyOfRange(row * 5, row * 5 + 4))
++            }
++            highlightBlender.setFloatUniform("nativeVibrantBias", matrix[4], matrix[9], matrix[14], matrix[19])
++            highlightBlender.setFloatUniform("nativeVibrantClamp", 1.2f, 0f)
++            highlightPaint.blendMode = android.graphics.BlendMode.SRC_OVER
++            highlightPaint.style = Paint.Style.FILL
++            highlightPaint.shader = mask
++            highlightPaint.xfermode = highlightBlender
++            highlightPaint.alpha = ((if (ambient) 0.38f else 1f) * strength * 255f).toInt().coerceIn(0, 255)
++            canvas.drawRect(0f, 0f, size.width, size.height, highlightPaint)
+         }
++        canvas.restore()
+     }
+-}
+-
+-/** Highlight style of the Glasmio choice: only the outer side line, the rest is [glasmioEdges]. */
+-@Immutable
+-internal data class GlasmioRimStyle(
+-    /** Null = use the shape of the glass. */
+-    val shapes: List<GlassShape>? = null,
+-) : HighlightStyle {
+-    override val color: Color = Color.Transparent
+-
+-    override val blendMode: BlendMode = BlendMode.SrcOver
+-
+-    override val outlineWidth: Dp get() = 0.5333333f.dp
+ 
+-    override fun DrawScope.createShader(
+-        shape: Shape,
+-        runtimeShaderCache: RuntimeShaderCache,
+-    ): RuntimeShader? = null
++    private fun RuntimeShader.setShapes(
++        packed: PackedShapes,
++        density: Float,
++        clear: Float,
++    ) {
++        setIntUniform("count", packed.count)
++        setFloatUniform("rects", packed.rects)
++        setFloatUniform("radii", packed.radii)
++        setFloatUniform("merges", packed.merges)
++        setFloatUniform("density", density)
++        setFloatUniform("clearFraction", clear)
++    }
+ 
+-    override fun DrawScope.outlineBrush(
+-        shape: Shape,
+-        runtimeShaderCache: RuntimeShaderCache,
+-    ): Brush? {
+-        if (!isRuntimeShaderSupported()) return null
+-        val list = shapes ?: singleShape(shape, size.width, size.height, size, layoutDirection, this) ?: return null
+-        val shader = runtimeShaderCache.obtainRuntimeShader("GlasmioRim", RimShader)
+-        shader.setShapes(list)
+-        return ShaderBrush(shader.asComposeShader())
++    private fun DrawScope.shapesOf(shape: Shape): List<GlassShape> {
++        if (shape is MergedShape) return shape.shapes
++        val radius =
++            when (shape) {
++                is RoundedRectangularShape -> shape.corners(size, layoutDirection, this).topLeft
++                is CornerBasedShape -> shape.topStart.toPx(size, this)
++                else -> size.minDimension / 2f
++            }
++        return listOf(GlassShape(Rect(0f, 0f, size.width, size.height), radius))
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlasmioShaders.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlasmioShaders.kt
+new file mode 100644
+index 0000000..b52c309
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlasmioShaders.kt
+@@ -0,0 +1,319 @@
++package me.spica27.spicamusic.addons.liquidglass.utils
++
++// Copied without changes from Glasmio (https://github.com/neoruaa/Glasmio, Apache License 2.0):
++// GlassSdf.kt, NativeGlassEdges.kt, HighlightStyle.kt, GlassColorSpace.kt, NativeVibrantColorMatrix.kt.
++
++private const val Sdf = """
++float2 nativeGlassSafeNormal(float2 v) {
++    return v / max(length(v), 0.000001);
++}
++
++float3 nativeGlassRoundedField(float2 point, float2 halfExtent, float2 radii, float normalMix) {
++    if (min(abs(radii.x), abs(radii.y)) <= 0.000001) {
++        float2 edge = abs(point) - halfExtent;
++        float2 signs = float2(point.x < 0.0 ? -1.0 : 1.0, point.y < 0.0 ? -1.0 : 1.0);
++        float2 normal = signs * (edge.x > edge.y ? float2(1.0, 0.0) : float2(0.0, 1.0));
++        float2 oval = nativeGlassSafeNormal(float2(point.x, point.y * halfExtent.x / max(halfExtent.y, 0.000001)));
++        return float3(max(edge.x, edge.y), nativeGlassSafeNormal(mix(normal, oval, normalMix)));
++    }
++    float2 r = max(abs(radii), float2(0.001));
++    float radius = min(r.x, r.y);
++    float2 inverseAxis = radius / r;
++    float2 local = point * inverseAxis;
++    float2 extent = halfExtent * inverseAxis;
++    float2 circle;
++
++    float expandedRadius = radius * 1.5286649465560913;
++    float2 curvature = clamp(2.8915570351735034 -
++        1.4457785175867517 * (extent * 2.0) / expandedRadius, 0.0, 1.0);
++    float baseRadius = mix(expandedRadius, radius, max(curvature.x, curvature.y));
++    float2 edge = abs(local) - extent;
++    circle = edge + baseRadius;
++    float interior = min(max(circle.x, circle.y), 0.0);
++    float2 z = max((edge + expandedRadius) / expandedRadius, 0.0);
++    float largest = max(z.x, z.y);
++    float t = largest > 0.0 ? clamp(min(z.x, z.y) / largest, 0.0, 1.0) : 0.0;
++    float d = length(z);
++    float polynomial = ((((-0.926054 * t + 3.15601) * t - 3.64122) * t +
++        1.26803) * t + 0.268531) * t * t;
++    float raw = d + 1.0 - 1.0 / (1.0 - polynomial * clamp(d, 0.0, 1.0));
++    float alternate = 0.3458344340324402 +
++        0.6541655659675598 * length(max(1.5286649465560913 * z - 0.528665, 0.0));
++    float weight = clamp((z.y > z.x ? 1.0 : -1.0) * (t - 1.0) + 0.5, 0.0, 1.0);
++    float corrected = mix(mix(raw, alternate, curvature.x), mix(raw, alternate, curvature.y), weight);
++    float distance = interior + expandedRadius * float(half(corrected - 1.0));
++
++    float2 positiveNormal = nativeGlassSafeNormal(max(circle, 0.0));
++    if (positiveNormal.x + positiveNormal.y <= 0.0)
++        positiveNormal = circle.x > circle.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
++    float2 normal = positiveNormal * float2(local.x < 0.0 ? -1.0 : 1.0, local.y < 0.0 ? -1.0 : 1.0);
++    float2 oval = nativeGlassSafeNormal(float2(local.x, local.y * extent.x / max(extent.y, 0.000001)));
++    normal = nativeGlassSafeNormal(mix(normal, oval, normalMix));
++    // The native field transforms this normalized gradient without a second normalization.
++    return float3(distance, normal * inverseAxis);
++}
++"""
++
++private const val EdgeFns = """
++float nativeGaussianTail(float value) {
++    float x = clamp(value, -2.0, 2.0);
++    float q = x * x;
++    return (((0.00295448 * q - 0.03445430) * q + 0.168213) * q - 0.560546) * x + 0.5;
++}
++float nativeHighlightStrip(float depth, float height, float curvature, float aa) {
++    float u = clamp(depth / max(height, 0.000001), 0.0, 1.0);
++    float profile = mix(u < 1.0 ? 1.0 : 0.0, 1.0 - u, curvature);
++    return profile * clamp(depth / aa + 0.5, 0.0, 1.0)
++        * clamp((height - depth) / aa + 0.5, 0.0, 1.0);
++}
++float nativeHighlightAngular(float alignment, float threshold) {
++    return clamp((alignment - threshold) / max(1.0 - threshold, 0.000001), 0.0, 1.0);
++}
++float nativeHighlightBias(float coverage, float bias) {
++    return coverage / max(1.0 + bias * (1.0 - coverage), 0.000001);
++}
++float nativeGlassShapeCoverage(float3 field, float shapeAlpha) {
++    float aa = max(abs(field.y) + abs(field.z), 0.0001);
++    return clamp(.5 - field.x / aa, 0.0, 1.0) * shapeAlpha;
++}
++float nativeGlassStrokeKeyFill(float3 field, float density, float shapeAlpha, float threshold) {
++    float aa = max(abs(field.y) + abs(field.z), .0001);
++    float coverage = nativeGlassShapeCoverage(field, shapeAlpha);
++    float height = .5333333333333333 * density;
++    // Captured height + offset == 0 and offset < 0 selects stroke_mode in the CPU builder.
++    float strip = (1.0 - coverage) * clamp((height - field.x) / aa + .5, 0.0, 1.0) * shapeAlpha;
++    float key = strip * nativeHighlightAngular(field.y, threshold);
++    float fill = strip * nativeHighlightAngular(-field.y, threshold);
++    return nativeHighlightBias(key, .5) + nativeHighlightBias(fill, .5);
++}
++float nativeGlassRingCoverage(float shiftedDistance, float coverage, float density, float clear) {
++    float a = shiftedDistance / (5.0 * density) * .7071067811865476;
++    float b = (shiftedDistance + 4.0 * density) / (5.0 * density) * .7071067811865476;
++    return clamp(nativeGaussianTail(a) - nativeGaussianTail(b), 0.0, 1.0)
++        * .06 * (1.0 - clear) * coverage;
++}
++float4 nativeGlassBackgroundCompletion(float4 coveredFace, float3 original, float3 originalFace,
++    float keyFill, float faceOpacity, float colorBias) {
++    if (keyFill <= .000001) return coveredFace;
++    float alpha = coveredFace.a;
++    float3 color = coveredFace.rgb;
++    if (alpha < 1.0) {
++        float3 corrected = colorBias < 0.0 ? min(originalFace, original) : max(originalFace, original);
++        float3 completion = mix(original, corrected, faceOpacity * keyFill);
++        color += (1.0 - alpha) * completion;
++    }
++    color *= 1.0 + colorBias * keyFill * (3.0 - 2.0 * color);
++    float extendedAlpha = alpha + (1.0 - alpha) * keyFill;
++    if (alpha < 1.0) color -= (1.0 - extendedAlpha) * original;
++    // Backdrop-relative RGB may be signed. Coverage and completion must not clamp it.
++    return float4(color, extendedAlpha);
++}
++"""
++
++private const val MaskFn = """
++float nativeCasdfHighlightCoverage(float signedDistance, float2 gradient,
++    float height, float angle, float curvature, float normalStrength) {
++    float depth = -signedDistance;
++    if (depth < -5.0 || normalStrength <= 0.0) return 0.0;
++    float2 normal = normalize(gradient);
++    float aa = max(abs(normal.x) + abs(normal.y), 0.0001);
++    float alignment = dot(normal, float2(sin(angle), -cos(angle))) * normalStrength;
++    float direct = nativeHighlightStrip(depth, height, curvature, aa);
++    float diffuse = nativeHighlightStrip(depth, height * 8.0, 1.0, aa);
++    float spread = cos(1.3962634015954636);
++    float diffuseSpread = cos(1.3962634015954636 * 0.65);
++    float key = direct * nativeHighlightAngular(alignment, spread);
++    float fill = direct * nativeHighlightAngular(-alignment, spread);
++    float diffuseKey = diffuse * nativeHighlightAngular(alignment, diffuseSpread);
++    float diffuseFill = diffuse * nativeHighlightAngular(-alignment, diffuseSpread);
++    return key + fill + nativeHighlightBias(diffuseKey, 11.333333333333334)
++        + nativeHighlightBias(diffuseFill, 11.333333333333334);
++}
++"""
++
++private const val ColorSpace = """
++float3 glassLinearToNativeGamma(float3 value) {
++    half3 v = half3(value);
++    half3 magnitude = abs(v);
++    half3 encoded = mix(
++        half(1.055) * pow(max(magnitude, half3(0.0031308)), half3(0.41666666)) - half(0.055),
++        half(12.92) * magnitude,
++        step(magnitude, half3(0.0031308)));
++    return float3(sign(v) * encoded);
++}
++float3 glassNativeGammaToLinear(float3 value) {
++    half3 v = half3(value);
++    half3 magnitude = abs(v);
++    half3 decoded = mix(
++        pow((max(magnitude, half3(0.04045)) + half(0.055)) * half(0.9478673), half3(2.4)),
++        magnitude * half(0.07739938),
++        step(magnitude, half3(0.04045)));
++    return float3(sign(v) * decoded);
++}
++float3 glassWorkingToNativeGamma(float3 straightWorkingRgb) {
++    return glassLinearToNativeGamma(toLinearSrgb(straightWorkingRgb));
++}
++float3 glassNativeGammaToWorking(float3 straightNativeRgb) {
++    return fromLinearSrgb(glassNativeGammaToLinear(straightNativeRgb));
++}
++float4 glassWorkingToNativeGammaPremul(float4 value) {
++    return float4(glassWorkingToNativeGamma(value.rgb / max(value.a, .000001)) * value.a, value.a);
++}
++float4 glassNativeGammaToWorkingPremul(float4 value) {
++    return float4(glassNativeGammaToWorking(value.rgb / max(value.a, .000001)) * value.a, value.a);
++}
++"""
++
++private const val Vibrant = """
++float4 nativeVibrantColorMatrixApply(float4 mask, float4 sampledBackdrop,
++    float4 row0, float4 row1, float4 row2, float4 row3, float4 bias, float2 clampParameters) {
++    float4 inputColor = float4(sampledBackdrop.rgb / max(sampledBackdrop.a, 0.000001), sampledBackdrop.a);
++    float4 transformed = float4(dot(row0, inputColor), dot(row1, inputColor),
++        dot(row2, inputColor), dot(row3, inputColor)) + bias;
++    float matrixAlpha = clamp(transformed.a, 0.0, 1.0);
++    float4 result = float4(transformed.rgb * matrixAlpha, matrixAlpha) * mask.a;
++    if (clampParameters.x > 0.0) {
++        float3 straight = result.rgb / max(result.a, 0.000001);
++        if (clampParameters.y > 0.0) {
++            float maximum = max(max(straight.r, straight.g), straight.b);
++            if (maximum > clampParameters.x) straight *= clampParameters.x / maximum;
++        } else {
++            straight = clamp(straight, float3(-0.75), float3(clampParameters.x));
++        }
++        result.rgb = straight * result.a;
++    }
++    return result;
++}
++float4 nativeVibrantColorMatrixApplyOver(float4 mask, float4 sampledBackdrop, float4 destination,
++    float4 row0, float4 row1, float4 row2, float4 row3, float4 bias, float2 clampParameters) {
++    float4 source = nativeVibrantColorMatrixApply(mask, sampledBackdrop,
++        row0, row1, row2, row3, bias, clampParameters);
++    return source + destination * (1.0 - source.a);
++}
++
++uniform float4 nativeVibrantRow0;
++uniform float4 nativeVibrantRow1;
++uniform float4 nativeVibrantRow2;
++uniform float4 nativeVibrantRow3;
++uniform float4 nativeVibrantBias;
++uniform float2 nativeVibrantClamp;
++float4 nativeVibrantColorMatrix(float4 mask, float4 sampledBackdrop) {
++    return nativeVibrantColorMatrixApply(mask, sampledBackdrop,
++        nativeVibrantRow0, nativeVibrantRow1, nativeVibrantRow2, nativeVibrantRow3,
++        nativeVibrantBias, nativeVibrantClamp);
++}
++float4 nativeVibrantColorMatrixOver(float4 mask, float4 sampledBackdrop, float4 destination) {
++    return nativeVibrantColorMatrixApplyOver(mask, sampledBackdrop, destination,
++        nativeVibrantRow0, nativeVibrantRow1, nativeVibrantRow2, nativeVibrantRow3,
++        nativeVibrantBias, nativeVibrantClamp);
++}
++"""
++
++private const val VibrantMain = """
++half4 main(half4 source, half4 destination) {
++    if (source.a <= 0.0) return destination;
++    float4 target = float4(destination);
++    float3 nativeRgb = glassWorkingToNativeGamma(target.rgb / max(target.a, 0.000001));
++    float4 sampled = float4(nativeRgb * target.a, target.a);
++    float4 vibrant = nativeVibrantColorMatrixOver(float4(source), sampled, sampled);
++    float3 working = glassNativeGammaToWorking(vibrant.rgb / max(vibrant.a, 0.000001));
++    return half4(working * vibrant.a, vibrant.a);
++}
++"""
++
++// Below: the glue for this app. One or several glass shapes, built from Glasmio's rounded field.
++private const val Field = Sdf + EdgeFns + """
++uniform int count;
++uniform float4 rects[8];
++uniform float radii[8];
++uniform float merges[8];
++uniform float density;
++uniform float clearFraction;
++
++float3 shapeField(float2 p) {
++    float d = 100000.0;
++    float2 n = float2(0.0, -1.0);
++    float surfaceMerge = 0.0;
++    for (int i = 0; i < 8; i++) {
++        if (i < count) {
++            float2 hs = (rects[i].zw - rects[i].xy) * 0.5;
++            float3 f = nativeGlassRoundedField(p - (rects[i].xy + hs), hs, float2(radii[i]), 0.0);
++            float k = max(merges[i], surfaceMerge);
++            float h = k <= 0.0 ? (d < f.x ? 1.0 : 0.0) : clamp(0.5 + 0.5 * (f.x - d) / k, 0.0, 1.0);
++            d = mix(f.x, d, h) - k * h * (1.0 - h);
++            n = mix(f.yz, n, h);
++            surfaceMerge = mix(merges[i], surfaceMerge, h);
++        }
++    }
++    return float3(d, n / max(length(n), 0.000001));
++}
++"""
++
++/** Highlight coverage as white. */
++internal const val GlasmioMaskShader = Field + MaskFn + """
++uniform float height;
++uniform float angle;
++uniform float curvature;
++
++half4 main(float2 p) {
++    float3 field = shapeField(p);
++    float m = nativeCasdfHighlightCoverage(field.x, field.yz, height, angle, curvature, 1.0);
++    return half4(half(clamp(m, 0.0, 1.0)));
++}
++"""
++
++/** Where the outline and shade go: red = outline, green = shade, blue = inside the shape. */
++internal const val GlasmioEdgeMaskShader = Field + """
++uniform float threshold;
++uniform float strength;
++
++half4 main(float2 p) {
++    float3 field = shapeField(p);
++    float coverage = nativeGlassShapeCoverage(field, 1.0);
++    float key = coverage < 1.0 ? nativeGlassStrokeKeyFill(field, density, 1.0, threshold) * strength : 0.0;
++    float shifted = shapeField(p - float2(0.0, 8.0 * density)).x;
++    float ring = nativeGlassRingCoverage(shifted, coverage, density, clearFraction);
++    return half4(half(clamp(key, 0.0, 1.0)), half(ring), half(coverage), 1.0);
++}
++"""
++
++/** Blends the outline and shade with the pixels already drawn, as in Glasmio's material. */
++internal const val GlasmioEdgeBlender = EdgeFns + ColorSpace + """
++uniform float4 tint;
++
++half4 main(half4 source, half4 destination) {
++    float key = source.r;
++    float ring = source.g;
++    float coverage = source.b;
++    if ((key <= 0.001 && ring <= 0.001) || destination.a <= 0.0) return destination;
++    float4 target = float4(destination);
++    float3 original = glassWorkingToNativeGamma(target.rgb / target.a);
++    float3 originalFace = mix(original, tint.rgb, tint.a);
++    float4 covered = float4(original * coverage, coverage);
++    covered.rgb *= 1.0 - ring;
++    covered.a = covered.a * (1.0 - ring) + ring * coverage;
++    float4 completed = nativeGlassBackgroundCompletion(covered, original, originalFace, key, 1.0, -.3);
++    float3 color = completed.rgb + (1.0 - completed.a) * original;
++    float3 working = glassNativeGammaToWorking(clamp(color, 0.0, 1.0));
++    return half4(half3(working * target.a), half(target.a));
++}
++"""
++
++/** Glasmio's vibrant highlight blend. */
++internal const val GlasmioHighlightBlender = ColorSpace + Vibrant + VibrantMain
++
++internal val GlasmioRegularMatrix =
++    floatArrayOf(
++        1.1201999187f, -.1894000024f, -.0189999994f, 0f, .1471000016f,
++        -.0562999994f, .9870999455f, -.0190999992f, 0f, .1471000016f,
++        -.0562999994f, -.1893000007f, 1.1574000120f, 0f, .1471000016f,
++        0f, 0f, 0f, 1f, 0f,
++    )
++
++internal val GlasmioClearMatrix =
++    floatArrayOf(
++        1.3191999197f, -.0477999970f, -.0046999999f, 0f, .1999999881f,
++        -.0142000001f, 1.2855999470f, -.0047999998f, 0f, .1999999881f,
++        -.0142000001f, -.0475999974f, 1.3284999132f, 0f, .1999999881f,
++        0f, 0f, 0f, 1f, 0f,
++    )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
+index 2f57fc5..30d2324 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/liquidglass/utils/GlassLook.kt
+@@ -1,7 +1,6 @@
+ package me.spica27.spicamusic.addons.liquidglass.utils
+ 
+ import android.os.Build
+-import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.runtime.remember
+ import androidx.compose.ui.graphics.Color
+@@ -23,7 +22,6 @@ import me.spica27.spicamusic.addons.mainscreen.GlassHighlightEdge
+ import me.spica27.spicamusic.addons.mainscreen.GlassHighlightGlasmio
+ import me.spica27.spicamusic.addons.mainscreen.GlassHighlightPlain
+ import me.spica27.spicamusic.addons.mainscreen.GlassOpt
+-import me.spica27.spicamusic.addons.materialglass.GlassShape
+ import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
+ import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
+ 
+@@ -33,8 +31,6 @@ private val GlassLookOpts: List<GlassOpt> = GlassOpt.entries.filter { it.group.c
+ internal class GlassLook(
+     private val v: Map<GlassOpt, Float>,
+     private val style: String,
+-    /** Color of the surface tint drawn over the glass. */
+-    private val surface: Color = Color.Unspecified,
+ ) {
+     private fun f(o: GlassOpt) = v[o] ?: o.default
+ 
+@@ -46,7 +42,7 @@ internal class GlassLook(
+     val surfaceAlpha: Float get() = pct(GlassOpt.SurfaceAlpha)
+ 
+     /** Vibrancy, color controls, opacity, blur and lens, in the order of the library. */
+-    fun applyEffects(scope: BackdropEffectScope, lensScale: Float = 1f, edges: Boolean = true) {
++    fun applyEffects(scope: BackdropEffectScope, lensScale: Float = 1f) {
+         with(scope) {
+             // Must come first: it scales the blur, lens and corner sizes that follow.
+             renderScale = pct(GlassOpt.RenderQuality)
+@@ -65,25 +61,11 @@ internal class GlassLook(
+             // Last, so the noise is not blurred or bent by the effects before it.
+             grain(pct(GlassOpt.Grain))
+         }
+-        if (edges) applyEdges(scope, lensScale)
+-    }
+-
+-    /** The Glasmio edges, when that style is selected. Must be the last effect. */
+-    fun applyEdges(
+-        scope: BackdropEffectScope,
+-        strength: Float = 1f,
+-        shapes: List<GlassShape>? = null,
+-    ) {
+-        if (style != GlassHighlightGlasmio || !on(GlassOpt.HighlightOn)) return
+-        val tint = if (surface == Color.Unspecified) surface else surface.copy(alpha = surface.alpha * surfaceAlpha)
+-        scope.glasmioEdges(tint, strength.coerceIn(0f, 1f), shapes)
+     }
+ 
+     fun highlight(): Highlight? {
+-        if (style == GlassHighlightGlasmio && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+-            if (!on(GlassOpt.HighlightOn)) return null
+-            return Highlight(width = 1.dp, blurRadius = 0.dp, alpha = 1f, style = GlasmioRimStyle())
+-        }
++        // Glasmio has fixed values. GlasmioGlass swaps in its drawing for every glass piece.
++        if (style == GlassHighlightGlasmio) return if (on(GlassOpt.HighlightOn)) Highlight.Default else null
+         if (style == GlassHighlightEdge && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+             if (!on(GlassOpt.HighlightOn)) return null
+             val strength = if (on(GlassOpt.EdgeHighlightOn)) pct(GlassOpt.EdgeStrength) else 0f
+@@ -148,6 +130,5 @@ internal class GlassLook(
+ internal fun rememberGlassLook(): GlassLook {
+     val values = rememberGlassValues(GlassLookOpts)
+     val style = rememberGlassHighlightStyle()
+-    val surface = MaterialTheme.colorScheme.surface
+-    return remember(values, style, surface) { GlassLook(values, style, surface) }
++    return remember(values, style) { GlassLook(values, style) }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+index 22822f1..5fad8e3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/LiquidGlassSettings.kt
+@@ -67,6 +67,7 @@ internal enum class GlassGroup(
+     Lens(GlassCard.Glass, R.string.lg_group_lens),
+     Highlight(GlassCard.Glass, R.string.lg_group_highlight),
+     EdgeLight(GlassCard.Glass, R.string.lg_group_edge_light),
++    GlasmioLight(GlassCard.Glass, R.string.lg_group_glasmio),
+     Shadow(GlassCard.Glass, R.string.lg_group_shadow),
+     InnerShadow(GlassCard.Glass, R.string.lg_group_inner_shadow),
+     Surface(GlassCard.Glass, R.string.lg_group_surface),
+@@ -129,6 +130,15 @@ internal enum class GlassOpt(
+     EdgeOutlineStrength("edge_outline_strength", GlassGroup.EdgeLight, R.string.lg_edge_outline_strength, 0f, 100f, 35f, "%"),
+     EdgeShade("edge_shade", GlassGroup.EdgeLight, R.string.lg_edge_shade, 0f, 100f, 40f, "%"),
+ 
++    // Glasmio's own highlight settings, at Glasmio's default values.
++    GlasmioType("glasmio_type", GlassGroup.GlasmioLight, R.string.lg_glasmio_type, 0f, 3f, 0f),
++    GlasmioWidth("glasmio_width", GlassGroup.GlasmioLight, R.string.lg_glasmio_width, 0f, 4f, 1f, "dp", 4f),
++    GlasmioOpacity("glasmio_opacity", GlassGroup.GlasmioLight, R.string.lg_glasmio_opacity, 0f, 100f, 100f, "%"),
++    GlasmioAngle("glasmio_angle", GlassGroup.GlasmioLight, R.string.lg_glasmio_angle, 0f, 360f, 0f, "°"),
++    GlasmioFalloff("glasmio_falloff", GlassGroup.GlasmioLight, R.string.lg_glasmio_falloff, 0f, 300f, 100f, "%"),
++    GlasmioEdges("glasmio_edges", GlassGroup.GlasmioLight, R.string.lg_glasmio_edges, 0f, 1f, 1f),
++    GlasmioOutline("glasmio_outline", GlassGroup.GlasmioLight, R.string.lg_glasmio_outline, 0f, 100f, 100f, "%"),
++
+     ShadowOn("shadow_on", GlassGroup.Shadow, R.string.lg_shadow_on, 0f, 1f, 1f),
+     ShadowRadius("shadow_radius", GlassGroup.Shadow, R.string.lg_shadow_radius, 0f, 48f, 24f, "dp"),
+     ShadowOffsetX("shadow_offset_x", GlassGroup.Shadow, R.string.lg_shadow_offset_x, -24f, 24f, 0f, "dp"),
+@@ -255,6 +265,7 @@ internal fun GlassCardSection(
+             GlassGroup.entries.filter { it.card == card }.forEach { group ->
+                 // Edge light has its own settings. The Default style sliders are hidden while it is on.
+                 if (group == GlassGroup.EdgeLight && style != GlassHighlightEdge) return@forEach
++                if (group == GlassGroup.GlasmioLight && style != GlassHighlightGlasmio) return@forEach
+                 key(group) {
+                     group.label?.let {
+                         Text(
+@@ -274,6 +285,17 @@ internal fun GlassCardSection(
+                     }.forEach { opt ->
+                         key(opt) { GlassOptRow(opt, v.getValue(opt), style) }
+                     }
++                    if (group == GlassGroup.GlasmioLight) {
++                        TextButton(
++                            onClick = {
++                                scope.launch {
++                                    GlassOpt.entries.filter { it.group == group }.forEach { prefs.setFloat(it.key, it.default) }
++                                }
++                            },
++                        ) {
++                            Text(stringResource(R.string.lg_glasmio_reset))
++                        }
++                    }
+                 }
+             }
+             TextButton(
+@@ -299,7 +321,26 @@ private fun GlassOptRow(
+ ) {
+     val prefs = koinInject<PreferencesManager>()
+     val scope = rememberCoroutineScope()
+-    if (opt.isSwitch) {
++    if (opt == GlassOpt.GlasmioType) {
++        Text(stringResource(opt.label))
++        Row(
++            Modifier.horizontalScroll(rememberScrollState()),
++            horizontalArrangement = Arrangement.spacedBy(6.dp),
++        ) {
++            listOf(
++                R.string.lg_style_default,
++                R.string.lg_glasmio_clear,
++                R.string.lg_style_ambient,
++                R.string.lg_style_plain,
++            ).forEachIndexed { index, res ->
++                FilterChip(
++                    selected = saved.toInt() == index,
++                    onClick = { scope.launch { prefs.setFloat(opt.key, index.toFloat()) } },
++                    label = { Text(stringResource(res)) },
++                )
++            }
++        }
++    } else if (opt.isSwitch) {
+         Row(verticalAlignment = Alignment.CenterVertically) {
+             Text(stringResource(opt.label), Modifier.weight(1f))
+             Switch(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlassModifier.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlassModifier.kt
+index ae46eae..491992e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlassModifier.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlassModifier.kt
+@@ -6,7 +6,6 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.unit.dp
+ import com.kyant.backdrop.Backdrop
+ import com.kyant.backdrop.drawBackdrop
+-import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioRimStyle
+ import me.spica27.spicamusic.addons.liquidglass.utils.GlassLook
+ import me.spica27.spicamusic.addons.liquidglass.utils.grain
+ import me.spica27.spicamusic.addons.mainscreen.GlassCard
+@@ -28,7 +27,7 @@ internal fun Modifier.mergedGlass(
+     val surface = MaterialTheme.colorScheme.surface
+     val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
+     val style = rememberGlassHighlightStyle()
+-    val look = GlassLook(values, style, surface)
++    val look = GlassLook(values, style)
+     fun value(opt: GlassOpt) = values[opt] ?: opt.default
+     val tint = surface.copy(alpha = surface.alpha * look.surfaceAlpha)
+ 
+@@ -42,7 +41,7 @@ internal fun Modifier.mergedGlass(
+                 values + (GlassOpt.RefractionHeight to 0f) + (GlassOpt.Grain to 0f) +
+                     (GlassOpt.BackdropOpacity to opacity(saved)),
+                 style,
+-            ).applyEffects(this, edges = false)
++            ).applyEffects(this)
+             // The effects work in pixels scaled by the render quality.
+             mergedLens(
+                 shapes = shapes().map { it.scaled(renderScale) },
+@@ -52,14 +51,9 @@ internal fun Modifier.mergedGlass(
+                 chromaticAberration = value(GlassOpt.Chromatic) >= 0.5f,
+             )
+             grain(value(GlassOpt.Grain) / 100f)
+-            look.applyEdges(this, shapes = shapes().map { it.scaled(renderScale) })
+         },
+         highlight = {
+-            look.highlight()?.let {
+-                val merged =
+-                    if (it.style is GlasmioRimStyle) GlasmioRimStyle(shapes()) else MergedHighlightStyle(it.style, shapes())
+-                it.copy(style = merged)
+-            }
++            look.highlight()?.let { it.copy(style = MergedHighlightStyle(it.style, shapes())) }
+         },
+         shadow = { look.shadow() },
+         innerShadow = { look.innerShadow() },
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedHighlight.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedHighlight.kt
+index ac52c3e..fc257e6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedHighlight.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedHighlight.kt
+@@ -11,7 +11,7 @@ import kotlin.math.PI
+ // Highlight math from the Backdrop library (Copyright 2025 Kyant, Apache License 2.0) and the
+ // V2 edge shader, changed to work on several shapes. V2 still does the stroke, blur and clip.
+ 
+-internal const val ShapesShader = """
++private const val ShapesShader = """
+ uniform int count;
+ uniform float4 rects[8];
+ uniform float radii[8];
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+index c8734c0..f38da43 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/AppScaffold.kt
+@@ -7,6 +7,7 @@ import me.spica27.spicamusic.addons.library.NormalCornersSync
+ import me.spica27.spicamusic.ui.navigation.HomeRoute
+ import androidx.compose.foundation.layout.Box
+ import me.spica27.spicamusic.addons.mainscreen.AddonAppChrome
++import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioGlassSync
+ import me.spica27.spicamusic.addons.animation.LocalEntranceOff
+ import me.spica27.spicamusic.addons.animation.instantTransform
+ import me.spica27.spicamusic.addons.animation.rememberPageAnimationsOff
+@@ -131,6 +132,7 @@ fun AppScaffold() {
+             Box(Modifier.fillMaxSize().then(oldEngine.tapTracker)) {
+                 // 页面层单独提供模糊源，避免对话框采样到自身。
+                 // Add-on hook: the permanent bottom bar and mini player sit above all pages.
++                GlasmioGlassSync() // add-on hook
+                 AddonAppChrome(Modifier.fillMaxSize().liquidGlassSource(dialogHazeState)) {
+                     SharedTransitionLayout {
+                         // Add-on hook: with the default page animations off, screens change instantly.
+diff --git a/app/src/main/res/values/strings_glasmio.xml b/app/src/main/res/values/strings_glasmio.xml
+index c841168..4f2ae1e 100644
+--- a/app/src/main/res/values/strings_glasmio.xml
++++ b/app/src/main/res/values/strings_glasmio.xml
+@@ -1,4 +1,14 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="lg_style_glasmio">Glasmio</string>
++    <string name="lg_group_glasmio">Glasmio outline</string>
++    <string name="lg_glasmio_type">Glasmio highlight type</string>
++    <string name="lg_glasmio_width">Width</string>
++    <string name="lg_glasmio_opacity">Opacity</string>
++    <string name="lg_glasmio_angle">Angle</string>
++    <string name="lg_glasmio_falloff">Falloff</string>
++    <string name="lg_glasmio_edges">Dark outline and shade</string>
++    <string name="lg_glasmio_outline">Dark outline strength</string>
++    <string name="lg_glasmio_clear">Clear</string>
++    <string name="lg_glasmio_reset">Glasmio defaults</string>
+ </resources>
