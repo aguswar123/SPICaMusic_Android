@@ -72,6 +72,7 @@ internal enum class AlbumOpt(
     TitleSize("title_size", R.string.albums_opt_title_size, 10f, 22f, 14f, 1f, "sp"),
     ArtistSize("artist_size", R.string.albums_opt_artist_size, 8f, 18f, 12f, 1f, "sp"),
     TextGap("text_gap", R.string.albums_opt_text_gap, -12f, 16f, 2f, 1f, "dp"),
+    Sleeve("sleeve", R.string.albums_sleeve_opt_style, 0f, 1f, 0f, 1f, "", slider = false),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")
@@ -120,6 +121,8 @@ internal class AlbumsStyle(
     val artistFont: RoleStyle? = null,
     /** False for cards outside the Music tab, so they don't change what the thumbnail builder makes. */
     val recordBlurSpec: Boolean = true,
+    /** The AETHER "Sleeve" card instead of the blur card. */
+    val sleeve: Boolean = false,
 )
 
 /** null = keep the original Album grid (Main screen UI is off or still loading). */
@@ -155,6 +158,7 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
                 lineAlpha = v.getValue(AlbumOpt.LineAlpha) / 100f,
                 titleFont = fontRoles?.get(FontRole.SongTitle),
                 artistFont = fontRoles?.get(FontRole.SongArtist),
+                sleeve = v.getValue(AlbumOpt.Sleeve) >= 0.5f,
             )
         }
     }
@@ -173,7 +177,12 @@ internal fun AlbumsStyledCard(
     // never changes the cover size. The Corner setting is the corner at 2 per row; a smaller
     // card gets a proportionally smaller corner, so every count has the same shape.
     // [corner] is the moving corner (dp) while the grid count changes.
-    val shape = listCornerShape(style.corner * AlbumCornerRef / style.columns)
+    val radius = style.corner * AlbumCornerRef / style.columns
+    if (style.sleeve) {
+        AlbumsSleeveCard(album, style, radius, corner, onClick, modifier)
+        return
+    }
+    val shape = listCornerShape(radius)
     AlbumsBlurCard(album.artwork(), style, shape, corner, onClick, modifier) {
         AlbumsCardText(album, style)
     }
@@ -183,6 +192,7 @@ internal fun AlbumsStyledCard(
 internal fun AlbumsCardText(
     album: Album,
     style: AlbumsStyle,
+    detailColor: Color = Color.White.copy(alpha = 0.82f),
 ) {
     val scale = albumsCardMetrics(style).textScale
     val textAlign =
@@ -219,7 +229,7 @@ internal fun AlbumsCardText(
                     .scaledToSp(style.artistSize * scale * (style.artistFont?.scale ?: 1f))
                     .withSongFont(style.artistFont, null)
                     .copy(shadow = style.artistFont.textShadow()),
-            color = style.artistFont.textColor(style.titleFont, Color.White.copy(alpha = 0.82f), Color.White, accent),
+            color = style.artistFont.textColor(style.titleFont, detailColor, Color.White, accent),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = textAlign,

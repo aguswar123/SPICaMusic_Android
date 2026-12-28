@@ -71,6 +71,13 @@ The other weights, and all Pinyon Script weights, are made from the regular weig
 WeightAxisMaker.java). The same method is used for "Make all weights" on fonts you add.
 Fonts with CFF outlines (.otf) are converted to TrueType outlines on the device before the weights are made (CffToTrueType.java).
 
+## AETHER
+
+- Source: https://github.com/GHOSTxASR/AETHER
+- License: GPL-3.0
+- The "Sleeve" album card (board, lit edge, press motion), in
+  `app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt`, modified in 2026.
+
 ## Morphlet
 
 - Source: https://github.com/rit3zh/morphlet

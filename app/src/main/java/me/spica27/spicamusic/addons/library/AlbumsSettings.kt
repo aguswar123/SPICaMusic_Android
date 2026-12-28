@@ -68,15 +68,20 @@ fun AlbumsSettingsScreen() {
                             label = { Text(stringResource(R.string.albums_pos_bottom)) },
                         )
                     }
+                    val sleeve = v.getValue(AlbumOpt.Sleeve) >= 0.5f
                     listOf(
+                        AlbumOpt.Sleeve to listOf(R.string.albums_sleeve_original, R.string.albums_sleeve_sleeve),
                         AlbumOpt.Align to listOf(R.string.albums_blur_align_left, R.string.albums_blur_align_middle, R.string.albums_blur_align_right),
                         AlbumOpt.Outside to listOf(R.string.albums_blur_inside, R.string.albums_blur_outside),
                         AlbumOpt.Progressive to listOf(R.string.albums_blur_flat, R.string.albums_blur_progressive),
-                    ).forEach { (opt, labels) -> AlbumsChips(opt.label, opt.key, v.getValue(opt).toInt(), labels) }
+                    ).filterNot { (opt, _) -> sleeve && (opt == AlbumOpt.Outside || opt == AlbumOpt.Progressive) }
+                        .forEach { (opt, labels) -> AlbumsChips(opt.label, opt.key, v.getValue(opt).toInt(), labels) }
                     // Progressive blur has no tint and no strip line, so those sliders are hidden.
                     val progressive = v.getValue(AlbumOpt.Progressive) >= 0.5f
                     val flatOnly = setOf(AlbumOpt.Tint, AlbumOpt.LineWeight, AlbumOpt.LineAlpha)
-                    AlbumOpt.entries.filter { it.slider && !(progressive && it in flatOnly) }.forEach { opt ->
+                    // The Sleeve card has no blur panel.
+                    val hidden = if (sleeve) flatOnly + AlbumOpt.Blur else if (progressive) flatOnly else emptySet()
+                    AlbumOpt.entries.filter { it.slider && it !in hidden }.forEach { opt ->
                         key(opt) {
                             val saved = v.getValue(opt)
                             var drag by remember { mutableStateOf<Float?>(null) }
