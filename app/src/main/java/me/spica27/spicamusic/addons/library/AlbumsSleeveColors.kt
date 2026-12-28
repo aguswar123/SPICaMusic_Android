@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXSettings
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXStore
+import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import me.spica27.spicamusic.addons.colorfulx.rememberAlbumColors
 import me.spica27.spicamusic.addons.colorfulx.rememberHomeLook
 import me.spica27.spicamusic.addons.core.collectWarm
@@ -77,6 +78,10 @@ internal fun rememberSleeveColors(
     album: Album,
     source: SleeveSource,
 ): SleeveColors {
+    // Album and artist pages with ColorfulX: the page's own colors win over "Card colors". The
+    // board is only a light shade, so the page's gradient shows through it.
+    val page = LocalPageTextPalette.current
+    if (page != null) return SleeveColors(Color.Black.copy(alpha = 0.18f), page.first, page.second)
     val settings = source.cover ?: return source.theme ?: AetherColors
     // The album page's own Background, First and Second color.
     val found = rememberAlbumColors(album, settings) ?: return AetherColors
