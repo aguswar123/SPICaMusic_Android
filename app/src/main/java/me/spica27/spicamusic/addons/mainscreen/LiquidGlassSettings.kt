@@ -185,6 +185,7 @@ internal const val GlassHighlightDefault = "default"
 internal const val GlassHighlightPlain = "plain"
 internal const val GlassHighlightAmbient = "ambient"
 internal const val GlassHighlightEdge = "edge"
+internal const val GlassHighlightGlasmio = "glasmio"
 
 internal val GlassHighlightStyleKey = stringPreferencesKey("liquid_glass_highlight_style")
 
@@ -265,7 +266,11 @@ internal fun GlassCardSection(
                     }
                     GlassOpt.entries.filter {
                         it.group == group &&
-                            !(group == GlassGroup.Highlight && style == GlassHighlightEdge && it != GlassOpt.HighlightOn)
+                            !(
+                                group == GlassGroup.Highlight &&
+                                    (style == GlassHighlightEdge || style == GlassHighlightGlasmio) &&
+                                    it != GlassOpt.HighlightOn
+                            )
                     }.forEach { opt ->
                         key(opt) { GlassOptRow(opt, v.getValue(opt), style) }
                     }
@@ -313,6 +318,7 @@ private fun GlassOptRow(
                     GlassHighlightPlain to R.string.lg_style_plain,
                     GlassHighlightAmbient to R.string.lg_style_ambient,
                     GlassHighlightEdge to R.string.lg_style_edge,
+                    GlassHighlightGlasmio to R.string.lg_style_glasmio,
                 ).forEach { (id, res) ->
                     FilterChip(
                         selected = style == id,

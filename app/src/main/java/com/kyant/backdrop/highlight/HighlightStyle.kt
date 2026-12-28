@@ -5,6 +5,7 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -31,6 +32,12 @@ interface HighlightStyle {
 
     /** Color of the ring above. Transparent = none. */
     val outlineColor: Color get() = Color.Transparent
+
+    /** Optional brush for the outside ring, used instead of [outlineColor]. */
+    fun DrawScope.outlineBrush(
+        shape: Shape,
+        runtimeShaderCache: RuntimeShaderCache
+    ): Brush? = null
 
     fun DrawScope.createShader(
         shape: Shape,

@@ -99,15 +99,18 @@ internal class HighlightNode(
         // Optional dark ring just outside the edge (the highlight itself is clipped to the shape).
         val ringWidth = highlight.style.outlineWidth.toPx()
         val ringColor = highlight.style.outlineColor
-        if (ringWidth > 0f && ringColor.alpha > 0f) {
+        val ringBrush =
+            with(highlight.style) { outlineBrush(shapeProvider.shape, runtimeShaderCache) }
+        if (ringWidth > 0f && (ringBrush != null || ringColor.alpha > 0f)) {
             val ringOutline = shapeProvider.shape.createOutline(size, layoutDirection, this)
             val ringPath = Path().apply { addOutline(ringOutline) }
             clipPath(ringPath, ClipOp.Difference) {
-                drawOutline(
-                    outline = ringOutline,
-                    color = ringColor,
-                    style = Stroke(width = ringWidth * 2f)
-                )
+                val stroke = Stroke(width = ringWidth * 2f)
+                if (ringBrush != null) {
+                    drawOutline(outline = ringOutline, brush = ringBrush, style = stroke)
+                } else {
+                    drawOutline(outline = ringOutline, color = ringColor, style = stroke)
+                }
             }
         }
 
