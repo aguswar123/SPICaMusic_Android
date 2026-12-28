@@ -421,6 +421,7 @@ internal fun ColorfulXArtistGradient(modifier: Modifier = Modifier) {
 }
 
 internal class AlbumColors(
+    val look: ColorfulXArtworkLook,
     val settings: ColorfulXSettings,
     val colors: List<ColorfulXColor>,
     val first: Color,
@@ -442,6 +443,7 @@ internal fun rememberAlbumColors(
     if (saved == VIEW_LOADING || found === Loading) return null
     return remember(found, live) {
         AlbumColors(
+            look = found,
             settings = live,
             colors = live.artBackground?.let { backgroundVariants(it) } ?: found.colors,
             first = live.artTitle?.let { Color(it) } ?: found.title.toColor(),
