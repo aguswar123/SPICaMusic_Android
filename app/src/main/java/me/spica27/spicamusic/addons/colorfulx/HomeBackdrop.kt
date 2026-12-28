@@ -1,5 +1,18 @@
 package me.spica27.spicamusic.addons.colorfulx
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import me.spica27.spicamusic.storage.api.IAlbumRepository
+import me.spica27.spicamusic.storage.api.ISongRepository
+import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import androidx.compose.runtime.compositionLocalOf
 import androidx.navigation3.runtime.NavEntry
 import me.spica27.spicamusic.addons.colorfulx.engine.ColorfulXEngine
@@ -50,6 +63,7 @@ import org.koin.compose.koinInject
 /** "Apply to: Everything else". */
 internal val ApplyOtherKey = booleanPreferencesKey("colorfulx_apply_other")
 private val HomeModeKey = stringPreferencesKey("colorfulx_home_mode")
+private val HomeAdaptiveKey = booleanPreferencesKey("colorfulx_home_adaptive")
 private const val DARK = "dark"
 private const val LIGHT = "light"
 
@@ -88,14 +102,69 @@ internal fun rememberHomeLook(): HomeLook? {
     val settingsFlow = remember(prefs) { ColorfulXStore(prefs).flow }
     val settings by settingsFlow.collectWarm("warm_colorfulx_settings", ColorfulXSettings())
     if (!active || !apply) return null
-    return remember(mode, settings) { homeLook(mode != LIGHT, settings) }
+    val chosen = remember(mode, settings) { homeLook(mode != LIGHT, settings) }
+    val adaptiveFlow = remember(prefs) { prefs.getBoolean(HomeAdaptiveKey, false) }
+    val adaptive by adaptiveFlow.collectWarm(HomeAdaptiveKey.name, false)
+    // Nothing playing: the last Dark or Light choice.
+    return if (adaptive) rememberPlayingLook(settings) ?: chosen else chosen
 }
 
-private fun homeLook(dark: Boolean, s: ColorfulXSettings): HomeLook {
+// The last song's colors, kept so there is no jump while the next cover is read.
+private var lastAdaptive by mutableStateOf<HomeLook?>(null)
+
+/** The album colors of the playing song, with that album's own "Customize Appearance" changes. */
+@OptIn(ExperimentalCoroutinesApi::class)
+@Composable
+private fun rememberPlayingLook(settings: ColorfulXSettings): HomeLook? {
+    val player = LocalPlayerViewModel.current
+    val item by player.currentMediaItem.collectAsStateWithLifecycle()
+    val mediaStoreId = item?.mediaId?.toLongOrNull() ?: return null
+    val songs = koinInject<ISongRepository>()
+    val albums = koinInject<IAlbumRepository>()
+    val flow =
+        remember(mediaStoreId) {
+            flow { emit(songs.getSongByMediaStoreId(mediaStoreId)?.albumId) }
+                .flatMapLatest { id -> if (id == null) flowOf(null) else albums.getAlbumFlow(id) }
+        }
+    val album by flow.collectAsStateWithLifecycle(initialValue = null)
+    val found = album?.let { rememberAlbumColors(it, settings) }
+    if (found != null) {
+        val first by animateColorAsState(found.first, tween(600), label = "homeFirst")
+        val second by animateColorAsState(found.second, tween(600), label = "homeSecond")
+        val look =
+            remember(found.colors, found.settings, first, second) {
+                val base = found.colors.first()
+                makeLook(true, found.settings, found.colors, Color(base.r, base.g, base.b), first, second)
+            }
+        SideEffect { lastAdaptive = look }
+        return look
+    }
+    return lastAdaptive
+}
+
+private fun homeLook(
+    dark: Boolean,
+    s: ColorfulXSettings,
+): HomeLook {
     val base = if (dark) DarkColors else LightColors
-    val first = if (dark) Color(0xFFF5F5F5) else Color(0xFF111111)
-    val second = if (dark) Color(0xFFB0B0B0) else Color(0xFF555555)
-    val page = base.first()
+    return makeLook(
+        dark = dark,
+        s = s,
+        colors = base.map { ColorfulXColor(it.red, it.green, it.blue) },
+        page = base.first(),
+        first = if (dark) Color(0xFFF5F5F5) else Color(0xFF111111),
+        second = if (dark) Color(0xFFB0B0B0) else Color(0xFF555555),
+    )
+}
+
+private fun makeLook(
+    dark: Boolean,
+    s: ColorfulXSettings,
+    colors: List<ColorfulXColor>,
+    page: Color,
+    first: Color,
+    second: Color,
+): HomeLook {
     val raised = lerp(page, Color.White, if (dark) 0.08f else 0.6f)
     val start = if (dark) darkColorScheme() else lightColorScheme()
     val scheme =
@@ -133,7 +202,7 @@ private fun homeLook(dark: Boolean, s: ColorfulXSettings): HomeLook {
     return HomeLook(
         dark = dark,
         settings = s,
-        colors = base.map { ColorfulXColor(it.red, it.green, it.blue) },
+        colors = colors,
         palette = PageTextPalette(first = first, second = second, third = first, featured = second, logo = null),
         scheme = scheme,
     )
@@ -293,13 +362,19 @@ internal fun HomeAppearanceMenu(
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        listOf(DARK to R.string.homelook_dark, LIGHT to R.string.homelook_light).forEach { (mode, label) ->
+        listOf(
+            DARK to R.string.homelook_dark,
+            LIGHT to R.string.homelook_light,
+            null to R.string.homelook_adaptive,
+        ).forEach { (mode, label) ->
             DropdownMenuItem(
                 text = { Text(stringResource(label)) },
                 onClick = {
                     onDismiss()
                     scope.launch {
-                        prefs.setString(HomeModeKey, mode)
+                        // Adaptive keeps the last Dark or Light choice for when nothing plays.
+                        if (mode != null) prefs.setString(HomeModeKey, mode)
+                        prefs.setBoolean(HomeAdaptiveKey, mode == null)
                         prefs.setBoolean(ApplyOtherKey, true)
                     }
                 },

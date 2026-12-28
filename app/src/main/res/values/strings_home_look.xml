@@ -4,4 +4,5 @@
     <string name="homelook_dark">Dark</string>
     <string name="homelook_light">Light</string>
     <string name="homelook_other_desc">One gradient and text color for the whole app</string>
+    <string name="homelook_adaptive">Adaptive</string>
 </resources>

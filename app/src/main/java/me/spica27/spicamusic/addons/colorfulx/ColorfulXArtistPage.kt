@@ -420,6 +420,36 @@ internal fun ColorfulXArtistGradient(modifier: Modifier = Modifier) {
     )
 }
 
+internal class AlbumColors(
+    val settings: ColorfulXSettings,
+    val colors: List<ColorfulXColor>,
+    val first: Color,
+    val second: Color,
+)
+
+/** The colors an album page would use, or null while they are being read. */
+@Composable
+internal fun rememberAlbumColors(
+    album: Album,
+    settings: ColorfulXSettings,
+): AlbumColors? {
+    val prefs = koinInject<PreferencesManager>()
+    val key = remember(album.title, album.artist) { ArtistView.albumKey(album.title, album.artist) }
+    val savedFlow = remember(prefs, key) { prefs.getString(key, "") }
+    val saved by savedFlow.collectWarm(key.name, VIEW_LOADING)
+    val live = remember(saved, settings) { ArtistView.decode(saved).applyTo(settings) }
+    val found = rememberCoverLook(album.artwork(), live, ThumbGroup.Album)
+    if (saved == VIEW_LOADING || found === Loading) return null
+    return remember(found, live) {
+        AlbumColors(
+            settings = live,
+            colors = live.artBackground?.let { backgroundVariants(it) } ?: found.colors,
+            first = live.artTitle?.let { Color(it) } ?: found.title.toColor(),
+            second = live.artBody?.let { Color(it) } ?: found.body.toColor(),
+        )
+    }
+}
+
 @Composable
 private fun rememberCoverLook(
     artwork: MusicArtwork?,
