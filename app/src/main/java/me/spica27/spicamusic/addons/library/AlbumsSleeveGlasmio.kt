@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioClearMatrix
+import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioEdgeBlender
 import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioHighlightBlender
 import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioRegularMatrix
 import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioTypeAmbient
@@ -28,7 +29,36 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-/** The Liquid Glass V2 Glasmio settings the Sleeve edge uses. */
+/** The options of one edge: the card's outer edge or the cover's. */
+internal class SleeveEdgeOpts(
+    val on: AlbumOpt,
+    val light: AlbumOpt,
+    val custom: AlbumOpt,
+    val type: AlbumOpt,
+    val width: AlbumOpt,
+    val opacity: AlbumOpt,
+    val angle: AlbumOpt,
+    val falloff: AlbumOpt,
+    val edges: AlbumOpt,
+    val outline: AlbumOpt,
+) {
+    val all get() = listOf(on, light, custom, type, width, opacity, angle, falloff, edges, outline)
+}
+
+internal val OuterEdgeOpts =
+    SleeveEdgeOpts(
+        AlbumOpt.SleeveGlass, AlbumOpt.SleeveLight, AlbumOpt.SleeveCustom, AlbumOpt.SleeveType, AlbumOpt.SleeveWidth,
+        AlbumOpt.SleeveOpacity, AlbumOpt.SleeveAngle, AlbumOpt.SleeveFalloff, AlbumOpt.SleeveEdges, AlbumOpt.SleeveOutline,
+    )
+internal val InnerEdgeOpts =
+    SleeveEdgeOpts(
+        AlbumOpt.InnerOn, AlbumOpt.InnerLight, AlbumOpt.InnerCustom, AlbumOpt.InnerType, AlbumOpt.InnerWidth,
+        AlbumOpt.InnerOpacity, AlbumOpt.InnerAngle, AlbumOpt.InnerFalloff, AlbumOpt.InnerEdges, AlbumOpt.InnerOutline,
+    )
+
+internal const val SleeveLightCover = 1
+internal const val SleeveLightAlbum = 2
+
 @Immutable
 internal data class SleeveGlasmio(
     val type: Int,
@@ -36,13 +66,21 @@ internal data class SleeveGlasmio(
     val opacity: Float,
     val angle: Float,
     val falloff: Float,
-    /** Each edge takes its cover's color, instead of the color behind it. */
-    val fromCover: Boolean,
+    /** Glasmio's dark outline and soft shade, and the outline's strength. */
+    val edges: Boolean,
+    val outline: Float,
+    /** 0 natural, [SleeveLightCover] or [SleeveLightAlbum]. */
+    val light: Int,
 )
 
+/** Null while the edge is off. Unless "Custom", it follows Liquid Glass V2. */
 @Composable
-internal fun rememberSleeveGlasmio(fromCover: Boolean): SleeveGlasmio {
-    val v =
+internal fun rememberSleeveEdge(
+    v: Map<AlbumOpt, Float>,
+    o: SleeveEdgeOpts,
+): SleeveGlasmio? {
+    if (v.getValue(o.on) < 0.5f) return null
+    val glass =
         rememberGlassValues(
             listOf(
                 GlassOpt.GlasmioType,
@@ -50,17 +88,25 @@ internal fun rememberSleeveGlasmio(fromCover: Boolean): SleeveGlasmio {
                 GlassOpt.GlasmioOpacity,
                 GlassOpt.GlasmioAngle,
                 GlassOpt.GlasmioFalloff,
+                GlassOpt.GlasmioEdges,
+                GlassOpt.GlasmioOutline,
             ),
         )
+    val custom = v.getValue(o.custom) >= 0.5f
 
-    fun value(opt: GlassOpt) = v[opt] ?: opt.default
+    fun value(
+        own: AlbumOpt,
+        shared: GlassOpt,
+    ) = if (custom) v.getValue(own) else glass[shared] ?: shared.default
     return SleeveGlasmio(
-        type = value(GlassOpt.GlasmioType).toInt(),
-        widthDp = value(GlassOpt.GlasmioWidth),
-        opacity = value(GlassOpt.GlasmioOpacity) / 100f,
-        angle = value(GlassOpt.GlasmioAngle),
-        falloff = value(GlassOpt.GlasmioFalloff) / 100f,
-        fromCover = fromCover,
+        type = value(o.type, GlassOpt.GlasmioType).toInt(),
+        widthDp = value(o.width, GlassOpt.GlasmioWidth),
+        opacity = value(o.opacity, GlassOpt.GlasmioOpacity) / 100f,
+        angle = value(o.angle, GlassOpt.GlasmioAngle),
+        falloff = value(o.falloff, GlassOpt.GlasmioFalloff) / 100f,
+        edges = value(o.edges, GlassOpt.GlasmioEdges) >= 0.5f,
+        outline = value(o.outline, GlassOpt.GlasmioOutline) / 100f,
+        light = v.getValue(o.light).toInt(),
     )
 }
 
@@ -90,23 +136,22 @@ internal object SleeveGlasmioEdge {
 
     private val paint = Paint()
 
-    /** [cover] is used when the edge takes its cover's color. */
+    /** The highlight, filling the scope. A null [tint] takes the color behind it. */
     fun draw(
         scope: DrawScope,
         radius: Float,
         look: SleeveGlasmio,
-        cover: Color?,
+        tint: Color?,
     ) = with(scope) {
         val w = size.width.toInt()
         val h = size.height.toInt()
         val height = look.widthDp * density
         if (w <= 0 || h <= 0 || height <= 0f || look.opacity <= 0f) return@with
         val r = min(radius, min(w, h) / 2f)
-        val key = Key(w, h, r.toInt(), height, look.copy(fromCover = false))
+        val key = Key(w, h, r.toInt(), height, look.copy(light = 0, edges = false, outline = 0f))
         val shape = shapes.getOrPut(key) { make(w, h, r, height, look) }
 
         paint.xfermode = null
-        val tint = if (look.fromCover) cover else null
         if (tint != null) {
             paint.color = tint.toArgb()
         } else {
@@ -133,6 +178,124 @@ internal object SleeveGlasmioEdge {
         strip(0, h - band, w, h)
         strip(0, band, band, h - band)
         strip(w - band, band, w, h - band)
+    }
+
+    private data class EdgeKey(val w: Int, val h: Int, val radius: Int, val strength: Float, val clear: Boolean, val density: Float)
+
+    private val outlines =
+        object : LinkedHashMap<EdgeKey, Bitmap>(Kept, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<EdgeKey, Bitmap>): Boolean = size > Kept
+        }
+
+    private val outlinePaint by lazy {
+        Paint().apply {
+            xfermode = RuntimeXfermode(GlasmioEdgeBlender).apply { setFloatUniform("tint", 0f, 0f, 0f, 0f) }
+        }
+    }
+
+    /** Glasmio's dark outline just outside the shape and its soft shade inside. Must not be clipped. */
+    fun outline(
+        scope: DrawScope,
+        radius: Float,
+        look: SleeveGlasmio,
+    ) = with(scope) {
+        val w = size.width.toInt()
+        val h = size.height.toInt()
+        if (!look.edges || w <= 0 || h <= 0) return@with
+        val r = min(radius, min(w, h) / 2f)
+        val clear = look.type == GlasmioTypeClear || look.type == GlasmioTypeClearOutline
+        val pad = (2f * density).toInt() + 1
+        val key = EdgeKey(w, h, r.toInt(), look.outline, clear, density)
+        val map = outlines.getOrPut(key) { makeOutline(w, h, r, pad, look.outline, clear, density) }
+        val band = min(max(24f * density, r).toInt() + pad, min(w, h) / 2 + pad)
+        val canvas = drawContext.canvas.nativeCanvas
+
+        fun strip(
+            left: Int,
+            top: Int,
+            right: Int,
+            bottom: Int,
+        ) {
+            val from = android.graphics.Rect(left, top, right, bottom)
+            val to = android.graphics.Rect(left - pad, top - pad, right - pad, bottom - pad)
+            canvas.drawBitmap(map, from, to, outlinePaint)
+        }
+        val mw = map.width
+        val mh = map.height
+        strip(0, 0, mw, band)
+        strip(0, mh - band, mw, mh)
+        strip(0, band, band, mh - band)
+        strip(mw - band, band, mw, mh - band)
+    }
+
+    /** Red = outline, green = shade, blue = inside, as in Glasmio's edge mask shader. */
+    private fun makeOutline(
+        w: Int,
+        h: Int,
+        r: Float,
+        pad: Int,
+        strength: Float,
+        clear: Boolean,
+        density: Float,
+    ): Bitmap {
+        val mw = w + pad * 2
+        val mh = h + pad * 2
+        val px = IntArray(mw * mh)
+        val threshold = cos(1.3089969f)
+        val thin = 0.5333333f * density
+
+        fun distance(
+            cx: Float,
+            cy: Float,
+        ): Float {
+            val qx = abs(cx) - (w / 2f - r)
+            val qy = abs(cy) - (h / 2f - r)
+            val ox = max(qx, 0f)
+            val oy = max(qy, 0f)
+            return sqrt(ox * ox + oy * oy) + min(max(qx, qy), 0f) - r
+        }
+        for (y in 0 until mh) {
+            val cy = y + 0.5f - pad - h / 2f
+            for (x in 0 until mw) {
+                val cx = x + 0.5f - pad - w / 2f
+                val d = distance(cx, cy)
+                if (d < -24f * density) continue
+                // The normal, from the slope of the distance.
+                val gx = distance(cx + 0.5f, cy) - distance(cx - 0.5f, cy)
+                val gy = distance(cx, cy + 0.5f) - distance(cx, cy - 0.5f)
+                val length = max(sqrt(gx * gx + gy * gy), 0.000001f)
+                val nx = gx / length
+                val aa = max(abs(nx) + abs(gy / length), 0.0001f)
+                val coverage = (0.5f - d / aa).coerceIn(0f, 1f)
+                var line = 0f
+                if (coverage < 1f) {
+                    val band = (1f - coverage) * ((thin - d) / aa + 0.5f).coerceIn(0f, 1f)
+                    val key = band * angular(nx, threshold)
+                    val fill = band * angular(-nx, threshold)
+                    line = (key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))) * strength
+                }
+                var shade = 0f
+                if (!clear && coverage > 0f) {
+                    val shifted = distance(cx, cy - 8f * density)
+                    val a = shifted / (5f * density) * 0.70710677f
+                    val b = (shifted + 4f * density) / (5f * density) * 0.70710677f
+                    shade = (tail(a) - tail(b)).coerceIn(0f, 1f) * 0.06f * coverage
+                }
+                px[y * mw + x] =
+                    android.graphics.Color.rgb(
+                        (line.coerceIn(0f, 1f) * 255f).toInt(),
+                        (shade * 255f + 0.5f).toInt(),
+                        (coverage * 255f).toInt(),
+                    )
+            }
+        }
+        return Bitmap.createBitmap(px, mw, mh, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun tail(value: Float): Float {
+        val x = value.coerceIn(-2f, 2f)
+        val q = x * x
+        return (((0.00295448f * q - 0.0344543f) * q + 0.168213f) * q - 0.560546f) * x + 0.5f
     }
 
     /** The same math as Glasmio's mask shader, for one rounded rectangle. */

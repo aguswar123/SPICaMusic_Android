@@ -72,17 +72,13 @@ fun AlbumsSettingsScreen() {
                     listOf(
                         AlbumOpt.Sleeve to listOf(R.string.albums_sleeve_original, R.string.albums_sleeve_sleeve),
                         AlbumOpt.SleeveColor to listOf(R.string.albums_sleeve_default, R.string.albums_sleeve_cover, R.string.albums_sleeve_theme),
-                        AlbumOpt.SleeveGlass to listOf(R.string.albums_sleeve_off, R.string.albums_sleeve_on),
-                        AlbumOpt.SleeveLight to listOf(R.string.albums_sleeve_natural, R.string.albums_sleeve_cover),
                         AlbumOpt.Align to listOf(R.string.albums_blur_align_left, R.string.albums_blur_align_middle, R.string.albums_blur_align_right),
                         AlbumOpt.Outside to listOf(R.string.albums_blur_inside, R.string.albums_blur_outside),
                         AlbumOpt.Progressive to listOf(R.string.albums_blur_flat, R.string.albums_blur_progressive),
                     ).filterNot { (opt, _) ->
-                        val glass = sleeve && v.getValue(AlbumOpt.SleeveGlass) >= 0.5f
                         when (opt) {
                             AlbumOpt.Outside, AlbumOpt.Progressive -> sleeve
-                            AlbumOpt.SleeveColor, AlbumOpt.SleeveGlass -> !sleeve
-                            AlbumOpt.SleeveLight -> !glass
+                            AlbumOpt.SleeveColor -> !sleeve
                             else -> false
                         }
                     }
@@ -92,29 +88,11 @@ fun AlbumsSettingsScreen() {
                     val flatOnly = setOf(AlbumOpt.Tint, AlbumOpt.LineWeight, AlbumOpt.LineAlpha)
                     // The Sleeve card has no blur panel.
                     val hidden = if (sleeve) flatOnly + AlbumOpt.Blur else if (progressive) flatOnly else emptySet()
-                    AlbumOpt.entries.filter { it.slider && it !in hidden }.forEach { opt ->
-                        key(opt) {
-                            val saved = v.getValue(opt)
-                            var drag by remember { mutableStateOf<Float?>(null) }
-                            val value = drag ?: saved
-                            val shown = if (opt.step < 1f) "%.1f".format(value) else value.roundToInt().toString()
-                            Text("${stringResource(opt.label)}: $shown ${opt.unit}")
-                            Slider(
-                                value = value,
-                                onValueChange = { drag = (it / opt.step).roundToInt() * opt.step },
-                                valueRange = opt.min..opt.max,
-                                onValueChangeFinished = {
-                                    val end = drag
-                                    if (end != null) {
-                                        scope.launch {
-                                            prefs.setFloat(opt.key, end)
-                                            drag = null
-                                        }
-                                    }
-                                },
-                            )
-                        }
+                    val edgeOpts = OuterEdgeOpts.all + InnerEdgeOpts.all
+                    AlbumOpt.entries.filter { it.slider && it !in hidden && it !in edgeOpts }.forEach { opt ->
+                        key(opt) { AlbumsSlider(opt, v.getValue(opt)) }
                     }
+                    if (sleeve) SleeveEdgeSettings(v)
                     TextButton(
                         onClick = { scope.launch { AlbumOpt.entries.forEach { prefs.setFloat(it.key, it.default) } } },
                     ) {
@@ -149,4 +127,31 @@ internal fun AlbumsChips(
             )
         }
     }
+}
+
+@Composable
+internal fun AlbumsSlider(
+    opt: AlbumOpt,
+    saved: Float,
+) {
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val value = drag ?: saved
+    val shown = if (opt.step < 1f) "%.1f".format(value) else value.roundToInt().toString()
+    Text("${stringResource(opt.label)}: $shown ${opt.unit}")
+    Slider(
+        value = value,
+        onValueChange = { drag = (it / opt.step).roundToInt() * opt.step },
+        valueRange = opt.min..opt.max,
+        onValueChangeFinished = {
+            val end = drag
+            if (end != null) {
+                scope.launch {
+                    prefs.setFloat(opt.key, end)
+                    drag = null
+                }
+            }
+        },
+    )
 }

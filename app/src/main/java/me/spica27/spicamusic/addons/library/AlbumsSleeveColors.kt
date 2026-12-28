@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -49,11 +50,31 @@ internal data class SleeveSource(
     val cover: ColorfulXSettings? = null,
     /** Set while the Glasmio highlight is on. */
     val glasmio: SleeveGlasmio? = null,
+    /** The same for the cover's edge. */
+    val inner: SleeveGlasmio? = null,
+    /** Set while an edge takes the album's ColorfulX color. */
+    val album: ColorfulXSettings? = null,
 )
 
 /** [mode]: 0 Default, 1 From cover, 2 Theme. */
 @Composable
-internal fun rememberSleeveSource(mode: Int): SleeveSource =
+internal fun rememberSleeveSource(
+    mode: Int,
+    glasmio: SleeveGlasmio?,
+    inner: SleeveGlasmio?,
+): SleeveSource {
+    var album: ColorfulXSettings? = null
+    if (glasmio?.light == SleeveLightAlbum || inner?.light == SleeveLightAlbum) {
+        val prefs = koinInject<PreferencesManager>()
+        val flow = remember(prefs) { ColorfulXStore(prefs).flow }
+        val settings by flow.collectWarm("warm_colorfulx_settings", ColorfulXSettings())
+        album = settings
+    }
+    return rememberCardSource(mode).copy(glasmio = glasmio, inner = inner, album = album)
+}
+
+@Composable
+private fun rememberCardSource(mode: Int): SleeveSource =
     when (mode) {
         1 -> {
             val prefs = koinInject<PreferencesManager>()
@@ -73,6 +94,26 @@ internal fun rememberSleeveSource(mode: Int): SleeveSource =
             )
         }
         else -> SleeveSource()
+    }
+
+@Composable
+internal fun rememberEdgeTint(
+    album: Album,
+    source: SleeveSource,
+    edge: SleeveGlasmio?,
+    cover: Color?,
+): Color? =
+    when (edge?.light) {
+        SleeveLightCover -> cover
+        SleeveLightAlbum ->
+            source.album?.let { rememberAlbumColors(album, it) }?.let {
+                val c = it.colors.first()
+                val hsv = FloatArray(3)
+                android.graphics.Color.colorToHSV(Color(c.r, c.g, c.b).toArgb(), hsv)
+                hsv[2] = 1f
+                Color(android.graphics.Color.HSVToColor(hsv))
+            }
+        else -> null
     }
 
 @Composable

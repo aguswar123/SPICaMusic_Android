@@ -27,6 +27,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.CacheDrawScope
 import androidx.compose.ui.geometry.Offset
@@ -81,6 +83,9 @@ internal fun AlbumsSleeveCard(
     val coverLight = rememberCoverLight(album.artwork())
     val glow = coverLight?.glow
     val glasmio = style.sleeveSource.glasmio.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA }
+    val inner = style.sleeveSource.inner.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA }
+    val outerTint = rememberEdgeTint(album, style.sleeveSource, glasmio, coverLight?.color)
+    val innerTint = rememberEdgeTint(album, style.sleeveSource, inner, coverLight?.color)
     // Exactly one edge: Glasmio, or the Outline setting, or AETHER's own.
     val ownEdge = glasmio == null && style.outline <= 0.dp
     val words: @Composable () -> Unit = {
@@ -94,6 +99,12 @@ internal fun AlbumsSleeveCard(
                 val s = 1f - Give * give.value
                 scaleX = s
                 scaleY = s
+            }.drawWithContent {
+                drawContent()
+                // The dark outline sits outside the card, so it is drawn before the clip applies.
+                if (glasmio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                    SleeveGlasmioEdge.outline(this, radius.toPx(), glasmio)
+                }
             }.cardClip(shape, corner)
             .drawWithCache {
                 val inset = SleeveInset.toPx()
@@ -117,7 +128,13 @@ internal fun AlbumsSleeveCard(
                     }
                     drawContent()
                     if (glasmio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-                        SleeveGlasmioEdge.draw(this, radius.toPx(), glasmio, coverLight?.color)
+                        SleeveGlasmioEdge.draw(this, radius.toPx(), glasmio, outerTint)
+                    }
+                    if (inner != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                        inset(place.left, place.top, size.width - place.right, size.height - place.bottom) {
+                            SleeveGlasmioEdge.outline(this, artRadius.toPx(), inner)
+                            SleeveGlasmioEdge.draw(this, artRadius.toPx(), inner, innerTint)
+                        }
                     }
                 }
             }.clickHighlight(interactionSource = touch, onClick = onClick),

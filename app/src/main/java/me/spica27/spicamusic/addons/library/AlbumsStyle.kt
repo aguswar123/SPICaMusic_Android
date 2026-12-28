@@ -75,7 +75,25 @@ internal enum class AlbumOpt(
     Sleeve("sleeve", R.string.albums_sleeve_opt_style, 0f, 1f, 0f, 1f, "", slider = false),
     SleeveColor("sleeve_color", R.string.albums_sleeve_opt_colors, 0f, 2f, 0f, 1f, "", slider = false),
     SleeveGlass("sleeve_glasmio", R.string.albums_sleeve_opt_glasmio, 0f, 1f, 0f, 1f, "", slider = false),
-    SleeveLight("sleeve_light", R.string.albums_sleeve_opt_light, 0f, 1f, 0f, 1f, "", slider = false),
+    SleeveLight("sleeve_light", R.string.albums_sleeve_opt_light, 0f, 2f, 0f, 1f, "", slider = false),
+    SleeveCustom("sleeve_custom", R.string.albums_sleeve_opt_custom, 0f, 1f, 0f, 1f, "", slider = false),
+    SleeveType("sleeve_type", R.string.albums_sleeve_opt_type, 0f, 4f, 0f, 1f, "", slider = false),
+    SleeveWidth("sleeve_width", R.string.albums_sleeve_opt_width, 0f, 4f, 1f, 0.5f, "dp", slider = true),
+    SleeveOpacity("sleeve_opacity", R.string.albums_sleeve_opt_opacity, 0f, 100f, 100f, 5f, "%", slider = true),
+    SleeveAngle("sleeve_angle", R.string.albums_sleeve_opt_angle, 0f, 360f, 0f, 5f, "°", slider = true),
+    SleeveFalloff("sleeve_falloff", R.string.albums_sleeve_opt_falloff, 0f, 300f, 100f, 5f, "%", slider = true),
+    SleeveEdges("sleeve_edges", R.string.albums_sleeve_opt_edges, 0f, 1f, 1f, 1f, "", slider = false),
+    SleeveOutline("sleeve_outline", R.string.albums_sleeve_opt_outline, 0f, 100f, 100f, 5f, "%", slider = true),
+    InnerOn("inner_on", R.string.albums_sleeve_opt_edge_on, 0f, 1f, 0f, 1f, "", slider = false),
+    InnerLight("inner_light", R.string.albums_sleeve_opt_light, 0f, 2f, 0f, 1f, "", slider = false),
+    InnerCustom("inner_custom", R.string.albums_sleeve_opt_custom, 0f, 1f, 0f, 1f, "", slider = false),
+    InnerType("inner_type", R.string.albums_sleeve_opt_type, 0f, 4f, 0f, 1f, "", slider = false),
+    InnerWidth("inner_width", R.string.albums_sleeve_opt_width, 0f, 4f, 1f, 0.5f, "dp", slider = true),
+    InnerOpacity("inner_opacity", R.string.albums_sleeve_opt_opacity, 0f, 100f, 100f, 5f, "%", slider = true),
+    InnerAngle("inner_angle", R.string.albums_sleeve_opt_angle, 0f, 360f, 0f, 5f, "°", slider = true),
+    InnerFalloff("inner_falloff", R.string.albums_sleeve_opt_falloff, 0f, 300f, 100f, 5f, "%", slider = true),
+    InnerEdges("inner_edges", R.string.albums_sleeve_opt_edges, 0f, 1f, 1f, 1f, "", slider = false),
+    InnerOutline("inner_outline", R.string.albums_sleeve_opt_outline, 0f, 100f, 100f, 5f, "%", slider = true),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")
@@ -136,13 +154,10 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
     val v = rememberAlbumsValues()
     val fontRoles = LocalFontRoles.current
     val sleeveMode = if (active && v.getValue(AlbumOpt.Sleeve) >= 0.5f) v.getValue(AlbumOpt.SleeveColor).toInt() else 0
-    val glasmio =
-        if (active && v.getValue(AlbumOpt.Sleeve) >= 0.5f && v.getValue(AlbumOpt.SleeveGlass) >= 0.5f) {
-            rememberSleeveGlasmio(fromCover = v.getValue(AlbumOpt.SleeveLight) >= 0.5f)
-        } else {
-            null
-        }
-    val sleeveSource = rememberSleeveSource(sleeveMode).copy(glasmio = glasmio)
+    val sleeveOn = active && v.getValue(AlbumOpt.Sleeve) >= 0.5f
+    val glasmio = if (sleeveOn) rememberSleeveEdge(v, OuterEdgeOpts) else null
+    val inner = if (sleeveOn) rememberSleeveEdge(v, InnerEdgeOpts) else null
+    val sleeveSource = rememberSleeveSource(sleeveMode, glasmio, inner)
     return remember(active, v, fontRoles, sleeveSource) {
         if (!active) {
             null
