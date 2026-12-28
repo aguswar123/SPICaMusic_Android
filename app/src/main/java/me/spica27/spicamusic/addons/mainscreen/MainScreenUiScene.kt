@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.colorfulx.HomeGradient
+import me.spica27.spicamusic.addons.colorfulx.HomeTheme
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXBarTheme
 import me.spica27.spicamusic.addons.topbar.TopBarOverlay
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -153,7 +155,10 @@ fun MainScreenUiScreen() {
 
 /** The blank canvas with a floating settings button the user can drag anywhere. */
 @Composable
-internal fun MainScreenUiCanvas() {
+internal fun MainScreenUiCanvas() = HomeTheme { MainScreenUiPages() } // add-on hook
+
+@Composable
+private fun MainScreenUiPages() {
     // The original pages (Discover / Music / Library). The page is chosen by the bottom bar tabs.
     val homeViewModel: HomeViewModel = koinActivityViewModel()
     val pageStateHolder = rememberSaveableStateHolder()
@@ -181,6 +186,7 @@ internal fun MainScreenUiCanvas() {
                 .hazeBarsSource(hazeBars)
                 .background(pageColor),
         ) {
+            HomeGradient(Modifier.matchParentSize()) // add-on hook: inside the glass picture
             // Pages wait until the top bar switch is known, so the old headers never flash.
             if (topBarHost.ready) {
                 CompositionLocalProvider(LocalTopBarHost provides topBarHost, LocalMochyPlayer provides chrome.mochy) {

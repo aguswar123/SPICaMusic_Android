@@ -1,5 +1,13 @@
 package me.spica27.spicamusic.addons.colorfulx
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.navigation3.runtime.NavEntry
+import me.spica27.spicamusic.addons.colorfulx.engine.ColorfulXEngine
+import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
+import me.spica27.spicamusic.ui.navigation.ArtistDetailRoute
+import me.spica27.spicamusic.ui.navigation.HomeRoute
+import me.spica27.spicamusic.ui.navigation.Route
+import me.spica27.spicamusic.ui.navigation.ScreenRoute
 import android.app.Activity
 import android.content.res.Configuration
 import androidx.compose.foundation.background
@@ -134,42 +142,101 @@ private fun homeLook(dark: Boolean, s: ColorfulXSettings): HomeLook {
     )
 }
 
-/** One gradient behind the home pages. It stays while the tabs and library views change. */
+// One engine for every page, so the gradient carries on from page to page.
+private val SharedEngine = ColorfulXEngine()
+private val LocalHomeThemed = compositionLocalOf { false }
+
+/** The gradient itself. Draws nothing while the look is off. */
 @Composable
-internal fun HomeBackdrop(content: @Composable () -> Unit) {
+internal fun HomeGradient(
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     val look = rememberHomeLook()
+    if (look == null || !enabled) return
+    val s = look.settings
+    val context = LocalContext.current
+    ColorfulXBackground(
+        colors = look.colors,
+        modifier = modifier.background(look.scheme.background),
+        speed = s.speed,
+        bias = s.bias,
+        noise = s.noise,
+        power = s.power,
+        transitionSpeed = s.transitionSpeed,
+        frameLimit = s.effectiveFrameLimit(context),
+        renderScale = s.renderScale,
+        repeats = s.repeats,
+        engine = SharedEngine,
+    )
+}
+
+/** The look's colors, without the gradient. [clearBackground] lets the gradient show through pages. */
+@Composable
+internal fun HomeTheme(
+    enabled: Boolean = true,
+    clearBackground: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    // Already themed further up.
+    if (LocalHomeThemed.current) {
+        content()
+        return
+    }
+    val look = rememberHomeLook()?.takeIf { enabled }
     if (look != null) StatusIcons(darkIcons = !look.dark)
-    // The same structure when off, so the pages keep their state.
-    Box(Modifier.fillMaxSize()) {
-        if (look != null) {
-            val s = look.settings
-            val context = LocalContext.current
-            ColorfulXBackground(
-                colors = look.colors,
-                modifier = Modifier.matchParentSize().background(look.scheme.background),
-                speed = s.speed,
-                bias = s.bias,
-                noise = s.noise,
-                power = s.power,
-                transitionSpeed = s.transitionSpeed,
-                frameLimit = s.effectiveFrameLimit(context),
-                renderScale = s.renderScale,
-                repeats = s.repeats,
+    // "background" keeps its color value, so brightness checks still get the right answer.
+    val scheme =
+        look?.scheme?.let { if (clearBackground) it.copy(background = it.background.copy(alpha = 0f)) else it }
+            ?: MaterialTheme.colorScheme
+    ForceDark(look?.dark) {
+        MaterialTheme(colorScheme = scheme) {
+            CompositionLocalProvider(
+                LocalHomeThemed provides (look != null),
+                LocalContentColor provides (look?.palette?.first ?: LocalContentColor.current),
+                content = content,
             )
         }
-        // Pages paint "background", so it is see-through here. It keeps its color value, so code
-        // that asks how bright the background is still gets the right answer.
-        val scheme =
-            look?.scheme?.let { it.copy(background = it.background.copy(alpha = 0f)) }
-                ?: MaterialTheme.colorScheme
-        ForceDark(look?.dark) {
-            MaterialTheme(colorScheme = scheme) {
-                CompositionLocalProvider(
-                    LocalContentColor provides (look?.palette?.first ?: LocalContentColor.current),
-                    content = content,
-                )
-            }
+    }
+}
+
+/** A whole page: the gradient with the themed [content] on it. */
+@Composable
+internal fun HomeBackdrop(
+    enabled: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    // The same structure when off, so the pages keep their state.
+    Box(Modifier.fillMaxSize()) {
+        HomeGradient(Modifier.matchParentSize(), enabled)
+        HomeTheme(enabled = enabled, content = content)
+    }
+}
+
+/** Gives every page and dialog the look. Artist and album pages with their own colors keep them. */
+internal fun homeLookEntries(base: (Route) -> NavEntry<Route>): (Route) -> NavEntry<Route> =
+    { key ->
+        val entry = base(key)
+        NavEntry<Route>(key = key, contentKey = entry.contentKey, metadata = entry.metadata) {
+            HomeEntry(key) { entry.Content() }
         }
+    }
+
+@Composable
+private fun HomeEntry(
+    key: Route,
+    content: @Composable () -> Unit,
+) {
+    val prefs = koinInject<PreferencesManager>()
+    val settingsFlow = remember(prefs) { ColorfulXStore(prefs).flow }
+    val settings by settingsFlow.collectWarm("warm_colorfulx_settings", ColorfulXSettings())
+    val own =
+        (key is ArtistDetailRoute && settings.applyArtist) || (key is AlbumDetailRoute && settings.applyAlbum)
+    when {
+        // The home screen draws its own, inside the picture that the glass bars blur.
+        key is HomeRoute -> content()
+        key is ScreenRoute -> HomeBackdrop(enabled = !own, content = content)
+        else -> HomeTheme(clearBackground = false, content = content)
     }
 }
 

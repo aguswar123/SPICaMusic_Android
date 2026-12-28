@@ -43,8 +43,8 @@ fun ColorfulXBackground(
     renderScale: Float = 1f,
     repeats: Boolean = true,
     enabled: Boolean = true,
+    engine: ColorfulXEngine = remember { ColorfulXEngine() },
 ) {
-    val engine = remember { ColorfulXEngine() }
     val gpu =
         remember {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ColorfulXShaderRenderer() else null

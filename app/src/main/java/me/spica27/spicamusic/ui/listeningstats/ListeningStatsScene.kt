@@ -181,7 +181,7 @@ internal fun ListeningStatsScreen() {
     }
     if (addonTop != null) {
         // Add-on: the app top bar shows the title, so there is no large title or back button.
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + addonTop),

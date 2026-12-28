@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.colorfulx
 
-import me.spica27.spicamusic.ui.navigation.HomeRoute
 import androidx.datastore.preferences.core.Preferences
 import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
@@ -305,7 +304,8 @@ internal fun ColorfulXBarTheme(content: @Composable () -> Unit) {
         delay(BAR_HOLD_MS)
         waitedEnough = true
     }
-    val home = if (route is HomeRoute) rememberHomeLook() else null
+    // Every page takes the shared look, except artist and album pages with their own colors.
+    val home = if (themed) null else rememberHomeLook()
     val bar =
         home?.let { BarColors(it.palette, it.scheme) }
             ?: page?.let { ArtistViewUi.bars[it] }
