@@ -47,6 +47,8 @@ internal data class SleeveSource(
     val theme: SleeveColors? = null,
     /** Set while the mode is "From cover". */
     val cover: ColorfulXSettings? = null,
+    /** Set while the Glasmio highlight is on. */
+    val glasmio: SleeveGlasmio? = null,
 )
 
 /** [mode]: 0 Default, 1 From cover, 2 Theme. */
@@ -89,11 +91,18 @@ internal fun rememberSleeveColors(
     return SleeveColors(Color(c.r, c.g, c.b), found.first, found.second)
 }
 
-private val lights = LruCache<MusicArtwork, ImageBitmap>(64)
+/** What a cover gives its card: the grey glow, and one bright color for the Glasmio edge. */
+@Immutable
+internal data class CoverLightInfo(
+    val glow: ImageBitmap,
+    val color: Color,
+)
+
+private val lights = LruCache<MusicArtwork, CoverLightInfo>(64)
 
 /** The soft grey light a cover throws on its board, or null while it is made. */
 @Composable
-internal fun rememberCoverLight(artwork: MusicArtwork?): ImageBitmap? {
+internal fun rememberCoverLight(artwork: MusicArtwork?): CoverLightInfo? {
     val light by produceState(artwork?.let { lights.get(it) }, artwork) {
         value = artwork?.let { lights.get(it) }
         if (artwork == null || artwork.isEmpty || value != null) return@produceState
@@ -105,7 +114,7 @@ internal fun rememberCoverLight(artwork: MusicArtwork?): ImageBitmap? {
                         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
                         val options = BitmapFactory.Options()
                         options.inSampleSize = (minOf(bounds.outWidth, bounds.outHeight) / 32).coerceAtLeast(1)
-                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { coverLight(it) }
+                        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)?.let { CoverLightInfo(coverLight(it), coverColor(it)) }
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -115,6 +124,28 @@ internal fun rememberCoverLight(artwork: MusicArtwork?): ImageBitmap? {
             }
     }
     return light
+}
+
+/** The cover's average color, leaning to its colorful pixels, at full brightness. */
+private fun coverColor(input: Bitmap): Color {
+    val px = IntArray(input.width * input.height)
+    input.getPixels(px, 0, input.width, 0, 0, input.width, input.height)
+    val hsv = FloatArray(3)
+    var r = 0f
+    var g = 0f
+    var b = 0f
+    var total = 0f
+    for (c in px) {
+        android.graphics.Color.colorToHSV(c, hsv)
+        val weight = 0.02f + hsv[1] * hsv[1] * hsv[2]
+        r += ((c shr 16) and 0xFF) * weight
+        g += ((c shr 8) and 0xFF) * weight
+        b += (c and 0xFF) * weight
+        total += weight
+    }
+    android.graphics.Color.RGBToHSV((r / total).toInt(), (g / total).toInt(), (b / total).toInt(), hsv)
+    hsv[2] = 1f
+    return Color(android.graphics.Color.HSVToColor(hsv))
 }
 
 private const val WIDE = 20

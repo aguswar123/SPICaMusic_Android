@@ -74,6 +74,8 @@ internal enum class AlbumOpt(
     TextGap("text_gap", R.string.albums_opt_text_gap, -12f, 16f, 2f, 1f, "dp"),
     Sleeve("sleeve", R.string.albums_sleeve_opt_style, 0f, 1f, 0f, 1f, "", slider = false),
     SleeveColor("sleeve_color", R.string.albums_sleeve_opt_colors, 0f, 2f, 0f, 1f, "", slider = false),
+    SleeveGlass("sleeve_glasmio", R.string.albums_sleeve_opt_glasmio, 0f, 1f, 0f, 1f, "", slider = false),
+    SleeveLight("sleeve_light", R.string.albums_sleeve_opt_light, 0f, 1f, 0f, 1f, "", slider = false),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")
@@ -134,7 +136,13 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
     val v = rememberAlbumsValues()
     val fontRoles = LocalFontRoles.current
     val sleeveMode = if (active && v.getValue(AlbumOpt.Sleeve) >= 0.5f) v.getValue(AlbumOpt.SleeveColor).toInt() else 0
-    val sleeveSource = rememberSleeveSource(sleeveMode)
+    val glasmio =
+        if (active && v.getValue(AlbumOpt.Sleeve) >= 0.5f && v.getValue(AlbumOpt.SleeveGlass) >= 0.5f) {
+            rememberSleeveGlasmio(fromCover = v.getValue(AlbumOpt.SleeveLight) >= 0.5f)
+        } else {
+            null
+        }
+    val sleeveSource = rememberSleeveSource(sleeveMode).copy(glasmio = glasmio)
     return remember(active, v, fontRoles, sleeveSource) {
         if (!active) {
             null

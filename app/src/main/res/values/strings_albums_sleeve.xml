@@ -7,4 +7,9 @@
   <string name="albums_sleeve_default">Default</string>
   <string name="albums_sleeve_cover">From cover</string>
   <string name="albums_sleeve_theme">Theme</string>
+  <string name="albums_sleeve_opt_glasmio">Glasmio highlight (Android 16+)</string>
+  <string name="albums_sleeve_off">Off</string>
+  <string name="albums_sleeve_on">On</string>
+  <string name="albums_sleeve_opt_light">Highlight color</string>
+  <string name="albums_sleeve_natural">Natural</string>
 </resources>

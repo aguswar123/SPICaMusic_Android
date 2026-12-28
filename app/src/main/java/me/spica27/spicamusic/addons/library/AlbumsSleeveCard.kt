@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
+import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
@@ -77,7 +78,11 @@ internal fun AlbumsSleeveCard(
     val give = touch.give()
     val colors = rememberSleeveColors(album, style.sleeveSource)
     val light = colors.board != null && colors.board.luminance() > 0.5f
-    val glow = rememberCoverLight(album.artwork())
+    val coverLight = rememberCoverLight(album.artwork())
+    val glow = coverLight?.glow
+    val glasmio = style.sleeveSource.glasmio.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA }
+    // Exactly one edge: Glasmio, or the Outline setting, or AETHER's own.
+    val ownEdge = glasmio == null && style.outline <= 0.dp
     val words: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().padding(vertical = style.textPadV)) {
             AlbumsCardText(album, style, detailColor = colors.detail, titleColor = colors.title)
@@ -95,12 +100,12 @@ internal fun AlbumsSleeveCard(
                 val wide = size.width - inset * 2f
                 val top = if (style.textTop) size.height - inset - wide else inset
                 val place = Rect(inset, top, inset + wide, top + wide)
-                val board = SleeveBoards.of(this, place, shape, artShape, radius.toPx())
+                val board = SleeveBoards.of(this, place, shape, artShape, radius.toPx(), ownEdge)
                 // AETHER's cover light: 46% of the width each way from the cover's foot, strength 0.17.
                 val reach = (wide * 0.46f).toInt()
                 val glowAt = IntOffset(0, place.bottom.toInt() - reach)
                 val glowSize = IntSize(size.width.toInt(), reach * 2)
-                onDrawBehind {
+                onDrawWithContent {
                     drawRect(colors.board ?: Color.Black)
                     // A colored board already has its tone, so it takes only half of the light.
                     drawImage(board, colorFilter = WhiteLight, alpha = if (colors.board == null) 1f else 0.5f)
@@ -109,6 +114,10 @@ internal fun AlbumsSleeveCard(
                             glow, IntOffset.Zero, IntSize(glow.width, glow.height), glowAt, glowSize,
                             alpha = 0.17f, blendMode = BlendMode.Plus, filterQuality = FilterQuality.Low,
                         )
+                    }
+                    drawContent()
+                    if (glasmio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                        SleeveGlasmioEdge.draw(this, radius.toPx(), glasmio, coverLight?.color)
                     }
                 }
             }.clickHighlight(interactionSource = touch, onClick = onClick),
@@ -128,8 +137,8 @@ internal fun AlbumsSleeveCard(
             if (!style.textTop) words()
         }
         // A white lit edge does not show on a light card.
-        if (light) Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = 0.08f), shape))
-        if (style.outline > 0.dp) {
+        if (light && ownEdge) Box(Modifier.matchParentSize().border(1.dp, Color.Black.copy(alpha = 0.08f), shape))
+        if (style.outline > 0.dp && glasmio == null) {
             Box(Modifier.matchParentSize().border(style.outline, Color.White.copy(alpha = style.outlineAlpha), shape))
         }
     }
@@ -139,7 +148,7 @@ private val WhiteLight = ColorFilter.tint(Color.White)
 
 /** AETHER's matte board: light from above, fine grain, a lip under the cover and a lit edge. */
 private object SleeveBoards {
-    private data class Cut(val width: Int, val height: Int, val top: Int, val radius: Int, val plain: Boolean, val density: Float)
+    private data class Cut(val width: Int, val height: Int, val top: Int, val radius: Int, val plain: Boolean, val density: Float, val edge: Boolean)
 
     private const val Kept = 12
     private val cut =
@@ -153,11 +162,12 @@ private object SleeveBoards {
         shape: Shape,
         artShape: Shape,
         radius: Float,
+        edge: Boolean,
     ): ImageBitmap {
         val w = scope.size.width.toInt().coerceAtLeast(1)
         val h = scope.size.height.toInt().coerceAtLeast(1)
-        val key = Cut(w, h, opening.top.toInt(), radius.toInt(), shape is RoundedCornerShape, scope.density)
-        return cut.getOrPut(key) { make(scope, w, h, opening, shape, artShape) }
+        val key = Cut(w, h, opening.top.toInt(), radius.toInt(), shape is RoundedCornerShape, scope.density, edge)
+        return cut.getOrPut(key) { make(scope, w, h, opening, shape, artShape, edge) }
     }
 
     private fun make(
@@ -167,6 +177,7 @@ private object SleeveBoards {
         opening: Rect,
         shape: Shape,
         artShape: Shape,
+        edge: Boolean,
     ): ImageBitmap {
         val board = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
         val line = board.rowBytes
@@ -206,7 +217,7 @@ private object SleeveBoards {
                     0f, 0f, 0f, h.toFloat(),
                     intArrayOf(0x38FFFFFF, 0x13FFFFFF, 0x0AFFFFFF), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP,
                 )
-            canvas.drawPath(outline(shape, Rect(half, half, size.width - half, size.height - half)).asAndroidPath(), pen)
+            if (edge) canvas.drawPath(outline(shape, Rect(half, half, size.width - half, size.height - half)).asAndroidPath(), pen)
         }
         return board.asImageBitmap()
     }
