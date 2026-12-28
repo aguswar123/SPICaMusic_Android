@@ -305,6 +305,8 @@ internal fun ArtworkEditSheet(
     onDismiss: () -> Unit,
     /** The artist page's "Edit view": adds the third color, featured opacity and logo switch. */
     artistView: Boolean = false,
+    /** Replaces the Background tab (used by the home look). */
+    backgroundTab: (@Composable () -> Unit)? = null,
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var target by remember { mutableIntStateOf(0) } // 0 first, 1 second, 2 background, 3 third
@@ -489,6 +491,8 @@ internal fun ArtworkEditSheet(
                         Switch(checked = live.tintLogo, onCheckedChange = { onChange(live.copy(tintLogo = it)) })
                     }
                 }
+            } else if (backgroundTab != null) {
+                backgroundTab()
             } else {
                 BackgroundSlider(
                     title = stringResource(R.string.colorfulx_speed),
@@ -511,7 +515,7 @@ internal fun ArtworkEditSheet(
 }
 
 @Composable
-private fun BackgroundSlider(
+internal fun BackgroundSlider(
     title: String,
     subtitle: String,
     value: Float,

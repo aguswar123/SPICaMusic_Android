@@ -5,4 +5,9 @@
     <string name="homelook_light">Light</string>
     <string name="homelook_other_desc">One gradient and text color for the whole app</string>
     <string name="homelook_adaptive">Adaptive</string>
+    <string name="homelook_background">Background brightness</string>
+    <string name="homelook_background_desc">Gradient, cards and menus</string>
+    <string name="homelook_colors">Color brightness</string>
+    <string name="homelook_colors_desc">Text and icons</string>
+    <string name="homelook_reset">Reset</string>
 </resources>

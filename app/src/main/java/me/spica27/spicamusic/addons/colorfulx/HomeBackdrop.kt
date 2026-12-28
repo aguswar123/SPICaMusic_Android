@@ -24,6 +24,12 @@ import me.spica27.spicamusic.ui.navigation.HomeRoute
 import me.spica27.spicamusic.ui.navigation.Route
 import me.spica27.spicamusic.ui.navigation.ScreenRoute
 import android.app.Activity
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -66,6 +72,7 @@ import org.koin.compose.koinInject
 internal val ApplyOtherKey = booleanPreferencesKey("colorfulx_apply_other")
 private val HomeModeKey = stringPreferencesKey("colorfulx_home_mode")
 private val HomeAdaptiveKey = booleanPreferencesKey("colorfulx_home_adaptive")
+private const val ADAPTIVE = "adaptive"
 private const val DARK = "dark"
 private const val LIGHT = "light"
 
@@ -107,7 +114,9 @@ internal fun rememberHomeLook(): HomeLook? {
     val dark = mode != LIGHT
     val viewFlow = remember(prefs, dark) { prefs.getString(homeViewKey(dark), "") }
     val view by viewFlow.collectWarm(homeViewKey(dark).name, "")
-    val chosen = remember(dark, view, settings) { homeLook(dark, ArtistView.decode(view).applyTo(settings)) }
+    val sliders = rememberSliders(if (dark) DARK else LIGHT)
+    val chosen =
+        remember(dark, view, settings, sliders) { homeLook(dark, ArtistView.decode(view).applyTo(settings), settings, sliders) }
     val adaptiveFlow = remember(prefs) { prefs.getBoolean(HomeAdaptiveKey, false) }
     val adaptive by adaptiveFlow.collectWarm(HomeAdaptiveKey.name, false)
     // Nothing playing: the last Dark or Light choice.
@@ -143,13 +152,14 @@ private fun rememberPlayingLook(settings: ColorfulXSettings): HomeLook? {
     if (item == null) return null
     val album = rememberPlayingAlbum()
     val found = album?.let { rememberAlbumColors(it, settings) }
+    val sliders = rememberSliders(ADAPTIVE)
     if (found != null) {
         val first by animateColorAsState(found.first, tween(600), label = "homeFirst")
         val second by animateColorAsState(found.second, tween(600), label = "homeSecond")
         val look =
-            remember(found.colors, found.settings, first, second) {
-                val base = found.colors.first()
-                makeLook(true, found.settings, found.colors, Color(base.r, base.g, base.b), first, second)
+            remember(found.colors, found.settings, first, second, sliders, settings) {
+                val own = found.settings.copy(speed = sliders.speed ?: settings.speed)
+                makeLook(true, own, found.colors, first, second, sliders)
             }
         SideEffect { lastAdaptive = look }
         return look
@@ -160,27 +170,43 @@ private fun rememberPlayingLook(settings: ColorfulXSettings): HomeLook? {
 private fun homeLook(
     dark: Boolean,
     s: ColorfulXSettings,
-): HomeLook {
-    // Brightness dims the shades; 60% is the normal level.
-    val level = s.brightnessLimit / 0.6f
-    val factor = if (dark) level else level.coerceIn(0.7f, 1f)
-
-    fun shade(c: ColorfulXColor) =
-        ColorfulXColor((c.r * factor).coerceAtMost(1f), (c.g * factor).coerceAtMost(1f), (c.b * factor).coerceAtMost(1f))
-    val colors =
-        (
-            s.artBackground?.let { backgroundVariants(it) }
-                ?: (if (dark) DarkColors else LightColors).map { ColorfulXColor(it.red, it.green, it.blue) }
-        ).map { shade(it) }
-    val page = colors.first()
-    return makeLook(
+    general: ColorfulXSettings,
+    sliders: HomeSliders,
+): HomeLook =
+    makeLook(
         dark = dark,
-        s = s,
-        colors = colors,
-        page = Color(page.r, page.g, page.b),
+        s = s.copy(speed = sliders.speed ?: general.speed),
+        colors =
+            s.artBackground?.let { backgroundVariants(it) }
+                ?: (if (dark) DarkColors else LightColors).map { ColorfulXColor(it.red, it.green, it.blue) },
         first = s.artTitle?.let { Color(it) } ?: Color(if (dark) 0xFFF5F5F5 else 0xFF111111),
         second = s.artBody?.let { Color(it) } ?: Color(if (dark) 0xFFB0B0B0 else 0xFF555555),
+        sliders = sliders,
     )
+
+@Composable
+private fun rememberSliders(mode: String): HomeSliders {
+    val prefs = koinInject<PreferencesManager>()
+    val key = HomeSliders.key(mode)
+    val flow = remember(prefs, mode) { prefs.getString(key, "") }
+    val text by flow.collectWarm(key.name, "")
+    return HomeSliders.decode(text)
+}
+
+/** [first] and [second] come in at full strength; the sliders dim them and the background. */
+private fun makeLook(
+    dark: Boolean,
+    s: ColorfulXSettings,
+    colors: List<ColorfulXColor>,
+    first: Color,
+    second: Color,
+    sliders: HomeSliders,
+): HomeLook {
+    val level = sliders.background
+    val shaded = colors.map { ColorfulXColor(it.r * level, it.g * level, it.b * level) }
+    val page = shaded.first().let { Color(it.r, it.g, it.b) }
+    // Text and icons fade toward the background as the slider goes down.
+    return buildLook(dark, s, shaded, page, lerp(page, first, sliders.colors), lerp(page, second, sliders.colors))
 }
 
 private fun homeViewKey(dark: Boolean) = stringPreferencesKey("colorfulx_home_view_${if (dark) "dark" else "light"}")
@@ -200,7 +226,11 @@ private fun presetLook(dark: Boolean): ColorfulXArtworkLook {
     )
 }
 
-/** "Customize Appearance": the album page's editor, for the look that is showing. */
+@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * "Customize Appearance". Dark and Light: colors and sliders. Adaptive: sliders only, the colors
+ * stay the playing album's.
+ */
 @Composable
 private fun HomeAppearanceEditor(onClose: () -> Unit) {
     val prefs = koinInject<PreferencesManager>()
@@ -211,38 +241,66 @@ private fun HomeAppearanceEditor(onClose: () -> Unit) {
     val mode by modeFlow.collectWarm(HomeModeKey.name, DARK)
     val adaptiveFlow = remember(prefs) { prefs.getBoolean(HomeAdaptiveKey, false) }
     val adaptive by adaptiveFlow.collectWarm(HomeAdaptiveKey.name, false)
+    val player = LocalPlayerViewModel.current
+    val item by player.currentMediaItem.collectAsStateWithLifecycle()
+    val playing = adaptive && item != null
     val dark = mode != LIGHT
-    // In Adaptive, the playing song's album is edited.
-    val album = if (adaptive) rememberPlayingAlbum() else null
-    val albumColors = album?.let { rememberAlbumColors(it, settings) }
-    if (album != null && albumColors == null) return
-    val key = if (album != null) ArtistView.albumKey(album.title, album.artist) else homeViewKey(dark)
-    val savedFlow = remember(prefs, key) { prefs.getString(key, "") }
+    val sliderMode = if (playing) ADAPTIVE else if (dark) DARK else LIGHT
+
+    val savedSliders = rememberSliders(sliderMode)
+    var sliderEdit by remember(sliderMode) { mutableStateOf<HomeSliders?>(null) }
+    val sliders = sliderEdit ?: savedSliders
+    val key = homeViewKey(dark)
+    val savedFlow = remember(prefs, dark) { prefs.getString(key, "") }
     val saved by savedFlow.collectWarm(key.name, "")
-    var edit by remember(key) { mutableStateOf<ColorfulXSettings?>(null) }
+    var edit by remember(dark) { mutableStateOf<ColorfulXSettings?>(null) }
 
     fun save() {
-        val text = edit?.let { ArtistView.of(it, settings).encode() } ?: return
-        scope.launch { prefs.setString(key, text) }
+        val view = edit?.let { ArtistView.of(it, settings).encode() }
+        val values = sliderEdit?.encode()
+        scope.launch {
+            if (view != null) prefs.setString(key, view)
+            if (values != null) prefs.setString(HomeSliders.key(sliderMode), values)
+        }
     }
-    LaunchedEffect(edit) {
-        if (edit != null) {
-            delay(300)
+    LaunchedEffect(edit, sliderEdit) {
+        if (edit != null || sliderEdit != null) {
+            delay(150)
             save()
         }
     }
-    ArtworkEditSheet(
-        live = edit ?: ArtistView.decode(saved).applyTo(settings),
-        look = albumColors?.look ?: remember(dark) { presetLook(dark) },
-        onChange = { edit = it },
-        onDismiss = {
-            save()
-            onClose()
-        },
-    )
+    val close = {
+        save()
+        onClose()
+    }
+    // The editor keeps its own full-strength colors, so it stays readable at any slider level.
+    ForceDark(true) {
+        MaterialTheme(colorScheme = darkColorScheme()) {
+            CompositionLocalProvider(LocalContentColor provides Color.White, LocalHomeAccent provides null) {
+                if (playing) {
+                    ModalBottomSheet(onDismissRequest = close) {
+                        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
+                            HomeSliderRows(sliders, settings.speed) { sliderEdit = it }
+                            TextButton(onClick = { sliderEdit = HomeSliders() }) {
+                                Text(stringResource(R.string.homelook_reset))
+                            }
+                        }
+                    }
+                } else {
+                    ArtworkEditSheet(
+                        live = edit ?: ArtistView.decode(saved).applyTo(settings),
+                        look = remember(dark) { presetLook(dark) },
+                        onChange = { edit = it },
+                        onDismiss = close,
+                        backgroundTab = { HomeSliderRows(sliders, settings.speed) { sliderEdit = it } },
+                    )
+                }
+            }
+        }
+    }
 }
 
-private fun makeLook(
+private fun buildLook(
     dark: Boolean,
     s: ColorfulXSettings,
     colors: List<ColorfulXColor>,
