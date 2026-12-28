@@ -1,0 +1,182 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+index 5b8a372..6980dbc 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+@@ -421,6 +421,7 @@ internal fun ColorfulXArtistGradient(modifier: Modifier = Modifier) {
+ }
+ 
+ internal class AlbumColors(
++    val look: ColorfulXArtworkLook,
+     val settings: ColorfulXSettings,
+     val colors: List<ColorfulXColor>,
+     val first: Color,
+@@ -442,6 +443,7 @@ internal fun rememberAlbumColors(
+     if (saved == VIEW_LOADING || found === Loading) return null
+     return remember(found, live) {
+         AlbumColors(
++            look = found,
+             settings = live,
+             colors = live.artBackground?.let { backgroundVariants(it) } ?: found.colors,
+             first = live.artTitle?.let { Color(it) } ?: found.title.toColor(),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/HomeBackdrop.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/HomeBackdrop.kt
+index 1c271bd..5511b15 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/HomeBackdrop.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/HomeBackdrop.kt
+@@ -1,5 +1,7 @@
+ package me.spica27.spicamusic.addons.colorfulx
+ 
++import kotlinx.coroutines.delay
++import me.spica27.spicamusic.common.entity.Album
+ import kotlinx.coroutines.ExperimentalCoroutinesApi
+ import androidx.compose.animation.animateColorAsState
+ import androidx.compose.animation.core.tween
+@@ -102,7 +104,10 @@ internal fun rememberHomeLook(): HomeLook? {
+     val settingsFlow = remember(prefs) { ColorfulXStore(prefs).flow }
+     val settings by settingsFlow.collectWarm("warm_colorfulx_settings", ColorfulXSettings())
+     if (!active || !apply) return null
+-    val chosen = remember(mode, settings) { homeLook(mode != LIGHT, settings) }
++    val dark = mode != LIGHT
++    val viewFlow = remember(prefs, dark) { prefs.getString(homeViewKey(dark), "") }
++    val view by viewFlow.collectWarm(homeViewKey(dark).name, "")
++    val chosen = remember(dark, view, settings) { homeLook(dark, ArtistView.decode(view).applyTo(settings)) }
+     val adaptiveFlow = remember(prefs) { prefs.getBoolean(HomeAdaptiveKey, false) }
+     val adaptive by adaptiveFlow.collectWarm(HomeAdaptiveKey.name, false)
+     // Nothing playing: the last Dark or Light choice.
+@@ -115,7 +120,7 @@ private var lastAdaptive by mutableStateOf<HomeLook?>(null)
+ /** The album colors of the playing song, with that album's own "Customize Appearance" changes. */
+ @OptIn(ExperimentalCoroutinesApi::class)
+ @Composable
+-private fun rememberPlayingLook(settings: ColorfulXSettings): HomeLook? {
++private fun rememberPlayingAlbum(): Album? {
+     val player = LocalPlayerViewModel.current
+     val item by player.currentMediaItem.collectAsStateWithLifecycle()
+     val mediaStoreId = item?.mediaId?.toLongOrNull() ?: return null
+@@ -127,6 +132,16 @@ private fun rememberPlayingLook(settings: ColorfulXSettings): HomeLook? {
+                 .flatMapLatest { id -> if (id == null) flowOf(null) else albums.getAlbumFlow(id) }
+         }
+     val album by flow.collectAsStateWithLifecycle(initialValue = null)
++    return album
++}
++
++/** The album colors of the playing song, with that album's own "Customize Appearance" changes. */
++@Composable
++private fun rememberPlayingLook(settings: ColorfulXSettings): HomeLook? {
++    val player = LocalPlayerViewModel.current
++    val item by player.currentMediaItem.collectAsStateWithLifecycle()
++    if (item == null) return null
++    val album = rememberPlayingAlbum()
+     val found = album?.let { rememberAlbumColors(it, settings) }
+     if (found != null) {
+         val first by animateColorAsState(found.first, tween(600), label = "homeFirst")
+@@ -146,14 +161,84 @@ private fun homeLook(
+     dark: Boolean,
+     s: ColorfulXSettings,
+ ): HomeLook {
+-    val base = if (dark) DarkColors else LightColors
++    // Brightness dims the shades; 60% is the normal level.
++    val level = s.brightnessLimit / 0.6f
++    val factor = if (dark) level else level.coerceIn(0.7f, 1f)
++
++    fun shade(c: ColorfulXColor) =
++        ColorfulXColor((c.r * factor).coerceAtMost(1f), (c.g * factor).coerceAtMost(1f), (c.b * factor).coerceAtMost(1f))
++    val colors =
++        (
++            s.artBackground?.let { backgroundVariants(it) }
++                ?: (if (dark) DarkColors else LightColors).map { ColorfulXColor(it.red, it.green, it.blue) }
++        ).map { shade(it) }
++    val page = colors.first()
+     return makeLook(
+         dark = dark,
+         s = s,
++        colors = colors,
++        page = Color(page.r, page.g, page.b),
++        first = s.artTitle?.let { Color(it) } ?: Color(if (dark) 0xFFF5F5F5 else 0xFF111111),
++        second = s.artBody?.let { Color(it) } ?: Color(if (dark) 0xFFB0B0B0 else 0xFF555555),
++    )
++}
++
++private fun homeViewKey(dark: Boolean) = stringPreferencesKey("colorfulx_home_view_${if (dark) "dark" else "light"}")
++
++/** Auto colors plus the 5 shades offered for Dark or Light. */
++private fun presetLook(dark: Boolean): ColorfulXArtworkLook {
++    fun grey(v: Int) = ColorfulXColor(v / 255f, v / 255f, v / 255f)
++    val shades = if (dark) listOf(0, 18, 30, 42, 56) else listOf(255, 245, 235, 222, 208)
++    val texts = if (dark) listOf(255, 245, 215, 176, 140) else listOf(0, 17, 51, 85, 119)
++    val base = if (dark) DarkColors else LightColors
++    return ColorfulXArtworkLook(
+         colors = base.map { ColorfulXColor(it.red, it.green, it.blue) },
+-        page = base.first(),
+-        first = if (dark) Color(0xFFF5F5F5) else Color(0xFF111111),
+-        second = if (dark) Color(0xFFB0B0B0) else Color(0xFF555555),
++        title = grey(if (dark) 245 else 17),
++        body = grey(if (dark) 176 else 85),
++        textSwatches = texts.map { grey(it) },
++        backgroundSwatches = shades.map { grey(it) },
++    )
++}
++
++/** "Customize Appearance": the album page's editor, for the look that is showing. */
++@Composable
++private fun HomeAppearanceEditor(onClose: () -> Unit) {
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    val settingsFlow = remember(prefs) { ColorfulXStore(prefs).flow }
++    val settings by settingsFlow.collectWarm("warm_colorfulx_settings", ColorfulXSettings())
++    val modeFlow = remember(prefs) { prefs.getString(HomeModeKey, DARK) }
++    val mode by modeFlow.collectWarm(HomeModeKey.name, DARK)
++    val adaptiveFlow = remember(prefs) { prefs.getBoolean(HomeAdaptiveKey, false) }
++    val adaptive by adaptiveFlow.collectWarm(HomeAdaptiveKey.name, false)
++    val dark = mode != LIGHT
++    // In Adaptive, the playing song's album is edited.
++    val album = if (adaptive) rememberPlayingAlbum() else null
++    val albumColors = album?.let { rememberAlbumColors(it, settings) }
++    if (album != null && albumColors == null) return
++    val key = if (album != null) ArtistView.albumKey(album.title, album.artist) else homeViewKey(dark)
++    val savedFlow = remember(prefs, key) { prefs.getString(key, "") }
++    val saved by savedFlow.collectWarm(key.name, "")
++    var edit by remember(key) { mutableStateOf<ColorfulXSettings?>(null) }
++
++    fun save() {
++        val text = edit?.let { ArtistView.of(it, settings).encode() } ?: return
++        scope.launch { prefs.setString(key, text) }
++    }
++    LaunchedEffect(edit) {
++        if (edit != null) {
++            delay(300)
++            save()
++        }
++    }
++    ArtworkEditSheet(
++        live = edit ?: ArtistView.decode(saved).applyTo(settings),
++        look = albumColors?.look ?: remember(dark) { presetLook(dark) },
++        onChange = { edit = it },
++        onDismiss = {
++            save()
++            onClose()
++        },
+     )
+ }
+ 
+@@ -361,6 +446,8 @@ internal fun HomeAppearanceMenu(
+ ) {
+     val prefs = koinInject<PreferencesManager>()
+     val scope = rememberCoroutineScope()
++    var editing by remember { mutableStateOf(false) }
++    if (editing) HomeAppearanceEditor { editing = false }
+     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+         listOf(
+             DARK to R.string.homelook_dark,
+@@ -380,5 +467,13 @@ internal fun HomeAppearanceMenu(
+                 },
+             )
+         }
++        DropdownMenuItem(
++            text = { Text(stringResource(R.string.libmenu_customize_appearance)) },
++            onClick = {
++                onDismiss()
++                scope.launch { prefs.setBoolean(ApplyOtherKey, true) }
++                editing = true
++            },
++        )
+     }
+ }
