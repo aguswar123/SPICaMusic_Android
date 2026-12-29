@@ -61,6 +61,7 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.spica27.spicamusic.addons.player.LocalMochyPlayer
 import me.spica27.spicamusic.addons.player.MochyPlayerState
 import me.spica27.spicamusic.addons.player.StemfyPlayerOverlay
+import me.spica27.spicamusic.addons.player.StemfyVideoCover
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
 import me.spica27.spicamusic.addons.topbar.rememberTopBarHost
 import me.spica27.spicamusic.ui.navigation.AlbumDetailRoute
@@ -221,7 +222,10 @@ fun AddonAppChrome(
             if (active) AppBars(chrome, topBarHost, backdrop, hazeBars, shown)
         }
         if (active) {
-            CompositionLocalProvider(LocalMochyPlayer provides mochy) { StemfyPlayerOverlay(mochy) }
+            CompositionLocalProvider(LocalMochyPlayer provides mochy) {
+                StemfyPlayerOverlay(mochy)
+                StemfyVideoCover(mochy, barsShown = shown)
+            }
         }
     }
 }

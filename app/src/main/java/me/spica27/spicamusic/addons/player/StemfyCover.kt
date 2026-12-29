@@ -5,7 +5,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,9 +27,6 @@ import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import me.spica27.spicamusic.addons.artwork.LoopingVideo
-import me.spica27.spicamusic.addons.artwork.artworkTarget
-import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
 import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.addons.thumbnails.ThumbRuntime
 import me.spica27.spicamusic.addons.thumbnails.ThumbStore
@@ -140,37 +136,6 @@ internal fun StemfyArtImage(
             Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         } else if (!shown.loading) {
             DefaultMusicCover()
-        }
-    }
-}
-
-/**
- * The player's cover: the "Cover Album" thumbnail of the Thumbnails add-on, and over it the album's
- * animated cover when the Artwork add-on has one.
- */
-@Composable
-internal fun StemfyCover(
-    art: StemfyArt,
-    album: Album?,
-    videoPlaying: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val video = album?.let { rememberArtistVideo(it.artworkTarget()) }?.toString()
-    val frame = StemfyFrames.last?.takeIf { video != null && it.video == video && it.albumId == album?.id }
-    Box(modifier) {
-        StemfyArtImage(art, Modifier.fillMaxSize())
-        // Shows until the video is ready again.
-        if (frame != null) {
-            Image(frame.bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        }
-        if (album != null && video != null) {
-            LoopingVideo(
-                uri = video,
-                playing = videoPlaying,
-                modifier = Modifier.matchParentSize(),
-                startMs = frame?.positionMs ?: 0L,
-                onFreeze = { bitmap, ms -> StemfyFrames.last = StemfyFrame(album.id, video, bitmap.asImageBitmap(), ms) },
-            )
         }
     }
 }

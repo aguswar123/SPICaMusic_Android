@@ -7,6 +7,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -40,6 +41,17 @@ internal class MochyPlayerState(
 
     /** The player is shrunk to make room for its settings, so the page shows around it. */
     var editing by mutableStateOf(false)
+
+    // For the STEMFY player's one video cover: where the big cover is, and what is over or under it.
+    var coverRect by mutableStateOf(Rect.Zero)
+    var coverRadius by mutableFloatStateOf(0f)
+    var coverRest by mutableFloatStateOf(1f)
+    var coverFull by mutableStateOf(false)
+    var hasVideo by mutableStateOf(false)
+    var panelOpen by mutableStateOf(false)
+
+    /** Mini players on screen. */
+    var minis by mutableIntStateOf(0)
 
     /** Where the player was last sent. */
     var expanded by mutableStateOf(false)

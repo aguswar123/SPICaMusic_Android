@@ -139,6 +139,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
     LaunchedEffect(item == null) { if (item == null) state.close() }
     var panel by remember { mutableStateOf<StemfyPanel?>(null) }
     LaunchedEffect(state.expanded) { if (!state.expanded) panel = null }
+    SideEffect { state.panelOpen = panel != null }
 
     // A page opened from a menu would be hidden under the player, so the player makes way.
     val route = LocalBackStack.current.lastScreenOrNull()
@@ -209,8 +210,6 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             val cover = rememberStemfyArt(item, lookup)
             val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
             val videoPlaying = state.expanded && panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
-            // The cover video stands still while the player is on its way.
-            val settled by remember { derivedStateOf { state.progress.value >= 0.999f } }
 
             Box(
                 Modifier
@@ -268,35 +267,42 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                         if (LocalReducedMotion.current) snap() else spring(dampingRatio = 0.65f, stiffness = 260f),
                     label = "stemfyRest",
                 )
-                StemfyCover(
-                    art = cover,
-                    album = lookup.album,
-                    videoPlaying = videoPlaying && settled && playing,
+                // An album's video is drawn by StemfyVideoCover, in this same place.
+                SideEffect {
+                    state.coverRect = coverRect.translate(origin)
+                    state.coverRadius = coverRadius
+                    state.coverRest = rest
+                    state.coverFull = full
+                }
+                if (!state.hasVideo) {
+                    StemfyArtImage(
+                        cover,
                     modifier =
-                        Modifier
-                            .at { lerp(miniArt, coverRect, p()) }
-                            .graphicsLayer {
-                                val scale = lerp(1f, rest, p())
-                                scaleX = scale
-                                scaleY = scale
-                                shape = continuousShape(lerp(state.artRadius, coverRadius, p()).toDp())
-                                shadowElevation = if (full) 0f else 16f * d * p() * rest
-                                clip = true
-                                if (full) compositingStrategy = CompositingStrategy.Offscreen
-                            }.drawWithContent {
-                                drawContent()
-                                // Full width fades into the background at its foot.
-                                if (full) {
-                                    drawRect(
-                                        Brush.verticalGradient(
-                                            0.65f to Color.Black,
-                                            1f to Color.Black.copy(alpha = 1f - p()),
-                                        ),
-                                        blendMode = BlendMode.DstIn,
-                                    )
-                                }
-                            },
-                )
+                            Modifier
+                                .at { lerp(miniArt, coverRect, p()) }
+                                .graphicsLayer {
+                                    val scale = lerp(1f, rest, p())
+                                    scaleX = scale
+                                    scaleY = scale
+                                    shape = continuousShape(lerp(state.artRadius, coverRadius, p()).toDp())
+                                    shadowElevation = if (full) 0f else 16f * d * p() * rest
+                                    clip = true
+                                    if (full) compositingStrategy = CompositingStrategy.Offscreen
+                                }.drawWithContent {
+                                    drawContent()
+                                    // Full width fades into the background at its foot.
+                                    if (full) {
+                                        drawRect(
+                                            Brush.verticalGradient(
+                                                0.65f to Color.Black,
+                                                1f to Color.Black.copy(alpha = 1f - p()),
+                                            ),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                },
+                    )
+                }
 
                 val title = item?.mediaMetadata?.title?.toString().orEmpty()
                 val artist = item?.mediaMetadata?.artist?.toString().orEmpty()

@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.artwork
 
-import android.graphics.Bitmap
 import android.view.TextureView
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.requiredSize
@@ -11,7 +10,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,7 +21,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
-import kotlinx.coroutines.delay
 
 /**
  * A silent looping video that fills its space (centre crop). It never takes audio focus, so the
@@ -34,9 +31,6 @@ internal fun LoopingVideo(
     uri: String,
     playing: Boolean,
     modifier: Modifier = Modifier,
-    startMs: Long = 0L,
-    /** Called with the picture and place where the video stopped. */
-    onFreeze: ((Bitmap, Long) -> Unit)? = null,
 ) {
     val context = LocalContext.current.applicationContext
     var ratio by remember(uri) { mutableFloatStateOf(1f) }
@@ -48,7 +42,7 @@ internal fun LoopingVideo(
                 trackSelectionParameters =
                     trackSelectionParameters.buildUpon().setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true).build()
                 repeatMode = Player.REPEAT_MODE_ONE
-                setMediaItem(MediaItem.fromUri(uri), startMs)
+                setMediaItem(MediaItem.fromUri(uri))
                 prepare()
             }
         }
@@ -69,16 +63,7 @@ internal fun LoopingVideo(
             player.release()
         }
     }
-    var texture by remember(player) { mutableStateOf<TextureView?>(null) }
-    val freeze by rememberUpdatedState(onFreeze)
-    LaunchedEffect(player, playing, ready) {
-        player.playWhenReady = playing
-        if (!playing && ready && freeze != null) {
-            // The view shows a frame a moment after the player hands it over.
-            delay(50)
-            texture?.bitmap?.let { freeze?.invoke(it, player.currentPosition) }
-        }
-    }
+    LaunchedEffect(player, playing) { player.playWhenReady = playing }
     BoxWithConstraints(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
         val wider = ratio > maxWidth.value / maxHeight.value
         val width = if (wider) maxHeight * ratio else maxWidth
@@ -89,7 +74,6 @@ internal fun LoopingVideo(
                     TextureView(it).apply {
                         isOpaque = false
                         player.setVideoTextureView(this)
-                        texture = this
                     }
                 },
                 update = { it.alpha = if (ready) 1f else 0f },
