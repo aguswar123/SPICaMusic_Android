@@ -26,6 +26,7 @@ import kotlin.math.*
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.collectWarm
+import me.spica27.spicamusic.addons.fonts.FontRole
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import me.spica27.spicamusic.addons.navbar.StableNavigationBars
@@ -35,6 +36,7 @@ import me.spica27.spicamusic.addons.player.MochySkipButton
 import me.spica27.spicamusic.addons.player.StemfyMiniCover
 import me.spica27.spicamusic.addons.player.mochyMiniGestures
 import me.spica27.spicamusic.addons.player.reportBounds
+import me.spica27.spicamusic.addons.player.withRowFont
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutSectionCard
@@ -168,7 +170,10 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             Text(
                 text = item?.mediaMetadata?.title?.toString() ?: stringResource(R.string.mini_empty),
                 color = colors.onSurface,
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = title.sp, lineHeight = (title * 1.3f).sp),
+                style =
+                    MaterialTheme.typography.titleMedium
+                        .copy(fontSize = title.sp, lineHeight = (title * 1.3f).sp)
+                        .withRowFont(FontRole.SongTitle),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth().reportBounds { mochy?.title = it },
@@ -179,10 +184,11 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                     text = artist,
                     color = colors.onSurfaceVariant,
                     style =
-                        MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = (title - 2f).sp,
-                            lineHeight = ((title - 2f) * 1.3f).sp,
-                        ),
+                        MaterialTheme.typography.bodyMedium
+                            .copy(
+                                fontSize = (title - 2f).sp,
+                                lineHeight = ((title - 2f) * 1.3f).sp,
+                            ).withRowFont(FontRole.SongArtist),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().reportBounds { mochy?.artist = it },

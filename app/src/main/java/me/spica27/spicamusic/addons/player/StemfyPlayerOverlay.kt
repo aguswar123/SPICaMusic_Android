@@ -66,6 +66,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.fonts.FontRole
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
@@ -91,6 +92,7 @@ private fun Modifier.textAt(
     position: () -> Offset,
     width: () -> Float,
     scale: () -> Float,
+    alpha: () -> Float = { 1f },
 ): Modifier =
     layout { measurable, _ ->
         val s = scale()
@@ -100,6 +102,7 @@ private fun Modifier.textAt(
             placeable.placeWithLayer(p.x.roundToInt(), p.y.roundToInt()) {
                 scaleX = s
                 scaleY = s
+                this.alpha = alpha()
                 transformOrigin = TransformOrigin(0f, 0f)
             }
         }
@@ -201,6 +204,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             val showMini by remember { derivedStateOf { state.progress.value < 0.25f } }
             val colors = MaterialTheme.colorScheme
             val baseStyle = MaterialTheme.typography.titleMedium
+            val artistStyle = MaterialTheme.typography.bodyMedium
             val lookup = rememberStemfyAlbum(item)
             val cover = rememberStemfyArt(item, lookup)
 
@@ -297,13 +301,16 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                         val miniTitle = local(state.title)
                         val miniArtist = local(state.artist)
 
-                        fun miniStyle(size: Float) =
-                            baseStyle.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
+                        // The same styles as the real mini player, so nothing changes on the first frame.
+                        fun miniStyle(
+                            base: TextStyle,
+                            size: Float,
+                        ) = base.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
 
                         Text(
                             text = title,
                             color = colors.onSurface,
-                            style = miniStyle(state.titleSize),
+                            style = miniStyle(baseStyle, state.titleSize).withRowFont(FontRole.SongTitle),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.textAt({ miniTitle.topLeft }, { miniTitle.width }, { 1f }),
@@ -312,7 +319,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             Text(
                                 text = artist,
                                 color = colors.onSurfaceVariant,
-                                style = miniStyle(state.titleSize - 2f),
+                                style = miniStyle(artistStyle, state.titleSize - 2f).withRowFont(FontRole.SongArtist),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.textAt({ miniArtist.topLeft }, { miniArtist.width }, { 1f }),
@@ -365,10 +372,13 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
                             )
 
+                        // Starts to show only once the mini player's words are gone, so never both.
+                        val textAlpha = { ((p() - 0.25f) / 0.3f).coerceIn(0f, 1f) }
+
                         Text(
                             text = title,
                             color = Color.White,
-                            style = lineStyle(FontWeight.SemiBold),
+                            style = lineStyle(FontWeight.SemiBold).withRowFont(FontRole.SongTitle, baseStyle.fontFamily),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier =
@@ -376,16 +386,17 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                                     { Offset(metrics.side, metrics.titleCenter - textPx * 1.3f) },
                                     { metrics.textWidth },
                                     { 1f },
+                                    textAlpha,
                                 ),
                         )
                         Text(
                             text = artist,
                             color = Color.White.copy(alpha = 0.65f),
-                            style = lineStyle(FontWeight.Normal),
+                            style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier =
-                                Modifier.textAt({ Offset(metrics.side, metrics.titleCenter) }, { metrics.textWidth }, { 1f }),
+                                Modifier.textAt({ Offset(metrics.side, metrics.titleCenter) }, { metrics.textWidth }, { 1f }, textAlpha),
                         )
 
                         StemfyTransportButton(
