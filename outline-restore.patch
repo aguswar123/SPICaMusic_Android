@@ -1,0 +1,27 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveGlasmio.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveGlasmio.kt
+index f1fc9c2..e0c0e6d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveGlasmio.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveGlasmio.kt
+@@ -251,9 +251,8 @@ internal object SleeveGlasmioEdge {
+         val mw = w + pad * 2
+         val mh = h + pad * 2
+         val px = IntArray(mw * mh)
+-        // Glasmio's light theme limit, which also reaches the top and bottom edges.
+-        val threshold = cos(1.8500490f)
+-        val thin = 0.9f * density
++        val threshold = cos(1.3089969f)
++        val thin = 0.5333333f * density
+ 
+         fun distance(
+             cx: Float,
+@@ -283,9 +282,7 @@ internal object SleeveGlasmioEdge {
+                     val band = (1f - coverage) * ((thin - d) / aa + 0.5f).coerceIn(0f, 1f)
+                     val key = band * angular(nx, threshold)
+                     val fill = band * angular(-nx, threshold)
+-                    val lit = key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))
+-                    // Never fainter than this, so the top and bottom stay visible.
+-                    line = max(lit, 0.65f * band) * strength
++                    line = (key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))) * strength
+                 }
+                 var shade = 0f
+                 if (!clear && coverage > 0f) {
