@@ -116,9 +116,9 @@ internal fun AlbumsSleeveCard(
                 val glowAt = IntOffset(0, place.bottom.toInt() - reach)
                 val glowSize = IntSize(size.width.toInt(), reach * 2)
                 onDrawWithContent {
-                    drawRect(colors.board ?: Color.Black)
+                    drawRect(colors.board ?: Color.Black, alpha = style.sleeveAlpha)
                     // A colored board already has its tone, so it takes only half of the light.
-                    drawImage(board, colorFilter = WhiteLight, alpha = if (colors.board == null) 1f else 0.5f)
+                    drawImage(board, colorFilter = WhiteLight, alpha = style.sleeveAlpha * if (colors.board == null) 1f else 0.5f)
                     if (glow != null && !light) {
                         drawImage(
                             glow, IntOffset.Zero, IntSize(glow.width, glow.height), glowAt, glowSize,

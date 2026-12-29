@@ -87,7 +87,12 @@ fun AlbumsSettingsScreen() {
                     val progressive = v.getValue(AlbumOpt.Progressive) >= 0.5f
                     val flatOnly = setOf(AlbumOpt.Tint, AlbumOpt.LineWeight, AlbumOpt.LineAlpha)
                     // The Sleeve card has no blur panel.
-                    val hidden = if (sleeve) flatOnly + AlbumOpt.Blur else if (progressive) flatOnly else emptySet()
+                    val hidden =
+                        if (sleeve) {
+                            flatOnly + AlbumOpt.Blur
+                        } else {
+                            (if (progressive) flatOnly else emptySet()) + AlbumOpt.SleeveAlpha
+                        }
                     val edgeOpts = OuterEdgeOpts.all + InnerEdgeOpts.all + SongOpts
                     AlbumOpt.entries.filter { it.slider && it !in hidden && it !in edgeOpts }.forEach { opt ->
                         key(opt) { AlbumsSlider(opt, v.getValue(opt)) }

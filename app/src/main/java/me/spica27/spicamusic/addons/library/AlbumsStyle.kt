@@ -105,6 +105,9 @@ internal enum class AlbumOpt(
     SongEdges("song_edge_edges", R.string.albums_sleeve_opt_edges, 0f, 1f, 1f, 1f, "", slider = false),
     SongOutline("song_edge_outline", R.string.albums_sleeve_opt_outline, 0f, 100f, 100f, 5f, "%", slider = true),
     SongCorner("song_edge_corner", R.string.albums_sleeve_opt_corner, 0f, 40f, 16f, 1f, "dp", slider = true),
+    SleeveAlpha("sleeve_alpha", R.string.albums_sleeve_opt_alpha, 0f, 100f, 100f, 5f, "%"),
+    SongBack("song_back", R.string.albums_sleeve_opt_back, 0f, 2f, 0f, 1f, "", slider = false),
+    SongAlpha("song_back_alpha", R.string.albums_sleeve_opt_alpha, 0f, 100f, 100f, 5f, "%"),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")
@@ -155,6 +158,8 @@ internal class AlbumsStyle(
     val recordBlurSpec: Boolean = true,
     /** The AETHER "Sleeve" card instead of the blur card. */
     val sleeve: Boolean = false,
+    /** Opacity of the Sleeve card's background, 0 to 1. */
+    val sleeveAlpha: Float = 1f,
     val sleeveSource: SleeveSource = SleeveSource(),
 )
 
@@ -198,6 +203,7 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
                 artistFont = fontRoles?.get(FontRole.SongArtist),
                 sleeve = v.getValue(AlbumOpt.Sleeve) >= 0.5f,
                 sleeveSource = sleeveSource,
+                sleeveAlpha = v.getValue(AlbumOpt.SleeveAlpha) / 100f,
             )
         }
     }
