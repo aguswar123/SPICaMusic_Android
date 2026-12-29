@@ -141,7 +141,6 @@ import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.common.entity.Song
 import me.spica27.spicamusic.addons.library.AlbumCornerRef
 import me.spica27.spicamusic.addons.library.AlbumsStyledCard
-import me.spica27.spicamusic.addons.library.ArtistCornerRef
 import me.spica27.spicamusic.addons.library.CellMotion
 import me.spica27.spicamusic.addons.library.ArtistsStyledCard
 import me.spica27.spicamusic.addons.library.gridCell
@@ -1036,7 +1035,7 @@ fun MusicPage(
                                 val cell = remember { CellMotion() }
                                 cell.setColumns(artistsStyle.columns)
                                 val cornerFn: (() -> Float)? =
-                                    rows?.let { r -> { cell.layerCornerDp(r.progress.floatValue, artistsStyle.corner.value, ArtistCornerRef, rowsAnim.style) } }
+                                    rows?.let { r -> { cell.layerCornerDp(r.progress.floatValue, artistsStyle.corner.value, AlbumCornerRef, rowsAnim.style) } }
                                 ArtistsStyledCard(
                                     artist = artist,
                                     style = artistsStyle,
@@ -1479,7 +1478,7 @@ internal fun MusicSongRow(
         // Add-on style: optional duration column before the album.
         if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
         if (style != null) {
-            SongsCover(style = style, song = song, isPlaying = isPlaying)
+            SongsCover(style = style, song = song, isPlaying = isPlaying, highlight = edge?.cover ?: Modifier)
         } else {
             AudioCover(
                 artwork = song.artwork(),

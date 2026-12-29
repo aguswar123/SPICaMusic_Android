@@ -27,7 +27,6 @@ import me.spica27.spicamusic.addons.colorfulx.rememberHomeLook
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.artwork.ArtworkLoader
 import me.spica27.spicamusic.artwork.MusicArtwork
-import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.compose.koinInject
 import kotlin.math.abs
@@ -98,7 +97,9 @@ private fun rememberCardSource(mode: Int): SleeveSource =
 
 @Composable
 internal fun rememberEdgeTint(
-    album: Album,
+    title: String,
+    artist: String,
+    artwork: MusicArtwork?,
     source: SleeveSource,
     edge: SleeveGlasmio?,
     cover: Color?,
@@ -106,7 +107,7 @@ internal fun rememberEdgeTint(
     when (edge?.light) {
         SleeveLightCover -> cover
         SleeveLightAlbum ->
-            source.album?.let { rememberAlbumColors(album, it) }?.let {
+            source.album?.let { rememberAlbumColors(title, artist, artwork, it) }?.let {
                 val c = it.colors.first()
                 val hsv = FloatArray(3)
                 android.graphics.Color.colorToHSV(Color(c.r, c.g, c.b).toArgb(), hsv)
@@ -118,7 +119,9 @@ internal fun rememberEdgeTint(
 
 @Composable
 internal fun rememberSleeveColors(
-    album: Album,
+    title: String,
+    artist: String,
+    artwork: MusicArtwork?,
     source: SleeveSource,
 ): SleeveColors {
     // Album and artist pages with ColorfulX: the page's own colors win over "Card colors". The
@@ -127,7 +130,7 @@ internal fun rememberSleeveColors(
     if (page != null) return SleeveColors(Color.Black.copy(alpha = 0.18f), page.first, page.second)
     val settings = source.cover ?: return source.theme ?: AetherColors
     // The album page's own Background, First and Second color.
-    val found = rememberAlbumColors(album, settings) ?: return AetherColors
+    val found = rememberAlbumColors(title, artist, artwork, settings) ?: return AetherColors
     val c = found.colors.first()
     return SleeveColors(Color(c.r, c.g, c.b), found.first, found.second)
 }

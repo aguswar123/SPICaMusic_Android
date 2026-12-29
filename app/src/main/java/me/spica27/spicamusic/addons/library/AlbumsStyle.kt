@@ -94,20 +94,8 @@ internal enum class AlbumOpt(
     InnerFalloff("inner_falloff", R.string.albums_sleeve_opt_falloff, 0f, 300f, 100f, 5f, "%", slider = true),
     InnerEdges("inner_edges", R.string.albums_sleeve_opt_edges, 0f, 1f, 1f, 1f, "", slider = false),
     InnerOutline("inner_outline", R.string.albums_sleeve_opt_outline, 0f, 100f, 100f, 5f, "%", slider = true),
-    SongOn("song_edge_on", R.string.albums_sleeve_opt_edge_on, 0f, 1f, 0f, 1f, "", slider = false),
-    SongLight("song_edge_light", R.string.albums_sleeve_opt_light, 0f, 1f, 0f, 1f, "", slider = false),
-    SongCustom("song_edge_custom", R.string.albums_sleeve_opt_custom, 0f, 1f, 0f, 1f, "", slider = false),
-    SongType("song_edge_type", R.string.albums_sleeve_opt_type, 0f, 4f, 0f, 1f, "", slider = false),
-    SongWidth("song_edge_width", R.string.albums_sleeve_opt_width, 0f, 4f, 1f, 0.5f, "dp", slider = true),
-    SongOpacity("song_edge_opacity", R.string.albums_sleeve_opt_opacity, 0f, 100f, 100f, 5f, "%", slider = true),
-    SongAngle("song_edge_angle", R.string.albums_sleeve_opt_angle, 0f, 360f, 0f, 5f, "°", slider = true),
-    SongFalloff("song_edge_falloff", R.string.albums_sleeve_opt_falloff, 0f, 300f, 100f, 5f, "%", slider = true),
-    SongEdges("song_edge_edges", R.string.albums_sleeve_opt_edges, 0f, 1f, 1f, 1f, "", slider = false),
-    SongOutline("song_edge_outline", R.string.albums_sleeve_opt_outline, 0f, 100f, 100f, 5f, "%", slider = true),
-    SongCorner("song_edge_corner", R.string.albums_sleeve_opt_corner, 0f, 40f, 16f, 1f, "dp", slider = true),
     SleeveAlpha("sleeve_alpha", R.string.albums_sleeve_opt_alpha, 0f, 100f, 100f, 5f, "%"),
     SongBack("song_back", R.string.albums_sleeve_opt_back, 0f, 2f, 0f, 1f, "", slider = false),
-    SongAlpha("song_back_alpha", R.string.albums_sleeve_opt_alpha, 0f, 100f, 100f, 5f, "%"),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")
@@ -127,7 +115,7 @@ internal fun rememberAlbumsValues(): Map<AlbumOpt, Float> {
 }
 
 @Immutable
-internal class AlbumsStyle(
+internal data class AlbumsStyle(
     val columns: Int,
     val textTop: Boolean,
     val padding: Dp,
@@ -224,7 +212,11 @@ internal fun AlbumsStyledCard(
     // [corner] is the moving corner (dp) while the grid count changes.
     val radius = style.corner * AlbumCornerRef / style.columns
     if (style.sleeve) {
-        AlbumsSleeveCard(album, style, radius, corner, onClick, modifier)
+        val songs = stringResource(R.string.songs_count_format, album.numberOfSongs)
+        AlbumsSleeveCard(
+            album.artwork(), album.title, album.artist, "${album.artistDisplay()} · $songs", album.title,
+            style, radius, corner, onClick, modifier,
+        )
         return
     }
     val shape = listCornerShape(radius)
@@ -236,6 +228,17 @@ internal fun AlbumsStyledCard(
 @Composable
 internal fun AlbumsCardText(
     album: Album,
+    style: AlbumsStyle,
+) {
+    val songs = stringResource(R.string.songs_count_format, album.numberOfSongs)
+    AlbumsCardText(album.title, "${album.artistDisplay()} · $songs", style)
+}
+
+/** The two lines of a card: [name] in the Song title font, [detail] in the Song artist font. */
+@Composable
+internal fun AlbumsCardText(
+    name: String,
+    detail: String,
     style: AlbumsStyle,
     detailColor: Color = Color.White.copy(alpha = 0.82f),
     titleColor: Color = Color.White,
@@ -253,10 +256,9 @@ internal fun AlbumsCardText(
                 .fillMaxWidth()
                 .padding(horizontal = style.textPadH),
     ) {
-        val songs = stringResource(R.string.songs_count_format, album.numberOfSongs)
         val accent = cardAccent(MaterialTheme.colorScheme.primary)
         Text(
-            text = album.title,
+            text = name,
             style =
                 MaterialTheme.typography.bodyMedium
                     .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
@@ -269,7 +271,7 @@ internal fun AlbumsCardText(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            text = "${album.artistDisplay()} · $songs",
+            text = detail,
             style =
                 MaterialTheme.typography.bodySmall
                     .scaledToSp(style.artistSize * scale * (style.artistFont?.scale ?: 1f))

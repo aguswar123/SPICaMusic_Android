@@ -46,12 +46,12 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import me.spica27.spicamusic.artwork.MusicArtwork
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.collectLatest
-import me.spica27.spicamusic.artwork.artwork
-import me.spica27.spicamusic.common.entity.Album
 import me.spica27.spicamusic.ui.widget.AudioCover
 import me.spica27.spicamusic.ui.widget.clickHighlight
 import java.nio.ByteBuffer
@@ -65,7 +65,14 @@ private const val Give = 0.028f
 
 @Composable
 internal fun AlbumsSleeveCard(
-    album: Album,
+    artwork: MusicArtwork?,
+    /** Album title and artist, to find the ColorfulX colors. An artist card has no title. */
+    title: String,
+    artist: String,
+    /** The second text line. */
+    detail: String,
+    /** The first text line. */
+    name: String,
     style: AlbumsStyle,
     radius: Dp,
     corner: (() -> Float)?,
@@ -78,19 +85,19 @@ internal fun AlbumsSleeveCard(
     val artShape = listCornerShape(artRadius)
     val touch = remember { MutableInteractionSource() }
     val give = touch.give()
-    val colors = rememberSleeveColors(album, style.sleeveSource)
+    val colors = rememberSleeveColors(title, artist, artwork, style.sleeveSource)
     val light = colors.board != null && colors.board.luminance() > 0.5f
-    val coverLight = rememberCoverLight(album.artwork())
+    val coverLight = rememberCoverLight(artwork)
     val glow = coverLight?.glow
     val glasmio = style.sleeveSource.glasmio
     val inner = style.sleeveSource.inner
-    val outerTint = rememberEdgeTint(album, style.sleeveSource, glasmio, coverLight?.color)
-    val innerTint = rememberEdgeTint(album, style.sleeveSource, inner, coverLight?.color)
+    val outerTint = rememberEdgeTint(title, artist, artwork, style.sleeveSource, glasmio, coverLight?.color)
+    val innerTint = rememberEdgeTint(title, artist, artwork, style.sleeveSource, inner, coverLight?.color)
     // Exactly one edge: Glasmio, or the Outline setting, or AETHER's own.
     val ownEdge = glasmio == null && style.outline <= 0.dp
     val words: @Composable () -> Unit = {
         Box(Modifier.fillMaxWidth().padding(vertical = style.textPadV)) {
-            AlbumsCardText(album, style, detailColor = colors.detail, titleColor = colors.title)
+            AlbumsCardText(name, detail, style, detailColor = colors.detail, titleColor = colors.title)
         }
     }
     Box(
@@ -117,9 +124,7 @@ internal fun AlbumsSleeveCard(
                 val glowAt = IntOffset(0, place.bottom.toInt() - reach)
                 val glowSize = IntSize(size.width.toInt(), reach * 2)
                 onDrawWithContent {
-                    drawRect(colors.board ?: Color.Black, alpha = style.sleeveAlpha)
-                    // A colored board already has its tone, so it takes only half of the light.
-                    drawImage(board, colorFilter = WhiteLight, alpha = style.sleeveAlpha * if (colors.board == null) 1f else 0.5f)
+                    drawSleeveFace(board, colors, style.sleeveAlpha)
                     if (glow != null && !light) {
                         drawImage(
                             glow, IntOffset.Zero, IntSize(glow.width, glow.height), glowAt, glowSize,
@@ -141,7 +146,7 @@ internal fun AlbumsSleeveCard(
         ) {
             if (style.textTop) words()
             AudioCover(
-                artwork = album.artwork(),
+                artwork = artwork,
                 modifier =
                     Modifier
                         .padding(horizontal = SleeveInset)
@@ -168,6 +173,17 @@ internal fun AlbumsSleeveCard(
 }
 
 private val WhiteLight = ColorFilter.tint(Color.White)
+
+/** The card's color and light. Album cards, artist cards and song rows all use this. */
+internal fun DrawScope.drawSleeveFace(
+    board: ImageBitmap,
+    colors: SleeveColors,
+    alpha: Float,
+) {
+    drawRect(colors.board ?: Color.Black, size = Size(board.width.toFloat(), board.height.toFloat()), alpha = alpha)
+    // A colored board already has its tone, so it takes only half of the light.
+    drawImage(board, colorFilter = WhiteLight, alpha = alpha * if (colors.board == null) 1f else 0.5f)
+}
 
 /** AETHER's matte board: light from above, fine grain, a lip under the cover and a lit edge. */
 internal object SleeveBoards {

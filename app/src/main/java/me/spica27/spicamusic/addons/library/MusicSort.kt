@@ -300,8 +300,8 @@ internal fun AddonSortMenuContent(tab: Int) {
             }
             if (index == 2) {
                 SortMenuHeading(stringResource(R.string.albums_grid_menu_title))
-                for (n in 3..4) {
-                    SortMenuRow(Icons.Default.GridView, stringResource(R.string.albums_columns_n, n), (artistGrid >= 4f) == (n == 4)) {
+                for (n in 2..3) {
+                    SortMenuRow(Icons.Default.GridView, stringResource(R.string.albums_columns_n, n), (artistGrid >= 3f) == (n == 3)) {
                         scope.launch { prefs.setFloat(ArtistOpt.Columns.key, n.toFloat()) }
                     }
                 }

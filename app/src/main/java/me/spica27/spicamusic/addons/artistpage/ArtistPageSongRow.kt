@@ -79,7 +79,7 @@ internal fun ArtistPageSongRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
-        SongsCover(style = style, song = song, isPlaying = isPlaying)
+        SongsCover(style = style, song = song, isPlaying = isPlaying, highlight = edge?.cover ?: Modifier)
         SongsGap(style.albumGap)
         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
             val extras = rememberFeaturedLook(ARTIST_ROWS)

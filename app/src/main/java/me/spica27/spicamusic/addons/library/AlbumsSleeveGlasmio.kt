@@ -182,7 +182,7 @@ internal object SleeveGlasmioEdge {
         strip(w - band, band, w, h - band)
     }
 
-    private data class EdgeKey(val w: Int, val h: Int, val radius: Int, val strength: Float, val clear: Boolean, val density: Float)
+    private data class EdgeKey(val w: Int, val h: Int, val radius: Int, val strength: Float, val clear: Boolean, val density: Float, val allRound: Boolean)
 
     private val outlines =
         object : LinkedHashMap<EdgeKey, Bitmap>(Kept, 0.75f, true) {
@@ -197,6 +197,8 @@ internal object SleeveGlasmioEdge {
         scope: DrawScope,
         radius: Float,
         look: SleeveGlasmio,
+        /** As strong along the top and bottom as at the sides, for wide, short rows. */
+        allRound: Boolean = false,
     ) = with(scope) {
         val w = size.width.toInt()
         val h = size.height.toInt()
@@ -204,8 +206,8 @@ internal object SleeveGlasmioEdge {
         val r = min(radius, min(w, h) / 2f)
         val clear = look.type == GlasmioTypeClear || look.type == GlasmioTypeClearOutline
         val pad = (2f * density).toInt() + 1
-        val key = EdgeKey(w, h, r.toInt(), look.outline, clear, density)
-        val map = outlines.getOrPut(key) { makeOutline(w, h, r, pad, look.outline, clear, density) }
+        val key = EdgeKey(w, h, r.toInt(), look.outline, clear, density, allRound)
+        val map = outlines.getOrPut(key) { makeOutline(w, h, r, pad, look.outline, clear, density, allRound) }
         val band = min(max(24f * density, r).toInt() + pad, min(w, h) / 2 + pad)
         val canvas = drawContext.canvas.nativeCanvas
 
@@ -236,6 +238,7 @@ internal object SleeveGlasmioEdge {
         strength: Float,
         clear: Boolean,
         density: Float,
+        allRound: Boolean,
     ): Bitmap {
         val mw = w + pad * 2
         val mh = h + pad * 2
@@ -269,8 +272,8 @@ internal object SleeveGlasmioEdge {
                 var line = 0f
                 if (coverage < 1f) {
                     val band = (1f - coverage) * ((thin - d) / aa + 0.5f).coerceIn(0f, 1f)
-                    val key = band * angular(nx, threshold)
-                    val fill = band * angular(-nx, threshold)
+                    val key = band * if (allRound) 1f else angular(nx, threshold)
+                    val fill = if (allRound) 0f else band * angular(-nx, threshold)
                     line = (key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))) * strength
                 }
                 var shade = 0f

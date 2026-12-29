@@ -206,9 +206,10 @@ internal fun SongsCover(
     style: SongsStyle,
     song: Song,
     isPlaying: Boolean,
+    highlight: Modifier = Modifier,
 ) {
     Box(style.coverModifier()) {
-        AudioCover(artwork = song.artwork(), modifier = Modifier.fillMaxSize(), thumb = ThumbGroup.Song)
+        AudioCover(artwork = song.artwork(), modifier = Modifier.fillMaxSize().then(highlight), thumb = ThumbGroup.Song)
         if (isPlaying) {
             Box(
                 Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),

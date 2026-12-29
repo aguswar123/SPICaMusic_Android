@@ -1,32 +1,17 @@
 package me.spica27.spicamusic.addons.library
 
-import me.spica27.spicamusic.addons.fonts.cardAccent
-import me.spica27.spicamusic.addons.fonts.textShadow
-import me.spica27.spicamusic.addons.fonts.textColor
 import androidx.annotation.StringRes
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.addons.debug.DebugLog
-import me.spica27.spicamusic.addons.fonts.FontRole
-import me.spica27.spicamusic.addons.fonts.LocalFontRoles
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.addons.mainscreen.rememberMainScreenUiActive
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Artist
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -47,7 +32,7 @@ internal enum class ArtistOpt(
     val unit: String,
     val slider: Boolean = true,
 ) {
-    Columns("columns", R.string.artists_opt_columns, 3f, 4f, 3f, 1f, "", slider = false),
+    Columns("columns", R.string.artists_opt_columns, 2f, 3f, 3f, 1f, "", slider = false),
     TextTop("text_top", R.string.albums_opt_text_pos, 0f, 1f, 0f, 1f, "", slider = false),
     Align("align", R.string.albums_blur_opt_align, 0f, 2f, 0f, 1f, "", slider = false),
     Outside("outside", R.string.albums_blur_opt_position, 0f, 1f, 0f, 1f, "", slider = false),
@@ -82,43 +67,12 @@ internal fun rememberArtistsValues(): Map<ArtistOpt, Float> {
     return values
 }
 
-/** null = keep the original Artist list (Main screen UI is off or still loading). Reuses [AlbumsStyle]. */
+/** null = keep the original Artist list. Everything but the count per row is the Album view's. */
 @Composable
 internal fun rememberArtistsStyle(): AlbumsStyle? {
-    val active = rememberMainScreenUiActive() == true
-    val v = rememberArtistsValues()
-    val fontRoles = LocalFontRoles.current
-    return remember(active, v, fontRoles) {
-        if (!active) {
-            null
-        } else {
-            AlbumsStyle(
-                columns = if (v.getValue(ArtistOpt.Columns) >= 4f) 4 else 3,
-                textTop = v.getValue(ArtistOpt.TextTop) >= 0.5f,
-                padding = v.getValue(ArtistOpt.Padding).dp,
-                gapX = v.getValue(ArtistOpt.GapX).dp,
-                gapY = v.getValue(ArtistOpt.GapY).dp,
-                corner = v.getValue(ArtistOpt.Corner).dp,
-                outline = v.getValue(ArtistOpt.Outline).dp,
-                outlineAlpha = v.getValue(ArtistOpt.OutlineAlpha) / 100f,
-                textPadH = v.getValue(ArtistOpt.TextPadH).dp,
-                textPadV = v.getValue(ArtistOpt.TextPadV).dp,
-                titleSize = v.getValue(ArtistOpt.TextSize),
-                artistSize = v.getValue(ArtistOpt.TextSize),
-                textGap = 0.dp,
-                align = v.getValue(ArtistOpt.Align).toInt(),
-                outside = v.getValue(ArtistOpt.Outside) >= 0.5f,
-                progressive = v.getValue(ArtistOpt.Progressive) >= 0.5f,
-                blur = v.getValue(ArtistOpt.Blur),
-                tint = v.getValue(ArtistOpt.Tint) / 100f,
-                line = v.getValue(ArtistOpt.LineWeight).dp,
-                lineAlpha = v.getValue(ArtistOpt.LineAlpha) / 100f,
-                artist = true,
-                titleFont = fontRoles?.get(FontRole.SongTitle),
-                artistFont = fontRoles?.get(FontRole.SongArtist),
-            )
-        }
-    }
+    val albums = rememberAlbumsStyle()
+    val columns = if (rememberArtistsValues().getValue(ArtistOpt.Columns) >= 3f) 3 else 2
+    return remember(albums, columns) { albums?.copy(columns = columns, artist = true) }
 }
 
 /** One artist cell of the styled grid. The grid decides its place and width. */
@@ -130,54 +84,14 @@ internal fun ArtistsStyledCard(
     modifier: Modifier,
     corner: (() -> Float)? = null,
 ) {
-    // The Corner setting is the corner at 3 per row; a smaller card gets a proportionally smaller
-    // corner. [corner] is the moving corner (dp) while the grid count changes.
-    val shape = listCornerShape(style.corner * ArtistCornerRef / style.columns)
-    val scale = albumsCardMetrics(style).textScale
-    val textAlign =
-        when (style.align) {
-            1 -> TextAlign.Center
-            2 -> TextAlign.Right
-            else -> TextAlign.Left
-        }
-    // One line only: "Artist name · 40 songs", each part with its own font. A long name hides the count.
+    val radius = style.corner * AlbumCornerRef / style.columns
     val name = artist.displayName()
-    val count = stringResource(R.string.songs_count_format, artist.songCount)
-    val base = MaterialTheme.typography.bodyMedium
-    val accent = cardAccent(MaterialTheme.colorScheme.primary)
-    val nameStyle =
-        base
-            .scaledToSp(style.titleSize * scale * (style.titleFont?.scale ?: 1f))
-            .withSongFont(style.titleFont, FontWeight.Normal)
-            .copy(
-                color = style.titleFont.textColor(null, Color.White, Color.White, accent),
-                shadow = style.titleFont.textShadow(),
-            )
-    val countStyle =
-        base
-            .scaledToSp(style.titleSize * scale * (style.artistFont?.scale ?: 1f))
-            .withSongFont(style.artistFont, FontWeight.Normal)
-            .copy(
-                color = style.artistFont.textColor(style.titleFont, Color.White, Color.White, accent),
-                shadow = style.artistFont.textShadow(),
-            )
-    val line =
-        buildAnnotatedString {
-            withStyle(nameStyle.toSpanStyle()) { append(name) }
-            withStyle(countStyle.toSpanStyle()) { append(" · $count") }
-        }
-    // The line is as tall as the bigger of the two parts.
-    val lineStyle = if (countStyle.fontSize.value > nameStyle.fontSize.value) countStyle else nameStyle
-    AlbumsBlurCard(artist.artwork(), style, shape, corner, onClick, modifier) {
-        Text(
-            text = line,
-            // Colour and shadow come from the two parts.
-            style = lineStyle.copy(shadow = null),
-            color = Color.White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = textAlign,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = style.textPadH),
-        )
+    val songs = stringResource(R.string.songs_count_format, artist.songCount)
+    if (style.sleeve) {
+        AlbumsSleeveCard(artist.artwork(), "", artist.name, songs, name, style, radius, corner, onClick, modifier)
+        return
+    }
+    AlbumsBlurCard(artist.artwork(), style, listCornerShape(radius), corner, onClick, modifier) {
+        AlbumsCardText(name, songs, style)
     }
 }

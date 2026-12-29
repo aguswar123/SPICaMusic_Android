@@ -31,11 +31,12 @@
   <string name="albums_sleeve_ambient">Ambient</string>
   <string name="albums_sleeve_plain">Plain</string>
   <string name="albums_sleeve_clear_outline">Clear + outline</string>
-  <string name="albums_sleeve_songs">Song row style</string>
-  <string name="albums_sleeve_songs_hint">Also used on album and artist pages. Background and highlight replace the lines between songs.</string>
+  <string name="albums_sleeve_songs">Song rows</string>
+  <string name="albums_sleeve_songs_hint">Draws each song as a Sleeve album card, with the settings of Album view. Also used on album and artist pages.</string>
   <string name="albums_sleeve_songs_reset">Reset song row style</string>
   <string name="albums_sleeve_opt_corner">Box corner</string>
   <string name="albums_sleeve_opt_alpha">Background opacity</string>
-  <string name="albums_sleeve_opt_back">Row background</string>
+  <string name="albums_sleeve_opt_back">Album card style</string>
   <string name="albums_sleeve_same">Same as albums</string>
+  <string name="albums_sleeve_artists_hint">Artist cards use the style, colors, text and highlight of Album view.</string>
 </resources>
