@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.library
 
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.layout.wrapContentWidth
 import me.spica27.spicamusic.addons.colorfulx.LocalHomeAccent
 import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import me.spica27.spicamusic.addons.fonts.textShadow
@@ -19,7 +21,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineHeightStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -69,7 +70,11 @@ internal class SongsStyle(
     val corner: Dp,
     val outline: Dp,
     val outlineAlpha: Float,
+    /** The room at the row's right end. */
     val padding: Dp,
+    /** Where the cover starts and where the time starts, both from the row's left edge. */
+    val albumLeft: Dp = 68.dp,
+    val durationLeft: Dp = 12.dp,
     val titleSize: Float,
     val artistSize: Float,
     val textFromAlbum: Float,
@@ -82,10 +87,8 @@ internal class SongsStyle(
     val showDividers: Boolean = false,
     val dotsHorizontal: Boolean = false,
     // Duration column
-    val durationWidth: Dp = 56.dp,
     val durationSize: Float = 12f,
     val durationAlpha: Float = 0.6f,
-    val durationGap: Dp = 8.dp,
     // One row mode
     val rowGap: Dp = 8.dp,
     val artistAlpha: Float = 0.7f,
@@ -226,7 +229,12 @@ internal fun SongsCover(
     }
 }
 
-/** Duration column on the left of the styled row (with the gap to the album). */
+private val EndPadding = 12.dp
+
+/**
+ * The room left of the cover, with the time in it. The two are placed on their own, so they may
+ * overlap; the time is drawn on top.
+ */
 @Composable
 internal fun SongsDuration(
     style: SongsStyle,
@@ -234,9 +242,11 @@ internal fun SongsDuration(
     // Only the Songs list passes its font; other lists keep the Details font.
     font: RoleStyle? = null,
     titleColor: Color = Color.Unspecified,
-    // In the card box the time starts at the box's padding, so padding 0 touches the edge.
-    atStart: Boolean = false,
 ) {
+    if (!style.showDuration) {
+        Spacer(Modifier.width(style.albumLeft))
+        return
+    }
     val colors = MaterialTheme.colorScheme
     // ColorfulX pages: the duration takes the First color.
     val pageFirst = LocalPageTextPalette.current?.first?.copy(alpha = style.durationAlpha)
@@ -248,10 +258,9 @@ internal fun SongsDuration(
             accent = colors.primary,
         )
     val shadow = font.textShadow()
-    // The time is centered between the left padding and the album (width + gap).
     Box(
-        modifier = Modifier.width(style.durationWidth + style.durationGap),
-        contentAlignment = if (atStart) Alignment.CenterStart else Alignment.Center,
+        modifier = Modifier.width(style.albumLeft).zIndex(1f),
+        contentAlignment = Alignment.CenterStart,
     ) {
         Text(
             text = song.getFormattedDuration(),
@@ -261,9 +270,9 @@ internal fun SongsDuration(
                     .withSongFont(font, null)
                     .copy(shadow = shadow),
             color = color,
-            textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
+            modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true).offset(x = style.durationLeft),
         )
     }
 }
@@ -371,7 +380,9 @@ internal fun rememberSongsStyle(): SongsStyle? {
                 corner = v.getValue(SongsOpt.Corner).dp,
                 outline = v.getValue(SongsOpt.Outline).dp,
                 outlineAlpha = v.getValue(SongsOpt.OutlineAlpha) / 100f,
-                padding = v.getValue(SongsOpt.Padding).dp,
+                albumLeft = v.getValue(SongsOpt.AlbumPad).dp,
+                durationLeft = v.getValue(SongsOpt.DurationPad).dp,
+                padding = EndPadding,
                 titleSize = v.getValue(SongsOpt.TitleSize),
                 artistSize = v.getValue(SongsOpt.ArtistSize),
                 textFromAlbum = v.getValue(SongsOpt.TextFromAlbum),
@@ -381,10 +392,8 @@ internal fun rememberSongsStyle(): SongsStyle? {
                 showDuration = v.getValue(SongsOpt.ShowDuration) >= 0.5f,
                 showDividers = v.getValue(SongsOpt.ShowDividers) >= 0.5f,
                 dotsHorizontal = v.getValue(SongsOpt.DotsDirection) >= 0.5f,
-                durationWidth = v.getValue(SongsOpt.DurationWidth).dp,
                 durationSize = v.getValue(SongsOpt.DurationSize),
                 durationAlpha = v.getValue(SongsOpt.DurationAlpha) / 100f,
-                durationGap = v.getValue(SongsOpt.DurationGap).dp,
                 rowGap = v.getValue(SongsOpt.RowGap).dp,
                 artistAlpha = v.getValue(SongsOpt.ArtistAlpha) / 100f,
                 dotSize = v.getValue(SongsOpt.DotSize).dp,

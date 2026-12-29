@@ -45,4 +45,5 @@
   <string name="albums_sleeve_dark_reset">Reset song row settings</string>
   <string name="albums_sleeve_opt_row_corner">Row corner radius</string>
   <string name="albums_sleeve_opt_row_side">Row left and right padding</string>
+  <string name="songs_opt_duration_padding">Duration padding (left/right)</string>
 </resources>

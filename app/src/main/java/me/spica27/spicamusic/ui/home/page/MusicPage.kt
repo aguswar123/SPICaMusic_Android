@@ -1468,15 +1468,17 @@ internal fun MusicSongRow(
                     onClick = onClick,
                     onLongClick = onLongClick,
                 ).padding(
-                    horizontal = style?.let { edge?.contentPadding(it.padding) ?: it.padding } ?: LayoutTokens.MusicHeaderHorizontalPadding,
-                    vertical = style?.verticalPadding ?: Spacing.Small,
+                    start = if (style == null) LayoutTokens.MusicHeaderHorizontalPadding else edge?.contentPadding(0.dp) ?: 0.dp,
+                    end = style?.let { edge?.contentPadding(it.padding) ?: it.padding } ?: LayoutTokens.MusicHeaderHorizontalPadding,
+                    top = style?.verticalPadding ?: Spacing.Small,
+                    bottom = style?.verticalPadding ?: Spacing.Small,
                 ),
         verticalAlignment = Alignment.CenterVertically,
         // Add-on style: gaps are placed by hand (they can be negative).
         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
     ) {
         // Add-on style: optional duration column before the album.
-        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor, atStart = edge != null)
+        if (style != null) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
         if (style != null) {
             SongsCover(style = style, song = song, isPlaying = isPlaying, highlight = edge?.cover ?: Modifier)
         } else {

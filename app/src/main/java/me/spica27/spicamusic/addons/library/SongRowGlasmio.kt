@@ -78,7 +78,7 @@ internal class SongEdge(
             }
         }
 
-    /** The row's side padding: Song view's "Album padding", counted from the box's edge. */
+    /** A padding counted from the box's edge. */
     fun contentPadding(padding: Dp): Dp = sideGap + padding
 
     /** The card face and the playing song's tint, behind the row. */

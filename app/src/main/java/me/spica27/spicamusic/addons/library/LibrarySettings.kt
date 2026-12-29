@@ -67,7 +67,8 @@ internal enum class SongsOpt(
     Outline("outline", R.string.songs_opt_outline, 0f, 4f, 0f, 0.5f, "dp"),
     OutlineAlpha("outline_alpha", R.string.songs_opt_outline_alpha, 0f, 100f, 100f, 5f, "%"),
     Corner("corner", R.string.songs_opt_corner, 0f, 50f, 12f, 1f, "dp"),
-    Padding("padding", R.string.songs_opt_padding, 0f, 24f, 16f, 1f, "dp"),
+    AlbumPad("album_left_padding", R.string.songs_opt_padding, 0f, 120f, 68f, 1f, "dp"),
+    DurationPad("duration_left_padding", R.string.songs_opt_duration_padding, 0f, 120f, 12f, 1f, "dp"),
     TitleSize("title_size", R.string.songs_opt_title_size, 12f, 24f, 16f, 1f, "sp"),
     ArtistSize("artist_size", R.string.songs_opt_artist_size, 10f, 20f, 12f, 1f, "sp"),
     TextFromAlbum("text_from_album", R.string.songs_opt_text_from_album, -8f, 32f, 12f, 1f, "dp"),
@@ -75,10 +76,8 @@ internal enum class SongsOpt(
     Spacing("spacing", R.string.songs_opt_spacing, 0f, 32f, 16f, 1f, "dp"),
     TextShiftY("text_shift_y", R.string.songs_opt_text_shift_y, -12f, 12f, 0f, 0.5f, "dp"),
 
-    DurationWidth("duration_width", R.string.songs_opt_duration_width, 32f, 72f, 56f, 1f, "dp", SongsGroup.Duration),
     DurationSize("duration_size", R.string.songs_opt_duration_size, 9f, 16f, 12f, 1f, "sp", SongsGroup.Duration),
     DurationAlpha("duration_alpha", R.string.songs_opt_duration_alpha, 20f, 100f, 60f, 5f, "%", SongsGroup.Duration),
-    DurationGap("duration_gap", R.string.songs_opt_duration_gap, 0f, 24f, 8f, 1f, "dp", SongsGroup.Duration),
 
     RowGap("row_gap", R.string.songs_opt_row_gap, 2f, 24f, 8f, 1f, "dp", SongsGroup.OneRow),
     ArtistAlpha("artist_alpha", R.string.songs_opt_artist_alpha, 30f, 100f, 70f, 5f, "%", SongsGroup.OneRow),

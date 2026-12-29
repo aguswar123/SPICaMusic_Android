@@ -99,11 +99,11 @@ internal fun AlbumPageSongRow(
                     val extra = spacing.roundToPx()
                     val height = (placeable.height + extra).coerceAtLeast(0)
                     layout(placeable.width, height) { placeable.placeRelative(0, (height - placeable.height) / 2) }
-                }.padding(horizontal = edge?.contentPadding(style.padding) ?: style.padding),
+                }.padding(start = edge?.contentPadding(0.dp) ?: 0.dp, end = edge?.contentPadding(style.padding) ?: style.padding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
-        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor, atStart = edge != null)
+        SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
         if (showTrack) AlbumPageTrackNumber(style = style, number = song.trackNumber, titleColor = titleColor)
         // With a track number, its own slider is the space to the title.
         val textModifier =
