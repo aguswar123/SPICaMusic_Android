@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.library
 
-import android.os.Build
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -114,11 +113,11 @@ private fun rememberSongBack(song: Song): SleeveColors {
     return SleeveColors(Color(c.r, c.g, c.b), found.first, found.second)
 }
 
-/** Null while both the background and the highlight are off. The highlight needs Android 16. */
+/** Null while both the background and the highlight are off. */
 @Composable
 internal fun rememberSongEdge(song: Song): SongEdge? {
     val v = rememberSongValues()
-    val look = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) rememberSleeveEdge(v, SongEdgeOptions) else null
+    val look = rememberSleeveEdge(v, SongEdgeOptions)
     val back = if (v.getValue(AlbumOpt.SongBack) >= 0.5f) rememberSongBack(song) else null
     val shape = listCornerShape(v.getValue(AlbumOpt.SongCorner).dp)
     if (look == null && back == null) return null
@@ -131,11 +130,9 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
         } else {
             Modifier.drawWithContent {
                 drawContent()
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
-                    inset(SideGap.toPx(), RowGap.toPx()) {
-                        SleeveGlasmioEdge.outline(this, radius.dp.toPx(), look)
-                        SleeveGlasmioEdge.draw(this, radius.dp.toPx(), look, tint)
-                    }
+                inset(SideGap.toPx(), RowGap.toPx()) {
+                    SleeveGlasmioEdge.outline(this, radius.dp.toPx(), look)
+                    SleeveGlasmioEdge.draw(this, radius.dp.toPx(), look, tint)
                 }
             }
         }

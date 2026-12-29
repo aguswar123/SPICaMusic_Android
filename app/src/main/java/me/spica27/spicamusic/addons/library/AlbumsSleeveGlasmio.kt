@@ -2,19 +2,14 @@ package me.spica27.spicamusic.addons.library
 
 import android.graphics.Bitmap
 import android.graphics.Paint
-import android.graphics.RuntimeXfermode
-import android.os.Build
-import androidx.annotation.RequiresApi
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioClearMatrix
-import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioEdgeBlender
-import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioHighlightBlender
-import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioRegularMatrix
 import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioTypeAmbient
 import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioTypeClear
 import me.spica27.spicamusic.addons.liquidglass.utils.GlasmioTypeClearOutline
@@ -112,9 +107,8 @@ internal fun rememberSleeveEdge(
 
 /**
  * Glasmio's highlight with its shape made once per card size. Only the color is mixed while
- * drawing, and only in four thin strips along the edges. Android 16+.
+ * drawing, and only in four thin strips along the edges.
  */
-@RequiresApi(Build.VERSION_CODES.BAKLAVA)
 internal object SleeveGlasmioEdge {
     private data class Key(val w: Int, val h: Int, val radius: Int, val height: Float, val look: SleeveGlasmio)
 
@@ -124,21 +118,11 @@ internal object SleeveGlasmioEdge {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, Bitmap>): Boolean = size > Kept
         }
 
-    private val regular by lazy { blender(GlasmioRegularMatrix) }
-    private val clear by lazy { blender(GlasmioClearMatrix) }
-
-    private fun blender(matrix: FloatArray) =
-        RuntimeXfermode(GlasmioHighlightBlender).apply {
-            for (row in 0..3) setFloatUniform("nativeVibrantRow$row", matrix.copyOfRange(row * 5, row * 5 + 4))
-            setFloatUniform("nativeVibrantBias", matrix[4], matrix[9], matrix[14], matrix[19])
-            setFloatUniform("nativeVibrantClamp", 1.2f, 0f)
-        }
-
-    // Two paints that never swap roles: clearing a blend from a paint is not reliable, and a stuck
-    // blend ignores the tint.
-    private val blendPaint = Paint()
+    // No shaders: plain paints that work on every Android version. "Natural" adds Glasmio's lift
+    // (light) after a little more contrast, so the color behind still shows through.
+    private val liftPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
+    private val richPaint = Paint().apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.OVERLAY) }
     private val tintPaint = Paint()
-    private val plainPaint = Paint().apply { blendMode = android.graphics.BlendMode.PLUS }
 
     /** The highlight, filling the scope. A null [tint] takes the color behind it. */
     fun draw(
@@ -155,21 +139,29 @@ internal object SleeveGlasmioEdge {
         val key = Key(w, h, r.toInt(), height, look.copy(light = 0, edges = false, outline = 0f))
         val shape = shapes.getOrPut(key) { make(w, h, r, height, look) }
 
-        val paint: Paint
-        if (look.type == GlasmioTypePlain) {
-            // Glasmio's Plain is a flat line of added light, not mixed like the others.
-            paint = plainPaint
-            paint.color = (tint ?: Color.White).toArgb()
-        } else if (tint != null) {
-            paint = tintPaint
-            paint.color = tint.toArgb()
-        } else {
-            paint = blendPaint
-            paint.color = android.graphics.Color.WHITE
-            paint.xfermode = if (look.type == GlasmioTypeClear || look.type == GlasmioTypeClearOutline) clear else regular
+        val plain = look.type == GlasmioTypePlain
+        val clear = look.type == GlasmioTypeClear || look.type == GlasmioTypeClearOutline
+        val strength =
+            look.opacity * if (look.type == GlasmioTypeAmbient || plain) 0.38f else 1f
+
+        fun Paint.set(
+            color: Color,
+            amount: Float,
+        ) = apply {
+            this.color = color.toArgb()
+            alpha = (amount * strength * 255f).toInt().coerceIn(0, 255)
         }
-        val strength = if (look.type == GlasmioTypeAmbient || look.type == GlasmioTypePlain) 0.38f else 1f
-        paint.alpha = (strength * look.opacity * 255f).toInt().coerceIn(0, 255)
+        val paints =
+            when {
+                plain -> listOf(liftPaint.set(tint ?: Color.White, 1f))
+                tint != null -> listOf(tintPaint.set(tint, 1f))
+                // The amounts follow Glasmio's color matrices.
+                else ->
+                    listOf(
+                        richPaint.set(Color.White, if (clear) 0.3f else 0.12f),
+                        liftPaint.set(Color.White, if (clear) 0.2f else 0.147f),
+                    )
+            }
 
         // The rest of the shape is empty, so only these strips are drawn.
         val band = min(max(height * 8f, r).toInt() + 1, min(w, h) / 2)
@@ -182,7 +174,7 @@ internal object SleeveGlasmioEdge {
             bottom: Int,
         ) {
             val place = android.graphics.Rect(left, top, right, bottom)
-            canvas.drawBitmap(shape, place, place, paint)
+            paints.forEach { canvas.drawBitmap(shape, place, place, it) }
         }
         strip(0, 0, w, band)
         strip(0, h - band, w, h)
@@ -197,11 +189,8 @@ internal object SleeveGlasmioEdge {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<EdgeKey, Bitmap>): Boolean = size > Kept
         }
 
-    private val outlinePaint by lazy {
-        Paint().apply {
-            xfermode = RuntimeXfermode(GlasmioEdgeBlender).apply { setFloatUniform("tint", 0f, 0f, 0f, 0f) }
-        }
-    }
+    // Black, as dark as the mask says.
+    private val outlinePaint = Paint().apply { color = android.graphics.Color.BLACK }
 
     /** Glasmio's dark outline just outside the shape and its soft shade inside. Must not be clipped. */
     fun outline(
@@ -238,7 +227,7 @@ internal object SleeveGlasmioEdge {
         strip(mw - band, band, mw, mh - band)
     }
 
-    /** Red = outline, green = shade, blue = inside, as in Glasmio's edge mask shader. */
+    /** How dark each pixel gets: Glasmio's outline outside the shape, its soft shade inside. */
     private fun makeOutline(
         w: Int,
         h: Int,
@@ -250,7 +239,7 @@ internal object SleeveGlasmioEdge {
     ): Bitmap {
         val mw = w + pad * 2
         val mh = h + pad * 2
-        val px = IntArray(mw * mh)
+        val px = ByteArray(mw * mh)
         val threshold = cos(1.3089969f)
         val thin = 0.5333333f * density
 
@@ -291,15 +280,18 @@ internal object SleeveGlasmioEdge {
                     val b = (shifted + 4f * density) / (5f * density) * 0.70710677f
                     shade = (tail(a) - tail(b)).coerceIn(0f, 1f) * 0.06f * coverage
                 }
-                px[y * mw + x] =
-                    android.graphics.Color.rgb(
-                        (line.coerceIn(0f, 1f) * 255f).toInt(),
-                        (shade * 255f + 0.5f).toInt(),
-                        (coverage * 255f).toInt(),
-                    )
+                // Glasmio's blend darkens by about 0.72 of the outline's amount.
+                val dark = max(shade, line.coerceIn(0f, 1f) * 0.72f)
+                px[y * mw + x] = (dark * 255f + 0.5f).toInt().toByte()
             }
         }
-        return Bitmap.createBitmap(px, mw, mh, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(mw, mh, Bitmap.Config.ALPHA_8)
+        // Rows of an ALPHA_8 bitmap may be padded.
+        val stride = bitmap.rowBytes
+        val bytes = ByteArray(stride * mh)
+        for (y in 0 until mh) px.copyInto(bytes, y * stride, y * mw, (y + 1) * mw)
+        bitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(bytes))
+        return bitmap
     }
 
     private fun tail(value: Float): Float {

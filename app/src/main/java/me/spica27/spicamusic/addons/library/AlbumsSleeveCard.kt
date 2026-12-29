@@ -8,7 +8,6 @@ import android.graphics.Bitmap
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Shader
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
@@ -83,8 +82,8 @@ internal fun AlbumsSleeveCard(
     val light = colors.board != null && colors.board.luminance() > 0.5f
     val coverLight = rememberCoverLight(album.artwork())
     val glow = coverLight?.glow
-    val glasmio = style.sleeveSource.glasmio.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA }
-    val inner = style.sleeveSource.inner.takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA }
+    val glasmio = style.sleeveSource.glasmio
+    val inner = style.sleeveSource.inner
     val outerTint = rememberEdgeTint(album, style.sleeveSource, glasmio, coverLight?.color)
     val innerTint = rememberEdgeTint(album, style.sleeveSource, inner, coverLight?.color)
     // Exactly one edge: Glasmio, or the Outline setting, or AETHER's own.
@@ -103,7 +102,7 @@ internal fun AlbumsSleeveCard(
             }.drawWithContent {
                 drawContent()
                 // The dark outline sits outside the card, so it is drawn before the clip applies.
-                if (glasmio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                if (glasmio != null) {
                     SleeveGlasmioEdge.outline(this, radius.toPx(), glasmio)
                 }
             }.cardClip(shape, corner)
@@ -128,7 +127,7 @@ internal fun AlbumsSleeveCard(
                         )
                     }
                     drawContent()
-                    if (glasmio != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                    if (glasmio != null) {
                         SleeveGlasmioEdge.draw(this, radius.toPx(), glasmio, outerTint)
                     }
                 }
@@ -151,7 +150,7 @@ internal fun AlbumsSleeveCard(
                         // Drawn by the cover itself, so it has the cover's exact pixels.
                         .drawWithContent {
                             drawContent()
-                            if (inner != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                            if (inner != null) {
                                 SleeveGlasmioEdge.outline(this, artRadius.toPx(), inner)
                                 SleeveGlasmioEdge.draw(this, artRadius.toPx(), inner, innerTint)
                             }
