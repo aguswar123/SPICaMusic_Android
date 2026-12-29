@@ -36,6 +36,7 @@ internal class ColorfulXStore(
                 prefs.getString(K_ART_BACKGROUND, ""),
                 prefs.getBoolean(K_APPLY_ARTIST, d.applyArtist),
                 prefs.getBoolean(K_APPLY_ALBUM, d.applyAlbum),
+                prefs.getBoolean(K_APPLY_PLAYER, d.applyPlayer),
             ),
         ) { v ->
             ColorfulXSettings(
@@ -59,6 +60,7 @@ internal class ColorfulXStore(
                 artBackground = decodeColor(v[17] as String),
                 applyArtist = v[18] as Boolean,
                 applyAlbum = v[19] as Boolean,
+                applyPlayer = v[20] as Boolean,
             )
         }
 
@@ -87,6 +89,7 @@ internal class ColorfulXStore(
         if (old.artBackground != new.artBackground) prefs.setString(K_ART_BACKGROUND, encodeColor(new.artBackground))
         if (old.applyArtist != new.applyArtist) prefs.setBoolean(K_APPLY_ARTIST, new.applyArtist)
         if (old.applyAlbum != new.applyAlbum) prefs.setBoolean(K_APPLY_ALBUM, new.applyAlbum)
+        if (old.applyPlayer != new.applyPlayer) prefs.setBoolean(K_APPLY_PLAYER, new.applyPlayer)
     }
 
     suspend fun reset(current: ColorfulXSettings) = save(current, d)
@@ -112,6 +115,7 @@ internal class ColorfulXStore(
         private val K_ART_BACKGROUND = stringPreferencesKey("colorfulx_art_background")
         private val K_APPLY_ARTIST = booleanPreferencesKey("colorfulx_apply_artist")
         private val K_APPLY_ALBUM = booleanPreferencesKey("colorfulx_apply_album")
+        private val K_APPLY_PLAYER = booleanPreferencesKey("colorfulx_apply_player")
 
         /** A single color as "rrggbb"; "" means automatic (null). */
         fun encodeColor(color: Int?) = if (color == null) "" else "%06x".format(color and 0xFFFFFF)

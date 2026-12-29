@@ -411,6 +411,7 @@ fun ColorfulXSettingsScreen() {
                             val artist = it == R.string.colorfulx_apply_artist
                             val album = it == R.string.colorfulx_apply_album
                             val other = it == R.string.colorfulx_apply_other
+                            val player = it == R.string.colorfulx_apply_player
                             SwitchRow(
                                 title = stringResource(it),
                                 subtitle =
@@ -419,19 +420,24 @@ fun ColorfulXSettingsScreen() {
                                             artist -> R.string.colorfulx_apply_artist_desc
                                             album -> R.string.colorfulx_apply_album_desc
                                             other -> R.string.homelook_other_desc
-                                            else -> R.string.colorfulx_apply_soon
+                                            else -> R.string.colorfulx_apply_player_desc
                                         },
                                     ),
-                                checked = (artist && live.applyArtist) || (album && live.applyAlbum) || (other && otherOn),
+                                checked = (artist && live.applyArtist) || (album && live.applyAlbum) || (player && live.applyPlayer) || (other && otherOn),
                                 onChange = { on ->
                                     if (other) {
                                         scope.launch { otherPrefs.setBoolean(ApplyOtherKey, on) }
                                     } else {
-                                        live = if (album) live.copy(applyAlbum = on) else live.copy(applyArtist = on)
+                                        live =
+                                            when {
+                                                album -> live.copy(applyAlbum = on)
+                                                player -> live.copy(applyPlayer = on)
+                                                else -> live.copy(applyArtist = on)
+                                            }
                                         finish()
                                     }
                                 },
-                                enabled = artist || album || other,
+                                enabled = artist || album || player || other,
                             )
                         }
                     }

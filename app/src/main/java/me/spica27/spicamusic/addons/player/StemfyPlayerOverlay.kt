@@ -70,6 +70,7 @@ import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerBackground
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import me.spica27.spicamusic.artwork.artwork
@@ -225,6 +226,9 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 ) {
                     StemfyArtImage(cover, Modifier.fillMaxSize().blur(60.dp))
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+                    if (showControls) {
+                        ColorfulXPlayerBackground(lookup.album, videoPlaying, Modifier.fillMaxSize())
+                    }
                 }
 
                 // The cover grows out of the mini player.

@@ -45,6 +45,8 @@ data class ColorfulXSettings(
     val applyArtist: Boolean = false,
     /** "Apply to": the new album page. */
     val applyAlbum: Boolean = false,
+    /** "Apply to": the STEMFY style player. */
+    val applyPlayer: Boolean = false,
 )
 
 /** Allowed ranges for the sliders. */
