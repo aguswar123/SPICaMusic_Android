@@ -75,10 +75,10 @@ internal fun ArtistPageSongRow(
                 .then(if (edge == null && isFirst && outerDividers) style.topDividerModifier() else Modifier)
                 .then(edge?.modifier ?: Modifier)
                 .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
-                .padding(horizontal = style.padding, vertical = style.verticalPadding),
+                .padding(horizontal = edge?.contentPadding(style.padding) ?: style.padding, vertical = style.verticalPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
+        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor, atStart = edge != null)
         SongsCover(style = style, song = song, isPlaying = isPlaying, highlight = edge?.cover ?: Modifier)
         SongsGap(style.albumGap)
         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {

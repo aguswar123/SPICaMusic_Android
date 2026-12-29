@@ -1468,7 +1468,7 @@ internal fun MusicSongRow(
                     onClick = onClick,
                     onLongClick = onLongClick,
                 ).padding(
-                    horizontal = style?.padding ?: LayoutTokens.MusicHeaderHorizontalPadding,
+                    horizontal = style?.let { edge?.contentPadding(it.padding) ?: it.padding } ?: LayoutTokens.MusicHeaderHorizontalPadding,
                     vertical = style?.verticalPadding ?: Spacing.Small,
                 ),
         verticalAlignment = Alignment.CenterVertically,
@@ -1476,7 +1476,7 @@ internal fun MusicSongRow(
         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
     ) {
         // Add-on style: optional duration column before the album.
-        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
+        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor, atStart = edge != null)
         if (style != null) {
             SongsCover(style = style, song = song, isPlaying = isPlaying, highlight = edge?.cover ?: Modifier)
         } else {

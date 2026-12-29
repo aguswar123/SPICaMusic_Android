@@ -234,6 +234,8 @@ internal fun SongsDuration(
     // Only the Songs list passes its font; other lists keep the Details font.
     font: RoleStyle? = null,
     titleColor: Color = Color.Unspecified,
+    // In the card box the time starts at the box's padding, so padding 0 touches the edge.
+    atStart: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     // ColorfulX pages: the duration takes the First color.
@@ -249,7 +251,7 @@ internal fun SongsDuration(
     // The time is centered between the left padding and the album (width + gap).
     Box(
         modifier = Modifier.width(style.durationWidth + style.durationGap),
-        contentAlignment = Alignment.Center,
+        contentAlignment = if (atStart) Alignment.CenterStart else Alignment.Center,
     ) {
         Text(
             text = song.getFormattedDuration(),
@@ -281,18 +283,10 @@ internal fun SongsOneLineText(
     val name = song.artist.ifBlank { stringResource(R.string.unknown_artist) }
     val space = " ".repeat(spaces)
     val artistName = if (dot && spaces > 0) "$space·$space$name" else space + name
+    // The artist is written exactly like the title, as "featuring ..." inside a title is.
     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
-    val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
     val colors = MaterialTheme.colorScheme
-    val artistColor =
-        style.artistFont.textColor(
-            title = style.titleFont,
-            current = colors.onSurfaceVariant.copy(alpha = style.artistAlpha),
-            base = titleColor,
-            accent = colors.primary,
-        )
     val titleShadow = style.titleFont.textShadow()
-    val artistShadow = style.artistFont.textShadow()
     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
     Layout(
         content = {
@@ -305,8 +299,8 @@ internal fun SongsOneLineText(
             )
             Text(
                 text = artistName,
-                style = artistStyle.copy(shadow = artistShadow),
-                color = artistColor,
+                style = titleStyle.copy(shadow = titleShadow),
+                color = titleTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -321,7 +315,7 @@ internal fun SongsOneLineText(
         val height = max(title.height, artist.height)
         layout(width, height) {
             title.placeRelative(0, (height - title.height) / 2 + style.titleShiftY.roundToPx())
-            artist.placeRelative(title.width + gapPx, (height - artist.height) / 2 + style.artistShiftY.roundToPx())
+            artist.placeRelative(title.width + gapPx, (height - artist.height) / 2 + style.titleShiftY.roundToPx())
         }
     }
 }

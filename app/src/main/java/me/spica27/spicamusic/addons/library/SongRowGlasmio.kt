@@ -49,9 +49,7 @@ private val CardOpts =
         AlbumOpt.SleeveAlpha, AlbumOpt.SleeveColor,
     ) + OuterEdgeOpts.all + InnerEdgeOpts.all
 
-// The box around a row, from the row's own top and bottom. The side gap is a setting, and the
-// row's content already leaves room for the default one.
-private val DefaultSide = 12.dp
+// The box around a row, from the row's own top and bottom. The side gap is a setting.
 private val RowGap = 3.dp
 
 /** A song row drawn as an album card. */
@@ -79,8 +77,9 @@ internal class SongEdge(
                 if (outer != null) SleeveGlasmioEdge.draw(this, radius.toPx(), outer, outerTint)
             }
         }
-            // A wider gap moves the content in with the box, after the drawing above.
-            .padding(horizontal = (sideGap - DefaultSide).coerceAtLeast(0.dp))
+
+    /** The row's side padding: Song view's "Album padding", counted from the box's edge. */
+    fun contentPadding(padding: Dp): Dp = sideGap + padding
 
     /** The card face and the playing song's tint, behind the row. */
     fun fill(
