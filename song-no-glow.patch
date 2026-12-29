@@ -1,0 +1,81 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
+index b8ed915..c6a6b82 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
+@@ -12,10 +12,7 @@ import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.geometry.Size
+-import androidx.compose.ui.graphics.BlendMode
+ import androidx.compose.ui.graphics.Color
+-import androidx.compose.ui.graphics.FilterQuality
+-import androidx.compose.ui.graphics.ImageBitmap
+ import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.addOutline
+@@ -25,11 +22,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
+ import androidx.compose.ui.graphics.drawscope.clipPath
+ import androidx.compose.ui.graphics.drawscope.inset
+ import androidx.compose.ui.graphics.drawscope.translate
+-import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.Dp
+-import androidx.compose.ui.unit.IntOffset
+-import androidx.compose.ui.unit.IntSize
+ import androidx.compose.ui.unit.dp
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
+@@ -64,7 +58,6 @@ internal class SongEdge(
+     private val outlineAlpha: Float,
+     private val outer: SleeveGlasmio?,
+     private val outerTint: Color?,
+-    private val glow: ImageBitmap?,
+     /** The cover's highlight, for rows that show a cover. */
+     val cover: Modifier,
+ ) {
+@@ -91,7 +84,6 @@ internal class SongEdge(
+         val gap = RowGap.toPx()
+         val box = Size(size.width - side * 2, size.height - gap * 2)
+         if (box.width <= 0f || box.height <= 0f) return@with
+-        val light = colors.board != null && colors.board.luminance() > 0.5f
+         val ownEdge = outer == null && outline <= 0.dp
+         val board = SleeveBoards.of(this, layoutDirection, box, Rect.Zero, shape, shape, radius.toPx(), ownEdge, lip = false)
+         val corners = shape.createOutline(box, layoutDirection, this)
+@@ -99,14 +91,6 @@ internal class SongEdge(
+         translate(side, gap) {
+             clipPath(clip) {
+                 drawSleeveFace(board, colors, alpha)
+-                if (glow != null && !light) {
+-                    val reach = (box.height * 0.6f).toInt()
+-                    drawImage(
+-                        glow, IntOffset.Zero, IntSize(glow.width, glow.height),
+-                        IntOffset(0, box.height.toInt() - reach), IntSize(box.width.toInt(), reach * 2),
+-                        alpha = 0.17f, blendMode = BlendMode.Plus, filterQuality = FilterQuality.Low,
+-                    )
+-                }
+             }
+         }
+         drawRoundRect(playing, Offset(side, gap), box, CornerRadius(radius.toPx()))
+@@ -141,9 +125,10 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
+         } else {
+             rememberSleeveColors(song.album, song.artist, artwork, source)
+         }
+-    val light = rememberCoverLight(artwork)
+-    val outerTint = rememberEdgeTint(song.album, song.artist, artwork, source, outer, light?.color)
+-    val innerTint = rememberEdgeTint(song.album, song.artist, artwork, source, inner, light?.color)
++    val wantsArt = outer?.light == SleeveLightCover || inner?.light == SleeveLightCover
++    val art = if (wantsArt) rememberCoverLight(artwork)?.color else null
++    val outerTint = rememberEdgeTint(song.album, song.artist, artwork, source, outer, art)
++    val innerTint = rememberEdgeTint(song.album, song.artist, artwork, source, inner, art)
+     val columns = if (v.getValue(AlbumOpt.Columns) >= 3f) 3 else 2
+     val radius = v.getValue(AlbumOpt.Corner).dp * AlbumCornerRef / columns
+     val shape = listCornerShape(radius)
+@@ -162,7 +147,7 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
+     return SongEdge(
+         colors, v.getValue(AlbumOpt.SleeveAlpha) / 100f, radius, shape,
+         v.getValue(AlbumOpt.Outline).dp, v.getValue(AlbumOpt.OutlineAlpha) / 100f,
+-        outer, outerTint, light?.glow, cover,
++        outer, outerTint, cover,
+     )
+ }
+ 
