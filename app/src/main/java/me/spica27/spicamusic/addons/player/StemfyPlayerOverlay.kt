@@ -19,10 +19,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.*
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -72,10 +76,11 @@ import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.LyricsSourceRoute
 import me.spica27.spicamusic.ui.navigation.SleepTimerRoute
-import me.spica27.spicamusic.ui.player.FullscreenLyricsSurface
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+import me.spica27.spicamusic.ui.player.LyricsPanel
 import me.spica27.spicamusic.ui.player.pages.CurrPlaylistPage
 import me.spica27.spicamusic.ui.theme.LocalReducedMotion
+import me.spica27.spicamusic.ui.widget.LyricsDisplayMode
 
 /** Places a child at [rect], measured while laying out so the morph doesn't recompose. */
 private fun Modifier.at(rect: () -> Rect): Modifier =
@@ -137,8 +142,14 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     LaunchedEffect(item == null) { if (item == null) state.close() }
     var panel by remember { mutableStateOf<StemfyPanel?>(null) }
-    LaunchedEffect(state.expanded) { if (!state.expanded) panel = null }
-    SideEffect { state.panelOpen = panel != null }
+    var lyrics by remember { mutableStateOf(false) }
+    LaunchedEffect(state.expanded) {
+        if (!state.expanded) {
+            panel = null
+            lyrics = false
+        }
+    }
+    SideEffect { state.panelOpen = panel != null || lyrics }
 
     // A page opened from a menu would be hidden under the player, so the player makes way.
     val route = LocalBackStack.current.lastScreenOrNull()
@@ -146,6 +157,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
     LaunchedEffect(route) { if (route != openedOn) state.close() }
 
     BackHandler(enabled = state.expanded) { state.close() }
+    BackHandler(enabled = state.expanded && lyrics) { lyrics = false }
     BackHandler(enabled = state.expanded && panel != null) { panel = null }
     LightStatusIcons(state, enabled = panel == null)
 
@@ -262,7 +274,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                     state.coverRest = rest
                     state.coverFull = full
                 }
-                if (!state.hasVideo) {
+                if (!state.hasVideo && !lyrics) {
                     StemfyArtImage(
                         cover,
                     modifier =
@@ -360,7 +372,28 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             alpha = (state.progress.value / 0.45f).coerceIn(0f, 1f)
                         },
                     ) {
-                        StemfyControls(metrics = metrics, onPanel = { panel = it })
+                        // "Hide the controls" takes effect only while the lyrics are open.
+                        val hide = if (lyrics) look.hide else StemfyHide.Off
+                        // Keeping the title, it moves down to leave the lyrics more room.
+                        val titleY =
+                            if (hide == StemfyHide.KeepTitle) metrics.footerCenter - 60f * d else metrics.titleCenter
+                        StemfyControls(
+                            metrics = metrics,
+                            titleY = titleY,
+                            hide = hide,
+                            lyricsOpen = lyrics,
+                            lyricLine = look.lyricLine && !lyrics,
+                            onLyrics = { lyrics = !lyrics },
+                            onPanel = { panel = it },
+                        )
+                        if (lyrics) {
+                            val end = if (hide == StemfyHide.Everything) metrics.footerCenter else titleY
+                            StemfyLyrics(
+                                big = hide != StemfyHide.Off,
+                                modifier =
+                                    Modifier.at { Rect(0f, metrics.grabberTop + 20f * d, w, end - 36f * d) },
+                            )
+                        }
 
                         val textPx = 20f * d * density.fontScale
 
@@ -375,95 +408,83 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                         // Starts to show only once the mini player's words are gone, so never both.
                         val textAlpha = { ((p() - 0.25f) / 0.3f).coerceIn(0f, 1f) }
 
-                        Text(
-                            text = title,
-                            color = Color.White,
-                            style = lineStyle(FontWeight.SemiBold).withRowFont(FontRole.SongTitle, baseStyle.fontFamily),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier =
-                                Modifier.textAt(
-                                    { Offset(metrics.side, metrics.titleCenter - textPx * 1.3f) },
-                                    { metrics.textWidth },
-                                    { 1f },
-                                    textAlpha,
-                                ),
-                        )
-                        Text(
-                            text = artist,
-                            color = Color.White.copy(alpha = 0.65f),
-                            style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier =
-                                Modifier.textAt({ Offset(metrics.side, metrics.titleCenter) }, { metrics.textWidth }, { 1f }, textAlpha),
-                        )
+                        if (hide != StemfyHide.Everything) {
+                            Text(
+                                text = title,
+                                color = Color.White,
+                                style = lineStyle(FontWeight.SemiBold).withRowFont(FontRole.SongTitle, baseStyle.fontFamily),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier =
+                                    Modifier.textAt(
+                                        { Offset(metrics.side, titleY - textPx * 1.3f) },
+                                        { metrics.textWidth },
+                                        { 1f },
+                                        textAlpha,
+                                    ),
+                            )
+                            Text(
+                                text = artist,
+                                color = Color.White.copy(alpha = 0.65f),
+                                style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier =
+                                    Modifier.textAt({ Offset(metrics.side, titleY) }, { metrics.textWidth }, { 1f }, textAlpha),
+                            )
+                        }
 
-                        StemfyTransportButton(
-                            glyph = StemfyGlyph.Previous,
-                            color = Color.White,
-                            description = stringResource(R.string.stemfy_previous),
-                            onClick = { player.skipToPrevious() },
-                            point = { 32f * d },
-                            modifier = Modifier.at { metrics.button(w / 2f - metrics.reach) },
-                        )
-                        StemfyTransportButton(
-                            glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
-                            color = Color.White,
-                            description = stringResource(R.string.mini_play),
-                            onClick = {
-                                tapped = !playing
-                                player.togglePlayPause()
-                            },
-                            point = { 44f * d },
-                            modifier = Modifier.at { metrics.button(w / 2f) },
-                        )
-                        StemfyTransportButton(
-                            glyph = StemfyGlyph.Next,
-                            color = Color.White,
-                            description = stringResource(R.string.mini_skip),
-                            onClick = { player.skipToNext() },
-                            point = { 32f * d },
-                            modifier = Modifier.at { metrics.button(w / 2f + metrics.reach) },
-                        )
+                        if (hide == StemfyHide.Off) {
+                            StemfyTransportButton(
+                                glyph = StemfyGlyph.Previous,
+                                color = Color.White,
+                                description = stringResource(R.string.stemfy_previous),
+                                onClick = { player.skipToPrevious() },
+                                point = { 32f * d },
+                                modifier = Modifier.at { metrics.button(w / 2f - metrics.reach) },
+                            )
+                            StemfyTransportButton(
+                                glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
+                                color = Color.White,
+                                description = stringResource(R.string.mini_play),
+                                onClick = {
+                                    tapped = !playing
+                                    player.togglePlayPause()
+                                },
+                                point = { 44f * d },
+                                modifier = Modifier.at { metrics.button(w / 2f) },
+                            )
+                            StemfyTransportButton(
+                                glyph = StemfyGlyph.Next,
+                                color = Color.White,
+                                description = stringResource(R.string.mini_skip),
+                                onClick = { player.skipToNext() },
+                                point = { 32f * d },
+                                modifier = Modifier.at { metrics.button(w / 2f + metrics.reach) },
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Lyrics and queue are the app's own screens, over the player.
+        // The queue is the app's own screen, over the player.
         if (state.expanded) {
             panel?.let { StemfyPanelScreen(it, onBack = { panel = null }) }
         }
     }
 }
 
-internal enum class StemfyPanel { Lyrics, Queue }
+internal enum class StemfyPanel { Queue }
 
 @Composable
 private fun StemfyPanelScreen(
     panel: StemfyPanel,
     onBack: () -> Unit,
 ) {
-    val player = LocalPlayerViewModel.current
-    val item by player.currentMediaItem.collectAsStateWithLifecycle()
-    val playing by player.isPlaying.collectAsStateWithLifecycle()
     val haze = rememberHazeState()
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         when (panel) {
-            StemfyPanel.Lyrics ->
-                FullscreenLyricsSurface(
-                    title = item?.mediaMetadata?.title?.toString().orEmpty(),
-                    artist = item?.mediaMetadata?.artist?.toString().orEmpty(),
-                    artwork = item?.mediaMetadata?.artwork(),
-                    hazeState = haze,
-                    isPlaying = playing,
-                    onBack = onBack,
-                    onPlayPauseClick = { player.togglePlayPause() },
-                    onPreviousClick = { player.skipToPrevious() },
-                    onNextClick = { player.skipToNext() },
-                    modifier = Modifier.fillMaxSize(),
-                )
             StemfyPanel.Queue ->
                 CurrPlaylistPage(
                     onNavigateBack = onBack,
@@ -548,6 +569,11 @@ private fun stemfyMetrics(
 @Composable
 private fun StemfyControls(
     metrics: StemfyMetrics,
+    titleY: Float,
+    hide: StemfyHide,
+    lyricsOpen: Boolean,
+    lyricLine: Boolean,
+    onLyrics: () -> Unit,
     onPanel: (StemfyPanel) -> Unit,
 ) {
     val player = LocalPlayerViewModel.current
@@ -609,88 +635,121 @@ private fun StemfyControls(
             .background(Color.White.copy(alpha = 0.4f), CircleShape),
     )
 
-    // Favorite and menu, at the end of the title row.
-    GlyphButton(
-        centerX = right - 68f * d,
-        centerY = metrics.titleCenter,
-        icon = if (liked) StemfyIconKind.Added else StemfyIconKind.Add,
-        description = stringResource(R.string.favorite),
-        onClick = { player.toggleLikeCurrentSong() },
-    )
-    GlyphButton(
-        centerX = right - 18f * d,
-        centerY = metrics.titleCenter,
-        icon = StemfyIconKind.More,
-        description = stringResource(R.string.stemfy_more),
-        onClick = { menu = true },
-    )
-    Box(Modifier.at { row(right - 48f * d, right, metrics.titleCenter, 48f) }) {
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.stemfy_customize)) },
-                onClick = {
-                    menu = false
-                    customize = true
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.settings_sleep_timer)) },
-                onClick = {
-                    menu = false
-                    backStack.add(SleepTimerRoute)
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.stemfy_lyrics_source)) },
-                onClick = {
-                    menu = false
-                    backStack.add(LyricsSourceRoute)
-                },
-            )
+    if (hide != StemfyHide.Everything) {
+        // Favorite and menu, at the end of the title row.
+        GlyphButton(
+            centerX = right - 68f * d,
+            centerY = titleY,
+            icon = if (liked) StemfyIconKind.Added else StemfyIconKind.Add,
+            description = stringResource(R.string.favorite),
+            onClick = { player.toggleLikeCurrentSong() },
+        )
+        GlyphButton(
+            centerX = right - 18f * d,
+            centerY = titleY,
+            icon = StemfyIconKind.More,
+            description = stringResource(R.string.stemfy_more),
+            onClick = { menu = true },
+        )
+        Box(Modifier.at { row(right - 48f * d, right, titleY, 48f) }) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.stemfy_customize)) },
+                    onClick = {
+                        menu = false
+                        customize = true
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.settings_sleep_timer)) },
+                    onClick = {
+                        menu = false
+                        backStack.add(SleepTimerRoute)
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.stemfy_lyrics_source)) },
+                    onClick = {
+                        menu = false
+                        backStack.add(LyricsSourceRoute)
+                    },
+                )
+            }
         }
     }
 
-    StemfyLyricLine(Modifier.at { row(side, right, metrics.lyricCenter, 28f) })
+    if (hide == StemfyHide.Off) {
+        if (lyricLine) StemfyLyricLine(Modifier.at { row(side, right, metrics.lyricCenter, 28f) })
 
-    StemfySeek(metrics)
+        StemfySeek(metrics)
 
-    // Volume.
-    val faint = Color.White.copy(alpha = 0.6f)
-    StemfyIcon(
-        StemfyIconKind.VolumeLow,
-        null,
-        Modifier.at { row(side, side + 18f * d, metrics.volumeCenter, 18f) },
-        faint,
-    )
-    StemfyIcon(
-        StemfyIconKind.VolumeHigh,
-        null,
-        Modifier.at { row(right - 18f * d, right, metrics.volumeCenter, 18f) },
-        faint,
-    )
-    StemfyBar(
-        value = (volumeDrag ?: volume.toFloat()) / maxVolume,
-        description = stringResource(R.string.stemfy_volume),
-        onChange = {
-            volumeDrag = it * maxVolume
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
-        },
-        onFinished = {
-            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            volumeDrag = null
-        },
-        modifier = Modifier.at { row(side + 30f * d, right - 30f * d, metrics.volumeCenter, 32f) },
-    )
-
-    // Lyrics, sleep timer, queue.
-    GlyphButton(width * 0.2f, metrics.footerCenter, StemfyIconKind.Lyrics, stringResource(R.string.stemfy_lyrics)) {
-        onPanel(StemfyPanel.Lyrics)
+        // Volume.
+        val faint = Color.White.copy(alpha = 0.6f)
+        StemfyIcon(
+            StemfyIconKind.VolumeLow,
+            null,
+            Modifier.at { row(side, side + 18f * d, metrics.volumeCenter, 18f) },
+            faint,
+        )
+        StemfyIcon(
+            StemfyIconKind.VolumeHigh,
+            null,
+            Modifier.at { row(right - 18f * d, right, metrics.volumeCenter, 18f) },
+            faint,
+        )
+        StemfyBar(
+            value = (volumeDrag ?: volume.toFloat()) / maxVolume,
+            description = stringResource(R.string.stemfy_volume),
+            onChange = {
+                volumeDrag = it * maxVolume
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
+            },
+            onFinished = {
+                volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                volumeDrag = null
+            },
+            modifier = Modifier.at { row(side + 30f * d, right - 30f * d, metrics.volumeCenter, 32f) },
+        )
     }
-    GlyphButton(width * 0.5f, metrics.footerCenter, StemfyIconKind.Sleep, stringResource(R.string.settings_sleep_timer)) {
-        backStack.add(SleepTimerRoute)
+
+    // Lyrics, sleep timer, queue. With the controls hidden only the lyrics button stays.
+    if (lyricsOpen) {
+        Box(
+            Modifier
+                .at { row(width * 0.2f - 22f * d, width * 0.2f + 22f * d, metrics.footerCenter, 44f) }
+                .background(Color.White.copy(alpha = 0.18f), CircleShape),
+        )
     }
-    GlyphButton(width * 0.8f, metrics.footerCenter, StemfyIconKind.Queue, stringResource(R.string.stemfy_queue)) {
-        onPanel(StemfyPanel.Queue)
+    GlyphButton(width * 0.2f, metrics.footerCenter, StemfyIconKind.Lyrics, stringResource(R.string.stemfy_lyrics), onClick = onLyrics)
+    if (hide == StemfyHide.Off) {
+        GlyphButton(width * 0.5f, metrics.footerCenter, StemfyIconKind.Sleep, stringResource(R.string.settings_sleep_timer)) {
+            backStack.add(SleepTimerRoute)
+        }
+        GlyphButton(width * 0.8f, metrics.footerCenter, StemfyIconKind.Queue, stringResource(R.string.stemfy_queue)) {
+            onPanel(StemfyPanel.Queue)
+        }
+    }
+}
+
+/** The app's lyrics in the cover's place, always light on the player's background. */
+@Composable
+private fun StemfyLyrics(
+    big: Boolean,
+    modifier: Modifier,
+) {
+    Box(modifier.clipToBounds()) {
+        MaterialTheme(
+            colorScheme = darkColorScheme(primary = Color.White),
+            typography = MaterialTheme.typography,
+            shapes = MaterialTheme.shapes,
+        ) {
+            CompositionLocalProvider(LocalContentColor provides Color.White) {
+                LyricsPanel(
+                    modifier = Modifier.fillMaxSize(),
+                    displayMode = if (big) LyricsDisplayMode.Fullscreen else LyricsDisplayMode.Compact,
+                )
+            }
+        }
     }
 }
 

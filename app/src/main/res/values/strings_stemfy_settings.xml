@@ -6,4 +6,9 @@
     <string name="stemfy_shape_square">Square</string>
     <string name="stemfy_shape_full">Full width</string>
     <string name="stemfy_cover_size">Cover size: %1$d%%</string>
+    <string name="stemfy_lyric_line">Lyrics line over the progress bar</string>
+    <string name="stemfy_hide_controls">Hide the controls in lyrics</string>
+    <string name="stemfy_hide_off">Off</string>
+    <string name="stemfy_hide_everything">Everything</string>
+    <string name="stemfy_hide_keep_title">Keep the title</string>
 </resources>

@@ -7,16 +7,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -37,14 +41,27 @@ internal enum class StemfyCoverShape(
     FullWidth(R.string.stemfy_shape_full),
 }
 
+/** "Hide the controls" while the lyrics are open. */
+internal enum class StemfyHide(
+    @StringRes val label: Int,
+) {
+    Off(R.string.stemfy_hide_off),
+    Everything(R.string.stemfy_hide_everything),
+    KeepTitle(R.string.stemfy_hide_keep_title),
+}
+
 /** [size] is the cover's width in percent of the room it has. */
 internal data class StemfyLook(
     val shape: StemfyCoverShape = StemfyCoverShape.Rounded,
     val size: Int = 100,
+    val lyricLine: Boolean = true,
+    val hide: StemfyHide = StemfyHide.Off,
 )
 
 private val ShapeKey = intPreferencesKey("stemfy_cover_shape")
 private val SizeKey = intPreferencesKey("stemfy_cover_size")
+private val LyricLineKey = intPreferencesKey("stemfy_lyric_line")
+private val HideKey = intPreferencesKey("stemfy_hide_controls")
 
 @Composable
 internal fun rememberStemfyLook(): StemfyLook {
@@ -53,7 +70,16 @@ internal fun rememberStemfyLook(): StemfyLook {
     val sizeFlow = remember(prefs) { prefs.getInt(SizeKey, 100) }
     val shape by shapeFlow.collectWarm(ShapeKey.name, 0)
     val size by sizeFlow.collectWarm(SizeKey.name, 100)
-    return StemfyLook(StemfyCoverShape.entries.getOrElse(shape) { StemfyCoverShape.Rounded }, size.coerceIn(70, 100))
+    val lineFlow = remember(prefs) { prefs.getInt(LyricLineKey, 1) }
+    val hideFlow = remember(prefs) { prefs.getInt(HideKey, 0) }
+    val line by lineFlow.collectWarm(LyricLineKey.name, 1)
+    val hide by hideFlow.collectWarm(HideKey.name, 0)
+    return StemfyLook(
+        shape = StemfyCoverShape.entries.getOrElse(shape) { StemfyCoverShape.Rounded },
+        size = size.coerceIn(70, 100),
+        lyricLine = line == 1,
+        hide = StemfyHide.entries.getOrElse(hide) { StemfyHide.Off },
+    )
 }
 
 /** A sheet over the player, so every change is seen at once. */
@@ -65,7 +91,12 @@ internal fun StemfyCustomizeSheet(onDismiss: () -> Unit) {
     val look = rememberStemfyLook()
     ModalBottomSheet(onDismissRequest = onDismiss, scrimColor = Color.Black.copy(alpha = 0.1f)) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.stemfy_customize), style = MaterialTheme.typography.titleLarge)
@@ -90,6 +121,27 @@ internal fun StemfyCustomizeSheet(onDismiss: () -> Unit) {
                     valueRange = 70f..100f,
                     steps = 5,
                 )
+            }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.stemfy_lyric_line),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = look.lyricLine,
+                    onCheckedChange = { on -> scope.launch { prefs.setInt(LyricLineKey, if (on) 1 else 0) } },
+                )
+            }
+            Text(stringResource(R.string.stemfy_hide_controls), style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StemfyHide.entries.forEach { hide ->
+                    FilterChip(
+                        selected = look.hide == hide,
+                        onClick = { scope.launch { prefs.setInt(HideKey, hide.ordinal) } },
+                        label = { Text(stringResource(hide.label)) },
+                    )
+                }
             }
         }
     }
