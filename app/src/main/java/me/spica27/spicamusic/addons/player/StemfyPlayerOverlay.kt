@@ -62,6 +62,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import dev.chrisbanes.haze.rememberHazeState
@@ -70,6 +72,7 @@ import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
+import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.LyricsSourceRoute
@@ -199,6 +202,10 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             val p = { state.progress.value }
             val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
             val colors = MaterialTheme.colorScheme
+            val album = rememberStemfyAlbum(item)
+            val coverArtwork = album?.artwork() ?: item?.mediaMetadata?.artwork()
+            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+            val videoPlaying = state.expanded && panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
 
             Box(
                 Modifier
@@ -218,14 +225,17 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                         scaleY = scale
                     },
                 ) {
-                    AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
+                    AudioCover(artwork = coverArtwork, modifier = Modifier.fillMaxSize().blur(60.dp), thumb = ThumbGroup.CoverAlbum)
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
                 }
 
                 // The cover grows out of the mini player.
                 val miniArt = local(state.art)
-                AudioCover(
-                    artwork = item?.mediaMetadata?.artwork(),
+                StemfyCover(
+                    artwork = coverArtwork,
+                    album = album,
+                    videoLoaded = showControls,
+                    videoPlaying = videoPlaying,
                     modifier =
                         Modifier
                             .at { lerp(miniArt, metrics.art, p()) }
@@ -300,40 +310,38 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 val miniPlay = local(state.play)
                 val hasMiniNext = state.next != Rect.Zero
                 val miniNext = if (hasMiniNext) local(state.next) else miniPlay
-                val miniPlayUnit = state.icon * d * 0.9f / 131.26f
-                val miniSkipUnit = state.icon * d * 1.5f * state.nextScale / 157.32f
-                val playSize = 57f * d
-                val skipSize = 42f * d
-                MochyPlayButton(
-                    playing = playing,
+                val miniPlayPoint = state.icon * d
+                val miniSkipPoint = state.icon * d * state.nextScale
+                StemfyTransportButton(
+                    glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
                     color = textColor,
                     description = stringResource(R.string.mini_play),
                     onClick = { player.togglePlayPause() },
+                    point = { lerp(miniPlayPoint, 44f * d, p()) },
                     modifier = Modifier.at { lerp(miniPlay, metrics.button(w / 2f), p()) },
-                    unit = { lerp(miniPlayUnit, playSize / 131.26f, p()) },
                 )
-                MochySkipButton(
-                    backwards = false,
+                StemfyTransportButton(
+                    glyph = StemfyGlyph.Next,
                     color = textColor,
                     description = stringResource(R.string.mini_skip),
                     onClick = { player.skipToNext() },
+                    point = { lerp(miniSkipPoint, 32f * d, p()) },
                     modifier =
                         Modifier
                             .graphicsLayer { alpha = if (hasMiniNext) 1f else p() }
                             .at { lerp(miniNext, metrics.button(w / 2f + metrics.reach), p()) },
-                    unit = { lerp(miniSkipUnit, skipSize / 157.32f, p()) },
                 )
                 if (showControls) {
-                    MochySkipButton(
-                        backwards = true,
+                    StemfyTransportButton(
+                        glyph = StemfyGlyph.Previous,
                         color = Color.White,
                         description = stringResource(R.string.stemfy_previous),
                         onClick = { player.skipToPrevious() },
+                        point = { 32f * d },
                         modifier =
                             Modifier
                                 .graphicsLayer { alpha = ((p() - 0.6f) * 2.5f).coerceIn(0f, 1f) }
                                 .at { metrics.button(w / 2f - metrics.reach) },
-                        unit = { skipSize / 157.32f },
                     )
                 }
             }
