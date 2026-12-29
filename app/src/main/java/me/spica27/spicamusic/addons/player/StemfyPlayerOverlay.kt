@@ -16,14 +16,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,7 +40,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
@@ -78,7 +70,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerBackground
-import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
@@ -559,7 +550,7 @@ private fun StemfyControls(
     fun GlyphButton(
         centerX: Float,
         centerY: Float,
-        icon: ImageVector,
+        icon: StemfyIconKind,
         description: String,
         size: Int = 24,
         onClick: () -> Unit,
@@ -571,7 +562,7 @@ private fun StemfyControls(
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, description, tint = Color.White, modifier = Modifier.size(size.dp))
+            StemfyIcon(icon, description, Modifier.size(size.dp))
         }
     }
 
@@ -586,14 +577,14 @@ private fun StemfyControls(
     GlyphButton(
         centerX = right - 68f * d,
         centerY = metrics.titleCenter,
-        icon = if (liked) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+        icon = if (liked) StemfyIconKind.Added else StemfyIconKind.Add,
         description = stringResource(R.string.favorite),
         onClick = { player.toggleLikeCurrentSong() },
     )
     GlyphButton(
         centerX = right - 18f * d,
         centerY = metrics.titleCenter,
-        icon = Icons.Default.MoreHoriz,
+        icon = StemfyIconKind.More,
         description = stringResource(R.string.stemfy_more),
         onClick = { menu = true },
     )
@@ -629,17 +620,17 @@ private fun StemfyControls(
 
     // Volume.
     val faint = Color.White.copy(alpha = 0.6f)
-    Icon(
-        Icons.AutoMirrored.Filled.VolumeDown,
+    StemfyIcon(
+        StemfyIconKind.VolumeLow,
         null,
-        tint = faint,
-        modifier = Modifier.at { row(side, side + 18f * d, metrics.volumeCenter, 18f) },
+        Modifier.at { row(side, side + 18f * d, metrics.volumeCenter, 18f) },
+        faint,
     )
-    Icon(
-        Icons.AutoMirrored.Filled.VolumeUp,
+    StemfyIcon(
+        StemfyIconKind.VolumeHigh,
         null,
-        tint = faint,
-        modifier = Modifier.at { row(right - 18f * d, right, metrics.volumeCenter, 18f) },
+        Modifier.at { row(right - 18f * d, right, metrics.volumeCenter, 18f) },
+        faint,
     )
     StemfyBar(
         value = (volumeDrag ?: volume.toFloat()) / maxVolume,
@@ -656,13 +647,13 @@ private fun StemfyControls(
     )
 
     // Lyrics, sleep timer, queue.
-    GlyphButton(width * 0.2f, metrics.footerCenter, Icons.Rounded.FormatQuote, stringResource(R.string.stemfy_lyrics)) {
+    GlyphButton(width * 0.2f, metrics.footerCenter, StemfyIconKind.Lyrics, stringResource(R.string.stemfy_lyrics)) {
         onPanel(StemfyPanel.Lyrics)
     }
-    GlyphButton(width * 0.5f, metrics.footerCenter, Icons.Default.Schedule, stringResource(R.string.settings_sleep_timer)) {
+    GlyphButton(width * 0.5f, metrics.footerCenter, StemfyIconKind.Sleep, stringResource(R.string.settings_sleep_timer)) {
         backStack.add(SleepTimerRoute)
     }
-    GlyphButton(width * 0.8f, metrics.footerCenter, Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.stemfy_queue), 28) {
+    GlyphButton(width * 0.8f, metrics.footerCenter, StemfyIconKind.Queue, stringResource(R.string.stemfy_queue)) {
         onPanel(StemfyPanel.Queue)
     }
 }
