@@ -1,0 +1,150 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCoverGradient.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCoverGradient.kt
+new file mode 100644
+index 0000000..a19c392
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCoverGradient.kt
+@@ -0,0 +1,74 @@
++package me.spica27.spicamusic.addons.player
++
++import android.graphics.Bitmap
++import androidx.compose.animation.animateColorAsState
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.produceState
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ImageBitmap
++import androidx.compose.ui.graphics.asAndroidBitmap
++import androidx.compose.ui.graphics.lerp
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.addons.colorfulx.ColorfulXArtworkPalette
++
++/** The two ends of the player's background gradient. */
++private data class CoverColors(
++    val top: Color,
++    val bottom: Color,
++)
++
++private val Plain = CoverColors(Color(0xFF2C2C2E), Color(0xFF1C1C1E))
++
++// The last result, so that opening the player again starts in the right colors.
++private var lastBitmap: ImageBitmap? = null
++private var lastColors = Plain
++
++/** A still, soft gradient made from the cover's colors. */
++@Composable
++internal fun PlayerCoverGradient(
++    art: StemfyArt,
++    modifier: Modifier = Modifier,
++) {
++    val target by produceState(lastColors, art.bitmap, art.loading) {
++        val bitmap = art.bitmap
++        if (bitmap == null) {
++            // While the first picture loads, keep what is there.
++            if (!art.loading) value = Plain
++        } else if (bitmap === lastBitmap) {
++            value = lastColors
++        } else {
++            val found = withContext(Dispatchers.Default) { coverColors(bitmap) }
++            lastBitmap = bitmap
++            lastColors = found
++            value = found
++        }
++    }
++    val top by animateColorAsState(target.top, tween(400), label = "coverTop")
++    val bottom by animateColorAsState(target.bottom, tween(400), label = "coverBottom")
++    Box(modifier.background(Brush.verticalGradient(listOf(top, bottom))))
++}
++
++private fun coverColors(image: ImageBitmap): CoverColors =
++    runCatching {
++        val source = image.asAndroidBitmap()
++        // The pixels of a hardware bitmap can't be read, so read a copy.
++        val bitmap =
++            if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
++        val colors =
++            ColorfulXArtworkPalette
++                .lookFromBitmap(bitmap, 3, 0.2f, 0.55f, false)
++                .colors
++                .map { Color(it.r, it.g, it.b) }
++        // Darkened a little, so the white text stays readable.
++        CoverColors(
++            top = lerp(colors.first(), Color.Black, 0.1f),
++            bottom = lerp(colors.getOrElse(1) { colors.first() }, Color.Black, 0.35f),
++        )
++    }.getOrDefault(Plain)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+index 139807c..79d2f85 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+@@ -22,7 +22,6 @@ import androidx.compose.material3.*
+ import androidx.compose.runtime.*
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.draw.blur
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.CornerRadius
+@@ -61,15 +60,12 @@ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.compose.ui.util.lerp
+ import androidx.core.view.WindowCompat
+-import androidx.lifecycle.Lifecycle
+-import androidx.lifecycle.compose.LocalLifecycleOwner
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import androidx.media3.common.MediaItem
+ import dev.chrisbanes.haze.rememberHazeState
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.delay
+ import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerBackground
+ import me.spica27.spicamusic.addons.mainscreen.continuousShape
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+@@ -203,13 +199,10 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+             val p = { if (reduced) 1f else state.progress.value }
+             val showContent by remember { derivedStateOf { state.progress.value > 0.05f } }
+             val showMini by remember { derivedStateOf { state.progress.value < 0.25f } }
+-            val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
+             val colors = MaterialTheme.colorScheme
+             val baseStyle = MaterialTheme.typography.titleMedium
+             val lookup = rememberStemfyAlbum(item)
+             val cover = rememberStemfyArt(item, lookup)
+-            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+-            val videoPlaying = state.expanded && panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+ 
+             Box(
+                 Modifier
+@@ -221,21 +214,12 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+                         clip = true
+                     }.background(colors.surfaceContainerHigh),
+             ) {
+-                // Blurred cover behind everything.
+-                Box(
+-                    Modifier.fillMaxSize().graphicsLayer {
+-                        alpha = (state.progress.value * 2.5f).coerceIn(0f, 1f)
+-                        val scale = 1.1f - 0.1f * p()
+-                        scaleX = scale
+-                        scaleY = scale
+-                    },
+-                ) {
+-                    StemfyArtImage(cover, Modifier.fillMaxSize().blur(60.dp))
+-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
+-                    if (showControls) {
+-                        ColorfulXPlayerBackground(lookup.album, videoPlaying, Modifier.fillMaxSize())
+-                    }
+-                }
++                // A soft gradient from the cover behind everything.
++                // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
++                PlayerCoverGradient(
++                    cover,
++                    Modifier.fillMaxSize().graphicsLayer { alpha = (state.progress.value * 2.5f).coerceIn(0f, 1f) },
++                )
+ 
+                 // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
+                 val actual by player.isPlaying.collectAsStateWithLifecycle()
