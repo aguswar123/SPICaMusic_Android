@@ -1,0 +1,234 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+index 153c8c7..319be61 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageMoreFrom.kt
+@@ -57,6 +57,7 @@ internal fun rememberMoreFromStyle(): AlbumsStyle {
+             titleFont = albums?.titleFont,
+             artistFont = albums?.artistFont,
+             sleeve = albums?.sleeve ?: false,
++            sleeveAlpha = albums?.sleeveAlpha ?: 1f,
+             sleeveSource = albums?.sleeveSource ?: SleeveSource(),
+             recordBlurSpec = false,
+         )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSettings.kt
+index fecbd60..45a416c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSettings.kt
+@@ -87,7 +87,12 @@ fun AlbumsSettingsScreen() {
+                     val progressive = v.getValue(AlbumOpt.Progressive) >= 0.5f
+                     val flatOnly = setOf(AlbumOpt.Tint, AlbumOpt.LineWeight, AlbumOpt.LineAlpha)
+                     // The Sleeve card has no blur panel.
+-                    val hidden = if (sleeve) flatOnly + AlbumOpt.Blur else if (progressive) flatOnly else emptySet()
++                    val hidden =
++                        if (sleeve) {
++                            flatOnly + AlbumOpt.Blur
++                        } else {
++                            (if (progressive) flatOnly else emptySet()) + AlbumOpt.SleeveAlpha
++                        }
+                     val edgeOpts = OuterEdgeOpts.all + InnerEdgeOpts.all + SongOpts
+                     AlbumOpt.entries.filter { it.slider && it !in hidden && it !in edgeOpts }.forEach { opt ->
+                         key(opt) { AlbumsSlider(opt, v.getValue(opt)) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt
+index 49d7df0..a3bad96 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt
+@@ -116,9 +116,9 @@ internal fun AlbumsSleeveCard(
+                 val glowAt = IntOffset(0, place.bottom.toInt() - reach)
+                 val glowSize = IntSize(size.width.toInt(), reach * 2)
+                 onDrawWithContent {
+-                    drawRect(colors.board ?: Color.Black)
++                    drawRect(colors.board ?: Color.Black, alpha = style.sleeveAlpha)
+                     // A colored board already has its tone, so it takes only half of the light.
+-                    drawImage(board, colorFilter = WhiteLight, alpha = if (colors.board == null) 1f else 0.5f)
++                    drawImage(board, colorFilter = WhiteLight, alpha = style.sleeveAlpha * if (colors.board == null) 1f else 0.5f)
+                     if (glow != null && !light) {
+                         drawImage(
+                             glow, IntOffset.Zero, IntSize(glow.width, glow.height), glowAt, glowSize,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
+index 457132a..53352b9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsStyle.kt
+@@ -105,6 +105,9 @@ internal enum class AlbumOpt(
+     SongEdges("song_edge_edges", R.string.albums_sleeve_opt_edges, 0f, 1f, 1f, 1f, "", slider = false),
+     SongOutline("song_edge_outline", R.string.albums_sleeve_opt_outline, 0f, 100f, 100f, 5f, "%", slider = true),
+     SongCorner("song_edge_corner", R.string.albums_sleeve_opt_corner, 0f, 40f, 16f, 1f, "dp", slider = true),
++    SleeveAlpha("sleeve_alpha", R.string.albums_sleeve_opt_alpha, 0f, 100f, 100f, 5f, "%"),
++    SongBack("song_back", R.string.albums_sleeve_opt_back, 0f, 2f, 0f, 1f, "", slider = false),
++    SongAlpha("song_back_alpha", R.string.albums_sleeve_opt_alpha, 0f, 100f, 100f, 5f, "%"),
+     ;
+ 
+     val key = stringPreferencesKey("albums_view_$id")
+@@ -155,6 +158,8 @@ internal class AlbumsStyle(
+     val recordBlurSpec: Boolean = true,
+     /** The AETHER "Sleeve" card instead of the blur card. */
+     val sleeve: Boolean = false,
++    /** Opacity of the Sleeve card's background, 0 to 1. */
++    val sleeveAlpha: Float = 1f,
+     val sleeveSource: SleeveSource = SleeveSource(),
+ )
+ 
+@@ -198,6 +203,7 @@ internal fun rememberAlbumsStyle(): AlbumsStyle? {
+                 artistFont = fontRoles?.get(FontRole.SongArtist),
+                 sleeve = v.getValue(AlbumOpt.Sleeve) >= 0.5f,
+                 sleeveSource = sleeveSource,
++                sleeveAlpha = v.getValue(AlbumOpt.SleeveAlpha) / 100f,
+             )
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
+index a9db676..486e6e6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
+@@ -14,6 +14,7 @@ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+ import androidx.compose.ui.graphics.drawscope.inset
+@@ -21,6 +22,8 @@ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
++import me.spica27.spicamusic.addons.colorfulx.rememberHomeLook
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import me.spica27.spicamusic.artwork.songArtwork
+ import me.spica27.spicamusic.common.entity.Song
+@@ -33,25 +36,34 @@ private val SongEdgeOptions =
+         AlbumOpt.SongOn, AlbumOpt.SongLight, AlbumOpt.SongCustom, AlbumOpt.SongType, AlbumOpt.SongWidth,
+         AlbumOpt.SongOpacity, AlbumOpt.SongAngle, AlbumOpt.SongFalloff, AlbumOpt.SongEdges, AlbumOpt.SongOutline,
+     )
+-internal val SongOpts = SongEdgeOptions.all + AlbumOpt.SongCorner
++internal val SongOpts = SongEdgeOptions.all + listOf(AlbumOpt.SongCorner, AlbumOpt.SongBack, AlbumOpt.SongAlpha)
+ 
+ // The box around a row, from the row's own edges.
+ private val SideGap = 12.dp
+ private val RowGap = 3.dp
+ 
+-/** The highlight of one song row. */
++/** The box of one song row: its background, its highlight or both. */
+ internal class SongEdge(
+     val modifier: Modifier,
+     private val radius: Float,
++    /** The card background, top and bottom color, or null for none. */
++    private val back: Pair<Color, Color>?,
++    private val alpha: Float,
+ ) {
+-    /** The playing song's tint, kept inside the box. */
++    /** The background and the playing song's tint, kept inside the box. */
+     fun fill(
+         scope: DrawScope,
+         color: Color,
+     ) = with(scope) {
+         val side = SideGap.toPx()
+         val gap = RowGap.toPx()
+-        drawRoundRect(color, Offset(side, gap), Size(size.width - side * 2, size.height - gap * 2), CornerRadius(radius.dp.toPx()))
++        val at = Offset(side, gap)
++        val box = Size(size.width - side * 2, size.height - gap * 2)
++        val round = CornerRadius(radius.dp.toPx())
++        if (back != null) {
++            drawRoundRect(Brush.verticalGradient(listOf(back.first, back.second)), at, box, round, alpha = alpha)
++        }
++        drawRoundRect(color, at, box, round)
+     }
+ }
+ 
+@@ -64,26 +76,47 @@ private fun rememberSongValues(): Map<AlbumOpt, Float> {
+     }
+ }
+ 
+-/** Null while off, and below Android 16. */
++/** AETHER's board greys, or the colors the Sleeve cards would take here. */
++@Composable
++private fun rememberSongBack(mode: Int): Pair<Color, Color>? {
++    if (mode == 0) return null
++    val aether = Color(0xFF1C1C1C) to Color(0xFF121212)
++    if (mode == 1) return aether
++    // On album and artist pages with ColorfulX, a light shade over the page's own colors.
++    if (LocalPageTextPalette.current != null) {
++        val shade = Color.Black.copy(alpha = 0.18f)
++        return shade to shade
++    }
++    val color = rememberHomeLook()?.colors?.first() ?: return aether
++    val flat = Color(color.r, color.g, color.b)
++    return flat to flat
++}
++
++/** Null while both the background and the highlight are off. The highlight needs Android 16. */
+ @Composable
+ internal fun rememberSongEdge(song: Song): SongEdge? {
+-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return null
+     val v = rememberSongValues()
+-    val look = rememberSleeveEdge(v, SongEdgeOptions) ?: return null
++    val look = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) rememberSleeveEdge(v, SongEdgeOptions) else null
++    val back = rememberSongBack(v.getValue(AlbumOpt.SongBack).toInt())
++    if (look == null && back == null) return null
+     val tint =
+-        if (look.light == SleeveLightCover) rememberCoverLight(songArtwork(song.mediaStoreId))?.color else null
++        if (look?.light == SleeveLightCover) rememberCoverLight(songArtwork(song.mediaStoreId))?.color else null
+     val radius = v.getValue(AlbumOpt.SongCorner)
+     val modifier =
+-        Modifier.drawWithContent {
+-            drawContent()
+-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+-                inset(SideGap.toPx(), RowGap.toPx()) {
+-                    SleeveGlasmioEdge.outline(this, radius.dp.toPx(), look)
+-                    SleeveGlasmioEdge.draw(this, radius.dp.toPx(), look, tint)
++        if (look == null) {
++            Modifier
++        } else {
++            Modifier.drawWithContent {
++                drawContent()
++                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
++                    inset(SideGap.toPx(), RowGap.toPx()) {
++                        SleeveGlasmioEdge.outline(this, radius.dp.toPx(), look)
++                        SleeveGlasmioEdge.draw(this, radius.dp.toPx(), look, tint)
++                    }
+                 }
+             }
+         }
+-    return SongEdge(modifier, radius)
++    return SongEdge(modifier, radius, back, v.getValue(AlbumOpt.SongAlpha) / 100f)
+ }
+ 
+ /** Part of Song view settings. The album and artist pages use these values too. */
+@@ -96,7 +129,17 @@ internal fun SongEdgeSettings() {
+         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+             Text(stringResource(R.string.albums_sleeve_songs_hint))
+             EdgeSection(R.string.albums_sleeve_songs, v, SongEdgeOptions, albumColor = false)
+-            if (v.getValue(AlbumOpt.SongOn) >= 0.5f) {
++            val back = v.getValue(AlbumOpt.SongBack).toInt()
++            key(AlbumOpt.SongBack) {
++                AlbumsChips(
++                    AlbumOpt.SongBack.label,
++                    AlbumOpt.SongBack.key,
++                    back,
++                    listOf(R.string.albums_sleeve_off, R.string.albums_sleeve_default, R.string.albums_sleeve_theme),
++                )
++            }
++            if (back > 0) key(AlbumOpt.SongAlpha) { AlbumsSlider(AlbumOpt.SongAlpha, v.getValue(AlbumOpt.SongAlpha)) }
++            if (back > 0 || v.getValue(AlbumOpt.SongOn) >= 0.5f) {
+                 key(AlbumOpt.SongCorner) { AlbumsSlider(AlbumOpt.SongCorner, v.getValue(AlbumOpt.SongCorner)) }
+                 TextButton(onClick = { scope.launch { SongOpts.forEach { prefs.setFloat(it.key, it.default) } } }) {
+                     Text(stringResource(R.string.albums_sleeve_songs_reset))
+diff --git a/app/src/main/res/values/strings_albums_sleeve.xml b/app/src/main/res/values/strings_albums_sleeve.xml
+index c5bfe62..32cbb80 100644
+--- a/app/src/main/res/values/strings_albums_sleeve.xml
++++ b/app/src/main/res/values/strings_albums_sleeve.xml
+@@ -31,8 +31,10 @@
+   <string name="albums_sleeve_ambient">Ambient</string>
+   <string name="albums_sleeve_plain">Plain</string>
+   <string name="albums_sleeve_clear_outline">Clear + outline</string>
+-  <string name="albums_sleeve_songs">Song row highlight</string>
+-  <string name="albums_sleeve_songs_hint">Also used on album and artist pages. Replaces the lines between songs while on.</string>
+-  <string name="albums_sleeve_songs_reset">Reset song highlight</string>
+-  <string name="albums_sleeve_opt_corner">Highlight corner</string>
++  <string name="albums_sleeve_songs">Song row style</string>
++  <string name="albums_sleeve_songs_hint">Also used on album and artist pages. Background and highlight replace the lines between songs.</string>
++  <string name="albums_sleeve_songs_reset">Reset song row style</string>
++  <string name="albums_sleeve_opt_corner">Box corner</string>
++  <string name="albums_sleeve_opt_alpha">Background opacity</string>
++  <string name="albums_sleeve_opt_back">Row background</string>
+ </resources>
