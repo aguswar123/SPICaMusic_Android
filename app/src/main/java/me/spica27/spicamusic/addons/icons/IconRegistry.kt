@@ -121,6 +121,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import me.spica27.spicamusic.R
 import androidx.compose.material.icons.filled.PlayArrow as PagePlayArrow
 import androidx.compose.material.icons.filled.Pause as PagePause
+import androidx.compose.material.icons.filled.MoreHoriz as PlayerMoreHoriz
+import androidx.compose.material.icons.filled.SkipNext as PlayerSkipNext
+import androidx.compose.material.icons.filled.SkipPrevious as PlayerSkipPrevious
+import androidx.compose.material.icons.rounded.FormatQuote as PlayerFormatQuote
 import androidx.compose.material.icons.filled.Shuffle as PageShuffle
 
 /** Groups of the icon list. Titles live in strings_icons.xml. */
@@ -169,6 +173,13 @@ private fun e(
 
 internal val IconRegistry: List<IconEntry> by lazy {
     listOf(
+        // The buttons of the STEMFY style player, and its icons that had no slot yet.
+        IconEntry("player.play", "Play", IconGroup.Player, vector = Icons.Filled.PagePlayArrow),
+        IconEntry("player.pause", "Pause", IconGroup.Player, vector = Icons.Filled.PagePause),
+        IconEntry("player.previous", "Previous", IconGroup.Player, vector = Icons.Filled.PlayerSkipPrevious),
+        IconEntry("player.next", "Next", IconGroup.Player, vector = Icons.Filled.PlayerSkipNext),
+        e(Icons.Filled.PlayerMoreHoriz, IconGroup.Player),
+        e(Icons.Rounded.PlayerFormatQuote, IconGroup.Player),
         // The buttons of the new album and artist pages only. The player's play and pause stay locked.
         IconEntry("page.play", "Play", IconGroup.PageButtons, vector = Icons.Filled.PagePlayArrow),
         IconEntry("page.pause", "Pause", IconGroup.PageButtons, vector = Icons.Filled.PagePause),

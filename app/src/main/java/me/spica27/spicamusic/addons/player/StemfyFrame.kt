@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.media3.common.MediaItem
+import me.spica27.spicamusic.addons.artwork.LoopingVideo
 import me.spica27.spicamusic.addons.artwork.artworkTarget
 import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
 import me.spica27.spicamusic.artwork.artwork
@@ -29,7 +30,7 @@ internal object StemfyFrames {
     var last by mutableStateOf<StemfyFrame?>(null)
 }
 
-/** The mini player's cover: the video's last frame for this album, else the song's picture. */
+/** The mini player's cover: the album's video, paused, else the song's picture. */
 @Composable
 internal fun StemfyMiniCover(
     item: MediaItem?,
@@ -43,6 +44,15 @@ internal fun StemfyMiniCover(
         AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize())
         if (frame != null) {
             Image(frame.bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        // The video itself, held still where the player left it. Not while the player is up.
+        if (video != null && LocalMochyPlayer.current?.visible != true) {
+            LoopingVideo(
+                uri = video,
+                playing = false,
+                modifier = Modifier.matchParentSize(),
+                startMs = frame?.positionMs ?: 0L,
+            )
         }
     }
 }

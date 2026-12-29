@@ -3,6 +3,16 @@ package me.spica27.spicamusic.addons.player
 // The player's icons in Apple's style, drawn here: no Apple or STEMFY image files are used.
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.rounded.FormatQuote
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -20,10 +30,25 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import me.spica27.spicamusic.addons.icons.IconsState
+import me.spica27.spicamusic.addons.icons.customIconPainter
 
-internal enum class StemfyIconKind { Add, Added, More, Lyrics, Sleep, Queue, VolumeLow, VolumeHigh }
+/** [replaces] is the icon whose slot in the Icons add-on this one takes. */
+internal enum class StemfyIconKind(
+    val replaces: ImageVector,
+) {
+    Add(Icons.Filled.FavoriteBorder),
+    Added(Icons.Filled.Favorite),
+    More(Icons.Filled.MoreHoriz),
+    Lyrics(Icons.Rounded.FormatQuote),
+    Sleep(Icons.Filled.Schedule),
+    Queue(Icons.AutoMirrored.Filled.PlaylistPlay),
+    VolumeLow(Icons.AutoMirrored.Filled.VolumeDown),
+    VolumeHigh(Icons.AutoMirrored.Filled.VolumeUp),
+}
 
 /** [modifier] gives the size; the drawings are made on a 24 by 24 grid. */
 @Composable
@@ -33,6 +58,12 @@ internal fun StemfyIcon(
     modifier: Modifier = Modifier,
     color: Color = Color.White,
 ) {
+    // The Icons add-on: a picked picture replaces the drawing.
+    val custom = customIconPainter(kind.replaces.name)
+    if (custom != null) {
+        Icon(custom, description, modifier, if (IconsState.tint) color else Color.Unspecified)
+        return
+    }
     Canvas(
         modifier
             .semantics { if (description != null) contentDescription = description }

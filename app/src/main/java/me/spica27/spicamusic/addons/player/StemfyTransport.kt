@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -28,9 +29,14 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import kotlin.math.roundToInt
+import me.spica27.spicamusic.addons.icons.IconsState
+import me.spica27.spicamusic.addons.icons.customIconPainter
 import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 
 internal enum class StemfyGlyph { Previous, Play, Pause, Next }
@@ -72,7 +78,24 @@ internal fun StemfyTransportButton(
             },
             label = "stemfyGlyph",
         ) { shown ->
-            Canvas(Modifier.fillMaxSize()) { drawGlyph(shown, point(), color) }
+            // The Icons add-on: a picked picture replaces the drawing.
+            val custom = customIconPainter("player." + shown.name.lowercase())
+            if (custom != null) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(
+                        custom,
+                        null,
+                        Modifier.layout { measurable, _ ->
+                            val size = point().roundToInt()
+                            val placeable = measurable.measure(Constraints.fixed(size, size))
+                            layout(size, size) { placeable.place(0, 0) }
+                        },
+                        if (IconsState.tint) color else Color.Unspecified,
+                    )
+                }
+            } else {
+                Canvas(Modifier.fillMaxSize()) { drawGlyph(shown, point(), color) }
+            }
         }
     }
 }

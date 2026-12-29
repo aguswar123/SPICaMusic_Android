@@ -197,9 +197,14 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             // Mini player parts, relative to the pill's top.
             fun local(r: Rect) = r.translate(-origin).translate(0f, -pill.top)
 
-            val p = { state.progress.value }
+            val reduced = LocalReducedMotion.current
+            // Where the parts are on the way. With reduced motion nothing travels; the player dissolves.
+            val p = { if (reduced) 1f else state.progress.value }
+            val showContent by remember { derivedStateOf { state.progress.value > 0.05f } }
+            val showMini by remember { derivedStateOf { state.progress.value < 0.25f } }
             val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
             val colors = MaterialTheme.colorScheme
+            val baseStyle = MaterialTheme.typography.titleMedium
             val lookup = rememberStemfyAlbum(item)
             val cover = rememberStemfyArt(item, lookup)
             val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
@@ -212,6 +217,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                     .fillMaxSize()
                     .graphicsLayer {
                         translationY = lerp(pill.top, 0f, p())
+                        alpha = if (reduced) state.progress.value.coerceIn(0f, 1f) else 1f
                         shape = StemfySheetShape(pill, state.pillRadius, p())
                         clip = true
                     }.background(colors.surfaceContainerHigh),
@@ -219,7 +225,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 // Blurred cover behind everything.
                 Box(
                     Modifier.fillMaxSize().graphicsLayer {
-                        alpha = (p() * 2.5f).coerceIn(0f, 1f)
+                        alpha = (state.progress.value * 2.5f).coerceIn(0f, 1f)
                         val scale = 1.1f - 0.1f * p()
                         scaleX = scale
                         scaleY = scale
@@ -292,105 +298,134 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             },
                 )
 
-                if (showControls) {
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = ((p() - 0.25f) / 0.6f).coerceIn(0f, 1f) }) {
-                        StemfyControls(metrics = metrics, onPanel = { panel = it })
+                val title = item?.mediaMetadata?.title?.toString().orEmpty()
+                val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
+
+                // The mini player's words and buttons ride the sheet's top edge and are soon gone.
+                if (showMini && !reduced) {
+                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - state.progress.value * 4f).coerceIn(0f, 1f) }) {
+                        val miniTitle = local(state.title)
+                        val miniArtist = local(state.artist)
+
+                        fun miniStyle(size: Float) =
+                            baseStyle.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
+
+                        Text(
+                            text = title,
+                            color = colors.onSurface,
+                            style = miniStyle(state.titleSize),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.textAt({ miniTitle.topLeft }, { miniTitle.width }, { 1f }),
+                        )
+                        if (state.artist != Rect.Zero) {
+                            Text(
+                                text = artist,
+                                color = colors.onSurfaceVariant,
+                                style = miniStyle(state.titleSize - 2f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.textAt({ miniArtist.topLeft }, { miniArtist.width }, { 1f }),
+                            )
+                        }
+                        val miniPlay = local(state.play)
+                        MochyPlayButton(
+                            playing = playing,
+                            color = colors.onSurface,
+                            description = stringResource(R.string.mini_play),
+                            onClick = { player.togglePlayPause() },
+                            modifier = Modifier.at { miniPlay },
+                            unit = { state.icon * d * 0.9f / 131.26f },
+                        )
+                        if (state.next != Rect.Zero) {
+                            val miniNext = local(state.next)
+                            MochySkipButton(
+                                backwards = false,
+                                color = colors.onSurface,
+                                description = stringResource(R.string.mini_skip),
+                                onClick = { player.skipToNext() },
+                                modifier = Modifier.at { miniNext },
+                                unit = { state.icon * d * 1.5f * state.nextScale / 157.32f },
+                            )
+                        }
                     }
                 }
 
-                // Title and artist travel with the cover.
-                val at = p()
-                val textColor = lerp(colors.onSurface, Color.White, at)
-                val subColor = lerp(colors.onSurfaceVariant, Color.White.copy(alpha = 0.65f), at)
-                val miniTitle = local(state.title)
-                val miniArtist = local(state.artist)
-                val miniTitlePx = state.titleSize * d * density.fontScale
-                val miniArtistPx = (state.titleSize - 2f) * d * density.fontScale
-                val textPx = 20f * d * density.fontScale
-                val titleTop = metrics.titleCenter - textPx * 1.3f
-                val artistTop = metrics.titleCenter
+                // The player keeps its top left on the sheet's, grows with it and fades in.
+                if (showContent) {
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            val scale = lerp(pill.width / w, 1f, p())
+                            scaleX = scale
+                            scaleY = scale
+                            translationX = lerp(pill.left, 0f, p())
+                            transformOrigin = TransformOrigin(0f, 0f)
+                            alpha = (state.progress.value / 0.45f).coerceIn(0f, 1f)
+                        },
+                    ) {
+                        StemfyControls(metrics = metrics, onPanel = { panel = it })
 
-                fun lineStyle(weight: FontWeight) =
-                    TextStyle(
-                        fontSize = spOf(textPx),
-                        lineHeight = spOf(textPx * 1.3f),
-                        fontWeight = weight,
-                        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
-                    )
+                        val textPx = 20f * d * density.fontScale
 
-                Text(
-                    text = item?.mediaMetadata?.title?.toString().orEmpty(),
-                    color = textColor,
-                    style = lineStyle(FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier.textAt(
-                            position = { androidx.compose.ui.geometry.lerp(miniTitle.topLeft, Offset(metrics.side, titleTop), p()) },
-                            width = { lerp(miniTitle.width, metrics.textWidth, p()) },
-                            scale = { lerp(miniTitlePx / textPx, 1f, p()) },
-                        ),
-                )
-                val hasMiniArtist = state.artist != Rect.Zero
-                Text(
-                    text = item?.mediaMetadata?.artist?.toString().orEmpty(),
-                    color = subColor,
-                    style = lineStyle(FontWeight.Normal),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                        Modifier
-                            .graphicsLayer { alpha = if (hasMiniArtist) 1f else p() }
-                            .textAt(
-                                position = {
-                                    val start = if (hasMiniArtist) miniArtist.topLeft else miniTitle.bottomLeft
-                                    androidx.compose.ui.geometry.lerp(start, Offset(metrics.side, artistTop), p())
-                                },
-                                width = { lerp(miniTitle.width, metrics.textWidth, p()) },
-                                scale = { lerp(miniArtistPx / textPx, 1f, p()) },
-                            ),
-                )
+                        fun lineStyle(weight: FontWeight) =
+                            TextStyle(
+                                fontSize = spOf(textPx),
+                                lineHeight = spOf(textPx * 1.3f),
+                                fontWeight = weight,
+                                lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                            )
 
-                // Buttons travel from the mini player to their place.
-                val miniPlay = local(state.play)
-                val hasMiniNext = state.next != Rect.Zero
-                val miniNext = if (hasMiniNext) local(state.next) else miniPlay
-                val miniPlayPoint = state.icon * d
-                val miniSkipPoint = state.icon * d * state.nextScale
-                StemfyTransportButton(
-                    glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
-                    color = textColor,
-                    description = stringResource(R.string.mini_play),
-                    onClick = {
-                        tapped = !playing
-                        player.togglePlayPause()
-                    },
-                    point = { lerp(miniPlayPoint, 44f * d, p()) },
-                    modifier = Modifier.at { lerp(miniPlay, metrics.button(w / 2f), p()) },
-                )
-                StemfyTransportButton(
-                    glyph = StemfyGlyph.Next,
-                    color = textColor,
-                    description = stringResource(R.string.mini_skip),
-                    onClick = { player.skipToNext() },
-                    point = { lerp(miniSkipPoint, 32f * d, p()) },
-                    modifier =
-                        Modifier
-                            .graphicsLayer { alpha = if (hasMiniNext) 1f else p() }
-                            .at { lerp(miniNext, metrics.button(w / 2f + metrics.reach), p()) },
-                )
-                if (showControls) {
-                    StemfyTransportButton(
-                        glyph = StemfyGlyph.Previous,
-                        color = Color.White,
-                        description = stringResource(R.string.stemfy_previous),
-                        onClick = { player.skipToPrevious() },
-                        point = { 32f * d },
-                        modifier =
-                            Modifier
-                                .graphicsLayer { alpha = ((p() - 0.6f) * 2.5f).coerceIn(0f, 1f) }
-                                .at { metrics.button(w / 2f - metrics.reach) },
-                    )
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            style = lineStyle(FontWeight.SemiBold),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                Modifier.textAt(
+                                    { Offset(metrics.side, metrics.titleCenter - textPx * 1.3f) },
+                                    { metrics.textWidth },
+                                    { 1f },
+                                ),
+                        )
+                        Text(
+                            text = artist,
+                            color = Color.White.copy(alpha = 0.65f),
+                            style = lineStyle(FontWeight.Normal),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                Modifier.textAt({ Offset(metrics.side, metrics.titleCenter) }, { metrics.textWidth }, { 1f }),
+                        )
+
+                        StemfyTransportButton(
+                            glyph = StemfyGlyph.Previous,
+                            color = Color.White,
+                            description = stringResource(R.string.stemfy_previous),
+                            onClick = { player.skipToPrevious() },
+                            point = { 32f * d },
+                            modifier = Modifier.at { metrics.button(w / 2f - metrics.reach) },
+                        )
+                        StemfyTransportButton(
+                            glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
+                            color = Color.White,
+                            description = stringResource(R.string.mini_play),
+                            onClick = {
+                                tapped = !playing
+                                player.togglePlayPause()
+                            },
+                            point = { 44f * d },
+                            modifier = Modifier.at { metrics.button(w / 2f) },
+                        )
+                        StemfyTransportButton(
+                            glyph = StemfyGlyph.Next,
+                            color = Color.White,
+                            description = stringResource(R.string.mini_skip),
+                            onClick = { player.skipToNext() },
+                            point = { 32f * d },
+                            modifier = Modifier.at { metrics.button(w / 2f + metrics.reach) },
+                        )
+                    }
                 }
             }
         }
