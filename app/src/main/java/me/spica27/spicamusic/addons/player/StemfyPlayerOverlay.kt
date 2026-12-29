@@ -6,6 +6,9 @@ import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -28,13 +31,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -80,6 +87,7 @@ import me.spica27.spicamusic.ui.navigation.SleepTimerRoute
 import me.spica27.spicamusic.ui.player.FullscreenLyricsSurface
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.player.pages.CurrPlaylistPage
+import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 
 /** Places a child at [rect], measured while laying out so the morph doesn't recompose. */
 private fun Modifier.at(rect: () -> Rect): Modifier =
@@ -231,8 +239,36 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                     }
                 }
 
+                // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
+                val actual by player.isPlaying.collectAsStateWithLifecycle()
+                var tapped by remember { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(tapped) {
+                    if (tapped != null) {
+                        delay(1200)
+                        tapped = null
+                    }
+                }
+                LaunchedEffect(actual) { if (tapped == actual) tapped = null }
+                val playing = tapped ?: actual
                 // The cover grows out of the mini player.
                 val miniArt = local(state.art)
+                val look = rememberStemfyLook()
+                val full = look.shape == StemfyCoverShape.FullWidth
+                // Full width runs from the top down to the title; the other shapes keep the chosen size.
+                val coverRect =
+                    if (full) {
+                        Rect(0f, 0f, w, maxOf(metrics.titleCenter - 30f * d, 0f))
+                    } else {
+                        metrics.art.deflate(metrics.art.width * (100 - look.size) / 200f)
+                    }
+                val coverRadius = if (look.shape == StemfyCoverShape.Rounded) 10f * d else 0f
+                // A paused cover draws back, as in STEMFY.
+                val rest by animateFloatAsState(
+                    targetValue = if (playing || full) 1f else 0.73f,
+                    animationSpec =
+                        if (LocalReducedMotion.current) snap() else spring(dampingRatio = 0.65f, stiffness = 260f),
+                    label = "stemfyRest",
+                )
                 StemfyCover(
                     art = cover,
                     album = lookup.album,
@@ -240,11 +276,27 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                     videoPlaying = videoPlaying,
                     modifier =
                         Modifier
-                            .at { lerp(miniArt, metrics.art, p()) }
+                            .at { lerp(miniArt, coverRect, p()) }
                             .graphicsLayer {
-                                shape = continuousShape(lerp(state.artRadius, 10f * d, p()).toDp())
-                                shadowElevation = 16f * d * p()
+                                val scale = lerp(1f, rest, p())
+                                scaleX = scale
+                                scaleY = scale
+                                shape = continuousShape(lerp(state.artRadius, coverRadius, p()).toDp())
+                                shadowElevation = if (full) 0f else 16f * d * p() * rest
                                 clip = true
+                                if (full) compositingStrategy = CompositingStrategy.Offscreen
+                            }.drawWithContent {
+                                drawContent()
+                                // Full width fades into the background at its foot.
+                                if (full) {
+                                    drawRect(
+                                        Brush.verticalGradient(
+                                            0.65f to Color.Black,
+                                            1f to Color.Black.copy(alpha = 1f - p()),
+                                        ),
+                                        blendMode = BlendMode.DstIn,
+                                    )
+                                }
                             },
                 )
 
@@ -308,17 +360,6 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 )
 
                 // Buttons travel from the mini player to their place.
-                // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
-                val actual by player.isPlaying.collectAsStateWithLifecycle()
-                var tapped by remember { mutableStateOf<Boolean?>(null) }
-                LaunchedEffect(tapped) {
-                    if (tapped != null) {
-                        delay(1200)
-                        tapped = null
-                    }
-                }
-                LaunchedEffect(actual) { if (tapped == actual) tapped = null }
-                val playing = tapped ?: actual
                 val miniPlay = local(state.play)
                 val hasMiniNext = state.next != Rect.Zero
                 val miniNext = if (hasMiniNext) local(state.next) else miniPlay
@@ -492,6 +533,8 @@ private fun StemfyControls(
     var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
     var volumeDrag by remember { mutableStateOf<Float?>(null) }
     var menu by remember { mutableStateOf(false) }
+    var customize by remember { mutableStateOf(false) }
+    if (customize) StemfyCustomizeSheet(onDismiss = { customize = false })
     LaunchedEffect(Unit) {
         while (true) {
             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -555,6 +598,13 @@ private fun StemfyControls(
     )
     Box(Modifier.at { row(right - 48f * d, right, metrics.titleCenter, 48f) }) {
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.stemfy_customize)) },
+                onClick = {
+                    menu = false
+                    customize = true
+                },
+            )
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.settings_sleep_timer)) },
                 onClick = {

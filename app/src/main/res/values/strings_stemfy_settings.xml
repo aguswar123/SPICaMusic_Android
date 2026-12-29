@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stemfy_customize">Customize player</string>
+    <string name="stemfy_cover_shape">Cover shape</string>
+    <string name="stemfy_shape_rounded">Rounded</string>
+    <string name="stemfy_shape_square">Square</string>
+    <string name="stemfy_shape_full">Full width</string>
+    <string name="stemfy_cover_size">Cover size: %1$d%%</string>
+</resources>
