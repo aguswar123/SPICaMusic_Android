@@ -111,7 +111,7 @@ internal fun AlbumsSleeveCard(
                 val wide = size.width - inset * 2f
                 val top = if (style.textTop) size.height - inset - wide else inset
                 val place = Rect(inset, top, inset + wide, top + wide)
-                val board = SleeveBoards.of(this, place, shape, artShape, radius.toPx(), ownEdge)
+                val board = SleeveBoards.of(this, place, shape, artShape, radius.toPx(), ownEdge, lip = inner == null)
                 // AETHER's cover light: 46% of the width each way from the cover's foot, strength 0.17.
                 val reach = (wide * 0.46f).toInt()
                 val glowAt = IntOffset(0, place.bottom.toInt() - reach)
@@ -165,7 +165,7 @@ private val WhiteLight = ColorFilter.tint(Color.White)
 
 /** AETHER's matte board: light from above, fine grain, a lip under the cover and a lit edge. */
 private object SleeveBoards {
-    private data class Cut(val width: Int, val height: Int, val top: Int, val radius: Int, val plain: Boolean, val density: Float, val edge: Boolean)
+    private data class Cut(val width: Int, val height: Int, val top: Int, val radius: Int, val plain: Boolean, val density: Float, val edge: Boolean, val lip: Boolean)
 
     private const val Kept = 12
     private val cut =
@@ -180,11 +180,12 @@ private object SleeveBoards {
         artShape: Shape,
         radius: Float,
         edge: Boolean,
+        lip: Boolean,
     ): ImageBitmap {
         val w = scope.size.width.toInt().coerceAtLeast(1)
         val h = scope.size.height.toInt().coerceAtLeast(1)
-        val key = Cut(w, h, opening.top.toInt(), radius.toInt(), shape is RoundedCornerShape, scope.density, edge)
-        return cut.getOrPut(key) { make(scope, w, h, opening, shape, artShape, edge) }
+        val key = Cut(w, h, opening.top.toInt(), radius.toInt(), shape is RoundedCornerShape, scope.density, edge, lip)
+        return cut.getOrPut(key) { make(scope, w, h, opening, shape, artShape, edge, lip) }
     }
 
     private fun make(
@@ -195,6 +196,7 @@ private object SleeveBoards {
         shape: Shape,
         artShape: Shape,
         edge: Boolean,
+        lip: Boolean,
     ): ImageBitmap {
         val board = Bitmap.createBitmap(w, h, Bitmap.Config.ALPHA_8)
         val line = board.rowBytes
@@ -224,7 +226,8 @@ private object SleeveBoards {
             pen.alpha = 28
             canvas.save()
             canvas.translate(0f, 0.7f * density)
-            canvas.drawPath(outline(artShape, opening).asAndroidPath(), pen)
+            // Not with the Glasmio cover edge, which takes its place.
+            if (lip) canvas.drawPath(outline(artShape, opening).asAndroidPath(), pen)
             canvas.restore()
             // The lit edge of the card.
             val half = 0.5.dp.toPx()

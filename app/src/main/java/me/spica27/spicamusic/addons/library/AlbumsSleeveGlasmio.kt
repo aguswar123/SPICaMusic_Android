@@ -134,7 +134,10 @@ internal object SleeveGlasmioEdge {
             setFloatUniform("nativeVibrantClamp", 1.2f, 0f)
         }
 
-    private val paint = Paint()
+    // Two paints that never swap roles: clearing a blend from a paint is not reliable, and a stuck
+    // blend ignores the tint.
+    private val blendPaint = Paint()
+    private val tintPaint = Paint()
 
     /** The highlight, filling the scope. A null [tint] takes the color behind it. */
     fun draw(
@@ -151,10 +154,12 @@ internal object SleeveGlasmioEdge {
         val key = Key(w, h, r.toInt(), height, look.copy(light = 0, edges = false, outline = 0f))
         val shape = shapes.getOrPut(key) { make(w, h, r, height, look) }
 
-        paint.xfermode = null
+        val paint: Paint
         if (tint != null) {
+            paint = tintPaint
             paint.color = tint.toArgb()
         } else {
+            paint = blendPaint
             paint.color = android.graphics.Color.WHITE
             paint.xfermode = if (look.type == GlasmioTypeClear || look.type == GlasmioTypeClearOutline) clear else regular
         }

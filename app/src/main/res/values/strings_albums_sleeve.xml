@@ -23,8 +23,8 @@
   <string name="albums_sleeve_opt_outline">Outline strength</string>
   <string name="albums_sleeve_outer">Outer card highlight</string>
   <string name="albums_sleeve_inner">Inner cover highlight</string>
-  <string name="albums_sleeve_tint">Cover tint</string>
-  <string name="albums_sleeve_album">Album color</string>
+  <string name="albums_sleeve_tint">Cover art</string>
+  <string name="albums_sleeve_album">ColorfulX</string>
   <string name="albums_sleeve_follow">Follow Liquid Glass V2</string>
   <string name="albums_sleeve_custom">Custom</string>
   <string name="albums_sleeve_clear">Clear</string>
