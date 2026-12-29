@@ -1,0 +1,191 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index 1665b81..a5f9472 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -26,6 +26,7 @@ import kotlin.math.*
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.core.collectWarm
++import me.spica27.spicamusic.addons.fonts.FontRole
+ import me.spica27.spicamusic.addons.icons.Icon
+ import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+ import me.spica27.spicamusic.addons.navbar.StableNavigationBars
+@@ -35,6 +36,7 @@ import me.spica27.spicamusic.addons.player.MochySkipButton
+ import me.spica27.spicamusic.addons.player.StemfyMiniCover
+ import me.spica27.spicamusic.addons.player.mochyMiniGestures
+ import me.spica27.spicamusic.addons.player.reportBounds
++import me.spica27.spicamusic.addons.player.withRowFont
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+@@ -168,7 +170,10 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+             Text(
+                 text = item?.mediaMetadata?.title?.toString() ?: stringResource(R.string.mini_empty),
+                 color = colors.onSurface,
+-                style = MaterialTheme.typography.titleMedium.copy(fontSize = title.sp, lineHeight = (title * 1.3f).sp),
++                style =
++                    MaterialTheme.typography.titleMedium
++                        .copy(fontSize = title.sp, lineHeight = (title * 1.3f).sp)
++                        .withRowFont(FontRole.SongTitle),
+                 maxLines = 1,
+                 overflow = TextOverflow.Ellipsis,
+                 modifier = Modifier.fillMaxWidth().reportBounds { mochy?.title = it },
+@@ -179,10 +184,11 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+                     text = artist,
+                     color = colors.onSurfaceVariant,
+                     style =
+-                        MaterialTheme.typography.bodyMedium.copy(
+-                            fontSize = (title - 2f).sp,
+-                            lineHeight = ((title - 2f) * 1.3f).sp,
+-                        ),
++                        MaterialTheme.typography.bodyMedium
++                            .copy(
++                                fontSize = (title - 2f).sp,
++                                lineHeight = ((title - 2f) * 1.3f).sp,
++                            ).withRowFont(FontRole.SongArtist),
+                     maxLines = 1,
+                     overflow = TextOverflow.Ellipsis,
+                     modifier = Modifier.fillMaxWidth().reportBounds { mochy?.artist = it },
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerRowFont.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerRowFont.kt
+new file mode 100644
+index 0000000..c63eeeb
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerRowFont.kt
+@@ -0,0 +1,37 @@
++package me.spica27.spicamusic.addons.player
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.remember
++import androidx.compose.ui.text.TextStyle
++import androidx.compose.ui.text.font.FontFamily
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.sp
++import me.spica27.spicamusic.addons.fonts.FontIds
++import me.spica27.spicamusic.addons.fonts.FontRole
++import me.spica27.spicamusic.addons.fonts.LocalFontRoles
++import me.spica27.spicamusic.addons.fonts.familyOf
++import me.spica27.spicamusic.addons.fonts.weightFor
++
++/**
++ * This style in the typeface of a Fonts add-on row. Only the typeface is taken: size, weight and
++ * colour stay as they are. With the add-on off, [appFamily] is used if it is given.
++ */
++@Composable
++internal fun TextStyle.withRowFont(
++    role: FontRole,
++    appFamily: FontFamily? = null,
++): TextStyle {
++    val def = LocalFontRoles.current?.get(role)?.def ?: return if (appFamily == null) this else copy(fontFamily = appFamily)
++    val wanted = (fontWeight ?: FontWeight.Normal).weight
++    return remember(this, def, wanted) {
++        // The row's own weight is not used: the font is asked for the weight this style already has.
++        val (weight, synthesis) = weightFor(def, wanted)
++        copy(
++            fontFamily = familyOf(def, wanted),
++            fontWeight = weight,
++            fontSynthesis = synthesis,
++            // The script font joins its letters, so it is never spaced out.
++            letterSpacing = if (def.id == FontIds.Pinyon) 0.sp else letterSpacing,
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+index 79d2f85..807e195 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+@@ -66,6 +66,7 @@ import dev.chrisbanes.haze.rememberHazeState
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.delay
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.fonts.FontRole
+ import me.spica27.spicamusic.addons.mainscreen.continuousShape
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+@@ -91,6 +92,7 @@ private fun Modifier.textAt(
+     position: () -> Offset,
+     width: () -> Float,
+     scale: () -> Float,
++    alpha: () -> Float = { 1f },
+ ): Modifier =
+     layout { measurable, _ ->
+         val s = scale()
+@@ -100,6 +102,7 @@ private fun Modifier.textAt(
+             placeable.placeWithLayer(p.x.roundToInt(), p.y.roundToInt()) {
+                 scaleX = s
+                 scaleY = s
++                this.alpha = alpha()
+                 transformOrigin = TransformOrigin(0f, 0f)
+             }
+         }
+@@ -201,6 +204,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+             val showMini by remember { derivedStateOf { state.progress.value < 0.25f } }
+             val colors = MaterialTheme.colorScheme
+             val baseStyle = MaterialTheme.typography.titleMedium
++            val artistStyle = MaterialTheme.typography.bodyMedium
+             val lookup = rememberStemfyAlbum(item)
+             val cover = rememberStemfyArt(item, lookup)
+ 
+@@ -297,13 +301,16 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+                         val miniTitle = local(state.title)
+                         val miniArtist = local(state.artist)
+ 
+-                        fun miniStyle(size: Float) =
+-                            baseStyle.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
++                        // The same styles as the real mini player, so nothing changes on the first frame.
++                        fun miniStyle(
++                            base: TextStyle,
++                            size: Float,
++                        ) = base.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
+ 
+                         Text(
+                             text = title,
+                             color = colors.onSurface,
+-                            style = miniStyle(state.titleSize),
++                            style = miniStyle(baseStyle, state.titleSize).withRowFont(FontRole.SongTitle),
+                             maxLines = 1,
+                             overflow = TextOverflow.Ellipsis,
+                             modifier = Modifier.textAt({ miniTitle.topLeft }, { miniTitle.width }, { 1f }),
+@@ -312,7 +319,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+                             Text(
+                                 text = artist,
+                                 color = colors.onSurfaceVariant,
+-                                style = miniStyle(state.titleSize - 2f),
++                                style = miniStyle(artistStyle, state.titleSize - 2f).withRowFont(FontRole.SongArtist),
+                                 maxLines = 1,
+                                 overflow = TextOverflow.Ellipsis,
+                                 modifier = Modifier.textAt({ miniArtist.topLeft }, { miniArtist.width }, { 1f }),
+@@ -365,10 +372,13 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+                                 lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
+                             )
+ 
++                        // Starts to show only once the mini player's words are gone, so never both.
++                        val textAlpha = { ((p() - 0.25f) / 0.3f).coerceIn(0f, 1f) }
++
+                         Text(
+                             text = title,
+                             color = Color.White,
+-                            style = lineStyle(FontWeight.SemiBold),
++                            style = lineStyle(FontWeight.SemiBold).withRowFont(FontRole.SongTitle, baseStyle.fontFamily),
+                             maxLines = 1,
+                             overflow = TextOverflow.Ellipsis,
+                             modifier =
+@@ -376,16 +386,17 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+                                     { Offset(metrics.side, metrics.titleCenter - textPx * 1.3f) },
+                                     { metrics.textWidth },
+                                     { 1f },
++                                    textAlpha,
+                                 ),
+                         )
+                         Text(
+                             text = artist,
+                             color = Color.White.copy(alpha = 0.65f),
+-                            style = lineStyle(FontWeight.Normal),
++                            style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
+                             maxLines = 1,
+                             overflow = TextOverflow.Ellipsis,
+                             modifier =
+-                                Modifier.textAt({ Offset(metrics.side, metrics.titleCenter) }, { metrics.textWidth }, { 1f }),
++                                Modifier.textAt({ Offset(metrics.side, metrics.titleCenter) }, { metrics.textWidth }, { 1f }, textAlpha),
+                         )
+ 
+                         StemfyTransportButton(
