@@ -42,5 +42,7 @@
   <string name="albums_sleeve_opt_dark">Dark outline strength</string>
   <string name="albums_sleeve_opt_dark_width">Dark outline thickness</string>
   <string name="albums_sleeve_opt_dark_falloff">Top and bottom falloff</string>
-  <string name="albums_sleeve_dark_reset">Reset dark outline</string>
+  <string name="albums_sleeve_dark_reset">Reset song row settings</string>
+  <string name="albums_sleeve_opt_row_corner">Row corner radius</string>
+  <string name="albums_sleeve_opt_row_side">Row left and right padding</string>
 </resources>

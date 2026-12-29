@@ -99,6 +99,8 @@ internal enum class AlbumOpt(
     SongDarkOutline("song_dark_outline", R.string.albums_sleeve_opt_dark, 0f, 100f, 100f, 5f, "%"),
     SongDarkWidth("song_dark_width", R.string.albums_sleeve_opt_dark_width, 0.2f, 2f, 0.5f, 0.1f, "dp"),
     SongDarkFalloff("song_dark_falloff", R.string.albums_sleeve_opt_dark_falloff, 0f, 100f, 50f, 5f, "%"),
+    SongRadius("song_row_corner", R.string.albums_sleeve_opt_row_corner, 0f, 60f, 20f, 1f, "dp"),
+    SongSide("song_row_side", R.string.albums_sleeve_opt_row_side, 0f, 32f, 12f, 1f, "dp"),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")

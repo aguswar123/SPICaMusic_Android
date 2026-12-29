@@ -39,7 +39,8 @@ import org.koin.compose.koinInject
 
 /** Song view's one setting: give rows the Sleeve album card look. */
 internal val SongOpts =
-    listOf(AlbumOpt.SongBack, AlbumOpt.SongDarkOutline, AlbumOpt.SongDarkWidth, AlbumOpt.SongDarkFalloff)
+    listOf(AlbumOpt.SongBack, AlbumOpt.SongDarkOutline, AlbumOpt.SongDarkWidth, AlbumOpt.SongDarkFalloff,
+        AlbumOpt.SongRadius, AlbumOpt.SongSide)
 
 // The Album view settings a row takes over.
 private val CardOpts =
@@ -48,8 +49,9 @@ private val CardOpts =
         AlbumOpt.SleeveAlpha, AlbumOpt.SleeveColor,
     ) + OuterEdgeOpts.all + InnerEdgeOpts.all
 
-// The box around a row, from the row's own edges.
-private val SideGap = 12.dp
+// The box around a row, from the row's own top and bottom. The side gap is a setting, and the
+// row's content already leaves room for the default one.
+private val DefaultSide = 12.dp
 private val RowGap = 3.dp
 
 /** A song row drawn as an album card. */
@@ -64,6 +66,7 @@ internal class SongEdge(
     private val outerTint: Color?,
     private val dark: SleeveGlasmio,
     private val rowOutline: RowOutline,
+    private val sideGap: Dp,
     /** The cover's highlight, for rows that show a cover. */
     val cover: Modifier,
 ) {
@@ -71,18 +74,20 @@ internal class SongEdge(
     val modifier: Modifier =
         Modifier.drawWithContent {
             drawContent()
-            inset(SideGap.toPx(), RowGap.toPx()) {
+            inset(sideGap.toPx(), RowGap.toPx()) {
                 SleeveGlasmioEdge.outline(this, radius.toPx(), dark, rowOutline)
                 if (outer != null) SleeveGlasmioEdge.draw(this, radius.toPx(), outer, outerTint)
             }
         }
+            // A wider gap moves the content in with the box, after the drawing above.
+            .padding(horizontal = (sideGap - DefaultSide).coerceAtLeast(0.dp))
 
     /** The card face and the playing song's tint, behind the row. */
     fun fill(
         scope: DrawScope,
         playing: Color,
     ) = with(scope) {
-        val side = SideGap.toPx()
+        val side = sideGap.toPx()
         val gap = RowGap.toPx()
         val box = Size(size.width - side * 2, size.height - gap * 2)
         if (box.width <= 0f || box.height <= 0f) return@with
@@ -134,7 +139,9 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
     val innerTint = rememberEdgeTint(song.album, song.artist, artwork, source, inner, art)
     val columns = if (v.getValue(AlbumOpt.Columns) >= 3f) 3 else 2
     val radius = v.getValue(AlbumOpt.Corner).dp * AlbumCornerRef / columns
-    val shape = listCornerShape(radius)
+    // The box has its own corner; the cover's highlight keeps following the albums'.
+    val rowRadius = own.getValue(AlbumOpt.SongRadius).dp
+    val shape = listCornerShape(rowRadius)
     val cover =
         if (inner == null) {
             Modifier
@@ -148,7 +155,7 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
             }
         }
     return SongEdge(
-        colors, v.getValue(AlbumOpt.SleeveAlpha) / 100f, radius, shape,
+        colors, v.getValue(AlbumOpt.SleeveAlpha) / 100f, rowRadius, shape,
         v.getValue(AlbumOpt.Outline).dp, v.getValue(AlbumOpt.OutlineAlpha) / 100f,
         outer, outerTint,
         // The rows' own dark outline, with or without a highlight.
@@ -161,6 +168,7 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
             ),
         rowOutline =
             RowOutline(own.getValue(AlbumOpt.SongDarkWidth), own.getValue(AlbumOpt.SongDarkFalloff) / 100f),
+        sideGap = own.getValue(AlbumOpt.SongSide).dp,
         cover = cover,
     )
 }
