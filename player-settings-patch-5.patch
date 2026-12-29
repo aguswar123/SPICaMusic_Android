@@ -1,0 +1,266 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+index e195703..48fdb3e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+@@ -6,6 +6,9 @@ import android.app.Activity
+ import android.content.Context
+ import android.media.AudioManager
+ import androidx.activity.compose.BackHandler
++import androidx.compose.animation.core.animateFloatAsState
++import androidx.compose.animation.core.snap
++import androidx.compose.animation.core.spring
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.gestures.detectTapGestures
+@@ -28,13 +31,17 @@ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.blur
+ import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.geometry.RoundRect
+ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.geometry.lerp
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.CompositingStrategy
+ import androidx.compose.ui.graphics.Outline
+ import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.TransformOrigin
+@@ -80,6 +87,7 @@ import me.spica27.spicamusic.ui.navigation.SleepTimerRoute
+ import me.spica27.spicamusic.ui.player.FullscreenLyricsSurface
+ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+ import me.spica27.spicamusic.ui.player.pages.CurrPlaylistPage
++import me.spica27.spicamusic.ui.theme.LocalReducedMotion
+ 
+ /** Places a child at [rect], measured while laying out so the morph doesn't recompose. */
+ private fun Modifier.at(rect: () -> Rect): Modifier =
+@@ -231,8 +239,36 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+                     }
+                 }
+ 
++                // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
++                val actual by player.isPlaying.collectAsStateWithLifecycle()
++                var tapped by remember { mutableStateOf<Boolean?>(null) }
++                LaunchedEffect(tapped) {
++                    if (tapped != null) {
++                        delay(1200)
++                        tapped = null
++                    }
++                }
++                LaunchedEffect(actual) { if (tapped == actual) tapped = null }
++                val playing = tapped ?: actual
+                 // The cover grows out of the mini player.
+                 val miniArt = local(state.art)
++                val look = rememberStemfyLook()
++                val full = look.shape == StemfyCoverShape.FullWidth
++                // Full width runs from the top down to the title; the other shapes keep the chosen size.
++                val coverRect =
++                    if (full) {
++                        Rect(0f, 0f, w, maxOf(metrics.titleCenter - 30f * d, 0f))
++                    } else {
++                        metrics.art.deflate(metrics.art.width * (100 - look.size) / 200f)
++                    }
++                val coverRadius = if (look.shape == StemfyCoverShape.Rounded) 10f * d else 0f
++                // A paused cover draws back, as in STEMFY.
++                val rest by animateFloatAsState(
++                    targetValue = if (playing || full) 1f else 0.73f,
++                    animationSpec =
++                        if (LocalReducedMotion.current) snap() else spring(dampingRatio = 0.65f, stiffness = 260f),
++                    label = "stemfyRest",
++                )
+                 StemfyCover(
+                     art = cover,
+                     album = lookup.album,
+@@ -240,11 +276,27 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+                     videoPlaying = videoPlaying,
+                     modifier =
+                         Modifier
+-                            .at { lerp(miniArt, metrics.art, p()) }
++                            .at { lerp(miniArt, coverRect, p()) }
+                             .graphicsLayer {
+-                                shape = continuousShape(lerp(state.artRadius, 10f * d, p()).toDp())
+-                                shadowElevation = 16f * d * p()
++                                val scale = lerp(1f, rest, p())
++                                scaleX = scale
++                                scaleY = scale
++                                shape = continuousShape(lerp(state.artRadius, coverRadius, p()).toDp())
++                                shadowElevation = if (full) 0f else 16f * d * p() * rest
+                                 clip = true
++                                if (full) compositingStrategy = CompositingStrategy.Offscreen
++                            }.drawWithContent {
++                                drawContent()
++                                // Full width fades into the background at its foot.
++                                if (full) {
++                                    drawRect(
++                                        Brush.verticalGradient(
++                                            0.65f to Color.Black,
++                                            1f to Color.Black.copy(alpha = 1f - p()),
++                                        ),
++                                        blendMode = BlendMode.DstIn,
++                                    )
++                                }
+                             },
+                 )
+ 
+@@ -308,17 +360,6 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+                 )
+ 
+                 // Buttons travel from the mini player to their place.
+-                // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
+-                val actual by player.isPlaying.collectAsStateWithLifecycle()
+-                var tapped by remember { mutableStateOf<Boolean?>(null) }
+-                LaunchedEffect(tapped) {
+-                    if (tapped != null) {
+-                        delay(1200)
+-                        tapped = null
+-                    }
+-                }
+-                LaunchedEffect(actual) { if (tapped == actual) tapped = null }
+-                val playing = tapped ?: actual
+                 val miniPlay = local(state.play)
+                 val hasMiniNext = state.next != Rect.Zero
+                 val miniNext = if (hasMiniNext) local(state.next) else miniPlay
+@@ -492,6 +533,8 @@ private fun StemfyControls(
+     var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
+     var volumeDrag by remember { mutableStateOf<Float?>(null) }
+     var menu by remember { mutableStateOf(false) }
++    var customize by remember { mutableStateOf(false) }
++    if (customize) StemfyCustomizeSheet(onDismiss = { customize = false })
+     LaunchedEffect(Unit) {
+         while (true) {
+             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+@@ -555,6 +598,13 @@ private fun StemfyControls(
+     )
+     Box(Modifier.at { row(right - 48f * d, right, metrics.titleCenter, 48f) }) {
+         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
++            DropdownMenuItem(
++                text = { Text(stringResource(R.string.stemfy_customize)) },
++                onClick = {
++                    menu = false
++                    customize = true
++                },
++            )
+             DropdownMenuItem(
+                 text = { Text(stringResource(R.string.settings_sleep_timer)) },
+                 onClick = {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfySettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfySettings.kt
+new file mode 100644
+index 0000000..34fa11b
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfySettings.kt
+@@ -0,0 +1,96 @@
++package me.spica27.spicamusic.addons.player
++
++import androidx.annotation.StringRes
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.navigationBarsPadding
++import androidx.compose.foundation.layout.padding
++import androidx.compose.material3.ExperimentalMaterial3Api
++import androidx.compose.material3.FilterChip
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.ModalBottomSheet
++import androidx.compose.material3.Slider
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.unit.dp
++import androidx.datastore.preferences.core.intPreferencesKey
++import kotlin.math.roundToInt
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.collectWarm
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import org.koin.compose.koinInject
++
++internal enum class StemfyCoverShape(
++    @StringRes val label: Int,
++) {
++    Rounded(R.string.stemfy_shape_rounded),
++    Square(R.string.stemfy_shape_square),
++    FullWidth(R.string.stemfy_shape_full),
++}
++
++/** [size] is the cover's width in percent of the room it has. */
++internal data class StemfyLook(
++    val shape: StemfyCoverShape = StemfyCoverShape.Rounded,
++    val size: Int = 100,
++)
++
++private val ShapeKey = intPreferencesKey("stemfy_cover_shape")
++private val SizeKey = intPreferencesKey("stemfy_cover_size")
++
++@Composable
++internal fun rememberStemfyLook(): StemfyLook {
++    val prefs = koinInject<PreferencesManager>()
++    val shapeFlow = remember(prefs) { prefs.getInt(ShapeKey, 0) }
++    val sizeFlow = remember(prefs) { prefs.getInt(SizeKey, 100) }
++    val shape by shapeFlow.collectWarm(ShapeKey.name, 0)
++    val size by sizeFlow.collectWarm(SizeKey.name, 100)
++    return StemfyLook(StemfyCoverShape.entries.getOrElse(shape) { StemfyCoverShape.Rounded }, size.coerceIn(70, 100))
++}
++
++/** A sheet over the player, so every change is seen at once. */
++@OptIn(ExperimentalMaterial3Api::class)
++@Composable
++internal fun StemfyCustomizeSheet(onDismiss: () -> Unit) {
++    val prefs = koinInject<PreferencesManager>()
++    val scope = rememberCoroutineScope()
++    val look = rememberStemfyLook()
++    ModalBottomSheet(onDismissRequest = onDismiss, scrimColor = Color.Black.copy(alpha = 0.1f)) {
++        Column(
++            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp, vertical = 8.dp),
++            verticalArrangement = Arrangement.spacedBy(8.dp),
++        ) {
++            Text(stringResource(R.string.stemfy_customize), style = MaterialTheme.typography.titleLarge)
++            Text(stringResource(R.string.stemfy_cover_shape), style = MaterialTheme.typography.titleSmall)
++            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                StemfyCoverShape.entries.forEach { shape ->
++                    FilterChip(
++                        selected = look.shape == shape,
++                        onClick = { scope.launch { prefs.setInt(ShapeKey, shape.ordinal) } },
++                        label = { Text(stringResource(shape.label)) },
++                    )
++                }
++            }
++            if (look.shape != StemfyCoverShape.FullWidth) {
++                Text(stringResource(R.string.stemfy_cover_size, look.size), style = MaterialTheme.typography.titleSmall)
++                Slider(
++                    value = look.size.toFloat(),
++                    onValueChange = {
++                        val next = (it / 5f).roundToInt() * 5
++                        if (next != look.size) scope.launch { prefs.setInt(SizeKey, next) }
++                    },
++                    valueRange = 70f..100f,
++                    steps = 5,
++                )
++            }
++        }
++    }
++}
+diff --git a/app/src/main/res/values/strings_stemfy_settings.xml b/app/src/main/res/values/strings_stemfy_settings.xml
+new file mode 100644
+index 0000000..74b8b20
+--- /dev/null
++++ b/app/src/main/res/values/strings_stemfy_settings.xml
+@@ -0,0 +1,9 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="stemfy_customize">Customize player</string>
++    <string name="stemfy_cover_shape">Cover shape</string>
++    <string name="stemfy_shape_rounded">Rounded</string>
++    <string name="stemfy_shape_square">Square</string>
++    <string name="stemfy_shape_full">Full width</string>
++    <string name="stemfy_cover_size">Cover size: %1$d%%</string>
++</resources>
