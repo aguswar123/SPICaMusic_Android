@@ -14,7 +14,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.inset
@@ -23,7 +29,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
-import me.spica27.spicamusic.addons.colorfulx.rememberHomeLook
+import me.spica27.spicamusic.addons.colorfulx.rememberAlbumColors
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.artwork.songArtwork
 import me.spica27.spicamusic.common.entity.Song
@@ -46,9 +52,12 @@ private val RowGap = 3.dp
 internal class SongEdge(
     val modifier: Modifier,
     private val radius: Float,
-    /** The card background, top and bottom color, or null for none. */
-    private val back: Pair<Color, Color>?,
+    /** The albums' card colors, or null for no background. */
+    private val back: SleeveColors?,
     private val alpha: Float,
+    private val shape: Shape,
+    /** AETHER's lit edge, when there is no Glasmio highlight. */
+    private val litEdge: Boolean,
 ) {
     /** The background and the playing song's tint, kept inside the box. */
     fun fill(
@@ -60,8 +69,19 @@ internal class SongEdge(
         val at = Offset(side, gap)
         val box = Size(size.width - side * 2, size.height - gap * 2)
         val round = CornerRadius(radius.dp.toPx())
-        if (back != null) {
-            drawRoundRect(Brush.verticalGradient(listOf(back.first, back.second)), at, box, round, alpha = alpha)
+        if (back != null && box.width > 0f && box.height > 0f) {
+            val board = SleeveBoards.of(this, layoutDirection, box, Rect.Zero, shape, shape, radius.dp.toPx(), litEdge, lip = false)
+            val clip = Path().apply { addOutline(shape.createOutline(box, layoutDirection, this@with)) }
+            translate(side, gap) {
+                clipPath(clip) {
+                    drawRect(back.board ?: Color.Black, size = box, alpha = alpha)
+                    drawImage(
+                        board,
+                        colorFilter = ColorFilter.tint(Color.White),
+                        alpha = alpha * if (back.board == null) 1f else 0.5f,
+                    )
+                }
+            }
         }
         drawRoundRect(color, at, box, round)
     }
@@ -76,20 +96,22 @@ private fun rememberSongValues(): Map<AlbumOpt, Float> {
     }
 }
 
-/** AETHER's board greys, or the colors the Sleeve cards would take here. */
+/** Exactly what a Sleeve album card takes for its background here ("Card colors"). */
 @Composable
-private fun rememberSongBack(mode: Int): Pair<Color, Color>? {
-    if (mode == 0) return null
-    val aether = Color(0xFF1C1C1C) to Color(0xFF121212)
-    if (mode == 1) return aether
+private fun rememberSongBack(song: Song): SleeveColors {
+    val prefs = koinInject<PreferencesManager>()
+    val opt = AlbumOpt.SleeveColor
+    val flow = remember { prefs.getFloat(opt.key, opt.default) }
+    val mode = flow.collectWarm("lib_" + opt.key.name, opt.default).value.toInt()
     // On album and artist pages with ColorfulX, a light shade over the page's own colors.
-    if (LocalPageTextPalette.current != null) {
-        val shade = Color.Black.copy(alpha = 0.18f)
-        return shade to shade
-    }
-    val color = rememberHomeLook()?.colors?.first() ?: return aether
-    val flat = Color(color.r, color.g, color.b)
-    return flat to flat
+    val page = LocalPageTextPalette.current
+    if (page != null) return SleeveColors(Color.Black.copy(alpha = 0.18f), page.first, page.second)
+    val source = rememberSleeveSource(mode, null, null)
+    val settings = source.cover ?: return source.theme ?: AetherColors
+    val found =
+        rememberAlbumColors(song.album, song.artist, songArtwork(song.mediaStoreId), settings) ?: return AetherColors
+    val c = found.colors.first()
+    return SleeveColors(Color(c.r, c.g, c.b), found.first, found.second)
 }
 
 /** Null while both the background and the highlight are off. The highlight needs Android 16. */
@@ -97,7 +119,8 @@ private fun rememberSongBack(mode: Int): Pair<Color, Color>? {
 internal fun rememberSongEdge(song: Song): SongEdge? {
     val v = rememberSongValues()
     val look = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) rememberSleeveEdge(v, SongEdgeOptions) else null
-    val back = rememberSongBack(v.getValue(AlbumOpt.SongBack).toInt())
+    val back = if (v.getValue(AlbumOpt.SongBack) >= 0.5f) rememberSongBack(song) else null
+    val shape = listCornerShape(v.getValue(AlbumOpt.SongCorner).dp)
     if (look == null && back == null) return null
     val tint =
         if (look?.light == SleeveLightCover) rememberCoverLight(songArtwork(song.mediaStoreId))?.color else null
@@ -116,7 +139,7 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
                 }
             }
         }
-    return SongEdge(modifier, radius, back, v.getValue(AlbumOpt.SongAlpha) / 100f)
+    return SongEdge(modifier, radius, back, v.getValue(AlbumOpt.SongAlpha) / 100f, shape, litEdge = look == null)
 }
 
 /** Part of Song view settings. The album and artist pages use these values too. */
@@ -129,13 +152,13 @@ internal fun SongEdgeSettings() {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(stringResource(R.string.albums_sleeve_songs_hint))
             EdgeSection(R.string.albums_sleeve_songs, v, SongEdgeOptions, albumColor = false)
-            val back = v.getValue(AlbumOpt.SongBack).toInt()
+            val back = v.getValue(AlbumOpt.SongBack).toInt().coerceAtMost(1)
             key(AlbumOpt.SongBack) {
                 AlbumsChips(
                     AlbumOpt.SongBack.label,
                     AlbumOpt.SongBack.key,
                     back,
-                    listOf(R.string.albums_sleeve_off, R.string.albums_sleeve_default, R.string.albums_sleeve_theme),
+                    listOf(R.string.albums_sleeve_off, R.string.albums_sleeve_same),
                 )
             }
             if (back > 0) key(AlbumOpt.SongAlpha) { AlbumsSlider(AlbumOpt.SongAlpha, v.getValue(AlbumOpt.SongAlpha)) }

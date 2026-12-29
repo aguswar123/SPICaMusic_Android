@@ -433,13 +433,22 @@ internal class AlbumColors(
 internal fun rememberAlbumColors(
     album: Album,
     settings: ColorfulXSettings,
+): AlbumColors? = rememberAlbumColors(album.title, album.artist, album.artwork(), settings)
+
+/** The same by name, for places that only have a song. */
+@Composable
+internal fun rememberAlbumColors(
+    title: String,
+    artist: String,
+    artwork: MusicArtwork?,
+    settings: ColorfulXSettings,
 ): AlbumColors? {
     val prefs = koinInject<PreferencesManager>()
-    val key = remember(album.title, album.artist) { ArtistView.albumKey(album.title, album.artist) }
+    val key = remember(title, artist) { ArtistView.albumKey(title, artist) }
     val savedFlow = remember(prefs, key) { prefs.getString(key, "") }
     val saved by savedFlow.collectWarm(key.name, VIEW_LOADING)
     val live = remember(saved, settings) { ArtistView.decode(saved).applyTo(settings) }
-    val found = rememberCoverLook(album.artwork(), live, ThumbGroup.Album)
+    val found = rememberCoverLook(artwork, live, ThumbGroup.Album)
     if (saved == VIEW_LOADING || found === Loading) return null
     return remember(found, live) {
         AlbumColors(

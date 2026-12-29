@@ -138,6 +138,7 @@ internal object SleeveGlasmioEdge {
     // blend ignores the tint.
     private val blendPaint = Paint()
     private val tintPaint = Paint()
+    private val plainPaint = Paint().apply { blendMode = android.graphics.BlendMode.PLUS }
 
     /** The highlight, filling the scope. A null [tint] takes the color behind it. */
     fun draw(
@@ -155,7 +156,11 @@ internal object SleeveGlasmioEdge {
         val shape = shapes.getOrPut(key) { make(w, h, r, height, look) }
 
         val paint: Paint
-        if (tint != null) {
+        if (look.type == GlasmioTypePlain) {
+            // Glasmio's Plain is a flat line of added light, not mixed like the others.
+            paint = plainPaint
+            paint.color = (tint ?: Color.White).toArgb()
+        } else if (tint != null) {
             paint = tintPaint
             paint.color = tint.toArgb()
         } else {
@@ -163,7 +168,7 @@ internal object SleeveGlasmioEdge {
             paint.color = android.graphics.Color.WHITE
             paint.xfermode = if (look.type == GlasmioTypeClear || look.type == GlasmioTypeClearOutline) clear else regular
         }
-        val strength = if (look.type == GlasmioTypeAmbient) 0.38f else 1f
+        val strength = if (look.type == GlasmioTypeAmbient || look.type == GlasmioTypePlain) 0.38f else 1f
         paint.alpha = (strength * look.opacity * 255f).toInt().coerceIn(0, 255)
 
         // The rest of the shape is empty, so only these strips are drawn.
@@ -246,8 +251,9 @@ internal object SleeveGlasmioEdge {
         val mw = w + pad * 2
         val mh = h + pad * 2
         val px = IntArray(mw * mh)
-        val threshold = cos(1.3089969f)
-        val thin = 0.5333333f * density
+        // Glasmio's light theme limit, which also reaches the top and bottom edges.
+        val threshold = cos(1.8500490f)
+        val thin = 0.9f * density
 
         fun distance(
             cx: Float,
@@ -277,7 +283,9 @@ internal object SleeveGlasmioEdge {
                     val band = (1f - coverage) * ((thin - d) / aa + 0.5f).coerceIn(0f, 1f)
                     val key = band * angular(nx, threshold)
                     val fill = band * angular(-nx, threshold)
-                    line = (key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))) * strength
+                    val lit = key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))
+                    // Never fainter than this, so the top and bottom stay visible.
+                    line = max(lit, 0.65f * band) * strength
                 }
                 var shade = 0f
                 if (!clear && coverage > 0f) {
@@ -348,7 +356,7 @@ internal object SleeveGlasmioEdge {
                 val aa = max(abs(nx) + abs(ny), 0.0001f)
                 val m =
                     if (plain) {
-                        if (depth <= height) 0.38f else 0f
+                        if (depth <= height) 1f else 0f
                     } else {
                         val facing = nx * lx + ny * ly
                         val direct = band(depth, height, curve, aa)

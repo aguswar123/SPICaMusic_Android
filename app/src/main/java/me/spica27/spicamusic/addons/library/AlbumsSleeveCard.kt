@@ -29,7 +29,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.CacheDrawScope
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlendMode
@@ -110,7 +112,7 @@ internal fun AlbumsSleeveCard(
                 val wide = size.width - inset * 2f
                 val top = if (style.textTop) size.height - inset - wide else inset
                 val place = Rect(inset, top, inset + wide, top + wide)
-                val board = SleeveBoards.of(this, place, shape, artShape, radius.toPx(), ownEdge, lip = inner == null)
+                val board = SleeveBoards.of(this, layoutDirection, size, place, shape, artShape, radius.toPx(), ownEdge, lip = inner == null)
                 // AETHER's cover light: 46% of the width each way from the cover's foot, strength 0.17.
                 val reach = (wide * 0.46f).toInt()
                 val glowAt = IntOffset(0, place.bottom.toInt() - reach)
@@ -169,7 +171,7 @@ internal fun AlbumsSleeveCard(
 private val WhiteLight = ColorFilter.tint(Color.White)
 
 /** AETHER's matte board: light from above, fine grain, a lip under the cover and a lit edge. */
-private object SleeveBoards {
+internal object SleeveBoards {
     private data class Cut(val width: Int, val height: Int, val top: Int, val radius: Int, val plain: Boolean, val density: Float, val edge: Boolean, val lip: Boolean)
 
     private const val Kept = 12
@@ -179,7 +181,9 @@ private object SleeveBoards {
         }
 
     fun of(
-        scope: CacheDrawScope,
+        scope: Density,
+        direction: LayoutDirection,
+        size: Size,
         opening: Rect,
         shape: Shape,
         artShape: Shape,
@@ -187,14 +191,15 @@ private object SleeveBoards {
         edge: Boolean,
         lip: Boolean,
     ): ImageBitmap {
-        val w = scope.size.width.toInt().coerceAtLeast(1)
-        val h = scope.size.height.toInt().coerceAtLeast(1)
+        val w = size.width.toInt().coerceAtLeast(1)
+        val h = size.height.toInt().coerceAtLeast(1)
         val key = Cut(w, h, opening.top.toInt(), radius.toInt(), shape is RoundedCornerShape, scope.density, edge, lip)
-        return cut.getOrPut(key) { make(scope, w, h, opening, shape, artShape, edge, lip) }
+        return cut.getOrPut(key) { make(scope, direction, w, h, opening, shape, artShape, edge, lip) }
     }
 
     private fun make(
-        scope: CacheDrawScope,
+        scope: Density,
+        direction: LayoutDirection,
         w: Int,
         h: Int,
         opening: Rect,
@@ -232,7 +237,7 @@ private object SleeveBoards {
             canvas.save()
             canvas.translate(0f, 0.7f * density)
             // Not with the Glasmio cover edge, which takes its place.
-            if (lip) canvas.drawPath(outline(artShape, opening).asAndroidPath(), pen)
+            if (lip) canvas.drawPath(outline(artShape, opening, direction).asAndroidPath(), pen)
             canvas.restore()
             // The lit edge of the card.
             val half = 0.5.dp.toPx()
@@ -242,17 +247,18 @@ private object SleeveBoards {
                     0f, 0f, 0f, h.toFloat(),
                     intArrayOf(0x38FFFFFF, 0x13FFFFFF, 0x0AFFFFFF), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP,
                 )
-            if (edge) canvas.drawPath(outline(shape, Rect(half, half, size.width - half, size.height - half)).asAndroidPath(), pen)
+            if (edge) canvas.drawPath(outline(shape, Rect(half, half, w - half, h - half), direction).asAndroidPath(), pen)
         }
         return board.asImageBitmap()
     }
 
-    private fun CacheDrawScope.outline(
+    private fun Density.outline(
         shape: Shape,
         place: Rect,
+        direction: LayoutDirection,
     ): Path =
         Path().apply {
-            addOutline(shape.createOutline(place.size, layoutDirection, this@outline))
+            addOutline(shape.createOutline(place.size, direction, this@outline))
             translate(Offset(place.left, place.top))
         }
 

@@ -37,4 +37,5 @@
   <string name="albums_sleeve_opt_corner">Box corner</string>
   <string name="albums_sleeve_opt_alpha">Background opacity</string>
   <string name="albums_sleeve_opt_back">Row background</string>
+  <string name="albums_sleeve_same">Same as albums</string>
 </resources>

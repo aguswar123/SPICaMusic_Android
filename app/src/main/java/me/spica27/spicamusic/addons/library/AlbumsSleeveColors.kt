@@ -40,7 +40,7 @@ internal data class SleeveColors(
     val detail: Color,
 )
 
-private val AetherColors = SleeveColors(null, Color.White, Color(0xFF9A9A9A))
+internal val AetherColors = SleeveColors(null, Color.White, Color(0xFF9A9A9A))
 
 /** What all cards share: read once for the whole grid, not once per card. */
 @Immutable
