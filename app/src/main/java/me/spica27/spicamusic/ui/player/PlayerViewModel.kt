@@ -50,7 +50,7 @@ class PlayerViewModel(
     @OptIn(FlowPreview::class)
     val isPlaying: StateFlow<Boolean> =
         player.isPlaying
-            .debounce(250)
+            .debounce { playing -> if (playing) 0L else 150L }
             .distinctUntilChanged()
             .conflate()
             .flowOn(Dispatchers.Default)

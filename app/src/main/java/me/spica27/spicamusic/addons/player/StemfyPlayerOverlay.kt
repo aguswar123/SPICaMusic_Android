@@ -72,7 +72,6 @@ import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
-import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.LyricsSourceRoute
@@ -80,7 +79,6 @@ import me.spica27.spicamusic.ui.navigation.SleepTimerRoute
 import me.spica27.spicamusic.ui.player.FullscreenLyricsSurface
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.player.pages.CurrPlaylistPage
-import me.spica27.spicamusic.ui.widget.AudioCover
 
 /** Places a child at [rect], measured while laying out so the morph doesn't recompose. */
 private fun Modifier.at(rect: () -> Rect): Modifier =
@@ -202,8 +200,8 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             val p = { state.progress.value }
             val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
             val colors = MaterialTheme.colorScheme
-            val album = rememberStemfyAlbum(item)
-            val coverArtwork = album?.artwork() ?: item?.mediaMetadata?.artwork()
+            val lookup = rememberStemfyAlbum(item)
+            val cover = rememberStemfyArt(item, lookup)
             val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
             val videoPlaying = state.expanded && panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
 
@@ -225,15 +223,15 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                         scaleY = scale
                     },
                 ) {
-                    AudioCover(artwork = coverArtwork, modifier = Modifier.fillMaxSize().blur(60.dp), thumb = ThumbGroup.CoverAlbum)
+                    StemfyArtImage(cover, Modifier.fillMaxSize().blur(60.dp))
                     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
                 }
 
                 // The cover grows out of the mini player.
                 val miniArt = local(state.art)
                 StemfyCover(
-                    artwork = coverArtwork,
-                    album = album,
+                    art = cover,
+                    album = lookup.album,
                     videoLoaded = showControls,
                     videoPlaying = videoPlaying,
                     modifier =
@@ -306,7 +304,17 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 )
 
                 // Buttons travel from the mini player to their place.
-                val playing by player.isPlaying.collectAsStateWithLifecycle()
+                // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
+                val actual by player.isPlaying.collectAsStateWithLifecycle()
+                var tapped by remember { mutableStateOf<Boolean?>(null) }
+                LaunchedEffect(tapped) {
+                    if (tapped != null) {
+                        delay(1200)
+                        tapped = null
+                    }
+                }
+                LaunchedEffect(actual) { if (tapped == actual) tapped = null }
+                val playing = tapped ?: actual
                 val miniPlay = local(state.play)
                 val hasMiniNext = state.next != Rect.Zero
                 val miniNext = if (hasMiniNext) local(state.next) else miniPlay
@@ -316,7 +324,10 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                     glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
                     color = textColor,
                     description = stringResource(R.string.mini_play),
-                    onClick = { player.togglePlayPause() },
+                    onClick = {
+                        tapped = !playing
+                        player.togglePlayPause()
+                    },
                     point = { lerp(miniPlayPoint, 44f * d, p()) },
                     modifier = Modifier.at { lerp(miniPlay, metrics.button(w / 2f), p()) },
                 )
@@ -470,20 +481,15 @@ private fun StemfyControls(
     val backStack = LocalBackStack.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val liked by player.currentSongIsLike.collectAsStateWithLifecycle()
-    val duration by player.currentDuration.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val audio = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     val maxVolume = remember(audio) { audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    val lyric = rememberActiveLyric()
 
-    var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
     var volume by remember { mutableIntStateOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)) }
-    var seekDrag by remember { mutableStateOf<Float?>(null) }
     var volumeDrag by remember { mutableStateOf<Float?>(null) }
     var menu by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
-            position = player.getCurrentPositionMs()
             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
             delay(200)
         }
@@ -562,15 +568,87 @@ private fun StemfyControls(
         }
     }
 
+    StemfyLyricLine(Modifier.at { row(side, right, metrics.lyricCenter, 28f) })
+
+    StemfySeek(metrics)
+
+    // Volume.
+    val faint = Color.White.copy(alpha = 0.6f)
+    Icon(
+        Icons.AutoMirrored.Filled.VolumeDown,
+        null,
+        tint = faint,
+        modifier = Modifier.at { row(side, side + 18f * d, metrics.volumeCenter, 18f) },
+    )
+    Icon(
+        Icons.AutoMirrored.Filled.VolumeUp,
+        null,
+        tint = faint,
+        modifier = Modifier.at { row(right - 18f * d, right, metrics.volumeCenter, 18f) },
+    )
+    StemfyBar(
+        value = (volumeDrag ?: volume.toFloat()) / maxVolume,
+        description = stringResource(R.string.stemfy_volume),
+        onChange = {
+            volumeDrag = it * maxVolume
+            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
+        },
+        onFinished = {
+            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            volumeDrag = null
+        },
+        modifier = Modifier.at { row(side + 30f * d, right - 30f * d, metrics.volumeCenter, 32f) },
+    )
+
+    // Lyrics, sleep timer, queue.
+    GlyphButton(width * 0.2f, metrics.footerCenter, Icons.Rounded.FormatQuote, stringResource(R.string.stemfy_lyrics)) {
+        onPanel(StemfyPanel.Lyrics)
+    }
+    GlyphButton(width * 0.5f, metrics.footerCenter, Icons.Default.Schedule, stringResource(R.string.settings_sleep_timer)) {
+        backStack.add(SleepTimerRoute)
+    }
+    GlyphButton(width * 0.8f, metrics.footerCenter, Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.stemfy_queue), 28) {
+        onPanel(StemfyPanel.Queue)
+    }
+}
+
+@Composable
+private fun StemfyLyricLine(modifier: Modifier) {
     Text(
-        text = lyric,
+        text = rememberActiveLyric(),
         fontSize = 15.sp,
         color = Color.White.copy(alpha = 0.8f),
         textAlign = TextAlign.Center,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.at { row(side, right, metrics.lyricCenter, 28f) }.wrapContentHeight(),
+        modifier = modifier.wrapContentHeight(),
     )
+}
+
+/** The progress bar and what is under it. */
+@Composable
+private fun StemfySeek(metrics: StemfyMetrics) {
+    val player = LocalPlayerViewModel.current
+    val item by player.currentMediaItem.collectAsStateWithLifecycle()
+    val duration by player.currentDuration.collectAsStateWithLifecycle()
+    var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
+    var seekDrag by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(item?.mediaId) {
+        while (true) {
+            position = player.getCurrentPositionMs()
+            delay(200)
+        }
+    }
+    val d = metrics.d
+    val side = metrics.side
+    val right = metrics.width - side
+
+    fun row(
+        left: Float,
+        end: Float,
+        center: Float,
+        height: Float,
+    ) = Rect(left, center - height * d / 2f, end, center + height * d / 2f)
 
     val total = duration.coerceAtLeast(1L).toFloat()
     val shown = (seekDrag ?: position.toFloat()).coerceIn(0f, total)
@@ -611,44 +689,6 @@ private fun StemfyControls(
             color = faint,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
-    }
-
-    // Volume.
-    Icon(
-        Icons.AutoMirrored.Filled.VolumeDown,
-        null,
-        tint = faint,
-        modifier = Modifier.at { row(side, side + 18f * d, metrics.volumeCenter, 18f) },
-    )
-    Icon(
-        Icons.AutoMirrored.Filled.VolumeUp,
-        null,
-        tint = faint,
-        modifier = Modifier.at { row(right - 18f * d, right, metrics.volumeCenter, 18f) },
-    )
-    StemfyBar(
-        value = (volumeDrag ?: volume.toFloat()) / maxVolume,
-        description = stringResource(R.string.stemfy_volume),
-        onChange = {
-            volumeDrag = it * maxVolume
-            audio.setStreamVolume(AudioManager.STREAM_MUSIC, (it * maxVolume).roundToInt(), 0)
-        },
-        onFinished = {
-            volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            volumeDrag = null
-        },
-        modifier = Modifier.at { row(side + 30f * d, right - 30f * d, metrics.volumeCenter, 32f) },
-    )
-
-    // Lyrics, sleep timer, queue.
-    GlyphButton(width * 0.2f, metrics.footerCenter, Icons.Rounded.FormatQuote, stringResource(R.string.stemfy_lyrics)) {
-        onPanel(StemfyPanel.Lyrics)
-    }
-    GlyphButton(width * 0.5f, metrics.footerCenter, Icons.Default.Schedule, stringResource(R.string.settings_sleep_timer)) {
-        backStack.add(SleepTimerRoute)
-    }
-    GlyphButton(width * 0.8f, metrics.footerCenter, Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.stemfy_queue), 28) {
-        onPanel(StemfyPanel.Queue)
     }
 }
 

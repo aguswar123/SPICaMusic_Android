@@ -250,9 +250,14 @@ class SpicaPlayer(
                     }
 
                     PlayerAction.PlayOrPause -> {
-                        // 使用 _isPlaying.value（来自 onIsPlayingChanged 回调的权威状态），
-                        // 避免 browser.isPlaying 在服务重连后返回过期值导致误调 pause()
-                        if (_isPlaying.value) {
+                        // playWhenReady, not isPlaying: right after a skip the song is still buffering,
+                        // and a tap then has to pause it.
+                        val wantsToPlay =
+                            browser.playWhenReady &&
+                                browser.playbackState != Player.STATE_IDLE &&
+                                browser.playbackState != Player.STATE_ENDED &&
+                                browser.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+                        if (wantsToPlay) {
                             browser.pause()
                         } else {
                             if (browser.playbackState == Player.STATE_IDLE) {
