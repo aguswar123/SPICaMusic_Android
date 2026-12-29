@@ -22,7 +22,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -61,15 +60,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
 import androidx.core.view.WindowCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerBackground
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
@@ -203,13 +199,10 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             val p = { if (reduced) 1f else state.progress.value }
             val showContent by remember { derivedStateOf { state.progress.value > 0.05f } }
             val showMini by remember { derivedStateOf { state.progress.value < 0.25f } }
-            val showControls by remember { derivedStateOf { state.progress.value > 0.25f } }
             val colors = MaterialTheme.colorScheme
             val baseStyle = MaterialTheme.typography.titleMedium
             val lookup = rememberStemfyAlbum(item)
             val cover = rememberStemfyArt(item, lookup)
-            val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
-            val videoPlaying = state.expanded && panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
 
             Box(
                 Modifier
@@ -221,21 +214,12 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                         clip = true
                     }.background(colors.surfaceContainerHigh),
             ) {
-                // Blurred cover behind everything.
-                Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        alpha = (state.progress.value * 2.5f).coerceIn(0f, 1f)
-                        val scale = 1.1f - 0.1f * p()
-                        scaleX = scale
-                        scaleY = scale
-                    },
-                ) {
-                    StemfyArtImage(cover, Modifier.fillMaxSize().blur(60.dp))
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f)))
-                    if (showControls) {
-                        ColorfulXPlayerBackground(lookup.album, videoPlaying, Modifier.fillMaxSize())
-                    }
-                }
+                // A soft gradient from the cover behind everything.
+                // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
+                PlayerCoverGradient(
+                    cover,
+                    Modifier.fillMaxSize().graphicsLayer { alpha = (state.progress.value * 2.5f).coerceIn(0f, 1f) },
+                )
 
                 // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
                 val actual by player.isPlaying.collectAsStateWithLifecycle()
