@@ -10,6 +10,13 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - Copyright (c) 2024 杨为智
 - Original license: MIT. The notice is kept in [LICENSE-MIT](LICENSE-MIT).
 
+## STEMFY
+
+- Source: https://github.com/joaopmd16/STEMFY
+- License: GPL-3.0
+- The player layout and progress bar look, rewritten in Compose
+  (`addons/player/Stemfy*.kt`).
+
 ## LastWave
 
 - Source: https://github.com/Clash-Projects/LastWave-Native

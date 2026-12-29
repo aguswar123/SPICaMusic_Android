@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stemfy_previous">Previous song</string>
+    <string name="stemfy_lyrics">Lyrics</string>
+    <string name="stemfy_queue">Queue</string>
+    <string name="stemfy_more">More</string>
+    <string name="stemfy_lyrics_source">Lyrics source</string>
+    <string name="stemfy_position">Song position</string>
+    <string name="stemfy_volume">Volume</string>
+    <string name="stemfy_back">Back to player</string>
+</resources>
