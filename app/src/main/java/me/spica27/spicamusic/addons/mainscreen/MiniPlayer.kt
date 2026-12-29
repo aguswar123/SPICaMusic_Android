@@ -1,45 +1,45 @@
 package me.spica27.spicamusic.addons.mainscreen
 
-import me.spica27.spicamusic.addons.core.collectWarm
-import androidx.annotation.StringRes
-import me.spica27.spicamusic.addons.player.LocalMochyPlayer
-import me.spica27.spicamusic.addons.player.MochyPlayButton
-import me.spica27.spicamusic.addons.player.MochySkipButton
-import me.spica27.spicamusic.addons.player.mochyMiniGestures
-import me.spica27.spicamusic.addons.player.reportBounds
 import android.os.Build
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import com.kyant.backdrop.drawBackdrop
-import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import me.spica27.spicamusic.addons.navbar.StableNavigationBars
 import androidx.compose.material3.*
-import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.drawBackdrop
+import kotlin.math.*
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.core.collectWarm
+import me.spica27.spicamusic.addons.icons.Icon
+import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
+import me.spica27.spicamusic.addons.navbar.StableNavigationBars
+import me.spica27.spicamusic.addons.player.LocalMochyPlayer
+import me.spica27.spicamusic.addons.player.MochyPlayButton
+import me.spica27.spicamusic.addons.player.MochySkipButton
+import me.spica27.spicamusic.addons.player.StemfyMiniCover
+import me.spica27.spicamusic.addons.player.mochyMiniGestures
+import me.spica27.spicamusic.addons.player.reportBounds
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
-import me.spica27.spicamusic.ui.widget.AudioCover
 import org.koin.compose.koinInject
-import kotlin.math.*
 
 private enum class MiniOpt(
     id: String,
@@ -156,8 +156,8 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             ).padding(start = dp(MiniOpt.Padding), end = maxOf(4.dp, dp(MiniOpt.Padding) - 8.dp)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        AudioCover(
-            artwork = item?.mediaMetadata?.artwork(),
+        StemfyMiniCover(
+            item = item, // add-on hook: keeps the cover video's last frame
             modifier =
                 Modifier
                     .size(dp(MiniOpt.Art))

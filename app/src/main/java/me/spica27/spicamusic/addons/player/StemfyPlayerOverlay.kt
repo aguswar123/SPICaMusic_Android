@@ -213,6 +213,8 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             val cover = rememberStemfyArt(item, lookup)
             val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
             val videoPlaying = state.expanded && panel == null && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+            // The cover video stands still while the player is on its way.
+            val settled by remember { derivedStateOf { state.progress.value >= 0.999f } }
 
             Box(
                 Modifier
@@ -272,8 +274,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 StemfyCover(
                     art = cover,
                     album = lookup.album,
-                    videoLoaded = showControls,
-                    videoPlaying = videoPlaying,
+                    videoPlaying = videoPlaying && settled && playing,
                     modifier =
                         Modifier
                             .at { lerp(miniArt, coverRect, p()) }

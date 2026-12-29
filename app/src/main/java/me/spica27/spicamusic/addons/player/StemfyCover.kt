@@ -72,6 +72,7 @@ internal data class StemfyArt(
 
 // The last picture shown, so that opening the player again does not start empty.
 private var lastArt: ImageBitmap? = null
+private var lastArtwork: MusicArtwork? = null
 
 /** The last picture stays until the next one is decoded, so a change of album never blanks. */
 @Composable
@@ -84,7 +85,13 @@ internal fun rememberStemfyArt(
     val artwork = if (ready) lookup.album?.artwork() ?: item?.mediaMetadata?.artwork() else null
     LaunchedEffect(ready, artwork) {
         if (!ready) return@LaunchedEffect
+        // Another song of the same album: nothing is reloaded, so the video is left alone.
+        if (artwork != null && artwork == lastArtwork && lastArt != null) {
+            art = StemfyArt(lastArt, false)
+            return@LaunchedEffect
+        }
         val bitmap = artwork?.let { loadCover(it) }?.asImageBitmap()
+        lastArtwork = artwork
         lastArt = bitmap
         art = StemfyArt(bitmap, false)
     }
@@ -145,16 +152,25 @@ internal fun StemfyArtImage(
 internal fun StemfyCover(
     art: StemfyArt,
     album: Album?,
-    videoLoaded: Boolean,
     videoPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val video = album?.let { rememberArtistVideo(it.artworkTarget()) }?.toString()
+    val frame = StemfyFrames.last?.takeIf { video != null && it.video == video && it.albumId == album?.id }
     Box(modifier) {
         StemfyArtImage(art, Modifier.fillMaxSize())
-        if (album != null && videoLoaded) {
-            rememberArtistVideo(album.artworkTarget())?.let { video ->
-                LoopingVideo(uri = video.toString(), playing = videoPlaying, modifier = Modifier.matchParentSize())
-            }
+        // Shows until the video is ready again.
+        if (frame != null) {
+            Image(frame.bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+        if (album != null && video != null) {
+            LoopingVideo(
+                uri = video,
+                playing = videoPlaying,
+                modifier = Modifier.matchParentSize(),
+                startMs = frame?.positionMs ?: 0L,
+                onFreeze = { bitmap, ms -> StemfyFrames.last = StemfyFrame(album.id, video, bitmap.asImageBitmap(), ms) },
+            )
         }
     }
 }
