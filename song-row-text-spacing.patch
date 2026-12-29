@@ -1,0 +1,146 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+index 3edec74..41a9b44 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/albumpage/AlbumPageSongs.kt
+@@ -99,11 +99,11 @@ internal fun AlbumPageSongRow(
+                     val extra = spacing.roundToPx()
+                     val height = (placeable.height + extra).coerceAtLeast(0)
+                     layout(placeable.width, height) { placeable.placeRelative(0, (height - placeable.height) / 2) }
+-                }.padding(horizontal = style.padding),
++                }.padding(horizontal = edge?.contentPadding(style.padding) ?: style.padding),
+         verticalAlignment = Alignment.CenterVertically,
+         horizontalArrangement = Arrangement.spacedBy(0.dp),
+     ) {
+-        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
++        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor, atStart = edge != null)
+         if (showTrack) AlbumPageTrackNumber(style = style, number = song.trackNumber, titleColor = titleColor)
+         // With a track number, its own slider is the space to the title.
+         val textModifier =
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+index 5f67652..7ac0794 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artistpage/ArtistPageSongRow.kt
+@@ -75,10 +75,10 @@ internal fun ArtistPageSongRow(
+                 .then(if (edge == null && isFirst && outerDividers) style.topDividerModifier() else Modifier)
+                 .then(edge?.modifier ?: Modifier)
+                 .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
+-                .padding(horizontal = style.padding, vertical = style.verticalPadding),
++                .padding(horizontal = edge?.contentPadding(style.padding) ?: style.padding, vertical = style.verticalPadding),
+         verticalAlignment = Alignment.CenterVertically,
+     ) {
+-        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
++        if (style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor, atStart = edge != null)
+         SongsCover(style = style, song = song, isPlaying = isPlaying, highlight = edge?.cover ?: Modifier)
+         SongsGap(style.albumGap)
+         Column(modifier = Modifier.weight(1f).then(style.columnModifier())) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
+index 9cb0d9d..25b0ea1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
+@@ -49,9 +49,7 @@ private val CardOpts =
+         AlbumOpt.SleeveAlpha, AlbumOpt.SleeveColor,
+     ) + OuterEdgeOpts.all + InnerEdgeOpts.all
+ 
+-// The box around a row, from the row's own top and bottom. The side gap is a setting, and the
+-// row's content already leaves room for the default one.
+-private val DefaultSide = 12.dp
++// The box around a row, from the row's own top and bottom. The side gap is a setting.
+ private val RowGap = 3.dp
+ 
+ /** A song row drawn as an album card. */
+@@ -79,8 +77,9 @@ internal class SongEdge(
+                 if (outer != null) SleeveGlasmioEdge.draw(this, radius.toPx(), outer, outerTint)
+             }
+         }
+-            // A wider gap moves the content in with the box, after the drawing above.
+-            .padding(horizontal = (sideGap - DefaultSide).coerceAtLeast(0.dp))
++
++    /** The row's side padding: Song view's "Album padding", counted from the box's edge. */
++    fun contentPadding(padding: Dp): Dp = sideGap + padding
+ 
+     /** The card face and the playing song's tint, behind the row. */
+     fun fill(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+index eeee180..64c9803 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongsStyle.kt
+@@ -234,6 +234,8 @@ internal fun SongsDuration(
+     // Only the Songs list passes its font; other lists keep the Details font.
+     font: RoleStyle? = null,
+     titleColor: Color = Color.Unspecified,
++    // In the card box the time starts at the box's padding, so padding 0 touches the edge.
++    atStart: Boolean = false,
+ ) {
+     val colors = MaterialTheme.colorScheme
+     // ColorfulX pages: the duration takes the First color.
+@@ -249,7 +251,7 @@ internal fun SongsDuration(
+     // The time is centered between the left padding and the album (width + gap).
+     Box(
+         modifier = Modifier.width(style.durationWidth + style.durationGap),
+-        contentAlignment = Alignment.Center,
++        contentAlignment = if (atStart) Alignment.CenterStart else Alignment.Center,
+     ) {
+         Text(
+             text = song.getFormattedDuration(),
+@@ -281,18 +283,10 @@ internal fun SongsOneLineText(
+     val name = song.artist.ifBlank { stringResource(R.string.unknown_artist) }
+     val space = " ".repeat(spaces)
+     val artistName = if (dot && spaces > 0) "$space·$space$name" else space + name
++    // The artist is written exactly like the title, as "featuring ..." inside a title is.
+     val titleStyle = style.titleStyle(MaterialTheme.typography.bodyLarge)
+-    val artistStyle = style.artistStyle(MaterialTheme.typography.bodySmall)
+     val colors = MaterialTheme.colorScheme
+-    val artistColor =
+-        style.artistFont.textColor(
+-            title = style.titleFont,
+-            current = colors.onSurfaceVariant.copy(alpha = style.artistAlpha),
+-            base = titleColor,
+-            accent = colors.primary,
+-        )
+     val titleShadow = style.titleFont.textShadow()
+-    val artistShadow = style.artistFont.textShadow()
+     val titleTextColor = style.titleFont.textColor(null, titleColor, titleColor, colors.primary)
+     Layout(
+         content = {
+@@ -305,8 +299,8 @@ internal fun SongsOneLineText(
+             )
+             Text(
+                 text = artistName,
+-                style = artistStyle.copy(shadow = artistShadow),
+-                color = artistColor,
++                style = titleStyle.copy(shadow = titleShadow),
++                color = titleTextColor,
+                 maxLines = 1,
+                 overflow = TextOverflow.Ellipsis,
+             )
+@@ -321,7 +315,7 @@ internal fun SongsOneLineText(
+         val height = max(title.height, artist.height)
+         layout(width, height) {
+             title.placeRelative(0, (height - title.height) / 2 + style.titleShiftY.roundToPx())
+-            artist.placeRelative(title.width + gapPx, (height - artist.height) / 2 + style.artistShiftY.roundToPx())
++            artist.placeRelative(title.width + gapPx, (height - artist.height) / 2 + style.titleShiftY.roundToPx())
+         }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+index 8e48ddb..14ddfcf 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/home/page/MusicPage.kt
+@@ -1468,7 +1468,7 @@ internal fun MusicSongRow(
+                     onClick = onClick,
+                     onLongClick = onLongClick,
+                 ).padding(
+-                    horizontal = style?.padding ?: LayoutTokens.MusicHeaderHorizontalPadding,
++                    horizontal = style?.let { edge?.contentPadding(it.padding) ?: it.padding } ?: LayoutTokens.MusicHeaderHorizontalPadding,
+                     vertical = style?.verticalPadding ?: Spacing.Small,
+                 ),
+         verticalAlignment = Alignment.CenterVertically,
+@@ -1476,7 +1476,7 @@ internal fun MusicSongRow(
+         horizontalArrangement = Arrangement.spacedBy(if (style == null) Spacing.Medium else 0.dp),
+     ) {
+         // Add-on style: optional duration column before the album.
+-        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor)
++        if (style != null && style.showDuration) SongsDuration(style = style, song = song, font = style.durationFont, titleColor = titleColor, atStart = edge != null)
+         if (style != null) {
+             SongsCover(style = style, song = song, isPlaying = isPlaying, highlight = edge?.cover ?: Modifier)
+         } else {
