@@ -39,4 +39,8 @@
   <string name="albums_sleeve_opt_back">Album card style</string>
   <string name="albums_sleeve_same">Same as albums</string>
   <string name="albums_sleeve_artists_hint">Artist cards use the style, colors, text and highlight of Album view.</string>
+  <string name="albums_sleeve_opt_dark">Dark outline strength</string>
+  <string name="albums_sleeve_opt_dark_width">Dark outline thickness</string>
+  <string name="albums_sleeve_opt_dark_falloff">Top and bottom falloff</string>
+  <string name="albums_sleeve_dark_reset">Reset dark outline</string>
 </resources>

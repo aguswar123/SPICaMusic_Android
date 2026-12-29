@@ -54,6 +54,12 @@ internal val InnerEdgeOpts =
 internal const val SleeveLightCover = 1
 internal const val SleeveLightAlbum = 2
 
+/** A song row's dark outline: thickness, and 0 to 1 how much the top and bottom fade. */
+internal data class RowOutline(
+    val widthDp: Float,
+    val falloff: Float,
+)
+
 @Immutable
 internal data class SleeveGlasmio(
     val type: Int,
@@ -182,7 +188,7 @@ internal object SleeveGlasmioEdge {
         strip(w - band, band, w, h - band)
     }
 
-    private data class EdgeKey(val w: Int, val h: Int, val radius: Int, val strength: Float, val clear: Boolean, val density: Float, val allRound: Boolean)
+    private data class EdgeKey(val w: Int, val h: Int, val radius: Int, val strength: Float, val clear: Boolean, val density: Float, val row: RowOutline?)
 
     private val outlines =
         object : LinkedHashMap<EdgeKey, Bitmap>(Kept, 0.75f, true) {
@@ -197,17 +203,17 @@ internal object SleeveGlasmioEdge {
         scope: DrawScope,
         radius: Float,
         look: SleeveGlasmio,
-        /** As strong along the top and bottom as at the sides, for wide, short rows. */
-        allRound: Boolean = false,
+        /** Set for song rows, which choose their own thickness and top and bottom strength. */
+        row: RowOutline? = null,
     ) = with(scope) {
         val w = size.width.toInt()
         val h = size.height.toInt()
         if (!look.edges || w <= 0 || h <= 0) return@with
         val r = min(radius, min(w, h) / 2f)
         val clear = look.type == GlasmioTypeClear || look.type == GlasmioTypeClearOutline
-        val pad = (2f * density).toInt() + 1
-        val key = EdgeKey(w, h, r.toInt(), look.outline, clear, density, allRound)
-        val map = outlines.getOrPut(key) { makeOutline(w, h, r, pad, look.outline, clear, density, allRound) }
+        val pad = (max(2f, (row?.widthDp ?: 0f) + 1f) * density).toInt() + 1
+        val key = EdgeKey(w, h, r.toInt(), look.outline, clear, density, row)
+        val map = outlines.getOrPut(key) { makeOutline(w, h, r, pad, look.outline, clear, density, row) }
         val band = min(max(24f * density, r).toInt() + pad, min(w, h) / 2 + pad)
         val canvas = drawContext.canvas.nativeCanvas
 
@@ -238,13 +244,13 @@ internal object SleeveGlasmioEdge {
         strength: Float,
         clear: Boolean,
         density: Float,
-        allRound: Boolean,
+        row: RowOutline?,
     ): Bitmap {
         val mw = w + pad * 2
         val mh = h + pad * 2
         val px = ByteArray(mw * mh)
         val threshold = cos(1.3089969f)
-        val thin = 0.5333333f * density
+        val thin = (row?.widthDp ?: 0.5333333f) * density
 
         fun distance(
             cx: Float,
@@ -272,8 +278,11 @@ internal object SleeveGlasmioEdge {
                 var line = 0f
                 if (coverage < 1f) {
                     val band = (1f - coverage) * ((thin - d) / aa + 0.5f).coerceIn(0f, 1f)
-                    val key = band * if (allRound) 1f else angular(nx, threshold)
-                    val fill = if (allRound) 0f else band * angular(-nx, threshold)
+                    // A row fades from the full strength all round (falloff 0) to the cards' sides only (1).
+                    val facing = if (row == null) nx else abs(nx)
+                    val fade = row?.falloff ?: 1f
+                    val key = band * (1f - fade * (1f - angular(facing, threshold)))
+                    val fill = if (row == null) band * angular(-nx, threshold) else 0f
                     line = (key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))) * strength
                 }
                 var shade = 0f

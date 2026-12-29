@@ -3,9 +3,11 @@ package me.spica27.spicamusic.addons.library
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -25,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import me.spica27.spicamusic.addons.core.collectWarm
@@ -35,7 +38,8 @@ import me.spica27.spicamusic.ui.about.AboutSectionCard
 import org.koin.compose.koinInject
 
 /** Song view's one setting: give rows the Sleeve album card look. */
-internal val SongOpts = listOf(AlbumOpt.SongBack)
+internal val SongOpts =
+    listOf(AlbumOpt.SongBack, AlbumOpt.SongDarkOutline, AlbumOpt.SongDarkWidth, AlbumOpt.SongDarkFalloff)
 
 // The Album view settings a row takes over.
 private val CardOpts =
@@ -58,20 +62,18 @@ internal class SongEdge(
     private val outlineAlpha: Float,
     private val outer: SleeveGlasmio?,
     private val outerTint: Color?,
+    private val dark: SleeveGlasmio,
+    private val rowOutline: RowOutline,
     /** The cover's highlight, for rows that show a cover. */
     val cover: Modifier,
 ) {
     /** The highlight and its dark outline, over the row. */
     val modifier: Modifier =
-        if (outer == null) {
-            Modifier
-        } else {
-            Modifier.drawWithContent {
-                drawContent()
-                inset(SideGap.toPx(), RowGap.toPx()) {
-                    SleeveGlasmioEdge.outline(this, radius.toPx(), outer, allRound = true)
-                    SleeveGlasmioEdge.draw(this, radius.toPx(), outer, outerTint)
-                }
+        Modifier.drawWithContent {
+            drawContent()
+            inset(SideGap.toPx(), RowGap.toPx()) {
+                SleeveGlasmioEdge.outline(this, radius.toPx(), dark, rowOutline)
+                if (outer != null) SleeveGlasmioEdge.draw(this, radius.toPx(), outer, outerTint)
             }
         }
 
@@ -112,7 +114,8 @@ private fun rememberOptValues(options: List<AlbumOpt>): Map<AlbumOpt, Float> {
 /** Null while "Album card style" is off. */
 @Composable
 internal fun rememberSongEdge(song: Song): SongEdge? {
-    if (rememberOptValues(SongOpts).getValue(AlbumOpt.SongBack) < 0.5f) return null
+    val own = rememberOptValues(SongOpts)
+    if (own.getValue(AlbumOpt.SongBack) < 0.5f) return null
     val v = rememberOptValues(CardOpts)
     val artwork = songArtwork(song.mediaStoreId)
     val outer = rememberSleeveEdge(v, OuterEdgeOpts)
@@ -147,7 +150,18 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
     return SongEdge(
         colors, v.getValue(AlbumOpt.SleeveAlpha) / 100f, radius, shape,
         v.getValue(AlbumOpt.Outline).dp, v.getValue(AlbumOpt.OutlineAlpha) / 100f,
-        outer, outerTint, cover,
+        outer, outerTint,
+        // The rows' own dark outline, with or without a highlight.
+        dark =
+            SleeveGlasmio(
+                type = outer?.type ?: 0, widthDp = 0f, opacity = 0f, angle = 0f, falloff = 0f,
+                edges = own.getValue(AlbumOpt.SongDarkOutline) > 0f,
+                outline = own.getValue(AlbumOpt.SongDarkOutline) / 100f,
+                light = 0,
+            ),
+        rowOutline =
+            RowOutline(own.getValue(AlbumOpt.SongDarkWidth), own.getValue(AlbumOpt.SongDarkFalloff) / 100f),
+        cover = cover,
     )
 }
 
@@ -155,6 +169,8 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
 @Composable
 internal fun SongEdgeSettings() {
     val v = rememberOptValues(SongOpts)
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
     AboutSectionCard(title = stringResource(R.string.albums_sleeve_songs)) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(stringResource(R.string.albums_sleeve_songs_hint))
@@ -165,6 +181,12 @@ internal fun SongEdgeSettings() {
                     v.getValue(AlbumOpt.SongBack).toInt().coerceAtMost(1),
                     listOf(R.string.albums_sleeve_off, R.string.albums_sleeve_on),
                 )
+            }
+            if (v.getValue(AlbumOpt.SongBack) >= 0.5f) {
+                SongOpts.drop(1).forEach { opt -> key(opt) { AlbumsSlider(opt, v.getValue(opt)) } }
+                TextButton(onClick = { scope.launch { SongOpts.drop(1).forEach { prefs.setFloat(it.key, it.default) } } }) {
+                    Text(stringResource(R.string.albums_sleeve_dark_reset))
+                }
             }
         }
     }
