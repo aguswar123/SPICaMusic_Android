@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.artistpage
 
-import me.spica27.spicamusic.addons.library.SongEdgeSettings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -270,7 +269,6 @@ fun ArtistPageSettingsScreen() {
                 }
             }
         }
-        item(key = "song_glasmio") { SongEdgeSettings() }
         item(key = "song_list") {
             AboutSectionCard(title = stringResource(R.string.artist_page_song_list)) {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {

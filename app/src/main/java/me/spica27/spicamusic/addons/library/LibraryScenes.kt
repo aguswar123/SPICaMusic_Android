@@ -156,6 +156,7 @@ fun SongsSettingsScreen() {
             }
         }
         item(key = "listening") { SongsListeningSettings() }
+        item(key = "song_glasmio") { SongEdgeSettings() }
         SongsGroup.entries.forEach { group ->
             item(key = "group_${group.name}") {
                 val on = group.enabled(v)
@@ -180,6 +181,7 @@ fun SongsSettingsScreen() {
                 onClick = {
                     scope.launch {
                         SongsOpt.entries.forEach { prefs.setFloat(it.key, it.default) }
+                        SongOpts.forEach { prefs.setFloat(it.key, it.default) }
                         resetSongsListening(prefs)
                     }
                 },

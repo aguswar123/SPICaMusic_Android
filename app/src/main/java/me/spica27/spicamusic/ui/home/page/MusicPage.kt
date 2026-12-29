@@ -164,6 +164,7 @@ import me.spica27.spicamusic.addons.library.rememberAddonMusicSort
 import me.spica27.spicamusic.addons.library.rememberRowsMotion
 import me.spica27.spicamusic.addons.library.rowsLayer
 import me.spica27.spicamusic.addons.library.rememberAlbumsStyle
+import me.spica27.spicamusic.addons.library.rememberSongEdge
 import me.spica27.spicamusic.addons.library.rememberSongsStyle
 import me.spica27.spicamusic.ui.dialog.SortMenuOption
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
@@ -1453,14 +1454,17 @@ internal fun MusicSongRow(
         targetValue = if (isPlaying) colors.primary else colors.onSurface,
         label = "musicSongTitle",
     )
+    // Add-on style: the Glasmio box of Song view settings, which replaces the divider.
+    val edge = if (style != null) rememberSongEdge(song) else null
     Row(
         modifier =
             modifier
                 .bleedHorizontal(LayoutTokens.MusicHeaderHorizontalPadding)
                 .fillMaxWidth()
-                .drawBehind { drawRect(highlight) }
+                .drawBehind { if (edge == null) drawRect(highlight) else edge.fill(this, highlight) }
                 // Add-on style: optional divider line under the row.
-                .then(style?.dividerModifier() ?: Modifier)
+                .then(style?.dividerModifier()?.takeIf { edge == null } ?: Modifier)
+                .then(edge?.modifier ?: Modifier)
                 .combinedClickHighlight(
                     onClick = onClick,
                     onLongClick = onLongClick,

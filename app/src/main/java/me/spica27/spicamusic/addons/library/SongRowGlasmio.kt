@@ -86,7 +86,7 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
     return SongEdge(modifier, radius)
 }
 
-/** Shown on both the album page and the artist page settings; they share these values. */
+/** Part of Song view settings. The album and artist pages use these values too. */
 @Composable
 internal fun SongEdgeSettings() {
     val prefs = koinInject<PreferencesManager>()

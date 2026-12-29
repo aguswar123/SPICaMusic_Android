@@ -1,6 +1,5 @@
 package me.spica27.spicamusic.addons.albumpage
 
-import me.spica27.spicamusic.addons.library.SongEdgeSettings
 import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -272,7 +271,6 @@ fun AlbumPageSettingsScreen() {
             }
         }
         item(key = "listening") { AlbumListeningSettings() }
-        item(key = "song_glasmio") { SongEdgeSettings() }
         AlbumPageGroup.entries.forEach { group ->
             item(key = group.name) {
                 val title =
