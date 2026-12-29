@@ -1,0 +1,348 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+index 81c2ee2..c4ddd61 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXArtistPage.kt
+@@ -433,13 +433,22 @@ internal class AlbumColors(
+ internal fun rememberAlbumColors(
+     album: Album,
+     settings: ColorfulXSettings,
++): AlbumColors? = rememberAlbumColors(album.title, album.artist, album.artwork(), settings)
++
++/** The same by name, for places that only have a song. */
++@Composable
++internal fun rememberAlbumColors(
++    title: String,
++    artist: String,
++    artwork: MusicArtwork?,
++    settings: ColorfulXSettings,
+ ): AlbumColors? {
+     val prefs = koinInject<PreferencesManager>()
+-    val key = remember(album.title, album.artist) { ArtistView.albumKey(album.title, album.artist) }
++    val key = remember(title, artist) { ArtistView.albumKey(title, artist) }
+     val savedFlow = remember(prefs, key) { prefs.getString(key, "") }
+     val saved by savedFlow.collectWarm(key.name, VIEW_LOADING)
+     val live = remember(saved, settings) { ArtistView.decode(saved).applyTo(settings) }
+-    val found = rememberCoverLook(album.artwork(), live, ThumbGroup.Album)
++    val found = rememberCoverLook(artwork, live, ThumbGroup.Album)
+     if (saved == VIEW_LOADING || found === Loading) return null
+     return remember(found, live) {
+         AlbumColors(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt
+index a3bad96..4248032 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveCard.kt
+@@ -29,7 +29,9 @@ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.draw.drawWithCache
+-import androidx.compose.ui.draw.CacheDrawScope
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.graphics.BlendMode
+@@ -110,7 +112,7 @@ internal fun AlbumsSleeveCard(
+                 val wide = size.width - inset * 2f
+                 val top = if (style.textTop) size.height - inset - wide else inset
+                 val place = Rect(inset, top, inset + wide, top + wide)
+-                val board = SleeveBoards.of(this, place, shape, artShape, radius.toPx(), ownEdge, lip = inner == null)
++                val board = SleeveBoards.of(this, layoutDirection, size, place, shape, artShape, radius.toPx(), ownEdge, lip = inner == null)
+                 // AETHER's cover light: 46% of the width each way from the cover's foot, strength 0.17.
+                 val reach = (wide * 0.46f).toInt()
+                 val glowAt = IntOffset(0, place.bottom.toInt() - reach)
+@@ -169,7 +171,7 @@ internal fun AlbumsSleeveCard(
+ private val WhiteLight = ColorFilter.tint(Color.White)
+ 
+ /** AETHER's matte board: light from above, fine grain, a lip under the cover and a lit edge. */
+-private object SleeveBoards {
++internal object SleeveBoards {
+     private data class Cut(val width: Int, val height: Int, val top: Int, val radius: Int, val plain: Boolean, val density: Float, val edge: Boolean, val lip: Boolean)
+ 
+     private const val Kept = 12
+@@ -179,7 +181,9 @@ private object SleeveBoards {
+         }
+ 
+     fun of(
+-        scope: CacheDrawScope,
++        scope: Density,
++        direction: LayoutDirection,
++        size: Size,
+         opening: Rect,
+         shape: Shape,
+         artShape: Shape,
+@@ -187,14 +191,15 @@ private object SleeveBoards {
+         edge: Boolean,
+         lip: Boolean,
+     ): ImageBitmap {
+-        val w = scope.size.width.toInt().coerceAtLeast(1)
+-        val h = scope.size.height.toInt().coerceAtLeast(1)
++        val w = size.width.toInt().coerceAtLeast(1)
++        val h = size.height.toInt().coerceAtLeast(1)
+         val key = Cut(w, h, opening.top.toInt(), radius.toInt(), shape is RoundedCornerShape, scope.density, edge, lip)
+-        return cut.getOrPut(key) { make(scope, w, h, opening, shape, artShape, edge, lip) }
++        return cut.getOrPut(key) { make(scope, direction, w, h, opening, shape, artShape, edge, lip) }
+     }
+ 
+     private fun make(
+-        scope: CacheDrawScope,
++        scope: Density,
++        direction: LayoutDirection,
+         w: Int,
+         h: Int,
+         opening: Rect,
+@@ -232,7 +237,7 @@ private object SleeveBoards {
+             canvas.save()
+             canvas.translate(0f, 0.7f * density)
+             // Not with the Glasmio cover edge, which takes its place.
+-            if (lip) canvas.drawPath(outline(artShape, opening).asAndroidPath(), pen)
++            if (lip) canvas.drawPath(outline(artShape, opening, direction).asAndroidPath(), pen)
+             canvas.restore()
+             // The lit edge of the card.
+             val half = 0.5.dp.toPx()
+@@ -242,17 +247,18 @@ private object SleeveBoards {
+                     0f, 0f, 0f, h.toFloat(),
+                     intArrayOf(0x38FFFFFF, 0x13FFFFFF, 0x0AFFFFFF), floatArrayOf(0f, 0.3f, 1f), Shader.TileMode.CLAMP,
+                 )
+-            if (edge) canvas.drawPath(outline(shape, Rect(half, half, size.width - half, size.height - half)).asAndroidPath(), pen)
++            if (edge) canvas.drawPath(outline(shape, Rect(half, half, w - half, h - half), direction).asAndroidPath(), pen)
+         }
+         return board.asImageBitmap()
+     }
+ 
+-    private fun CacheDrawScope.outline(
++    private fun Density.outline(
+         shape: Shape,
+         place: Rect,
++        direction: LayoutDirection,
+     ): Path =
+         Path().apply {
+-            addOutline(shape.createOutline(place.size, layoutDirection, this@outline))
++            addOutline(shape.createOutline(place.size, direction, this@outline))
+             translate(Offset(place.left, place.top))
+         }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveColors.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveColors.kt
+index 86f3872..73ed55c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveColors.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveColors.kt
+@@ -40,7 +40,7 @@ internal data class SleeveColors(
+     val detail: Color,
+ )
+ 
+-private val AetherColors = SleeveColors(null, Color.White, Color(0xFF9A9A9A))
++internal val AetherColors = SleeveColors(null, Color.White, Color(0xFF9A9A9A))
+ 
+ /** What all cards share: read once for the whole grid, not once per card. */
+ @Immutable
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveGlasmio.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveGlasmio.kt
+index 79738ad..f1fc9c2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveGlasmio.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/AlbumsSleeveGlasmio.kt
+@@ -138,6 +138,7 @@ internal object SleeveGlasmioEdge {
+     // blend ignores the tint.
+     private val blendPaint = Paint()
+     private val tintPaint = Paint()
++    private val plainPaint = Paint().apply { blendMode = android.graphics.BlendMode.PLUS }
+ 
+     /** The highlight, filling the scope. A null [tint] takes the color behind it. */
+     fun draw(
+@@ -155,7 +156,11 @@ internal object SleeveGlasmioEdge {
+         val shape = shapes.getOrPut(key) { make(w, h, r, height, look) }
+ 
+         val paint: Paint
+-        if (tint != null) {
++        if (look.type == GlasmioTypePlain) {
++            // Glasmio's Plain is a flat line of added light, not mixed like the others.
++            paint = plainPaint
++            paint.color = (tint ?: Color.White).toArgb()
++        } else if (tint != null) {
+             paint = tintPaint
+             paint.color = tint.toArgb()
+         } else {
+@@ -163,7 +168,7 @@ internal object SleeveGlasmioEdge {
+             paint.color = android.graphics.Color.WHITE
+             paint.xfermode = if (look.type == GlasmioTypeClear || look.type == GlasmioTypeClearOutline) clear else regular
+         }
+-        val strength = if (look.type == GlasmioTypeAmbient) 0.38f else 1f
++        val strength = if (look.type == GlasmioTypeAmbient || look.type == GlasmioTypePlain) 0.38f else 1f
+         paint.alpha = (strength * look.opacity * 255f).toInt().coerceIn(0, 255)
+ 
+         // The rest of the shape is empty, so only these strips are drawn.
+@@ -246,8 +251,9 @@ internal object SleeveGlasmioEdge {
+         val mw = w + pad * 2
+         val mh = h + pad * 2
+         val px = IntArray(mw * mh)
+-        val threshold = cos(1.3089969f)
+-        val thin = 0.5333333f * density
++        // Glasmio's light theme limit, which also reaches the top and bottom edges.
++        val threshold = cos(1.8500490f)
++        val thin = 0.9f * density
+ 
+         fun distance(
+             cx: Float,
+@@ -277,7 +283,9 @@ internal object SleeveGlasmioEdge {
+                     val band = (1f - coverage) * ((thin - d) / aa + 0.5f).coerceIn(0f, 1f)
+                     val key = band * angular(nx, threshold)
+                     val fill = band * angular(-nx, threshold)
+-                    line = (key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))) * strength
++                    val lit = key / (1f + 0.5f * (1f - key)) + fill / (1f + 0.5f * (1f - fill))
++                    // Never fainter than this, so the top and bottom stay visible.
++                    line = max(lit, 0.65f * band) * strength
+                 }
+                 var shade = 0f
+                 if (!clear && coverage > 0f) {
+@@ -348,7 +356,7 @@ internal object SleeveGlasmioEdge {
+                 val aa = max(abs(nx) + abs(ny), 0.0001f)
+                 val m =
+                     if (plain) {
+-                        if (depth <= height) 0.38f else 0f
++                        if (depth <= height) 1f else 0f
+                     } else {
+                         val facing = nx * lx + ny * ly
+                         val direct = band(depth, height, curve, aa)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt b/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
+index 486e6e6..b04a39e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/library/SongRowGlasmio.kt
+@@ -14,7 +14,13 @@ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Size
+-import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.ColorFilter
++import androidx.compose.ui.graphics.Path
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.addOutline
++import androidx.compose.ui.graphics.drawscope.clipPath
++import androidx.compose.ui.graphics.drawscope.translate
++import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+ import androidx.compose.ui.graphics.drawscope.inset
+@@ -23,7 +29,7 @@ import androidx.compose.ui.unit.dp
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
+-import me.spica27.spicamusic.addons.colorfulx.rememberHomeLook
++import me.spica27.spicamusic.addons.colorfulx.rememberAlbumColors
+ import me.spica27.spicamusic.addons.core.collectWarm
+ import me.spica27.spicamusic.artwork.songArtwork
+ import me.spica27.spicamusic.common.entity.Song
+@@ -46,9 +52,12 @@ private val RowGap = 3.dp
+ internal class SongEdge(
+     val modifier: Modifier,
+     private val radius: Float,
+-    /** The card background, top and bottom color, or null for none. */
+-    private val back: Pair<Color, Color>?,
++    /** The albums' card colors, or null for no background. */
++    private val back: SleeveColors?,
+     private val alpha: Float,
++    private val shape: Shape,
++    /** AETHER's lit edge, when there is no Glasmio highlight. */
++    private val litEdge: Boolean,
+ ) {
+     /** The background and the playing song's tint, kept inside the box. */
+     fun fill(
+@@ -60,8 +69,19 @@ internal class SongEdge(
+         val at = Offset(side, gap)
+         val box = Size(size.width - side * 2, size.height - gap * 2)
+         val round = CornerRadius(radius.dp.toPx())
+-        if (back != null) {
+-            drawRoundRect(Brush.verticalGradient(listOf(back.first, back.second)), at, box, round, alpha = alpha)
++        if (back != null && box.width > 0f && box.height > 0f) {
++            val board = SleeveBoards.of(this, layoutDirection, box, Rect.Zero, shape, shape, radius.dp.toPx(), litEdge, lip = false)
++            val clip = Path().apply { addOutline(shape.createOutline(box, layoutDirection, this@with)) }
++            translate(side, gap) {
++                clipPath(clip) {
++                    drawRect(back.board ?: Color.Black, size = box, alpha = alpha)
++                    drawImage(
++                        board,
++                        colorFilter = ColorFilter.tint(Color.White),
++                        alpha = alpha * if (back.board == null) 1f else 0.5f,
++                    )
++                }
++            }
+         }
+         drawRoundRect(color, at, box, round)
+     }
+@@ -76,20 +96,22 @@ private fun rememberSongValues(): Map<AlbumOpt, Float> {
+     }
+ }
+ 
+-/** AETHER's board greys, or the colors the Sleeve cards would take here. */
++/** Exactly what a Sleeve album card takes for its background here ("Card colors"). */
+ @Composable
+-private fun rememberSongBack(mode: Int): Pair<Color, Color>? {
+-    if (mode == 0) return null
+-    val aether = Color(0xFF1C1C1C) to Color(0xFF121212)
+-    if (mode == 1) return aether
++private fun rememberSongBack(song: Song): SleeveColors {
++    val prefs = koinInject<PreferencesManager>()
++    val opt = AlbumOpt.SleeveColor
++    val flow = remember { prefs.getFloat(opt.key, opt.default) }
++    val mode = flow.collectWarm("lib_" + opt.key.name, opt.default).value.toInt()
+     // On album and artist pages with ColorfulX, a light shade over the page's own colors.
+-    if (LocalPageTextPalette.current != null) {
+-        val shade = Color.Black.copy(alpha = 0.18f)
+-        return shade to shade
+-    }
+-    val color = rememberHomeLook()?.colors?.first() ?: return aether
+-    val flat = Color(color.r, color.g, color.b)
+-    return flat to flat
++    val page = LocalPageTextPalette.current
++    if (page != null) return SleeveColors(Color.Black.copy(alpha = 0.18f), page.first, page.second)
++    val source = rememberSleeveSource(mode, null, null)
++    val settings = source.cover ?: return source.theme ?: AetherColors
++    val found =
++        rememberAlbumColors(song.album, song.artist, songArtwork(song.mediaStoreId), settings) ?: return AetherColors
++    val c = found.colors.first()
++    return SleeveColors(Color(c.r, c.g, c.b), found.first, found.second)
+ }
+ 
+ /** Null while both the background and the highlight are off. The highlight needs Android 16. */
+@@ -97,7 +119,8 @@ private fun rememberSongBack(mode: Int): Pair<Color, Color>? {
+ internal fun rememberSongEdge(song: Song): SongEdge? {
+     val v = rememberSongValues()
+     val look = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) rememberSleeveEdge(v, SongEdgeOptions) else null
+-    val back = rememberSongBack(v.getValue(AlbumOpt.SongBack).toInt())
++    val back = if (v.getValue(AlbumOpt.SongBack) >= 0.5f) rememberSongBack(song) else null
++    val shape = listCornerShape(v.getValue(AlbumOpt.SongCorner).dp)
+     if (look == null && back == null) return null
+     val tint =
+         if (look?.light == SleeveLightCover) rememberCoverLight(songArtwork(song.mediaStoreId))?.color else null
+@@ -116,7 +139,7 @@ internal fun rememberSongEdge(song: Song): SongEdge? {
+                 }
+             }
+         }
+-    return SongEdge(modifier, radius, back, v.getValue(AlbumOpt.SongAlpha) / 100f)
++    return SongEdge(modifier, radius, back, v.getValue(AlbumOpt.SongAlpha) / 100f, shape, litEdge = look == null)
+ }
+ 
+ /** Part of Song view settings. The album and artist pages use these values too. */
+@@ -129,13 +152,13 @@ internal fun SongEdgeSettings() {
+         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+             Text(stringResource(R.string.albums_sleeve_songs_hint))
+             EdgeSection(R.string.albums_sleeve_songs, v, SongEdgeOptions, albumColor = false)
+-            val back = v.getValue(AlbumOpt.SongBack).toInt()
++            val back = v.getValue(AlbumOpt.SongBack).toInt().coerceAtMost(1)
+             key(AlbumOpt.SongBack) {
+                 AlbumsChips(
+                     AlbumOpt.SongBack.label,
+                     AlbumOpt.SongBack.key,
+                     back,
+-                    listOf(R.string.albums_sleeve_off, R.string.albums_sleeve_default, R.string.albums_sleeve_theme),
++                    listOf(R.string.albums_sleeve_off, R.string.albums_sleeve_same),
+                 )
+             }
+             if (back > 0) key(AlbumOpt.SongAlpha) { AlbumsSlider(AlbumOpt.SongAlpha, v.getValue(AlbumOpt.SongAlpha)) }
+diff --git a/app/src/main/res/values/strings_albums_sleeve.xml b/app/src/main/res/values/strings_albums_sleeve.xml
+index 32cbb80..fd703f2 100644
+--- a/app/src/main/res/values/strings_albums_sleeve.xml
++++ b/app/src/main/res/values/strings_albums_sleeve.xml
+@@ -37,4 +37,5 @@
+   <string name="albums_sleeve_opt_corner">Box corner</string>
+   <string name="albums_sleeve_opt_alpha">Background opacity</string>
+   <string name="albums_sleeve_opt_back">Row background</string>
++  <string name="albums_sleeve_same">Same as albums</string>
+ </resources>
