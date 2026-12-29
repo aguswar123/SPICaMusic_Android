@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.albumpage
 
+import me.spica27.spicamusic.addons.library.rememberSongEdge
 import me.spica27.spicamusic.addons.colorfulx.LocalPageTextPalette
 import me.spica27.spicamusic.addons.artistpage.listeningText
 import me.spica27.spicamusic.addons.artistpage.SongListeningLine
@@ -82,13 +83,15 @@ internal fun AlbumPageSongRow(
         label = "albumPageSongTitle",
     )
     val featured = remember(song.artist, albumArtist) { albumFeatureArtists(song.artist, albumArtist) }
+    val edge = rememberSongEdge(song)
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .drawBehind { drawRect(highlight) }
-                .then(if (isLast && !outerDividers) Modifier else style.dividerModifier())
-                .then(if (isFirst && outerDividers) style.topDividerModifier() else Modifier)
+                .drawBehind { if (edge == null) drawRect(highlight) else edge.fill(this, highlight) }
+                .then(if (edge != null || (isLast && !outerDividers)) Modifier else style.dividerModifier())
+                .then(if (edge == null && isFirst && outerDividers) style.topDividerModifier() else Modifier)
+                .then(edge?.modifier ?: Modifier)
                 .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
                 // Like a vertical padding of half the spacing, but it may also be negative.
                 .layout { measurable, constraints ->

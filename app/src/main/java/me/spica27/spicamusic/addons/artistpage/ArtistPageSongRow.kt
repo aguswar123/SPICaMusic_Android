@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.artistpage
 
+import me.spica27.spicamusic.addons.library.rememberSongEdge
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -63,14 +64,16 @@ internal fun ArtistPageSongRow(
         label = "artistPageSongTitle",
     )
     val featured = remember(song.artist, artistName) { albumFeatureArtists(song.artist, artistName) }
+    val edge = rememberSongEdge(song)
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .drawBehind { drawRect(highlight) }
+                .drawBehind { if (edge == null) drawRect(highlight) else edge.fill(this, highlight) }
                 // As on the album page: the line above the first song and under the last one is optional.
-                .then(if (isLast && (!outerDividers || textBelow)) Modifier else style.dividerModifier())
-                .then(if (isFirst && outerDividers) style.topDividerModifier() else Modifier)
+                .then(if (edge != null || (isLast && (!outerDividers || textBelow))) Modifier else style.dividerModifier())
+                .then(if (edge == null && isFirst && outerDividers) style.topDividerModifier() else Modifier)
+                .then(edge?.modifier ?: Modifier)
                 .combinedClickHighlight(onClick = onClick, onLongClick = onMore)
                 .padding(horizontal = style.padding, vertical = style.verticalPadding),
         verticalAlignment = Alignment.CenterVertically,

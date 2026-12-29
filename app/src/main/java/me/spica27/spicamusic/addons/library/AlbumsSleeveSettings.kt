@@ -18,10 +18,11 @@ internal fun SleeveEdgeSettings(v: Map<AlbumOpt, Float>) {
 }
 
 @Composable
-private fun EdgeSection(
+internal fun EdgeSection(
     title: Int,
     v: Map<AlbumOpt, Float>,
     o: SleeveEdgeOpts,
+    albumColor: Boolean = true,
 ) {
     @Composable
     fun chips(
@@ -33,7 +34,11 @@ private fun EdgeSection(
     Text(stringResource(title), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
     chips(o.on, *offOn)
     if (v.getValue(o.on) < 0.5f) return
-    chips(o.light, R.string.albums_sleeve_natural, R.string.albums_sleeve_tint, R.string.albums_sleeve_album)
+    if (albumColor) {
+        chips(o.light, R.string.albums_sleeve_natural, R.string.albums_sleeve_tint, R.string.albums_sleeve_album)
+    } else {
+        chips(o.light, R.string.albums_sleeve_natural, R.string.albums_sleeve_tint)
+    }
     chips(o.custom, R.string.albums_sleeve_follow, R.string.albums_sleeve_custom)
     if (v.getValue(o.custom) < 0.5f) return
     chips(

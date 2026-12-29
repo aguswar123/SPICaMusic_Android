@@ -94,6 +94,17 @@ internal enum class AlbumOpt(
     InnerFalloff("inner_falloff", R.string.albums_sleeve_opt_falloff, 0f, 300f, 100f, 5f, "%", slider = true),
     InnerEdges("inner_edges", R.string.albums_sleeve_opt_edges, 0f, 1f, 1f, 1f, "", slider = false),
     InnerOutline("inner_outline", R.string.albums_sleeve_opt_outline, 0f, 100f, 100f, 5f, "%", slider = true),
+    SongOn("song_edge_on", R.string.albums_sleeve_opt_edge_on, 0f, 1f, 0f, 1f, "", slider = false),
+    SongLight("song_edge_light", R.string.albums_sleeve_opt_light, 0f, 1f, 0f, 1f, "", slider = false),
+    SongCustom("song_edge_custom", R.string.albums_sleeve_opt_custom, 0f, 1f, 0f, 1f, "", slider = false),
+    SongType("song_edge_type", R.string.albums_sleeve_opt_type, 0f, 4f, 0f, 1f, "", slider = false),
+    SongWidth("song_edge_width", R.string.albums_sleeve_opt_width, 0f, 4f, 1f, 0.5f, "dp", slider = true),
+    SongOpacity("song_edge_opacity", R.string.albums_sleeve_opt_opacity, 0f, 100f, 100f, 5f, "%", slider = true),
+    SongAngle("song_edge_angle", R.string.albums_sleeve_opt_angle, 0f, 360f, 0f, 5f, "°", slider = true),
+    SongFalloff("song_edge_falloff", R.string.albums_sleeve_opt_falloff, 0f, 300f, 100f, 5f, "%", slider = true),
+    SongEdges("song_edge_edges", R.string.albums_sleeve_opt_edges, 0f, 1f, 1f, 1f, "", slider = false),
+    SongOutline("song_edge_outline", R.string.albums_sleeve_opt_outline, 0f, 100f, 100f, 5f, "%", slider = true),
+    SongCorner("song_edge_corner", R.string.albums_sleeve_opt_corner, 0f, 40f, 16f, 1f, "dp", slider = true),
     ;
 
     val key = stringPreferencesKey("albums_view_$id")

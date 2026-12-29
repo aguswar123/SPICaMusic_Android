@@ -31,4 +31,8 @@
   <string name="albums_sleeve_ambient">Ambient</string>
   <string name="albums_sleeve_plain">Plain</string>
   <string name="albums_sleeve_clear_outline">Clear + outline</string>
+  <string name="albums_sleeve_songs">Song row highlight</string>
+  <string name="albums_sleeve_songs_hint">Shared by album and artist pages. Replaces the lines between songs while on.</string>
+  <string name="albums_sleeve_songs_reset">Reset song highlight</string>
+  <string name="albums_sleeve_opt_corner">Highlight corner</string>
 </resources>

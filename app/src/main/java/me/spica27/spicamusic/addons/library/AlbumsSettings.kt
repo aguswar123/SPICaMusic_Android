@@ -88,13 +88,13 @@ fun AlbumsSettingsScreen() {
                     val flatOnly = setOf(AlbumOpt.Tint, AlbumOpt.LineWeight, AlbumOpt.LineAlpha)
                     // The Sleeve card has no blur panel.
                     val hidden = if (sleeve) flatOnly + AlbumOpt.Blur else if (progressive) flatOnly else emptySet()
-                    val edgeOpts = OuterEdgeOpts.all + InnerEdgeOpts.all
+                    val edgeOpts = OuterEdgeOpts.all + InnerEdgeOpts.all + SongOpts
                     AlbumOpt.entries.filter { it.slider && it !in hidden && it !in edgeOpts }.forEach { opt ->
                         key(opt) { AlbumsSlider(opt, v.getValue(opt)) }
                     }
                     if (sleeve) SleeveEdgeSettings(v)
                     TextButton(
-                        onClick = { scope.launch { AlbumOpt.entries.forEach { prefs.setFloat(it.key, it.default) } } },
+                        onClick = { scope.launch { (AlbumOpt.entries - SongOpts.toSet()).forEach { prefs.setFloat(it.key, it.default) } } },
                     ) {
                         Text(stringResource(R.string.albums_view_reset))
                     }
