@@ -1,0 +1,119 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Ported to Kotlin from applemusic-like-lyrics (AMLL), https://github.com/amll-dev/applemusic-like-lyrics
+// Modified in 2026. License text: third_party/amll/LICENSE
+
+package me.spica27.spicamusic.addons.amll
+
+internal data class AmllWord(
+    val text: String,
+    val start: Long,
+    val end: Long,
+)
+
+internal data class AmllLine(
+    val words: List<AmllWord>,
+    val text: String,
+    val translations: List<String> = emptyList(),
+    val romanizations: List<String> = emptyList(),
+    val start: Long,
+    val end: Long,
+)
+
+/** One main line with its background vocal, if it has one. */
+internal data class AmllGroup(
+    val key: String,
+    val main: AmllLine,
+    val bg: AmllLine? = null,
+    val alignEnd: Boolean = false,
+)
+
+private val spaces = Regex("\\s+")
+
+/** Same steps and numbers as AMLL's optimizeLyricLines. */
+internal fun optimizeAmll(groups: List<AmllGroup>): List<AmllGroup> {
+    val sorted =
+        groups
+            .map { group ->
+                val main = group.main.cleaned()
+                val bg = group.bg?.cleaned()
+                if (bg == null) {
+                    group.copy(main = main)
+                } else {
+                    val words = (main.words + bg.words).filter { it.text.isNotBlank() }
+                    val start = minOf(main.start, bg.start, words.minOfOrNull { it.start } ?: main.start)
+                    val end = maxOf(main.end, bg.end, words.maxOfOrNull { it.end } ?: main.end)
+                    group.copy(main = main.copy(start = start, end = end), bg = bg.copy(start = start, end = end))
+                }
+            }.sortedBy { it.main.start }
+    return advanceStarts(cutSmallOverlaps(sorted))
+}
+
+/** Collapses repeated spaces and takes the line times from the word times. */
+private fun AmllLine.cleaned(): AmllLine {
+    val clean = words.map { it.copy(text = it.text.replace(spaces, " ")) }
+    val first = clean.firstOrNull() ?: return this
+    return if (clean.size == 1 && first.start == 0L && first.end == 0L && (start != 0L || end != 0L)) {
+        copy(words = listOf(first.copy(start = start, end = end)))
+    } else {
+        copy(words = clean, start = first.start, end = clean.last().end)
+    }
+}
+
+private fun AmllGroup.withTimes(
+    start: Long = main.start,
+    end: Long = main.end,
+): AmllGroup = copy(main = main.copy(start = start, end = end), bg = bg?.copy(start = start, end = end))
+
+/** Small overlaps are timing noise, big ones are two voices singing together. */
+private fun cutSmallOverlaps(groups: List<AmllGroup>): List<AmllGroup> {
+    val result = groups.toMutableList()
+    for (i in 0 until result.lastIndex) {
+        for (j in i + 1 until result.size) {
+            val next = result[j].main
+            val overlap = result[i].main.end - next.start
+            if (overlap <= 0) break
+            val intended = overlap >= 500 || (overlap > 100 && overlap > (next.end - next.start) * 0.1)
+            if (!intended) {
+                result[i] = result[i].withTimes(end = next.start)
+                break
+            }
+        }
+    }
+    return result
+}
+
+/** Lines light up a little early: up to 600 ms, less when they overlap the line before. */
+private fun advanceStarts(groups: List<AmllGroup>): List<AmllGroup> {
+    var previousStart = 0L
+    var previousEnd = 0L
+    var clusterStart = 0L
+    var clusterEnd = 0L
+    var hasPrevious = false
+    return groups.map { group ->
+        val start = group.main.start
+        val end = group.main.end
+        var advance = 600L
+        var limit = 0L
+        if (hasPrevious) {
+            if (start >= previousEnd) {
+                limit = clusterEnd
+            } else {
+                val overlap = previousEnd - start
+                advance = if (overlap < 400) (overlap * 0.7).toLong() else 400L
+                limit = previousStart
+            }
+        }
+        val newStart = minOf(start, maxOf(limit, start - advance))
+        if (hasPrevious && start < clusterEnd && end > clusterStart) {
+            clusterStart = minOf(clusterStart, start)
+            clusterEnd = maxOf(clusterEnd, end)
+        } else {
+            clusterStart = start
+            clusterEnd = end
+        }
+        previousStart = newStart
+        previousEnd = end
+        hasPrevious = true
+        group.withTimes(start = newStart)
+    }
+}

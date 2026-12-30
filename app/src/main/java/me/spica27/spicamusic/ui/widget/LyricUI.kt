@@ -37,6 +37,8 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.ColorScheme
+import me.spica27.spicamusic.addons.amll.AmllLyricsView
+import me.spica27.spicamusic.addons.amll.rememberAmllActive
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -461,6 +463,12 @@ fun LyricsUI(
             displayMode = displayMode,
             displayOptions = displayOptions,
         )
+        return
+    }
+
+    // Add-on hook: AMLL lyrics replace the list below while the add-on is on.
+    if (rememberAmllActive()) {
+        AmllLyricsView(modifier, lyricLines, currentTimeProvider, displayMode, displayOptions, onSeekToTime)
         return
     }
 
