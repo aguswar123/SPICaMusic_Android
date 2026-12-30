@@ -6,8 +6,6 @@ import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import android.os.Build
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.takeOrElse
 import me.spica27.spicamusic.addons.amll.AmllRest
 import me.spica27.spicamusic.addons.amll.LocalAmllRest
@@ -48,14 +46,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -78,8 +73,6 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
@@ -137,33 +130,6 @@ private fun Modifier.textAt(
         }
     }
 
-/** The visible part of the sheet, growing from the pill to the whole screen. */
-private class StemfySheetShape(
-    val pill: Rect,
-    val radius: Float,
-    val screenRadius: Float,
-    val progress: Float,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val rect = playerCardRect(pill, size.width, size.height, progress)
-        val corner = playerCardCorner(radius, pill.height, screenRadius, progress)
-        // The bar's smooth corner where it meets the bar. On the way, a plain round one, which is
-        // much cheaper to cut out on every frame.
-        if (progress < 0.02f) return playerCardOutline(rect, corner, layoutDirection, density)
-        return Outline.Rounded(RoundRect(rect, CornerRadius(corner.coerceAtMost(rect.height / 2f))))
-    }
-}
-
-/** 0 to 1 with no kink at either end. */
-private fun smooth(value: Float): Float {
-    val t = value.coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
 @Composable
 internal fun StemfyPlayerOverlay(
     state: MochyPlayerState,
@@ -207,7 +173,16 @@ internal fun StemfyPlayerOverlay(
     if (shown) LightStatusIcons(state, enabled = panel == null)
 
     var origin by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.fillMaxSize().placedWhen { state.visible }.onGloballyPositioned { origin = it.positionInRoot() }) {
+    Box(
+        Modifier
+            .fillMaxSize()
+            .placedWhen { state.visible }
+            .graphicsLayer {
+                // The card comes in over the real mini player, and leaves it the same way.
+                alpha = playerSmooth(state.progress.value / PLAYER_HANDOVER)
+                compositingStrategy = CompositingStrategy.ModulateAlpha
+            }.onGloballyPositioned { origin = it.positionInRoot() },
+    ) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -266,9 +241,21 @@ internal fun StemfyPlayerOverlay(
             val cover = rememberStemfyArt(item, lookup)
 
             val screenCorner = rememberPlayerCorner() * d
+            // The corners stay until the card has filled the screen, then melt away.
+            val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
+            LaunchedEffect(arrived) { if (!arrived) state.squared = false }
+            val rounded =
+                animateFloatAsState(
+                    if (arrived) 0f else 1f,
+                    tween(140),
+                    label = "cardCorner",
+                    finishedListener = { state.squared = it == 0f },
+                )
             // The card's place, on the screen and inside the moving sheet.
             val cardInSheet = { playerCardRect(pill, w, h, p()) }
-            val cardCorner = { playerCardCorner(state.pillRadius, pill.height, screenCorner, p()) }
+            val cardCorner = {
+                playerCardCorner(state.pillRadius, pill.height, screenCorner, p(), rounded.value)
+            }
             val sheetY = { lerp(pill.top, 0f, p()) }
             val glass = !reduced && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             if (glass && glassBackdrop != null) {
@@ -290,7 +277,7 @@ internal fun StemfyPlayerOverlay(
                     .graphicsLayer {
                         translationY = sheetY()
                         alpha = if (reduced) state.progress.value.coerceIn(0f, 1f) else 1f
-                        shape = StemfySheetShape(pill, state.pillRadius, screenCorner, p())
+                        shape = PlayerSheetShape(pill, p(), cardCorner())
                         clip = true
                     }.then(
                         if (solid) {
@@ -378,7 +365,7 @@ internal fun StemfyPlayerOverlay(
                     val coverNow = {
                         val t = p()
                         // Kept clear of the mini player's words while they are on the card.
-                        val below = pill.height * 0.85f * smooth(t / 0.15f) * (1f - smooth((t - 0.55f) / 0.45f))
+                        val below = pill.height * 0.85f * playerSmooth(t / 0.15f) * (1f - playerSmooth((t - 0.55f) / 0.45f))
                         val big = lerp(miniArt, coverRect, t).translate(0f, below)
                         if (flies) lerp(big, thumb, open) else big
                     }
@@ -453,7 +440,7 @@ internal fun StemfyPlayerOverlay(
                             // Kept built, and taken off the screen once it has faded.
                             .placedWhen { state.progress.value < 0.7f }
                             .graphicsLayer {
-                                alpha = 1f - smooth(state.progress.value / 0.7f)
+                                alpha = 1f - playerSmooth(state.progress.value / 0.7f)
                                 // Faded draw by draw: no screen-sized buffer on every frame.
                                 compositingStrategy = CompositingStrategy.ModulateAlpha
                             },

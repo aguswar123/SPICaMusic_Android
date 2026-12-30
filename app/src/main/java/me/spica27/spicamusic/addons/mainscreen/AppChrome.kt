@@ -1,5 +1,8 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import me.spica27.spicamusic.addons.player.playerSmooth
 import me.spica27.spicamusic.ui.navigation.CircleOpenRoute
 import me.spica27.spicamusic.ui.navigation.OldEngineRoute
 import me.spica27.spicamusic.ui.navigation.PageAnimationRoute
@@ -252,7 +255,15 @@ private fun AppBars(
                 drawTop = false,
             )
             AddonBottomStack(
-                Modifier.align(Alignment.BottomCenter).onSizeChanged { chrome.stackHeight.intValue = it.height },
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .onSizeChanged { chrome.stackHeight.intValue = it.height }
+                    // The bars fade as the player comes up, so the card never uncovers them at once.
+                    .graphicsLayer {
+                        val away = if (chrome.mochy.editing) 0f else chrome.mochy.progress.value
+                        alpha = 1f - playerSmooth(away / 0.35f)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    },
             )
         }
     }

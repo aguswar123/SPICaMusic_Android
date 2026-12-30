@@ -30,20 +30,6 @@ import kotlin.math.roundToInt
  * own material, and the player's gradient fades in over it.
  */
 
-/** From the mini player's corner towards the screen's, easing to square at the very end. */
-internal fun playerCardCorner(
-    pill: Float,
-    pillHeight: Float,
-    screen: Float,
-    progress: Float,
-): Float {
-    val p = progress.coerceIn(0f, 1f)
-    val start = pill.coerceAtMost(pillHeight / 2f).coerceAtLeast(0f)
-    val round = start + (screen - start) * p
-    val t = ((p - 0.8f) / 0.2f).coerceIn(0f, 1f)
-    return round * (1f - t * t * (3f - 2f * t))
-}
-
 /** The card inside the moving sheet: from the pill to the whole screen. */
 internal fun playerCardRect(
     pill: Rect,

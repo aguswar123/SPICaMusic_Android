@@ -50,7 +50,8 @@ internal fun Modifier.mochyMiniGestures(
             translationX = offsetX
             scaleX = scale.value
             scaleY = scale.value
-            alpha = if (state.visible) 0f else 1f
+            // Stays under the card until the card has faded in over it.
+            alpha = if (state.visible && state.progress.value >= PLAYER_HANDOVER) 0f else 1f
         }.pointerInput(state, enabled) {
             if (!enabled) return@pointerInput
             detectTapGestures(

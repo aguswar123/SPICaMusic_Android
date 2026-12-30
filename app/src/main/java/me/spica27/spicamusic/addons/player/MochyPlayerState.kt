@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -18,8 +17,6 @@ import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.max
 
 /** Open amount of the player (0 = mini player, 1 = full) and where the mini player's parts are. */
 @Stable
@@ -80,8 +77,11 @@ internal class MochyPlayerState(
     // A finger is on the sheet: the pages behind are drawn before it moves.
     private var touched by mutableStateOf(false)
 
+    /** The card's corners are gone, so nothing shows behind them. */
+    var squared by mutableStateOf(false)
+
     /** The full player is up and hides everything behind it. */
-    val coversScreen by derivedStateOf { expanded && !editing && !touched && progress.value >= 0.999f }
+    val coversScreen by derivedStateOf { expanded && !editing && !touched && squared && progress.value >= 0.999f }
 
     /** Top edge of the sheet in px, or a huge value while the player is closed. */
     val sheetTop by derivedStateOf { if (!visible) Float.MAX_VALUE else lerp(pill.top, 0f, progress.value.coerceAtMost(1f)) }
@@ -91,9 +91,6 @@ internal class MochyPlayerState(
     /** How long opening and closing takes, from the Animations list. */
     var durationMs = PLAYER_DURATION
 
-    // A soft spring with no bounce, all but still after the duration.
-    private val softness get() = 6600f / durationMs
-
     // Counts what was asked of the sheet, so that a waiting close gives way to anything newer.
     private var move = 0
 
@@ -101,7 +98,7 @@ internal class MochyPlayerState(
         move++
         touched = false
         expanded = true
-        scope.launch { progress.animateTo(1f, spring(dampingRatio = 1f, stiffness = softness * softness)) }
+        scope.launch { progress.glideTo(1f, durationMs) }
     }
 
     fun close() {
@@ -116,7 +113,7 @@ internal class MochyPlayerState(
                 withFrameNanos {}
                 withFrameNanos {}
             }
-            if (mine == move) progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = softness * softness))
+            if (mine == move) progress.glideTo(0f, durationMs)
         }
     }
 
@@ -156,19 +153,11 @@ internal class MochyPlayerState(
                 else -> -travelled > far
             }
         val target = if (open) 1f else 0f
-        // Held down on the way up, so that a hard fling does not overshoot far.
-        val v = (-velocity / pill.top.coerceAtLeast(1f)).coerceAtMost(3f)
-        val distance = abs(target - held)
-        val toward = if (open) v else -v
-        val omega =
-            max(softness, if (distance > 0.01f && toward > 0f) toward / distance else 0f)
-                .coerceAtMost(max(softness, 42f))
+        val v = -velocity / pill.top.coerceAtLeast(1f)
         move++
         touched = false
         expanded = open
-        scope.launch {
-            progress.animateTo(target, spring(dampingRatio = 1f, stiffness = omega * omega), initialVelocity = v)
-        }
+        scope.launch { progress.glideTo(target, durationMs, v) }
     }
 }
 
