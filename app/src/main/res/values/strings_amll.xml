@@ -32,4 +32,13 @@
   <string name="amll_return_far">Return from far away</string>
   <string name="amll_return_far_desc">Off is AMLL’s way: stay while the current line is off screen</string>
   <string name="amll_return_delay">Wait before returning</string>
+  <string name="amll_section_depth">Depth</string>
+  <string name="amll_scale">Shrink other lines</string>
+  <string name="amll_scale_desc">To 97% while playing</string>
+  <string name="amll_blur">Blur other lines</string>
+  <string name="amll_blur_desc">Android 12 or newer. Turn off if it stutters</string>
+  <string name="amll_hide_passed">Hide passed lines</string>
+  <string name="amll_scale_mass">Size mass</string>
+  <string name="amll_scale_damping">Size damping</string>
+  <string name="amll_scale_stiffness">Size stiffness</string>
 </resources>

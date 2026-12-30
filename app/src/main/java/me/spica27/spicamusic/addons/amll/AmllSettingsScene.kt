@@ -101,7 +101,21 @@ fun AmllSettingsScreen() {
                     SettingSlider(R.string.amll_mass, s.mass, 0.1f..5f, ::decimal) { save(s.copy(mass = it)) }
                     SettingSlider(R.string.amll_damping, s.damping, 1f..60f, ::decimal) { save(s.copy(damping = it)) }
                     SettingSlider(R.string.amll_stiffness, s.stiffness, 10f..400f, ::decimal) { save(s.copy(stiffness = it)) }
+                    SettingSlider(R.string.amll_scale_mass, s.scaleMass, 0.1f..5f, ::decimal) { save(s.copy(scaleMass = it)) }
+                    SettingSlider(R.string.amll_scale_damping, s.scaleDamping, 1f..60f, ::decimal) {
+                        save(s.copy(scaleDamping = it))
+                    }
+                    SettingSlider(R.string.amll_scale_stiffness, s.scaleStiffness, 10f..400f, ::decimal) {
+                        save(s.copy(scaleStiffness = it))
+                    }
                 }
+            }
+        }
+        item(key = "depth") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
+                SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }
+                SwitchRow(R.string.amll_blur, R.string.amll_blur_desc, s.blur) { save(s.copy(blur = it)) }
+                SwitchRow(R.string.amll_hide_passed, null, s.hidePassed) { save(s.copy(hidePassed = it)) }
             }
         }
         item(key = "scrolling") {

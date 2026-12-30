@@ -31,6 +31,12 @@ internal data class AmllSettings(
     val overscan: Float = 300f,
     val returnFar: Boolean = true,
     val returnDelay: Float = 3f,
+    val scale: Boolean = true,
+    val blur: Boolean = true,
+    val hidePassed: Boolean = false,
+    val scaleMass: Float = 2f,
+    val scaleDamping: Float = 25f,
+    val scaleStiffness: Float = 100f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -45,6 +51,12 @@ internal data class AmllSettings(
             "overscan" to overscan,
             "returnFar" to returnFar,
             "returnDelay" to returnDelay,
+            "scale" to scale,
+            "blur" to blur,
+            "hidePassed" to hidePassed,
+            "scaleMass" to scaleMass,
+            "scaleDamping" to scaleDamping,
+            "scaleStiffness" to scaleStiffness,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -78,6 +90,12 @@ internal data class AmllSettings(
                 overscan = float("overscan", d.overscan),
                 returnFar = flag("returnFar", d.returnFar),
                 returnDelay = float("returnDelay", d.returnDelay),
+                scale = flag("scale", d.scale),
+                blur = flag("blur", d.blur),
+                hidePassed = flag("hidePassed", d.hidePassed),
+                scaleMass = float("scaleMass", d.scaleMass),
+                scaleDamping = float("scaleDamping", d.scaleDamping),
+                scaleStiffness = float("scaleStiffness", d.scaleStiffness),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

@@ -29,6 +29,7 @@ internal class AmllScroller(
 ) {
     private val springs = Array(count) { AmllSpring(startY) }
     private var heights = IntArray(count)
+    private val delays = FloatArray(count)
     private val tops = FloatArray(count + 1)
     private var viewport = 0
     private var resized = false
@@ -60,6 +61,9 @@ internal class AmllScroller(
     }
 
     fun height(index: Int): Int = heights[index]
+
+    /** Cascade delay of the last movement, shared with the scale springs. */
+    fun delay(index: Int): Float = delays[index]
 
     fun setSizes(
         measured: IntArray,
@@ -170,6 +174,7 @@ internal class AmllScroller(
         var step = if (cascade) CASCADE_SECONDS else 0f
         for (i in 0 until count) {
             val position = base + tops[i]
+            delays[i] = delay
             if (snap || !settings.spring) springs[i].snapTo(position) else springs[i].setTarget(position, delay)
             if (position + anchor + heights[i] >= 0) {
                 delay += step

@@ -21,16 +21,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -71,18 +70,24 @@ internal fun AmllLyricsView(
     val startY = LocalConfiguration.current.screenHeightDp * density * 2f
     val scroller = remember(groups) { AmllScroller(groups.size, startY) }
     val timeline = remember(groups) { AmllTimeline(groups) }
-    var lit by remember(groups) { mutableStateOf(emptySet<Int>()) }
+    val depth = remember(groups) { AmllDepth(groups.size, groups.any { it.main.words.size > 1 }) }
 
     LaunchedEffect(scroller) {
         var last = 0L
+        var heard = Long.MIN_VALUE
+        var still = 0f
         while (true) {
             // All work happens inside the frame callback, so each movement is drawn in that same frame.
             withFrameNanos { now ->
                 val seconds = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
                 last = now
-                val frame = timeline.update(time())
-                lit = frame.highlighted
+                val position = time()
+                // A clock that has stood still for a quarter of a second means paused.
+                still = if (position == heard) still + seconds else 0f
+                heard = position
+                val frame = timeline.update(position)
                 scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime())
+                depth.frame(frame, seconds, liveSettings, still < 0.25f, scroller.dragging, scroller::delay)
             }
         }
     }
@@ -137,12 +142,13 @@ internal fun AmllLyricsView(
                         val y = scroller.y(index)
                         val extra = liveSettings.overscan * density
                         translationY = y
-                        alpha =
-                            when {
-                                y > height + extra || y + scroller.height(index) < -extra -> 0f
-                                index in lit -> 0.95f
-                                else -> 0.35f
-                            }
+                        val size = depth.scale(index)
+                        scaleX = size
+                        scaleY = size
+                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f else 0f, 0.5f)
+                        val outside = y > height + extra || y + scroller.height(index) < -extra
+                        alpha = if (outside) 0f else depth.alpha(index)
+                        renderEffect = if (outside) null else depth.blurEffect(index, density)
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                     }
                 }
