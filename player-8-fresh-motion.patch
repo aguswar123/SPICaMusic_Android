@@ -1,0 +1,386 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index ef6e27b..4bfc0a0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,5 +1,8 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.ui.graphics.graphicsLayer
++import me.spica27.spicamusic.addons.player.playerSmooth
+ import me.spica27.spicamusic.ui.navigation.CircleOpenRoute
+ import me.spica27.spicamusic.ui.navigation.OldEngineRoute
+ import me.spica27.spicamusic.ui.navigation.PageAnimationRoute
+@@ -252,7 +255,15 @@ private fun AppBars(
+                 drawTop = false,
+             )
+             AddonBottomStack(
+-                Modifier.align(Alignment.BottomCenter).onSizeChanged { chrome.stackHeight.intValue = it.height },
++                Modifier
++                    .align(Alignment.BottomCenter)
++                    .onSizeChanged { chrome.stackHeight.intValue = it.height }
++                    // The bars fade as the player comes up, so the card never uncovers them at once.
++                    .graphicsLayer {
++                        val away = if (chrome.mochy.editing) 0f else chrome.mochy.progress.value
++                        alpha = 1f - playerSmooth(away / 0.35f)
++                        compositingStrategy = CompositingStrategy.ModulateAlpha
++                    },
+             )
+         }
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGestures.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGestures.kt
+index e786e30..1279e57 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGestures.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyGestures.kt
+@@ -50,7 +50,8 @@ internal fun Modifier.mochyMiniGestures(
+             translationX = offsetX
+             scaleX = scale.value
+             scaleY = scale.value
+-            alpha = if (state.visible) 0f else 1f
++            // Stays under the card until the card has faded in over it.
++            alpha = if (state.visible && state.progress.value >= PLAYER_HANDOVER) 0f else 1f
+         }.pointerInput(state, enabled) {
+             if (!enabled) return@pointerInput
+             detectTapGestures(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
+index 6dcf83b..dd0dee1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
+@@ -5,7 +5,6 @@ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.layer.GraphicsLayer
+ import androidx.compose.ui.util.lerp
+ import androidx.compose.animation.core.Animatable
+-import androidx.compose.animation.core.spring
+ import androidx.compose.runtime.Stable
+ import androidx.compose.runtime.derivedStateOf
+ import androidx.compose.runtime.getValue
+@@ -18,8 +17,6 @@ import androidx.compose.ui.geometry.Rect
+ import kotlinx.coroutines.CoroutineScope
+ import kotlinx.coroutines.CoroutineStart
+ import kotlinx.coroutines.launch
+-import kotlin.math.abs
+-import kotlin.math.max
+ 
+ /** Open amount of the player (0 = mini player, 1 = full) and where the mini player's parts are. */
+ @Stable
+@@ -80,8 +77,11 @@ internal class MochyPlayerState(
+     // A finger is on the sheet: the pages behind are drawn before it moves.
+     private var touched by mutableStateOf(false)
+ 
++    /** The card's corners are gone, so nothing shows behind them. */
++    var squared by mutableStateOf(false)
++
+     /** The full player is up and hides everything behind it. */
+-    val coversScreen by derivedStateOf { expanded && !editing && !touched && progress.value >= 0.999f }
++    val coversScreen by derivedStateOf { expanded && !editing && !touched && squared && progress.value >= 0.999f }
+ 
+     /** Top edge of the sheet in px, or a huge value while the player is closed. */
+     val sheetTop by derivedStateOf { if (!visible) Float.MAX_VALUE else lerp(pill.top, 0f, progress.value.coerceAtMost(1f)) }
+@@ -91,9 +91,6 @@ internal class MochyPlayerState(
+     /** How long opening and closing takes, from the Animations list. */
+     var durationMs = PLAYER_DURATION
+ 
+-    // A soft spring with no bounce, all but still after the duration.
+-    private val softness get() = 6600f / durationMs
+-
+     // Counts what was asked of the sheet, so that a waiting close gives way to anything newer.
+     private var move = 0
+ 
+@@ -101,7 +98,7 @@ internal class MochyPlayerState(
+         move++
+         touched = false
+         expanded = true
+-        scope.launch { progress.animateTo(1f, spring(dampingRatio = 1f, stiffness = softness * softness)) }
++        scope.launch { progress.glideTo(1f, durationMs) }
+     }
+ 
+     fun close() {
+@@ -116,7 +113,7 @@ internal class MochyPlayerState(
+                 withFrameNanos {}
+                 withFrameNanos {}
+             }
+-            if (mine == move) progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = softness * softness))
++            if (mine == move) progress.glideTo(0f, durationMs)
+         }
+     }
+ 
+@@ -156,19 +153,11 @@ internal class MochyPlayerState(
+                 else -> -travelled > far
+             }
+         val target = if (open) 1f else 0f
+-        // Held down on the way up, so that a hard fling does not overshoot far.
+-        val v = (-velocity / pill.top.coerceAtLeast(1f)).coerceAtMost(3f)
+-        val distance = abs(target - held)
+-        val toward = if (open) v else -v
+-        val omega =
+-            max(softness, if (distance > 0.01f && toward > 0f) toward / distance else 0f)
+-                .coerceAtMost(max(softness, 42f))
++        val v = -velocity / pill.top.coerceAtLeast(1f)
+         move++
+         touched = false
+         expanded = open
+-        scope.launch {
+-            progress.animateTo(target, spring(dampingRatio = 1f, stiffness = omega * omega), initialVelocity = v)
+-        }
++        scope.launch { progress.glideTo(target, durationMs, v) }
+     }
+ }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCard.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCard.kt
+index 7202f09..1743a8f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCard.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCard.kt
+@@ -30,20 +30,6 @@ import kotlin.math.roundToInt
+  * own material, and the player's gradient fades in over it.
+  */
+ 
+-/** From the mini player's corner towards the screen's, easing to square at the very end. */
+-internal fun playerCardCorner(
+-    pill: Float,
+-    pillHeight: Float,
+-    screen: Float,
+-    progress: Float,
+-): Float {
+-    val p = progress.coerceIn(0f, 1f)
+-    val start = pill.coerceAtMost(pillHeight / 2f).coerceAtLeast(0f)
+-    val round = start + (screen - start) * p
+-    val t = ((p - 0.8f) / 0.2f).coerceIn(0f, 1f)
+-    return round * (1f - t * t * (3f - 2f * t))
+-}
+-
+ /** The card inside the moving sheet: from the pill to the whole screen. */
+ internal fun playerCardRect(
+     pill: Rect,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerGlide.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerGlide.kt
+new file mode 100644
+index 0000000..487dadc
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerGlide.kt
+@@ -0,0 +1,88 @@
++package me.spica27.spicamusic.addons.player
++
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.AnimationVector1D
++import androidx.compose.animation.core.CubicBezierEasing
++import androidx.compose.animation.core.tween
++import androidx.compose.ui.geometry.CornerRadius
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.RoundRect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Outline
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
++import kotlin.math.abs
++import kotlin.math.roundToInt
++import kotlin.math.sqrt
++
++/*
++ * How the player opens and closes: a timed soft ease that ends exactly on time, with no spring
++ * tail, and the shape of the card on the way.
++ */
++
++/** Over this first part of the way the card fades in over the real mini player. */
++internal const val PLAYER_HANDOVER = 0.02f
++
++/** 0 to 1 with no kink at either end. */
++internal fun playerSmooth(value: Float): Float {
++    val t = value.coerceIn(0f, 1f)
++    return t * t * (3f - 2f * t)
++}
++
++/**
++ * Glides to [target]. A whole trip takes [durationMs]. It starts at the speed the card already
++ * has ([speed], in trips per second), so turning round or letting go gives no jolt.
++ */
++internal suspend fun Animatable<Float, AnimationVector1D>.glideTo(
++    target: Float,
++    durationMs: Int,
++    speed: Float = velocity,
++) {
++    val distance = target - value
++    if (distance == 0f) {
++        snapTo(target)
++        return
++    }
++    // A short trip takes less time, but never so little that it jumps.
++    var time = durationMs * sqrt(abs(distance)).coerceAtLeast(0.5f)
++    val toward = speed / distance
++    // A fling gets there sooner.
++    if (toward > 0f) time = time.coerceAtMost((2500f / toward).coerceAtLeast(120f))
++    val slope = (toward * time / 1000f).coerceIn(0f, 2.5f)
++    animateTo(target, tween(time.roundToInt(), easing = CubicBezierEasing(0.35f, 0.35f * slope, 0.25f, 1f)))
++}
++
++/**
++ * The mini player's corner turns into the chosen one early on and then stays. [keep] takes it away
++ * once the card has filled the screen.
++ */
++internal fun playerCardCorner(
++    pill: Float,
++    pillHeight: Float,
++    chosen: Float,
++    progress: Float,
++    keep: Float,
++): Float {
++    val start = pill.coerceAtMost(pillHeight / 2f).coerceAtLeast(0f)
++    return (start + (chosen - start) * playerSmooth(progress / 0.3f)) * keep
++}
++
++/** The visible part of the moving sheet. */
++internal class PlayerSheetShape(
++    private val pill: Rect,
++    private val progress: Float,
++    private val corner: Float,
++) : Shape {
++    override fun createOutline(
++        size: Size,
++        layoutDirection: LayoutDirection,
++        density: Density,
++    ): Outline {
++        val rect = playerCardRect(pill, size.width, size.height, progress)
++        // The bar's smooth corner while it still is the bar. After that a plain round one, which is
++        // much cheaper to cut out on every frame.
++        if (progress < PLAYER_HANDOVER) return playerCardOutline(rect, corner, layoutDirection, density)
++        return Outline.Rounded(RoundRect(rect, CornerRadius(corner.coerceAtMost(rect.height / 2f))))
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+index 8635763..8c7e681 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+@@ -6,8 +6,6 @@ import android.app.Activity
+ import android.content.Context
+ import android.media.AudioManager
+ import android.os.Build
+-import androidx.compose.ui.geometry.CornerRadius
+-import androidx.compose.ui.geometry.RoundRect
+ import androidx.compose.ui.graphics.takeOrElse
+ import me.spica27.spicamusic.addons.amll.AmllRest
+ import me.spica27.spicamusic.addons.amll.LocalAmllRest
+@@ -48,14 +46,11 @@ import androidx.compose.ui.draw.clipToBounds
+ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+-import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.geometry.lerp
+ import androidx.compose.ui.graphics.BlendMode
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.CompositingStrategy
+-import androidx.compose.ui.graphics.Outline
+-import androidx.compose.ui.graphics.Shape
+ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.lerp
+@@ -78,8 +73,6 @@ import androidx.compose.ui.text.style.LineHeightStyle
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextOverflow
+ import androidx.compose.ui.unit.Constraints
+-import androidx.compose.ui.unit.Density
+-import androidx.compose.ui.unit.LayoutDirection
+ import androidx.compose.ui.unit.dp
+ import androidx.compose.ui.unit.sp
+ import androidx.compose.ui.util.lerp
+@@ -137,33 +130,6 @@ private fun Modifier.textAt(
+         }
+     }
+ 
+-/** The visible part of the sheet, growing from the pill to the whole screen. */
+-private class StemfySheetShape(
+-    val pill: Rect,
+-    val radius: Float,
+-    val screenRadius: Float,
+-    val progress: Float,
+-) : Shape {
+-    override fun createOutline(
+-        size: Size,
+-        layoutDirection: LayoutDirection,
+-        density: Density,
+-    ): Outline {
+-        val rect = playerCardRect(pill, size.width, size.height, progress)
+-        val corner = playerCardCorner(radius, pill.height, screenRadius, progress)
+-        // The bar's smooth corner where it meets the bar. On the way, a plain round one, which is
+-        // much cheaper to cut out on every frame.
+-        if (progress < 0.02f) return playerCardOutline(rect, corner, layoutDirection, density)
+-        return Outline.Rounded(RoundRect(rect, CornerRadius(corner.coerceAtMost(rect.height / 2f))))
+-    }
+-}
+-
+-/** 0 to 1 with no kink at either end. */
+-private fun smooth(value: Float): Float {
+-    val t = value.coerceIn(0f, 1f)
+-    return t * t * (3f - 2f * t)
+-}
+-
+ @Composable
+ internal fun StemfyPlayerOverlay(
+     state: MochyPlayerState,
+@@ -207,7 +173,16 @@ internal fun StemfyPlayerOverlay(
+     if (shown) LightStatusIcons(state, enabled = panel == null)
+ 
+     var origin by remember { mutableStateOf(Offset.Zero) }
+-    Box(Modifier.fillMaxSize().placedWhen { state.visible }.onGloballyPositioned { origin = it.positionInRoot() }) {
++    Box(
++        Modifier
++            .fillMaxSize()
++            .placedWhen { state.visible }
++            .graphicsLayer {
++                // The card comes in over the real mini player, and leaves it the same way.
++                alpha = playerSmooth(state.progress.value / PLAYER_HANDOVER)
++                compositingStrategy = CompositingStrategy.ModulateAlpha
++            }.onGloballyPositioned { origin = it.positionInRoot() },
++    ) {
+         BoxWithConstraints(
+             Modifier
+                 .fillMaxSize()
+@@ -266,9 +241,21 @@ internal fun StemfyPlayerOverlay(
+             val cover = rememberStemfyArt(item, lookup)
+ 
+             val screenCorner = rememberPlayerCorner() * d
++            // The corners stay until the card has filled the screen, then melt away.
++            val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
++            LaunchedEffect(arrived) { if (!arrived) state.squared = false }
++            val rounded =
++                animateFloatAsState(
++                    if (arrived) 0f else 1f,
++                    tween(140),
++                    label = "cardCorner",
++                    finishedListener = { state.squared = it == 0f },
++                )
+             // The card's place, on the screen and inside the moving sheet.
+             val cardInSheet = { playerCardRect(pill, w, h, p()) }
+-            val cardCorner = { playerCardCorner(state.pillRadius, pill.height, screenCorner, p()) }
++            val cardCorner = {
++                playerCardCorner(state.pillRadius, pill.height, screenCorner, p(), rounded.value)
++            }
+             val sheetY = { lerp(pill.top, 0f, p()) }
+             val glass = !reduced && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+             if (glass && glassBackdrop != null) {
+@@ -290,7 +277,7 @@ internal fun StemfyPlayerOverlay(
+                     .graphicsLayer {
+                         translationY = sheetY()
+                         alpha = if (reduced) state.progress.value.coerceIn(0f, 1f) else 1f
+-                        shape = StemfySheetShape(pill, state.pillRadius, screenCorner, p())
++                        shape = PlayerSheetShape(pill, p(), cardCorner())
+                         clip = true
+                     }.then(
+                         if (solid) {
+@@ -378,7 +365,7 @@ internal fun StemfyPlayerOverlay(
+                     val coverNow = {
+                         val t = p()
+                         // Kept clear of the mini player's words while they are on the card.
+-                        val below = pill.height * 0.85f * smooth(t / 0.15f) * (1f - smooth((t - 0.55f) / 0.45f))
++                        val below = pill.height * 0.85f * playerSmooth(t / 0.15f) * (1f - playerSmooth((t - 0.55f) / 0.45f))
+                         val big = lerp(miniArt, coverRect, t).translate(0f, below)
+                         if (flies) lerp(big, thumb, open) else big
+                     }
+@@ -453,7 +440,7 @@ internal fun StemfyPlayerOverlay(
+                             // Kept built, and taken off the screen once it has faded.
+                             .placedWhen { state.progress.value < 0.7f }
+                             .graphicsLayer {
+-                                alpha = 1f - smooth(state.progress.value / 0.7f)
++                                alpha = 1f - playerSmooth(state.progress.value / 0.7f)
+                                 // Faded draw by draw: no screen-sized buffer on every frame.
+                                 compositingStrategy = CompositingStrategy.ModulateAlpha
+                             },
