@@ -57,4 +57,8 @@
   <string name="amll_cascade">Cascade delay</string>
   <string name="amll_resume">Wait before returning at a new line</string>
   <string name="amll_friction">Glide length</string>
+  <string name="amll_bg_below">Always below the main line</string>
+  <string name="amll_bg_below_desc">Even when the background vocal starts first</string>
+  <string name="amll_section_duet">Duet</string>
+  <string name="amll_duet_gap">Gap between the two sides</string>
 </resources>

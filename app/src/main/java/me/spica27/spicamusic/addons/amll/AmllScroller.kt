@@ -29,6 +29,7 @@ internal class AmllScroller(
     private var mainSizes = IntArray(0)
     private var bgSizes = IntArray(0)
     private var gap = 0
+    private var above = BooleanArray(0)
 
     /** The line springs' current values, shared with the background vocal slide. */
     var springParams = SpringParams(0.9f, 15f, 90f)
@@ -72,12 +73,14 @@ internal class AmllScroller(
     fun setSizes(
         main: IntArray,
         background: IntArray,
+        bgAbove: BooleanArray,
         spacing: Int,
         height: Int,
     ) {
-        if (height == viewport && spacing == gap && main.contentEquals(mainSizes) && background.contentEquals(bgSizes)) return
+        if (height == viewport && spacing == gap && main.contentEquals(mainSizes) && background.contentEquals(bgSizes) && bgAbove.contentEquals(above)) return
         mainSizes = main
         bgSizes = background
+        above = bgAbove
         gap = spacing
         viewport = height
         resized = true
@@ -91,7 +94,8 @@ internal class AmllScroller(
         if (mainSizes.size != count) return false
         var changed = false
         for (i in 0 until count) {
-            val extra = if (bgSizes[i] > 0 && (frame.isActive(i) || !playing)) bgSizes[i] else 0
+            // A vocal above its line always keeps its room.
+            val extra = if (bgSizes[i] > 0 && (above[i] || frame.isActive(i) || !playing)) bgSizes[i] else 0
             val height = mainSizes[i] + gap + extra
             if (height != heights[i]) {
                 heights[i] = height

@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -92,7 +93,15 @@ internal fun AmllLyricsView(
                 val playing = still < 0.25f
                 scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime(), playing)
                 depth.frame(frame, seconds, liveSettings, playing, scroller.dragging, scroller::delay)
-                background.frame(frame, seconds, liveSettings, playing, scroller.springParams, scroller::delay)
+                background.frame(
+                    frame,
+                    seconds,
+                    liveSettings,
+                    playing,
+                    scroller.springParams,
+                    above = { groups[it].bgFirst && !liveSettings.bgAlwaysBelow },
+                    delay = scroller::delay,
+                )
             }
         }
     }
@@ -122,6 +131,8 @@ internal fun AmllLyricsView(
                     .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
                     .scrollable(scrollState, Orientation.Vertical, flingBehavior = fling),
             content = {
+                // In a duet each side leaves a gap on the other singer's edge.
+                val duet = groups.any { it.alignEnd }
                 // Background vocals come first, so they are drawn behind the main lines.
                 val singers = groups.filter { it.bg != null }
                 (singers.map { it to true } + groups.map { it to false }).forEach { (group, isBg) ->
@@ -132,6 +143,7 @@ internal fun AmllLyricsView(
                             fullscreen = fullscreen,
                             background = isBg,
                             settings = settings,
+                            duetGap = if (duet) settings.duetGap / 100f else 0f,
                             onClick = {
                                 scroller.follow()
                                 onSeekToTime(group.main.start)
@@ -149,9 +161,11 @@ internal fun AmllLyricsView(
             val mains = placeables.drop(singers.size)
             val bgHeights = IntArray(mains.size)
             singers.forEachIndexed { slot, index -> bgHeights[index] = backgrounds[slot].height }
+            val bgAbove = BooleanArray(mains.size) { groups[it].bgFirst && !settings.bgAlwaysBelow }
             scroller.setSizes(
                 IntArray(mains.size) { mains[it].height },
                 bgHeights,
+                bgAbove,
                 settings.lineGap.dp.roundToPx(),
                 height,
             )
@@ -160,7 +174,8 @@ internal fun AmllLyricsView(
                 backgrounds.forEachIndexed { slot, placeable ->
                     val index = singers[slot]
                     placeable.placeWithLayer(0, 0) {
-                        val y = scroller.y(index) + mains[index].height + background.slide(index) * placeable.height
+                        val rest = if (bgAbove[index]) 0 else mains[index].height
+                        val y = scroller.y(index) + rest + background.slide(index) * placeable.height
                         translationY = y
                         val size = background.scale(index)
                         scaleX = size
@@ -174,7 +189,8 @@ internal fun AmllLyricsView(
                 }
                 mains.forEachIndexed { index, placeable ->
                     placeable.placeWithLayer(0, 0) {
-                        val y = scroller.y(index)
+                        val pushed = if (bgAbove[index]) bgHeights[index] else 0
+                        val y = scroller.y(index) + pushed
                         translationY = y
                         val size = depth.scale(index)
                         scaleX = size
@@ -198,6 +214,7 @@ private fun AmllRow(
     fullscreen: Boolean,
     background: Boolean,
     settings: AmllSettings,
+    duetGap: Float,
     onClick: () -> Unit,
 ) {
     Column(
@@ -205,7 +222,8 @@ private fun AmllRow(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (fullscreen) 24.dp else 16.dp, vertical = if (background) 2.dp else 4.dp),
+                .padding(horizontal = if (fullscreen) 24.dp else 16.dp, vertical = if (background) 2.dp else 4.dp)
+                .duetPadding(alignEnd, duetGap),
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {
         AmllLineText(line, if (alignEnd) TextAlign.End else TextAlign.Start, fullscreen, background, settings)
@@ -253,3 +271,15 @@ private fun TextStyle.resized(scale: Float): TextStyle =
         fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
         lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
     )
+
+/** AMLL's duet gap: a share of the row's width on the edge opposite the singer's side. */
+private fun Modifier.duetPadding(
+    alignEnd: Boolean,
+    share: Float,
+): Modifier =
+    layout { measurable, constraints ->
+        val side = (constraints.maxWidth * share).toInt()
+        val narrow = constraints.maxWidth - side
+        val placeable = measurable.measure(constraints.copy(minWidth = narrow, maxWidth = narrow))
+        layout(constraints.maxWidth, placeable.height) { placeable.place(if (alignEnd) side else 0, 0) }
+    }

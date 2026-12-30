@@ -25,6 +25,8 @@ internal data class AmllGroup(
     val main: AmllLine,
     val bg: AmllLine? = null,
     val alignEnd: Boolean = false,
+    /** The background vocal starts before its main line, so it sits above. */
+    val bgFirst: Boolean = false,
 )
 
 private val spaces = Regex("\\s+")

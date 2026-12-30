@@ -37,6 +37,7 @@ internal class AmllBackground(
         settings: AmllSettings,
         playing: Boolean,
         slideParams: SpringParams,
+        above: (Int) -> Boolean,
         delay: (Int) -> Float,
     ) {
         val scaleParams =
@@ -48,7 +49,9 @@ internal class AmllBackground(
         for (i in 0 until count) {
             val active = frame.isActive(i)
             val visible = active || !playing
-            val slide = if (visible) 0f else HIDDEN_SLIDE
+            // Above the line it hides downwards, below the line it hides upwards.
+            val hidden = if (above(i)) -HIDDEN_SLIDE else HIDDEN_SLIDE
+            val slide = if (visible) 0f else hidden
             val size = if (visible) 100f else settings.bgStartSize
             if (settings.spring) {
                 slides[i].setParams(slideParams)
@@ -69,7 +72,7 @@ internal class AmllBackground(
 
             val position = slides[i].position
             val progress = (1f - abs(position) / abs(HIDDEN_SLIDE)).coerceIn(0f, 1f)
-            val gone = !active && abs(position - HIDDEN_SLIDE) < 0.1f && !visible
+            val gone = !visible && abs(position - hidden) < 0.1f
             shownSlide[i].floatValue = position / 100f
             shownScale[i].floatValue = (0.8f + 0.2f * progress) * sizes[i].position / 100f
             shownAlpha[i].floatValue = if (gone) 0f else fades[i].value * settings.bgOpacity

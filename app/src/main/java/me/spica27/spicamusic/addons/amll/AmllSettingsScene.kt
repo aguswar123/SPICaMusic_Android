@@ -119,9 +119,17 @@ fun AmllSettingsScreen() {
         }
         item(key = "background") {
             AboutSectionCard(title = stringResource(R.string.amll_section_background)) {
+                SwitchRow(R.string.amll_bg_below, R.string.amll_bg_below_desc, s.bgAlwaysBelow) {
+                    save(s.copy(bgAlwaysBelow = it))
+                }
                 SettingSlider(R.string.amll_bg_opacity, s.bgOpacity, 0.1f..1f, { "${(it * 100).toInt()}%" }) { save(s.copy(bgOpacity = it)) }
                 SettingSlider(R.string.amll_bg_text, s.bgTextScale, 0.5f..1f, { "${(it * 100).toInt()}%" }) { save(s.copy(bgTextScale = it)) }
                 SettingSlider(R.string.amll_bg_start, s.bgStartSize, 40f..100f, { "${it.toInt()}%" }) { save(s.copy(bgStartSize = it)) }
+            }
+        }
+        item(key = "duet") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_duet)) {
+                SettingSlider(R.string.amll_duet_gap, s.duetGap, 0f..30f, { "${it.toInt()}%" }) { save(s.copy(duetGap = it)) }
             }
         }
         item(key = "depth") {

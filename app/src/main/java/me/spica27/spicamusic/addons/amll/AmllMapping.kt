@@ -74,7 +74,12 @@ internal fun toAmllGroups(
                             options = options,
                         )
                     }
-                groups.add(AmllGroup(item.key, main, backgrounds.firstOrNull(), alignEnd))
+                val first = backgrounds.firstOrNull()
+                // Compared here, on the word times, before timing clean-up makes both start together.
+                val bgFirst =
+                    first != null &&
+                        (first.words.firstOrNull()?.start ?: first.start) < (main.words.firstOrNull()?.start ?: main.start)
+                groups.add(AmllGroup(item.key, main, first, alignEnd, bgFirst))
                 // Like AMLL, only one background vocal per line. Further ones become normal lines.
                 backgrounds.drop(1).forEachIndexed { extra, line ->
                     groups.add(AmllGroup("${item.key}_extra$extra", line, alignEnd = alignEnd))
