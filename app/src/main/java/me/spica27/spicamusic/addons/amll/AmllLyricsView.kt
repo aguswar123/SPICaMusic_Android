@@ -347,21 +347,20 @@ private fun AmllLineText(
                         picture.clear()
                         drawContent()
                     } else {
-                        val content = this
+                        // The highlight keeps its own picture cache; live text is used when smoothing is off.
+                        val cache = picture.takeIf { settings.smoothFloat }
+                        if (cache == null) picture.clear()
                         inset(pad) {
-                            with(highlight) {
-                                if (settings.smoothFloat) {
-                                    floating(moving, em) { drawPicture(picture, color) }
-                                } else {
-                                    picture.clear()
-                                    floating(moving, em) { inset(-pad) { content.drawContent() } }
-                                }
-                            }
+                            with(highlight) { floating(moving, em, cache, color) }
                         }
                     }
                     val strength = sweep()
                     if (strength > 0f) {
-                        val unsung = 1f - (1f - settings.unsungLevel) * strength
+                        // Unsung words go straight from the dim level to their own, while the whole line brightens
+                        // around them. Mixing the two any other way makes them flash.
+                        val dim = settings.dimLevel
+                        val line = dim + (1f - dim) * strength
+                        val unsung = ((dim + (settings.unsungLevel - dim) * strength) / line).coerceIn(0f, 1f)
                         // An ended line keeps its highlight where it stopped while it fades.
                         val time = words?.time ?: clock()
                         inset(pad) { with(highlight) { mask(time, unsung, settings.edgeWidth, moving?.lifts) } }

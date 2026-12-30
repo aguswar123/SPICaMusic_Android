@@ -6,57 +6,75 @@ package me.spica27.spicamusic.addons.amll
 
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextAlign
 import java.text.BreakIterator
-import kotlin.math.roundToInt
 
 private const val TILT_DEGREES = 0.02f
 // Room around the text for letters that reach outside their box.
 private const val MARGIN = 48
 
+/** A word or letter drawn on its own, so no neighbour's edge can cut it. */
+private class Piece(
+    val text: TextLayoutResult,
+    /** Where it sits in the line. */
+    val x: Float,
+    val y: Float,
+    /** The word it moves with, or -1 for text that has none. */
+    val word: Int,
+    /** Its letter within a held word, or -1. */
+    val letter: Int,
+) {
+    // Room around the piece for tails, accents and italic overhang.
+    val margin = text.size.height / 2
+}
+
 /**
- * The line rendered once as a picture. Moving pixels of a picture is smooth at any position,
+ * Pieces rendered once as pictures. Moving pixels of a picture is smooth at any position,
  * while Android may round moving text to whole pixels.
  */
 internal class AmllPicture {
-    private var image: ImageBitmap? = null
-    private var source: TextLayoutResult? = null
+    private val images = HashMap<Any, ImageBitmap>()
+    private var source: Any? = null
     private var tint = Color.Unspecified
 
     fun of(
         scope: DrawScope,
-        layout: TextLayoutResult,
+        owner: Any,
+        text: TextLayoutResult,
+        margin: Int,
         color: Color,
     ): ImageBitmap {
-        image?.let { if (source === layout && tint == color) return it }
-        val created = ImageBitmap(layout.size.width + MARGIN * 2, layout.size.height + MARGIN * 2)
-        CanvasDrawScope().draw(scope, scope.layoutDirection, Canvas(created), Size(created.width.toFloat(), created.height.toFloat())) {
-            drawText(layout, color = color, topLeft = Offset(MARGIN.toFloat(), MARGIN.toFloat()))
+        if (source !== owner || tint != color) {
+            images.clear()
+            source = owner
+            tint = color
         }
-        image = created
-        source = layout
-        tint = color
-        return created
+        return images.getOrPut(text) {
+            val created = ImageBitmap(text.size.width + margin * 2, text.size.height + margin * 2)
+            val size = Size(created.width.toFloat(), created.height.toFloat())
+            CanvasDrawScope().draw(scope, scope.layoutDirection, Canvas(created), size) {
+                drawText(text, color = color, topLeft = Offset(margin.toFloat(), margin.toFloat()))
+            }
+            created
+        }
     }
 
     /** Frees the memory once the line no longer floats. */
     fun clear() {
-        image = null
+        images.clear()
         source = null
     }
 }
@@ -80,6 +98,7 @@ private class Letter(
     val right: Float,
     /** Position within the held word. */
     val index: Int,
+    val at: Int,
     val from: Float,
     val to: Float,
 )
@@ -91,6 +110,7 @@ internal class AmllMotion(
 )
 
 private class SweptWord(
+    val at: Int,
     val start: Long,
     val end: Long,
     val segments: List<Segment>,
@@ -200,75 +220,81 @@ internal class AmllSweep private constructor(
         return AmllMotion(lifts, poses)
     }
 
-    // The first and last lines also reach past the text, for accents and tails.
-    private fun top(line: Int): Float = layout.getLineTop(line) - if (line == 0) MARGIN else 0
-
-    private fun bottom(line: Int): Float = layout.getLineBottom(line) + if (line == layout.lineCount - 1) MARGIN else 0
-
-    /** Draws the text in pieces, each clipped to its word or letter and moved. */
-    fun DrawScope.floating(
-        motion: AmllMotion,
-        em: Float,
-        text: DrawScope.() -> Unit,
-    ) {
-        // Pieces that only moved up share one draw per height, in eighth pixel steps.
-        val areas = HashMap<Int, Path>()
-
-        fun add(
-            lift: Float,
-            line: Int,
-            from: Float,
-            to: Float,
-        ) {
-            areas
-                .getOrPut((lift * 8f).roundToInt()) { Path() }
-                .addRect(Rect(from, top(line), to, bottom(line)))
-        }
-
-        val used = BooleanArray(layout.lineCount)
-        words.forEachIndexed { index, word ->
-            word.segments.forEach { used[it.line] = true }
-            val poses = motion.poses[index]
-            if (poses == null) {
-                word.segments.forEach { add(motion.lifts[index], it.line, it.from, it.to) }
-            } else {
-                word.letters.forEachIndexed { at, letter ->
-                    val pose = poses[at]
-                    if (pose.scale - 1f < 0.0005f) {
-                        add(pose.y * em, letter.line, letter.from, letter.to)
-                    } else {
-                        val top = top(letter.line)
-                        val bottom = bottom(letter.line)
-                        withTransform({
-                            translate(left = pose.x * em, top = -pose.y * em)
-                            scale(pose.scale, pose.scale, Offset((letter.left + letter.right) / 2f, (top + bottom) / 2f))
-                            rotate(TILT_DEGREES, Offset.Zero)
-                        }) {
-                            clipRect(letter.from, top, letter.to, bottom) { text() }
-                        }
+    // Built on first use: the whole line cut into the parts that can move on their own.
+    private val pieces: List<Piece> by lazy {
+        val input = layout.layoutInput
+        val measurer = TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection)
+        val style = input.style.copy(textAlign = TextAlign.Unspecified)
+        val text = input.text.text
+        (0 until layout.lineCount).flatMap { line ->
+            val lineStart = layout.getLineStart(line)
+            val lineEnd = layout.getLineEnd(line, visibleEnd = true)
+            // (text offset, word, letter) of everything that starts on this line.
+            val starts = mutableListOf<Triple<Int, Int, Int>>()
+            words.forEachIndexed { index, word ->
+                if (word.held != null) {
+                    word.letters.forEachIndexed { letter, it ->
+                        if (it.line == line) starts.add(Triple(it.at, index, letter))
                     }
+                } else if (word.segments.any { it.line == line }) {
+                    starts.add(Triple(maxOf(word.at, lineStart), index, -1))
                 }
             }
-        }
-        for (line in used.indices) if (!used[line]) add(0f, line, -MARGIN.toFloat(), (layout.size.width + MARGIN).toFloat())
-
-        areas.forEach { (height, area) ->
-            // The tilt is too small to see. It keeps Android from rounding the position.
-            withTransform({
-                translate(top = -height / 8f)
-                rotate(TILT_DEGREES, Offset.Zero)
-            }) {
-                clipPath(area) { text() }
+            if (starts.isEmpty()) starts.add(Triple(lineStart, -1, -1))
+            starts.mapIndexedNotNull { at, (offset, word, letter) ->
+                // Each piece runs up to the next one, so punctuation in between is kept.
+                val from = if (at == 0) lineStart else offset
+                val to = starts.getOrNull(at + 1)?.first ?: lineEnd
+                val part = if (to > from) text.substring(from, to).trimEnd() else ""
+                if (part.isEmpty()) {
+                    null
+                } else {
+                    val measured = measurer.measure(part, style, softWrap = false, maxLines = 1)
+                    Piece(
+                        text = measured,
+                        x = layout.getBoundingBox(from).left,
+                        y = layout.getLineBaseline(line) - measured.firstBaseline,
+                        word = word,
+                        letter = letter,
+                    )
+                }
             }
         }
     }
 
-    /** The picture drawn where the text itself would be. */
-    fun DrawScope.drawPicture(
-        picture: AmllPicture,
+    /** Draws the line piece by piece, each moved on its own. With no [picture], as live text. */
+    fun DrawScope.floating(
+        motion: AmllMotion,
+        em: Float,
+        picture: AmllPicture?,
         color: Color,
     ) {
-        drawImage(picture.of(this, layout, color), topLeft = Offset(-MARGIN.toFloat(), -MARGIN.toFloat()))
+        pieces.forEach { piece ->
+            val poses = if (piece.word >= 0) motion.poses[piece.word] else null
+            val pose = if (piece.letter >= 0) poses?.getOrNull(piece.letter) else null
+            val lift =
+                when {
+                    pose != null -> pose.y * em
+                    piece.word >= 0 -> motion.lifts[piece.word]
+                    else -> 0f
+                }
+            withTransform({
+                translate(left = (pose?.x ?: 0f) * em, top = -lift)
+                if (pose != null) {
+                    val centre = Offset(piece.x + piece.text.size.width / 2f, piece.y + piece.text.size.height / 2f)
+                    scale(pose.scale, pose.scale, centre)
+                }
+                // Too small to see. It keeps Android from rounding the position.
+                rotate(TILT_DEGREES, Offset.Zero)
+            }) {
+                if (picture != null) {
+                    val image = picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
+                    drawImage(image, topLeft = Offset(piece.x - piece.margin, piece.y - piece.margin))
+                } else {
+                    drawText(piece.text, color = color, topLeft = Offset(piece.x, piece.y))
+                }
+            }
+        }
     }
 
     companion object {
@@ -301,7 +327,7 @@ internal class AmllSweep private constructor(
                             Segment(line, layout.getBoundingBox(first).left, layout.getBoundingBox(after - 1).right)
                         }
                     }
-                swept.add(SweptWord(word.start, word.end, segments))
+                swept.add(SweptWord(at, word.start, word.end, segments))
             }
             if (swept.isEmpty()) return null
             swept.flatMap { it.segments }.groupBy { it.line }.values.forEach { row ->
@@ -386,6 +412,7 @@ internal class AmllSweep private constructor(
                                     left = left,
                                     right = right,
                                     index = index++,
+                                    at = bounds[at].first,
                                     from = if (before == null || before.first != line) segment?.from ?: left else left,
                                     to = if (after == null || after.first != line) segment?.to ?: right else after.second,
                                 )
