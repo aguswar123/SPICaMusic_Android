@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import me.spica27.spicamusic.addons.player.LocalEmbeddedLyrics
@@ -74,12 +75,14 @@ internal fun AmllLyricsView(
     LaunchedEffect(scroller) {
         var last = 0L
         while (true) {
-            val now = withFrameNanos { it }
-            val seconds = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
-            last = now
-            val frame = timeline.update(time())
-            lit = frame.highlighted
-            scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime())
+            // All work happens inside the frame callback, so each movement is drawn in that same frame.
+            withFrameNanos { now ->
+                val seconds = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+                last = now
+                val frame = timeline.update(time())
+                lit = frame.highlighted
+                scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime())
+            }
         }
     }
 
@@ -180,7 +183,8 @@ private fun AmllLineText(
         }
     Text(
         text = line.text,
-        style = mainStyle,
+        // Animated text motion lets letters move between pixels instead of snapping to them.
+        style = mainStyle.copy(textMotion = TextMotion.Animated),
         fontWeight = FontWeight.ExtraBold,
         color = color,
         textAlign = align,
@@ -189,7 +193,7 @@ private fun AmllLineText(
     (line.translations + line.romanizations).forEach { extra ->
         Text(
             text = extra,
-            style = typography.bodyMedium,
+            style = typography.bodyMedium.copy(textMotion = TextMotion.Animated),
             color = color.copy(alpha = color.alpha * 0.7f),
             textAlign = align,
             modifier = Modifier.fillMaxWidth(),

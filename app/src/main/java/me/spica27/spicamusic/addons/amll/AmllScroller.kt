@@ -4,10 +4,7 @@
 
 package me.spica27.spicamusic.addons.amll
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.setValue
-import kotlin.math.abs
+import androidx.compose.runtime.mutableFloatStateOf
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -46,8 +43,8 @@ internal class AmllScroller(
     private var seenSettings: AmllSettings? = null
     private var settings = AmllSettings()
 
-    /** Bumped on every movement so the layers redraw. */
-    private var version by mutableIntStateOf(0)
+    /** One value per line, so only the lines that really move are redrawn. */
+    private val shown = Array(count) { mutableFloatStateOf(startY) }
 
     var dragging = false
         set(value) {
@@ -55,9 +52,10 @@ internal class AmllScroller(
             field = value
         }
 
-    fun y(index: Int): Float {
-        version
-        return springs[index].position + anchor
+    fun y(index: Int): Float = shown[index].floatValue
+
+    private fun publish() {
+        for (i in 0 until count) shown[i].floatValue = springs[i].position + anchor
     }
 
     fun height(index: Int): Int = heights[index]
@@ -103,7 +101,6 @@ internal class AmllScroller(
         val focusChanged = following && focus != target
         if (following) focus = target
 
-        val oldAnchor = anchor
         anchor = (rest?.height ?: viewport.toFloat()) * settings.alignPosition - (rest?.shift ?: 0f)
 
         if (jumped || lineChanged || settings != seenSettings) updateParams(frame, jumped, target)
@@ -114,9 +111,8 @@ internal class AmllScroller(
         resized = false
         refocus = false
 
-        var moved = relayout || abs(anchor - oldAnchor) > 0.01f
-        springs.forEach { if (it.update(seconds)) moved = true }
-        if (moved) version++
+        springs.forEach { it.update(seconds) }
+        publish()
     }
 
     /** Finger movement in pixels, positive downwards. Returns the part that was used. */
@@ -129,7 +125,7 @@ internal class AmllScroller(
         val before = scroll
         scroll = (scroll - delta).coerceIn(min(lowest, before), max(highest, before))
         layout(cascade = false, snap = true)
-        version++
+        publish()
         return before - scroll
     }
 
