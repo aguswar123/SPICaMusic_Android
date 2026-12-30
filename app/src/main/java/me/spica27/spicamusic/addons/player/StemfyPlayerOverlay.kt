@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
@@ -326,6 +327,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                         cover,
                         modifier =
                             Modifier
+                                .zIndex(if (flies && open > 0f) 1f else 0f)
                                 .at {
                                     val big = lerp(miniArt, coverRect, p())
                                     if (flies) lerp(big, thumb, open) else big
@@ -359,7 +361,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                     StemfyArtImage(
                         cover,
                         modifier =
-                            Modifier.at { thumb }.graphicsLayer {
+                            Modifier.zIndex(1f).at { thumb }.graphicsLayer {
                                 alpha = open * (1f - rowGone)
                                 shape = continuousShape((8f * d).toDp())
                                 clip = true
@@ -470,7 +472,9 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             rowAlpha = rowAlpha,
                             restAlpha = restAlpha,
                             lyricsOpen = lyrics,
-                            lyricLine = look.lyricLine && !lyrics,
+                            // The small line fades with the move, back only as the lyrics are nearly gone.
+                            lyricLine = look.lyricLine && open < 0.4f,
+                            lyricAlpha = ((0.4f - open) / 0.4f).coerceIn(0f, 1f),
                             onBusy = { busy = it },
                             onLyrics = { lyrics = !lyrics },
                             onPanel = { panel = it },
@@ -689,6 +693,7 @@ private fun StemfyControls(
     restAlpha: Float,
     lyricsOpen: Boolean,
     lyricLine: Boolean,
+    lyricAlpha: Float,
     onBusy: (Boolean) -> Unit,
     onLyrics: () -> Unit,
     onPanel: (StemfyPanel) -> Unit,
@@ -798,7 +803,11 @@ private fun StemfyControls(
     }
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = restAlpha }) {
-        if (lyricLine) StemfyLyricLine(Modifier.at { row(side, right, metrics.lyricCenter, 28f) })
+        if (lyricLine) {
+            StemfyLyricLine(
+                Modifier.at { row(side, right, metrics.lyricCenter, 28f) }.graphicsLayer { alpha = lyricAlpha },
+            )
+        }
 
         StemfySeek(metrics)
 
@@ -873,7 +882,7 @@ private fun StemfyLyrics(
             typography = MaterialTheme.typography,
             shapes = MaterialTheme.shapes,
         ) {
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
+            CompositionLocalProvider(LocalContentColor provides Color.White, LocalEmbeddedLyrics provides true) {
                 LyricsPanel(modifier = Modifier.fillMaxSize(), displayMode = LyricsDisplayMode.Compact)
             }
         }

@@ -78,6 +78,9 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.LookaheadScope
+import me.spica27.spicamusic.addons.player.LocalEmbeddedLyrics
+import me.spica27.spicamusic.addons.player.rememberLinesSettled
+import me.spica27.spicamusic.addons.player.stemfyEdgeFade
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
@@ -535,6 +538,10 @@ fun LyricsUI(
         }
     }
 
+    // Add-on hook: inside the player the lines arrive in place, without the fly-in.
+    val embedded = LocalEmbeddedLyrics.current
+    val linesSettled = rememberLinesSettled(embedded, hasSyncedInitialPosition)
+
     LookaheadScope {
         BoxWithConstraints(modifier = modifier) {
             val colorScheme = MaterialTheme.colorScheme
@@ -580,6 +587,7 @@ fun LyricsUI(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
                         .clipToBounds()
                         .layout { measurable, constraints ->
                             val extraHeightPx = (keepAliveZone * 2).roundToPx()
@@ -641,11 +649,11 @@ fun LyricsUI(
                         Modifier.linePlacement(
                             lookaheadScope = this@LookaheadScope,
                             itemKey = line.key,
-                            isManualScrolling = isManualScrolling,
+                            isManualScrolling = isManualScrolling || !linesSettled,
                             durationMillis = lineMoveDurationMillis,
                             delayMillis = staggerDelayMillis,
                             initialOffsetY =
-                                if (index > playingIndex) bottomFlyInOffsetPx else 0,
+                                if (index > playingIndex && !embedded) bottomFlyInOffsetPx else 0,
                         )
 
                     val lineAgents = line.voiceAgents()
