@@ -236,7 +236,7 @@ internal fun StemfyPlayerOverlay(
             val lookup = rememberStemfyAlbum(item)
             val cover = rememberStemfyArt(item, lookup)
 
-            val screenCorner = rememberPlayerCorner() * d
+            val screenCorner = rememberPlayerCornerPx()
             // The corners stay until the card has filled the screen, then melt away.
             val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
             LaunchedEffect(arrived) { if (!arrived) state.squared = false }

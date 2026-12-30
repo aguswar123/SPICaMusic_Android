@@ -3,4 +3,5 @@
     <string name="player_motion_title">Open/close mini player</string>
     <string name="player_motion_time">Duration: %1$d ms</string>
     <string name="player_motion_corner">Player corner radius: %1$d dp</string>
+    <string name="player_motion_match_screen">Match my screen</string>
 </resources>
