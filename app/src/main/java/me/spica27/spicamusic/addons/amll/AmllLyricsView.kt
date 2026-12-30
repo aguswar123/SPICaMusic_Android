@@ -174,7 +174,9 @@ internal fun AmllLyricsView(
                 backgrounds.forEachIndexed { slot, placeable ->
                     val index = singers[slot]
                     placeable.placeWithLayer(0, 0) {
-                        val rest = if (bgAbove[index]) 0 else mains[index].height
+                        // Above: rides on top of the pushed main line. Below: rests under it.
+                        val rest =
+                            if (bgAbove[index]) scroller.push(index) - placeable.height else mains[index].height.toFloat()
                         val y = scroller.y(index) + rest + background.slide(index) * placeable.height
                         translationY = y
                         val size = background.scale(index)
@@ -189,8 +191,7 @@ internal fun AmllLyricsView(
                 }
                 mains.forEachIndexed { index, placeable ->
                     placeable.placeWithLayer(0, 0) {
-                        val pushed = if (bgAbove[index]) bgHeights[index] else 0
-                        val y = scroller.y(index) + pushed
+                        val y = scroller.y(index) + scroller.push(index)
                         translationY = y
                         val size = depth.scale(index)
                         scaleX = size
@@ -222,7 +223,7 @@ private fun AmllRow(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (fullscreen) 24.dp else 16.dp, vertical = if (background) 2.dp else 4.dp)
+                .padding(horizontal = settings.sidePadding.dp, vertical = if (background) 2.dp else 4.dp)
                 .duetPadding(alignEnd, duetGap),
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {

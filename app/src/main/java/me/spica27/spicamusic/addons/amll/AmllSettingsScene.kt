@@ -113,12 +113,18 @@ fun AmllSettingsScreen() {
         }
         item(key = "text") {
             AboutSectionCard(title = stringResource(R.string.amll_section_text)) {
+                SettingSlider(R.string.amll_side_padding, s.sidePadding, 8f..72f, { "${it.toInt()} dp" }) {
+                    save(s.copy(sidePadding = it))
+                }
                 SettingSlider(R.string.amll_text_size, s.textScale, 0.6f..1.6f, { "${(it * 100).toInt()}%" }) { save(s.copy(textScale = it)) }
                 SettingSlider(R.string.amll_line_gap, s.lineGap, 0f..40f, { "${it.toInt()} dp" }) { save(s.copy(lineGap = it)) }
             }
         }
         item(key = "background") {
             AboutSectionCard(title = stringResource(R.string.amll_section_background)) {
+                SwitchRow(R.string.amll_bg_keep, R.string.amll_bg_keep_desc, s.bgKeepSpace) {
+                    save(s.copy(bgKeepSpace = it))
+                }
                 SwitchRow(R.string.amll_bg_below, R.string.amll_bg_below_desc, s.bgAlwaysBelow) {
                     save(s.copy(bgAlwaysBelow = it))
                 }

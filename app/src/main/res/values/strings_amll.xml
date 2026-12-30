@@ -61,4 +61,7 @@
   <string name="amll_bg_below_desc">Even when the background vocal starts first</string>
   <string name="amll_section_duet">Duet</string>
   <string name="amll_duet_gap">Gap between the two sides</string>
+  <string name="amll_bg_keep">Keep space for vocals above</string>
+  <string name="amll_bg_keep_desc">On is AMLL’s way, with a gap while the vocal is hidden</string>
+  <string name="amll_side_padding">Left and right padding</string>
 </resources>

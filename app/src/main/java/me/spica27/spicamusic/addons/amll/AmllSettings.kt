@@ -53,6 +53,8 @@ internal data class AmllSettings(
     val bgStartSize: Float = 75f,
     val bgAlwaysBelow: Boolean = false,
     val duetGap: Float = 15f,
+    val bgKeepSpace: Boolean = false,
+    val sidePadding: Float = 28f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -89,6 +91,8 @@ internal data class AmllSettings(
             "bgStartSize" to bgStartSize,
             "bgAlwaysBelow" to bgAlwaysBelow,
             "duetGap" to duetGap,
+            "bgKeepSpace" to bgKeepSpace,
+            "sidePadding" to sidePadding,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -144,6 +148,8 @@ internal data class AmllSettings(
                 bgStartSize = float("bgStartSize", d.bgStartSize),
                 bgAlwaysBelow = flag("bgAlwaysBelow", d.bgAlwaysBelow),
                 duetGap = float("duetGap", d.duetGap),
+                bgKeepSpace = flag("bgKeepSpace", d.bgKeepSpace),
+                sidePadding = float("sidePadding", d.sidePadding),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

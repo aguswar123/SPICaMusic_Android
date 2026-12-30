@@ -31,6 +31,11 @@ internal class AmllScroller(
     private var gap = 0
     private var above = BooleanArray(0)
 
+    // How far a main line is pushed down to make room for the vocal above it.
+    private val pushes = Array(count) { AmllSpring(0f) }
+    private val wantedPush = FloatArray(count)
+    private val shownPush = Array(count) { mutableFloatStateOf(0f) }
+
     /** The line springs' current values, shared with the background vocal slide. */
     var springParams = SpringParams(0.9f, 15f, 90f)
         private set
@@ -67,6 +72,37 @@ internal class AmllScroller(
 
     fun height(index: Int): Int = heights[index]
 
+    fun push(index: Int): Float = shownPush[index].floatValue
+
+    private fun open(
+        index: Int,
+        frame: AmllFrame,
+        playing: Boolean,
+    ): Boolean =
+        bgSizes[index] > 0 &&
+            ((above[index] && settings.bgKeepSpace) || frame.isActive(index) || !playing)
+
+    private fun movePushes(
+        frame: AmllFrame,
+        playing: Boolean,
+        seconds: Float,
+        snap: Boolean,
+    ) {
+        if (mainSizes.size != count) return
+        for (i in 0 until count) {
+            val target = if (above[i] && open(i, frame, playing)) bgSizes[i].toFloat() else 0f
+            if (snap || !settings.spring) {
+                pushes[i].snapTo(target)
+            } else {
+                pushes[i].setParams(springParams)
+                if (target != wantedPush[i]) pushes[i].setTarget(target, delays[i])
+                pushes[i].update(seconds)
+            }
+            wantedPush[i] = target
+            shownPush[i].floatValue = pushes[i].position
+        }
+    }
+
     /** Cascade delay of the last movement, shared with the scale springs. */
     fun delay(index: Int): Float = delays[index]
 
@@ -94,8 +130,7 @@ internal class AmllScroller(
         if (mainSizes.size != count) return false
         var changed = false
         for (i in 0 until count) {
-            // A vocal above its line always keeps its room.
-            val extra = if (bgSizes[i] > 0 && (above[i] || frame.isActive(i) || !playing)) bgSizes[i] else 0
+            val extra = if (open(i, frame, playing)) bgSizes[i] else 0
             val height = mainSizes[i] + gap + extra
             if (height != heights[i]) {
                 heights[i] = height
@@ -163,6 +198,7 @@ internal class AmllScroller(
         seenSettings = settings
         val relayout = reflow || jumped || focusChanged || resumed || resized || restyled || refocus
         if (relayout) layout(cascade = (focusChanged || resumed) && !jumped && !resized && !refocus, snap = false)
+        movePushes(frame, playing, seconds, snap = resized)
         resized = false
         refocus = false
 
