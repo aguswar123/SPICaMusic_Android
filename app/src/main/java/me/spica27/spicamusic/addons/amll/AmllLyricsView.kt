@@ -347,11 +347,9 @@ private fun AmllLineText(
                         picture.clear()
                         drawContent()
                     } else {
-                        // The highlight keeps its own picture cache; live text is used when smoothing is off.
-                        val cache = picture.takeIf { settings.smoothFloat }
-                        if (cache == null) picture.clear()
+                        val glow = if (settings.glow) settings.glowStrength else 0f
                         inset(pad) {
-                            with(highlight) { floating(moving, em, cache, color) }
+                            with(highlight) { floating(moving, em, picture, settings.smoothFloat, color, glow) }
                         }
                     }
                     val strength = sweep()

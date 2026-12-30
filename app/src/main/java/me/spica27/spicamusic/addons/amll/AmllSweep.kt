@@ -4,6 +4,8 @@
 
 package me.spica27.spicamusic.addons.amll
 
+import android.graphics.BlurMaskFilter
+import android.graphics.Paint
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -11,7 +13,10 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -47,6 +52,7 @@ private class Piece(
  */
 internal class AmllPicture {
     private val images = HashMap<Any, ImageBitmap>()
+    private val glows = HashMap<Any, Pair<ImageBitmap, Offset>>()
     private var source: Any? = null
     private var tint = Color.Unspecified
 
@@ -59,6 +65,7 @@ internal class AmllPicture {
     ): ImageBitmap {
         if (source !== owner || tint != color) {
             images.clear()
+            glows.clear()
             source = owner
             tint = color
         }
@@ -72,9 +79,27 @@ internal class AmllPicture {
         }
     }
 
+    /**
+     * The piece's shape, blurred, and where it starts relative to the piece's own picture. It is made
+     * once; only its opacity changes per frame.
+     */
+    fun glow(
+        image: ImageBitmap,
+        key: Any,
+        radius: Float,
+    ): Pair<ImageBitmap, Offset> =
+        glows.getOrPut(key) {
+            // 0.87 turns a CSS blur length into Android's blur radius.
+            val paint = Paint().apply { maskFilter = BlurMaskFilter((radius * 0.87f).coerceAtLeast(0.5f), BlurMaskFilter.Blur.NORMAL) }
+            val shift = IntArray(2)
+            val alpha = image.asAndroidBitmap().extractAlpha(paint, shift)
+            alpha.asImageBitmap() to Offset(shift[0].toFloat(), shift[1].toFloat())
+        }
+
     /** Frees the memory once the line no longer floats. */
     fun clear() {
         images.clear()
+        glows.clear()
         source = null
     }
 }
@@ -266,8 +291,11 @@ internal class AmllSweep private constructor(
     fun DrawScope.floating(
         motion: AmllMotion,
         em: Float,
-        picture: AmllPicture?,
+        picture: AmllPicture,
+        smooth: Boolean,
         color: Color,
+        /** Multiplies the glow of held letters; 0 turns it off. */
+        glow: Float,
     ) {
         pieces.forEach { piece ->
             val poses = if (piece.word >= 0) motion.poses[piece.word] else null
@@ -287,9 +315,19 @@ internal class AmllSweep private constructor(
                 // Too small to see. It keeps Android from rounding the position.
                 rotate(TILT_DEGREES, Offset.Zero)
             }) {
-                if (picture != null) {
-                    val image = picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
-                    drawImage(image, topLeft = Offset(piece.x - piece.margin, piece.y - piece.margin))
+                val corner = Offset(piece.x - piece.margin, piece.y - piece.margin)
+                val shine = ((pose?.glow ?: 0f) * glow).coerceIn(0f, 1f)
+                val held = words.getOrNull(piece.word)?.held
+                var image: ImageBitmap? = null
+                // The glow goes behind its letter.
+                if (held != null && shine > 0.005f) {
+                    image = picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
+                    val (halo, shift) = picture.glow(image, piece, held.glowRadius * em)
+                    drawImage(halo, topLeft = corner + shift, alpha = shine, colorFilter = ColorFilter.tint(color))
+                }
+                if (smooth) {
+                    image = image ?: picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
+                    drawImage(image, topLeft = corner)
                 } else {
                     drawText(piece.text, color = color, topLeft = Offset(piece.x, piece.y))
                 }

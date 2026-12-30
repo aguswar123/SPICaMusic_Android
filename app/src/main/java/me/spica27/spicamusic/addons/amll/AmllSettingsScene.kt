@@ -176,6 +176,12 @@ fun AmllSettingsScreen() {
                     SettingSlider(R.string.amll_held_strength, s.emphasisStrength, 0.2f..3f, ::decimal) {
                         save(s.copy(emphasisStrength = it))
                     }
+                    SwitchRow(R.string.amll_glow, null, s.glow) { save(s.copy(glow = it)) }
+                    if (s.glow) {
+                        SettingSlider(R.string.amll_glow_strength, s.glowStrength, 0.2f..3f, ::decimal) {
+                            save(s.copy(glowStrength = it))
+                        }
+                    }
                     SettingSlider(R.string.amll_held_time, s.emphasisMs, 500f..3000f, { "${it.toInt()} ms" }) {
                         save(s.copy(emphasisMs = it))
                     }

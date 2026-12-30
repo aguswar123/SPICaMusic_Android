@@ -81,4 +81,6 @@
   <string name="amll_held_letters">Longest word in letters</string>
   <string name="amll_held_fit">Finish before the line ends</string>
   <string name="amll_held_fit_desc">Off is AMLL’s way: the swell can outlast the line</string>
+  <string name="amll_glow">Glow on held words</string>
+  <string name="amll_glow_strength">Glow strength</string>
 </resources>

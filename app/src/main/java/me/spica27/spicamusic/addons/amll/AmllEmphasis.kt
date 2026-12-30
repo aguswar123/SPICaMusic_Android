@@ -30,9 +30,19 @@ internal class AmllHeld(
 ) {
     private val length: Float
     private val amount: Float
+    private val glow: Float
+
+    /** Glow radius in ems (a CSS blur length). It stays the same while the glow fades in and out. */
+    val glowRadius: Float
 
     init {
         var time = maxOf(1000L, duration).toFloat()
+        var shine = time / 3000f
+        shine = if (shine > 1f) sqrt(shine) else shine * shine * shine
+        shine *= 0.5f
+        if (isLast) shine *= 1.5f
+        glow = min(0.8f, shine)
+        glowRadius = min(0.3f, glow * 0.3f)
         var strength = time / 2000f
         strength = if (strength > 1f) sqrt(strength) else strength * strength * strength
         strength *= 0.6f
@@ -55,6 +65,8 @@ internal class AmllHeld(
         val scale: Float,
         val x: Float,
         val y: Float,
+        /** Opacity of the glow. */
+        val glow: Float,
     )
 
     /**
@@ -99,6 +111,7 @@ internal class AmllHeld(
             scale = 1f + 0.1f * amountNow,
             x = -0.03f * amountNow * (letters / 2f - letter),
             y = 0.025f * amountNow + bump + lifted * rise,
+            glow = swell * glow,
         )
     }
 }
