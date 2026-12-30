@@ -27,7 +27,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -359,10 +358,8 @@ internal fun StemfyPlayerOverlay(
                 if (!state.hasVideo) {
                     // Where the cover is now.
                     val coverNow = {
-                        val t = p()
-                        // Kept clear of the mini player's words while they are on the card.
-                        val below = pill.height * 0.85f * playerSmooth(t / 0.15f) * (1f - playerSmooth((t - 0.55f) / 0.45f))
-                        val big = lerp(miniArt, coverRect, t).translate(0f, below)
+                        // A straight line from the bar to its big place, as the animated cover goes.
+                        val big = lerp(miniArt, coverRect, p())
                         if (flies) lerp(big, thumb, open) else big
                     }
                     StemfyArtImage(
@@ -393,8 +390,8 @@ internal fun StemfyPlayerOverlay(
                                     val corner = lerp(state.artRadius, coverRadius, p().coerceAtMost(1f))
                                     // Divided, as the scale shrinks the corner with the picture.
                                     val local = (lerp(corner, 8f * d, move).coerceAtLeast(0f) / fit).toDp()
-                                    // A plain round corner on the way, the smooth one at rest.
-                                    shape = if (p() in 0.02f..0.98f) RoundedCornerShape(local) else continuousShape(local)
+                                    // The same smooth corner all the way, as the animated cover has.
+                                    shape = continuousShape(local)
                                     shadowElevation = if (full) 0f else 16f * d * p().coerceAtMost(1f) * rest * (1f - rowGone)
                                     clip = true
                                     if (full) compositingStrategy = CompositingStrategy.Offscreen
