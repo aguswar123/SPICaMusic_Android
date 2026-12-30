@@ -91,6 +91,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
@@ -112,6 +113,7 @@ import me.spica27.spicamusic.common.entity.getSentenceContent
 import me.spica27.spicamusic.common.entity.voiceAgents
 import me.spica27.spicamusic.ui.theme.Shapes
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -399,6 +401,7 @@ private data class LyricsUIStyle(
 private fun rememberLyricsUIStyle(displayMode: LyricsDisplayMode): LyricsUIStyle {
     val typography = MaterialTheme.typography
     return remember(typography, displayMode) {
+        val style =
         when (displayMode) {
             LyricsDisplayMode.Fullscreen ->
                 LyricsUIStyle(
@@ -432,6 +435,12 @@ private fun rememberLyricsUIStyle(displayMode: LyricsDisplayMode): LyricsUIStyle
                     sweepFeather = 18.dp,
                 )
         }
+        // Letters that scale (active line, held words) must move between pixels, not snap to them.
+        style.copy(
+            mainTextStyle = style.mainTextStyle.copy(textMotion = TextMotion.Animated),
+            wordsTextStyle = style.wordsTextStyle.copy(textMotion = TextMotion.Animated),
+            accompanimentTextStyle = style.accompanimentTextStyle.copy(textMotion = TextMotion.Animated),
+        )
     }
 }
 
@@ -2154,7 +2163,8 @@ private fun DrawScope.drawSlowWordGlows(registry: SweepMaskRegistry) {
         val shadow =
             Shadow(
                 color = glowColor,
-                blurRadius = LyricUIConstants.WORD_GLOW_BLUR_RADIUS * swell,
+                // Four sizes only: a new blur size every frame makes Android redraw each glowing letter.
+                blurRadius = LyricUIConstants.WORD_GLOW_BLUR_RADIUS * ceil(swell * 4f) / 4f,
             )
         val origin = host.localPositionOf(coordinates, Offset.Zero)
         translate(origin.x, origin.y) {
