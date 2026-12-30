@@ -21,8 +21,8 @@ import kotlin.math.sqrt
  * tail, and the shape of the card on the way.
  */
 
-/** Over this first part of the way the card fades in over the real mini player. */
-internal const val PLAYER_HANDOVER = 0.02f
+/** Up to here the card is still as good as the bar, and keeps the bar's corner. */
+private const val NEAR_BAR = 0.02f
 
 /** 0 to 1 with no kink at either end. */
 internal fun playerSmooth(value: Float): Float {
@@ -82,7 +82,7 @@ internal class PlayerSheetShape(
         val rect = playerCardRect(pill, size.width, size.height, progress)
         // The bar's smooth corner while it still is the bar. After that a plain round one, which is
         // much cheaper to cut out on every frame.
-        if (progress < PLAYER_HANDOVER) return playerCardOutline(rect, corner, layoutDirection, density)
+        if (progress < NEAR_BAR) return playerCardOutline(rect, corner, layoutDirection, density)
         return Outline.Rounded(RoundRect(rect, CornerRadius(corner.coerceAtMost(rect.height / 2f))))
     }
 }

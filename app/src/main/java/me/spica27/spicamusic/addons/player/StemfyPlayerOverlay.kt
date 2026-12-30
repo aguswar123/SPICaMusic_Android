@@ -177,11 +177,7 @@ internal fun StemfyPlayerOverlay(
         Modifier
             .fillMaxSize()
             .placedWhen { state.visible }
-            .graphicsLayer {
-                // The card comes in over the real mini player, and leaves it the same way.
-                alpha = playerSmooth(state.progress.value / PLAYER_HANDOVER)
-                compositingStrategy = CompositingStrategy.ModulateAlpha
-            }.onGloballyPositioned { origin = it.positionInRoot() },
+            .onGloballyPositioned { origin = it.positionInRoot() },
     ) {
         BoxWithConstraints(
             Modifier
