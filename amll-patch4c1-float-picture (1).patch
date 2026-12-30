@@ -1,0 +1,122 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index ed83e23..17cf414 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -294,6 +294,7 @@ private fun AmllLineText(
+     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+     val highlight =
+         remember(layout, line) { layout?.takeIf { line.timed }?.let { AmllSweep.of(it, line.words) } }
++    val picture = remember { AmllPicture() }
+     val typography = MaterialTheme.typography
+     val color = MaterialTheme.colorScheme.onSurface
+     val base = if (fullscreen) typography.headlineMedium else typography.titleLarge
+@@ -331,7 +332,12 @@ private fun AmllLineText(
+                         } else {
+                             null
+                         }
+-                    if (lifts == null) drawContent() else with(highlight) { floating(lifts) }
++                    if (lifts == null) {
++                        picture.clear()
++                        drawContent()
++                    } else {
++                        with(highlight) { floating(lifts, picture, color) }
++                    }
+                     val strength = sweep()
+                     if (strength > 0f) {
+                         val unsung = 1f - (1f - settings.unsungLevel) * strength
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+index f82a88e..f084a01 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+@@ -9,18 +9,56 @@ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.Canvas
+ import androidx.compose.ui.graphics.Brush
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ImageBitmap
+ import androidx.compose.ui.graphics.Path
+-import androidx.compose.ui.graphics.drawscope.ContentDrawScope
++import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+ import androidx.compose.ui.graphics.drawscope.clipPath
+ import androidx.compose.ui.graphics.drawscope.withTransform
+ import androidx.compose.ui.text.TextLayoutResult
++import androidx.compose.ui.text.drawText
+ import androidx.compose.ui.text.style.ResolvedTextDirection
+ import kotlin.math.roundToInt
+ 
+ private const val TILT_DEGREES = 0.02f
++// Room around the text for letters that reach outside their box.
++private const val MARGIN = 16
++
++/**
++ * The line rendered once as a picture. Moving pixels of a picture is smooth at any position,
++ * while Android may round moving text to whole pixels.
++ */
++internal class AmllPicture {
++    private var image: ImageBitmap? = null
++    private var source: TextLayoutResult? = null
++    private var tint = Color.Unspecified
++
++    fun of(
++        scope: DrawScope,
++        layout: TextLayoutResult,
++        color: Color,
++    ): ImageBitmap {
++        image?.let { if (source === layout && tint == color) return it }
++        val created = ImageBitmap(layout.size.width + MARGIN * 2, layout.size.height + MARGIN * 2)
++        CanvasDrawScope().draw(scope, scope.layoutDirection, Canvas(created), Size(created.width.toFloat(), created.height.toFloat())) {
++            drawText(layout, color = color, topLeft = Offset(MARGIN.toFloat(), MARGIN.toFloat()))
++        }
++        image = created
++        source = layout
++        tint = color
++        return created
++    }
++
++    /** Frees the memory once the line no longer floats. */
++    fun clear() {
++        image = null
++        source = null
++    }
++}
++
+ private val EaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+ 
+ /** The part of one word on one visual line. */
+@@ -125,8 +163,13 @@ internal class AmllSweep private constructor(
+             height * EaseOut.transform(part)
+         }
+ 
+-    /** Draws the text once for every distinct height, each time clipped to the words at that height. */
+-    fun ContentDrawScope.floating(lifts: FloatArray) {
++    /** Draws the picture once for every distinct height, each time clipped to the words at that height. */
++    fun DrawScope.floating(
++        lifts: FloatArray,
++        picture: AmllPicture,
++        color: Color,
++    ) {
++        val image = picture.of(this, layout, color)
+         // Eighth pixel steps let words that rose equally share one draw.
+         val heights = IntArray(lifts.size) { (lifts[it] * 8f).roundToInt() }
+         val areas = HashMap<Int, Path>()
+@@ -149,15 +192,13 @@ internal class AmllSweep private constructor(
+         }
+         for (line in used.indices) if (!used[line]) add(0, line, 0f, layout.size.width.toFloat())
+ 
+-        val content = this
+         areas.forEach { (height, area) ->
+-            // Android puts level text on whole pixels, which makes a slow rise hop. A tilt too small
+-            // to see turns that off. It also applies at rest, so nothing shifts when a word starts.
++            // The tilt is too small to see. It keeps Android from rounding the position.
+             withTransform({
+                 translate(top = -height / 8f)
+                 rotate(TILT_DEGREES, Offset.Zero)
+             }) {
+-                clipPath(area) { content.drawContent() }
++                clipPath(area) { drawImage(image, topLeft = Offset(-MARGIN.toFloat(), -MARGIN.toFloat())) }
+             }
+         }
+     }
