@@ -104,6 +104,18 @@ fun AmllSettingsScreen() {
                 }
             }
         }
+        item(key = "scrolling") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_scrolling)) {
+                SwitchRow(R.string.amll_return_far, R.string.amll_return_far_desc, s.returnFar) {
+                    save(s.copy(returnFar = it))
+                }
+                if (s.returnFar) {
+                    SettingSlider(R.string.amll_return_delay, s.returnDelay, 1f..10f, { "${decimal(it)} s" }) {
+                        save(s.copy(returnDelay = it))
+                    }
+                }
+            }
+        }
         item(key = "timing") {
             AboutSectionCard(title = stringResource(R.string.amll_section_timing)) {
                 SwitchRow(R.string.amll_advance, R.string.amll_advance_desc, s.timing.advanceStart) {

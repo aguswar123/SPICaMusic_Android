@@ -108,6 +108,14 @@ internal class AmllScroller(
             following = true
             scroll = 0f
             resumed = true
+        } else if (
+            // Not in AMLL: also come back after a pause when the current line was left off screen.
+            !following && settings.returnFar && !dragging &&
+            now - releasedAt >= (settings.returnDelay * 1000f).toLong() && !onScreen(target)
+        ) {
+            following = true
+            scroll = 0f
+            resumed = true
         }
         val focusChanged = following && focus != target
         if (following) focus = target

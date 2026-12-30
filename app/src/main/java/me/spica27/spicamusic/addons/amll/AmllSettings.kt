@@ -29,6 +29,8 @@ internal data class AmllSettings(
     val damping: Float = 15f,
     val stiffness: Float = 90f,
     val overscan: Float = 300f,
+    val returnFar: Boolean = true,
+    val returnDelay: Float = 3f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -41,6 +43,8 @@ internal data class AmllSettings(
             "damping" to damping,
             "stiffness" to stiffness,
             "overscan" to overscan,
+            "returnFar" to returnFar,
+            "returnDelay" to returnDelay,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -72,6 +76,8 @@ internal data class AmllSettings(
                 damping = float("damping", d.damping),
                 stiffness = float("stiffness", d.stiffness),
                 overscan = float("overscan", d.overscan),
+                returnFar = flag("returnFar", d.returnFar),
+                returnDelay = float("returnDelay", d.returnDelay),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

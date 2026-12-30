@@ -28,4 +28,8 @@
   <string name="amll_line_times">Take line times from word times</string>
   <string name="amll_spaces">Collapse repeated spaces</string>
   <string name="amll_reset">Reset AMLL settings</string>
+  <string name="amll_section_scrolling">Manual scrolling</string>
+  <string name="amll_return_far">Return from far away</string>
+  <string name="amll_return_far_desc">Off is AMLL’s way: stay while the current line is off screen</string>
+  <string name="amll_return_delay">Wait before returning</string>
 </resources>
