@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -34,6 +35,7 @@ import me.spica27.spicamusic.addons.player.LocalMochyPlayer
 import me.spica27.spicamusic.addons.player.MochyPlayButton
 import me.spica27.spicamusic.addons.player.MochySkipButton
 import me.spica27.spicamusic.addons.player.StemfyMiniCover
+import me.spica27.spicamusic.addons.player.miniCapture
 import me.spica27.spicamusic.addons.player.mochyMiniGestures
 import me.spica27.spicamusic.addons.player.reportBounds
 import me.spica27.spicamusic.addons.player.withRowFont
@@ -106,6 +108,9 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
     // The full player grows out of these parts.
     val mochy = LocalMochyPlayer.current
     val density = LocalDensity.current
+    val titlePicture = rememberGraphicsLayer()
+    val playPicture = rememberGraphicsLayer()
+    val nextPicture = rememberGraphicsLayer()
     SideEffect {
         mochy?.apply {
             pillRadius = with(density) { dp(MiniOpt.Radius).toPx() }
@@ -115,6 +120,12 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             nextScale = v.getValue(MiniOpt.NextSize) / 100f
             this.outline = v.getValue(MiniOpt.Outline)
             outlineAlpha = v.getValue(MiniOpt.OutlineAlpha) / 100f
+            this.titlePicture = titlePicture
+            this.playPicture = playPicture
+            this.nextPicture = nextPicture.takeIf { on(MiniOpt.Next) }
+            barColor = colors.surfaceContainerHigh
+            barTint = colors.surface
+            barContent = colors.onSurface
             if (!on(MiniOpt.Next)) next = Rect.Zero
             if (!on(MiniOpt.Artist)) artist = Rect.Zero
         }
@@ -168,7 +179,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                     .reportBounds { mochy?.art = it }
                     .clip(continuousShape(dp(MiniOpt.ArtRadius))),
         )
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp).miniCapture(titlePicture)) {
             Text(
                 text = item?.mediaMetadata?.title?.toString() ?: stringResource(R.string.mini_empty),
                 color = colors.onSurface,
@@ -204,7 +215,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             color = colors.onSurface,
             description = stringResource(R.string.mini_play),
             onClick = { player.togglePlayPause() },
-            modifier = Modifier.size(maxOf(44.dp, icon * 1.3f)).reportBounds { mochy?.play = it },
+            modifier = Modifier.size(maxOf(44.dp, icon * 1.3f)).reportBounds { mochy?.play = it }.miniCapture(playPicture),
             unit = { iconPx * 0.9f / 131.26f },
         )
         if (on(MiniOpt.Next)) {
@@ -215,7 +226,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                 color = colors.onSurface,
                 description = stringResource(R.string.mini_skip),
                 onClick = { player.skipToNext() },
-                modifier = Modifier.size(maxOf(44.dp, icon * 1.5f * nextScale)).reportBounds { mochy?.next = it },
+                modifier = Modifier.size(maxOf(44.dp, icon * 1.5f * nextScale)).reportBounds { mochy?.next = it }.miniCapture(nextPicture),
                 unit = { iconPx * 1.5f * nextScale / 157.32f },
             )
         }

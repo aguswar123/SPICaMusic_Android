@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
@@ -58,9 +60,9 @@ internal fun PlayerCardGlass(
     rect: () -> Rect,
     corner: () -> Float,
     visible: () -> Boolean,
+    tint: Color,
 ) {
     val look = rememberGlassLook()
-    val colors = MaterialTheme.colorScheme
     val density = LocalDensity.current
     Box(
         Modifier
@@ -75,7 +77,7 @@ internal fun PlayerCardGlass(
                 shadow = { look.shadow() },
                 innerShadow = { look.innerShadow() },
                 onDrawSurface = {
-                    if (look.surfaceAlpha > 0f) drawRect(colors.surface.copy(alpha = colors.surface.alpha * look.surfaceAlpha))
+                    if (look.surfaceAlpha > 0f) drawRect(tint.copy(alpha = tint.alpha * look.surfaceAlpha))
                 },
             ),
     )
@@ -94,7 +96,7 @@ internal fun PlayerCardOutline(
             .cardAt(rect)
             .border(
                 state.outline.dp,
-                MaterialTheme.colorScheme.onSurface.copy(alpha = state.outlineAlpha),
+                state.barContent.takeOrElse { MaterialTheme.colorScheme.onSurface }.copy(alpha = state.outlineAlpha),
                 continuousShape(corner),
             ),
     )

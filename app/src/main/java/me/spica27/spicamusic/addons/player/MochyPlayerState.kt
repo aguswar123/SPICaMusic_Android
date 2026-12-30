@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.util.lerp
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -40,6 +42,14 @@ internal class MochyPlayerState(
     /** The standard mini player's outline: width in dp and opacity. */
     var outline by mutableFloatStateOf(0f)
     var outlineAlpha by mutableFloatStateOf(0f)
+
+    // Pictures of the real mini player's words and buttons, and the colors of its bar.
+    var titlePicture by mutableStateOf<GraphicsLayer?>(null)
+    var playPicture by mutableStateOf<GraphicsLayer?>(null)
+    var nextPicture by mutableStateOf<GraphicsLayer?>(null)
+    var barColor by mutableStateOf(Color.Unspecified)
+    var barTint by mutableStateOf(Color.Unspecified)
+    var barContent by mutableStateOf(Color.Unspecified)
     // Size of the mini player next button relative to its default (1 = default).
     var nextScale by mutableFloatStateOf(1f)
 

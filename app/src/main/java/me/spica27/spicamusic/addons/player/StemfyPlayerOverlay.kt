@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import android.os.Build
+import androidx.compose.ui.graphics.takeOrElse
 import me.spica27.spicamusic.addons.amll.AmllRest
 import me.spica27.spicamusic.addons.amll.LocalAmllRest
 import androidx.activity.compose.BackHandler
@@ -270,6 +271,7 @@ internal fun StemfyPlayerOverlay(
                     rect = { cardInSheet().translate(0f, lerp(pill.top, 0f, p())) },
                     corner = { playerCardCorner(state.pillRadius, pill.height, screenCorner, p()) },
                     visible = { state.progress.value < 0.9f },
+                    tint = state.barTint.takeOrElse { colors.surface },
                 )
             }
             val solid = !glass || glassBackdrop == null
@@ -282,7 +284,13 @@ internal fun StemfyPlayerOverlay(
                         alpha = if (reduced) state.progress.value.coerceIn(0f, 1f) else 1f
                         shape = StemfySheetShape(pill, state.pillRadius, screenCorner, p())
                         clip = true
-                    }.then(if (solid) Modifier.background(colors.surfaceContainerHigh) else Modifier),
+                    }.then(
+                        if (solid) {
+                            Modifier.background(state.barColor.takeOrElse { colors.surfaceContainerHigh })
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 // A soft gradient from the cover behind everything.
                 // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
@@ -414,52 +422,11 @@ internal fun StemfyPlayerOverlay(
                             .graphicsLayer { alpha = (1f - state.progress.value * 4f).coerceIn(0f, 1f) },
                     ) {
                         if (solid) PlayerCardOutline(state, cardInSheet)
-                        val miniTitle = local(anchors.title)
-                        val miniArtist = local(anchors.artist)
-
-                        // The same styles as the real mini player, so nothing changes on the first frame.
-                        fun miniStyle(
-                            base: TextStyle,
-                            size: Float,
-                        ) = base.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
-
-                        Text(
-                            text = title,
-                            color = colors.onSurface,
-                            style = miniStyle(baseStyle, state.titleSize).withRowFont(FontRole.SongTitle),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.textAt({ miniTitle.topLeft }, { miniTitle.width }, { 1f }),
-                        )
-                        if (anchors.artist != Rect.Zero) {
-                            Text(
-                                text = artist,
-                                color = colors.onSurfaceVariant,
-                                style = miniStyle(artistStyle, state.titleSize - 2f).withRowFont(FontRole.SongArtist),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.textAt({ miniArtist.topLeft }, { miniArtist.width }, { 1f }),
-                            )
-                        }
-                        val miniPlay = local(anchors.play)
-                        MochyPlayButton(
-                            playing = playing,
-                            color = colors.onSurface,
-                            description = stringResource(R.string.mini_play),
-                            onClick = { player.togglePlayPause() },
-                            modifier = Modifier.at { miniPlay },
-                            unit = { state.icon * d * 0.9f / 131.26f },
-                        )
+                        // The real mini player's own words and buttons, so their look never changes.
+                        MiniPicture(state.titlePicture) { local(anchors.title).topLeft }
+                        MiniPicture(state.playPicture) { local(anchors.play).topLeft }
                         if (anchors.next != Rect.Zero) {
-                            val miniNext = local(anchors.next)
-                            MochySkipButton(
-                                backwards = false,
-                                color = colors.onSurface,
-                                description = stringResource(R.string.mini_skip),
-                                onClick = { player.skipToNext() },
-                                modifier = Modifier.at { miniNext },
-                                unit = { state.icon * d * 1.5f * state.nextScale / 157.32f },
-                            )
+                            MiniPicture(state.nextPicture) { local(anchors.next).topLeft }
                         }
                     }
                 }
