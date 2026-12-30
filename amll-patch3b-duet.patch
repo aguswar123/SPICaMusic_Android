@@ -1,0 +1,281 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllBackground.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllBackground.kt
+index 3ab67ef..f7ce226 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllBackground.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllBackground.kt
+@@ -37,6 +37,7 @@ internal class AmllBackground(
+         settings: AmllSettings,
+         playing: Boolean,
+         slideParams: SpringParams,
++        above: (Int) -> Boolean,
+         delay: (Int) -> Float,
+     ) {
+         val scaleParams =
+@@ -48,7 +49,9 @@ internal class AmllBackground(
+         for (i in 0 until count) {
+             val active = frame.isActive(i)
+             val visible = active || !playing
+-            val slide = if (visible) 0f else HIDDEN_SLIDE
++            // Above the line it hides downwards, below the line it hides upwards.
++            val hidden = if (above(i)) -HIDDEN_SLIDE else HIDDEN_SLIDE
++            val slide = if (visible) 0f else hidden
+             val size = if (visible) 100f else settings.bgStartSize
+             if (settings.spring) {
+                 slides[i].setParams(slideParams)
+@@ -69,7 +72,7 @@ internal class AmllBackground(
+ 
+             val position = slides[i].position
+             val progress = (1f - abs(position) / abs(HIDDEN_SLIDE)).coerceIn(0f, 1f)
+-            val gone = !active && abs(position - HIDDEN_SLIDE) < 0.1f && !visible
++            val gone = !visible && abs(position - hidden) < 0.1f
+             shownSlide[i].floatValue = position / 100f
+             shownScale[i].floatValue = (0.8f + 0.2f * progress) * sizes[i].position / 100f
+             shownAlpha[i].floatValue = if (gone) 0f else fades[i].value * settings.bgOpacity
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index a534fcc..c15367a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clipToBounds
+ import androidx.compose.ui.graphics.CompositingStrategy
+ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.layout.Layout
++import androidx.compose.ui.layout.layout
+ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.platform.LocalViewConfiguration
+@@ -92,7 +93,15 @@ internal fun AmllLyricsView(
+                 val playing = still < 0.25f
+                 scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime(), playing)
+                 depth.frame(frame, seconds, liveSettings, playing, scroller.dragging, scroller::delay)
+-                background.frame(frame, seconds, liveSettings, playing, scroller.springParams, scroller::delay)
++                background.frame(
++                    frame,
++                    seconds,
++                    liveSettings,
++                    playing,
++                    scroller.springParams,
++                    above = { groups[it].bgFirst && !liveSettings.bgAlwaysBelow },
++                    delay = scroller::delay,
++                )
+             }
+         }
+     }
+@@ -122,6 +131,8 @@ internal fun AmllLyricsView(
+                     .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
+                     .scrollable(scrollState, Orientation.Vertical, flingBehavior = fling),
+             content = {
++                // In a duet each side leaves a gap on the other singer's edge.
++                val duet = groups.any { it.alignEnd }
+                 // Background vocals come first, so they are drawn behind the main lines.
+                 val singers = groups.filter { it.bg != null }
+                 (singers.map { it to true } + groups.map { it to false }).forEach { (group, isBg) ->
+@@ -132,6 +143,7 @@ internal fun AmllLyricsView(
+                             fullscreen = fullscreen,
+                             background = isBg,
+                             settings = settings,
++                            duetGap = if (duet) settings.duetGap / 100f else 0f,
+                             onClick = {
+                                 scroller.follow()
+                                 onSeekToTime(group.main.start)
+@@ -149,9 +161,11 @@ internal fun AmllLyricsView(
+             val mains = placeables.drop(singers.size)
+             val bgHeights = IntArray(mains.size)
+             singers.forEachIndexed { slot, index -> bgHeights[index] = backgrounds[slot].height }
++            val bgAbove = BooleanArray(mains.size) { groups[it].bgFirst && !settings.bgAlwaysBelow }
+             scroller.setSizes(
+                 IntArray(mains.size) { mains[it].height },
+                 bgHeights,
++                bgAbove,
+                 settings.lineGap.dp.roundToPx(),
+                 height,
+             )
+@@ -160,7 +174,8 @@ internal fun AmllLyricsView(
+                 backgrounds.forEachIndexed { slot, placeable ->
+                     val index = singers[slot]
+                     placeable.placeWithLayer(0, 0) {
+-                        val y = scroller.y(index) + mains[index].height + background.slide(index) * placeable.height
++                        val rest = if (bgAbove[index]) 0 else mains[index].height
++                        val y = scroller.y(index) + rest + background.slide(index) * placeable.height
+                         translationY = y
+                         val size = background.scale(index)
+                         scaleX = size
+@@ -174,7 +189,8 @@ internal fun AmllLyricsView(
+                 }
+                 mains.forEachIndexed { index, placeable ->
+                     placeable.placeWithLayer(0, 0) {
+-                        val y = scroller.y(index)
++                        val pushed = if (bgAbove[index]) bgHeights[index] else 0
++                        val y = scroller.y(index) + pushed
+                         translationY = y
+                         val size = depth.scale(index)
+                         scaleX = size
+@@ -198,6 +214,7 @@ private fun AmllRow(
+     fullscreen: Boolean,
+     background: Boolean,
+     settings: AmllSettings,
++    duetGap: Float,
+     onClick: () -> Unit,
+ ) {
+     Column(
+@@ -205,7 +222,8 @@ private fun AmllRow(
+             Modifier
+                 .fillMaxWidth()
+                 .clickable(onClick = onClick)
+-                .padding(horizontal = if (fullscreen) 24.dp else 16.dp, vertical = if (background) 2.dp else 4.dp),
++                .padding(horizontal = if (fullscreen) 24.dp else 16.dp, vertical = if (background) 2.dp else 4.dp)
++                .duetPadding(alignEnd, duetGap),
+         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+     ) {
+         AmllLineText(line, if (alignEnd) TextAlign.End else TextAlign.Start, fullscreen, background, settings)
+@@ -253,3 +271,15 @@ private fun TextStyle.resized(scale: Float): TextStyle =
+         fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
+         lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
+     )
++
++/** AMLL's duet gap: a share of the row's width on the edge opposite the singer's side. */
++private fun Modifier.duetPadding(
++    alignEnd: Boolean,
++    share: Float,
++): Modifier =
++    layout { measurable, constraints ->
++        val side = (constraints.maxWidth * share).toInt()
++        val narrow = constraints.maxWidth - side
++        val placeable = measurable.measure(constraints.copy(minWidth = narrow, maxWidth = narrow))
++        layout(constraints.maxWidth, placeable.height) { placeable.place(if (alignEnd) side else 0, 0) }
++    }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMapping.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMapping.kt
+index 1a3e2fa..2a6b1ff 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMapping.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMapping.kt
+@@ -74,7 +74,12 @@ internal fun toAmllGroups(
+                             options = options,
+                         )
+                     }
+-                groups.add(AmllGroup(item.key, main, backgrounds.firstOrNull(), alignEnd))
++                val first = backgrounds.firstOrNull()
++                // Compared here, on the word times, before timing clean-up makes both start together.
++                val bgFirst =
++                    first != null &&
++                        (first.words.firstOrNull()?.start ?: first.start) < (main.words.firstOrNull()?.start ?: main.start)
++                groups.add(AmllGroup(item.key, main, first, alignEnd, bgFirst))
+                 // Like AMLL, only one background vocal per line. Further ones become normal lines.
+                 backgrounds.drop(1).forEachIndexed { extra, line ->
+                     groups.add(AmllGroup("${item.key}_extra$extra", line, alignEnd = alignEnd))
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
+index c793c3e..0c99aa1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
+@@ -29,6 +29,7 @@ internal class AmllScroller(
+     private var mainSizes = IntArray(0)
+     private var bgSizes = IntArray(0)
+     private var gap = 0
++    private var above = BooleanArray(0)
+ 
+     /** The line springs' current values, shared with the background vocal slide. */
+     var springParams = SpringParams(0.9f, 15f, 90f)
+@@ -72,12 +73,14 @@ internal class AmllScroller(
+     fun setSizes(
+         main: IntArray,
+         background: IntArray,
++        bgAbove: BooleanArray,
+         spacing: Int,
+         height: Int,
+     ) {
+-        if (height == viewport && spacing == gap && main.contentEquals(mainSizes) && background.contentEquals(bgSizes)) return
++        if (height == viewport && spacing == gap && main.contentEquals(mainSizes) && background.contentEquals(bgSizes) && bgAbove.contentEquals(above)) return
+         mainSizes = main
+         bgSizes = background
++        above = bgAbove
+         gap = spacing
+         viewport = height
+         resized = true
+@@ -91,7 +94,8 @@ internal class AmllScroller(
+         if (mainSizes.size != count) return false
+         var changed = false
+         for (i in 0 until count) {
+-            val extra = if (bgSizes[i] > 0 && (frame.isActive(i) || !playing)) bgSizes[i] else 0
++            // A vocal above its line always keeps its room.
++            val extra = if (bgSizes[i] > 0 && (above[i] || frame.isActive(i) || !playing)) bgSizes[i] else 0
+             val height = mainSizes[i] + gap + extra
+             if (height != heights[i]) {
+                 heights[i] = height
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+index f6c8a0c..035666b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+@@ -51,6 +51,8 @@ internal data class AmllSettings(
+     val bgOpacity: Float = 0.4f,
+     val bgTextScale: Float = 0.7f,
+     val bgStartSize: Float = 75f,
++    val bgAlwaysBelow: Boolean = false,
++    val duetGap: Float = 15f,
+     val timing: AmllTimingOptions = AmllTimingOptions(),
+ ) {
+     fun encode(): String =
+@@ -85,6 +87,8 @@ internal data class AmllSettings(
+             "bgOpacity" to bgOpacity,
+             "bgTextScale" to bgTextScale,
+             "bgStartSize" to bgStartSize,
++            "bgAlwaysBelow" to bgAlwaysBelow,
++            "duetGap" to duetGap,
+             "spaces" to timing.normalizeSpaces,
+             "lineTimes" to timing.resetLineTimes,
+             "syncBg" to timing.syncBackground,
+@@ -138,6 +142,8 @@ internal data class AmllSettings(
+                 bgOpacity = float("bgOpacity", d.bgOpacity),
+                 bgTextScale = float("bgTextScale", d.bgTextScale),
+                 bgStartSize = float("bgStartSize", d.bgStartSize),
++                bgAlwaysBelow = flag("bgAlwaysBelow", d.bgAlwaysBelow),
++                duetGap = float("duetGap", d.duetGap),
+                 timing =
+                     AmllTimingOptions(
+                         normalizeSpaces = flag("spaces", true),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+index ce135c6..e467ab0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+@@ -119,11 +119,19 @@ fun AmllSettingsScreen() {
+         }
+         item(key = "background") {
+             AboutSectionCard(title = stringResource(R.string.amll_section_background)) {
++                SwitchRow(R.string.amll_bg_below, R.string.amll_bg_below_desc, s.bgAlwaysBelow) {
++                    save(s.copy(bgAlwaysBelow = it))
++                }
+                 SettingSlider(R.string.amll_bg_opacity, s.bgOpacity, 0.1f..1f, { "${(it * 100).toInt()}%" }) { save(s.copy(bgOpacity = it)) }
+                 SettingSlider(R.string.amll_bg_text, s.bgTextScale, 0.5f..1f, { "${(it * 100).toInt()}%" }) { save(s.copy(bgTextScale = it)) }
+                 SettingSlider(R.string.amll_bg_start, s.bgStartSize, 40f..100f, { "${it.toInt()}%" }) { save(s.copy(bgStartSize = it)) }
+             }
+         }
++        item(key = "duet") {
++            AboutSectionCard(title = stringResource(R.string.amll_section_duet)) {
++                SettingSlider(R.string.amll_duet_gap, s.duetGap, 0f..30f, { "${it.toInt()}%" }) { save(s.copy(duetGap = it)) }
++            }
++        }
+         item(key = "depth") {
+             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
+                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllTiming.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllTiming.kt
+index 9dd163b..61363d1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllTiming.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllTiming.kt
+@@ -25,6 +25,8 @@ internal data class AmllGroup(
+     val main: AmllLine,
+     val bg: AmllLine? = null,
+     val alignEnd: Boolean = false,
++    /** The background vocal starts before its main line, so it sits above. */
++    val bgFirst: Boolean = false,
+ )
+ 
+ private val spaces = Regex("\\s+")
+diff --git a/app/src/main/res/values/strings_amll.xml b/app/src/main/res/values/strings_amll.xml
+index 64ab029..e472dbf 100644
+--- a/app/src/main/res/values/strings_amll.xml
++++ b/app/src/main/res/values/strings_amll.xml
+@@ -57,4 +57,8 @@
+   <string name="amll_cascade">Cascade delay</string>
+   <string name="amll_resume">Wait before returning at a new line</string>
+   <string name="amll_friction">Glide length</string>
++  <string name="amll_bg_below">Always below the main line</string>
++  <string name="amll_bg_below_desc">Even when the background vocal starts first</string>
++  <string name="amll_section_duet">Duet</string>
++  <string name="amll_duet_gap">Gap between the two sides</string>
+ </resources>
