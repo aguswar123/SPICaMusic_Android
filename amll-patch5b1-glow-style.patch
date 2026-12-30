@@ -1,0 +1,181 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index 813d1d9..e7be414 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -347,9 +347,9 @@ private fun AmllLineText(
+                         picture.clear()
+                         drawContent()
+                     } else {
+-                        val glow = if (settings.glow) settings.glowStrength else 0f
++                        val glow = if (settings.glow && !settings.appGlow) settings.glowStrength else 0f
+                         inset(pad) {
+-                            with(highlight) { floating(moving, em, picture, settings.smoothFloat, color, glow) }
++                            with(highlight) { floating(moving, em, picture, settings.smoothFloat, color, glow, settings.glowSize) }
+                         }
+                     }
+                     val strength = sweep()
+@@ -363,6 +363,23 @@ private fun AmllLineText(
+                         val time = words?.time ?: clock()
+                         inset(pad) { with(highlight) { mask(time, unsung, settings.edgeWidth, moving?.lifts) } }
+                     }
++                    // The app style glow goes on top of the highlight.
++                    if (settings.glow && settings.appGlow && moving != null && words != null) {
++                        inset(pad) {
++                            with(highlight) {
++                                appGlow(
++                                    moving,
++                                    words.time,
++                                    words.sinceEndMs,
++                                    em,
++                                    picture,
++                                    color,
++                                    settings.glowStrength,
++                                    settings.glowSize,
++                                )
++                            }
++                        }
++                    }
+                 }.padding(BLEED),
+     )
+     (line.translations + line.romanizations).forEach { extra ->
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+index 8423d4d..e722305 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+@@ -69,6 +69,8 @@ internal data class AmllSettings(
+     val heldFit: Boolean = true,
+     val glow: Boolean = true,
+     val glowStrength: Float = 1f,
++    val appGlow: Boolean = true,
++    val glowSize: Float = 1f,
+     val timing: AmllTimingOptions = AmllTimingOptions(),
+ ) {
+     fun encode(): String =
+@@ -121,6 +123,8 @@ internal data class AmllSettings(
+             "heldFit" to heldFit,
+             "glow" to glow,
+             "glowStrength" to glowStrength,
++            "appGlow" to appGlow,
++            "glowSize" to glowSize,
+             "spaces" to timing.normalizeSpaces,
+             "lineTimes" to timing.resetLineTimes,
+             "syncBg" to timing.syncBackground,
+@@ -192,6 +196,8 @@ internal data class AmllSettings(
+                 heldFit = flag("heldFit", d.heldFit),
+                 glow = flag("glow", d.glow),
+                 glowStrength = float("glowStrength", d.glowStrength),
++                appGlow = flag("appGlow", d.appGlow),
++                glowSize = float("glowSize", d.glowSize),
+                 timing =
+                     AmllTimingOptions(
+                         normalizeSpaces = flag("spaces", true),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+index 4f8e173..8f1b08f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+@@ -178,6 +178,19 @@ fun AmllSettingsScreen() {
+                     }
+                     SwitchRow(R.string.amll_glow, null, s.glow) { save(s.copy(glow = it)) }
+                     if (s.glow) {
++                        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                            FilterChip(
++                                selected = s.appGlow,
++                                onClick = { save(s.copy(appGlow = true)) },
++                                label = { Text(stringResource(R.string.amll_glow_app)) },
++                            )
++                            FilterChip(
++                                selected = !s.appGlow,
++                                onClick = { save(s.copy(appGlow = false)) },
++                                label = { Text(stringResource(R.string.amll_glow_amll)) },
++                            )
++                        }
++                        SettingSlider(R.string.amll_glow_size, s.glowSize, 0.3f..3f, ::decimal) { save(s.copy(glowSize = it)) }
+                         SettingSlider(R.string.amll_glow_strength, s.glowStrength, 0.2f..3f, ::decimal) {
+                             save(s.copy(glowStrength = it))
+                         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+index 75f7265..82ae774 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+@@ -294,8 +294,9 @@ internal class AmllSweep private constructor(
+         picture: AmllPicture,
+         smooth: Boolean,
+         color: Color,
+-        /** Multiplies the glow of held letters; 0 turns it off. */
++        /** Multiplies AMLL's glow of held letters; 0 turns it off. */
+         glow: Float,
++        glowSize: Float,
+     ) {
+         pieces.forEach { piece ->
+             val poses = if (piece.word >= 0) motion.poses[piece.word] else null
+@@ -322,7 +323,8 @@ internal class AmllSweep private constructor(
+                 // The glow goes behind its letter.
+                 if (held != null && shine > 0.005f) {
+                     image = picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
+-                    val (halo, shift) = picture.glow(image, piece, held.glowRadius * em)
++                    val radius = held.glowRadius * em * glowSize
++                    val (halo, shift) = picture.glow(image, piece to radius, radius)
+                     drawImage(halo, topLeft = corner + shift, alpha = shine, colorFilter = ColorFilter.tint(color))
+                 }
+                 if (smooth) {
+@@ -335,6 +337,48 @@ internal class AmllSweep private constructor(
+         }
+     }
+ 
++    /**
++     * The app's own glow (from LyricUI): the whole held word lights and fades along a parabola over
++     * its time, drawn over the highlight so sung and unsung letters glow alike.
++     */
++    fun DrawScope.appGlow(
++        motion: AmllMotion,
++        time: Long,
++        sinceEndMs: Float,
++        em: Float,
++        picture: AmllPicture,
++        color: Color,
++        strength: Float,
++        size: Float,
++    ) {
++        val ending = (1f - sinceEndMs / 250f).coerceIn(0f, 1f)
++        pieces.forEach { piece ->
++            val word = words.getOrNull(piece.word) ?: return@forEach
++            if (word.held == null || word.end <= word.start) return@forEach
++            val part = ((time - word.start).toFloat() / (word.end - word.start)).coerceIn(0f, 1f)
++            // 0.3 and 16 px are the app's WORD_GLOW_ALPHA and WORD_GLOW_BLUR_RADIUS.
++            val alpha = (0.3f * strength * 4f * part * (1f - part) * ending).coerceIn(0f, 1f)
++            if (alpha <= 0.005f) return@forEach
++            val pose = motion.poses[piece.word]?.getOrNull(piece.letter)
++            val lift = if (pose != null) pose.y * em else motion.lifts[piece.word]
++            val image = picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
++            val radius = 16f * size / 0.87f
++            val (halo, shift) = picture.glow(image, piece to radius, radius)
++            val corner = Offset(piece.x - piece.margin, piece.y - piece.margin)
++            withTransform({
++                translate(left = (pose?.x ?: 0f) * em, top = -lift)
++                if (pose != null) {
++                    val centre = Offset(piece.x + piece.text.size.width / 2f, piece.y + piece.text.size.height / 2f)
++                    scale(pose.scale, pose.scale, centre)
++                }
++                rotate(TILT_DEGREES, Offset.Zero)
++            }) {
++                drawImage(halo, topLeft = corner + shift, alpha = alpha, colorFilter = ColorFilter.tint(color))
++                drawImage(image, topLeft = corner, alpha = alpha)
++            }
++        }
++    }
++
+     companion object {
+         /** Returns null when the words can't be found in the text, or the text runs right to left. */
+         fun of(
+diff --git a/app/src/main/res/values/strings_amll.xml b/app/src/main/res/values/strings_amll.xml
+index 56c7464..36efd40 100644
+--- a/app/src/main/res/values/strings_amll.xml
++++ b/app/src/main/res/values/strings_amll.xml
+@@ -83,4 +83,7 @@
+   <string name="amll_held_fit_desc">Off is AMLL’s way: the swell can outlast the line</string>
+   <string name="amll_glow">Glow on held words</string>
+   <string name="amll_glow_strength">Glow strength</string>
++  <string name="amll_glow_app">App style</string>
++  <string name="amll_glow_amll">AMLL style</string>
++  <string name="amll_glow_size">Glow size</string>
+ </resources>
