@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.util.lerp
@@ -25,7 +26,7 @@ import kotlin.math.max
 internal class MochyPlayerState(
     private val scope: CoroutineScope,
 ) {
-    val progress = Animatable(0f, visibilityThreshold = 0.0005f).apply { updateBounds(0f, 1f) }
+    val progress = Animatable(0f, visibilityThreshold = 0.0005f).apply { updateBounds(lowerBound = 0f) }
 
     // Reported by the mini player, in root pixels. The morph starts from these.
     var pill by mutableStateOf(Rect.Zero)
@@ -76,28 +77,49 @@ internal class MochyPlayerState(
 
     val visible by derivedStateOf { expanded || progress.value > 0.001f }
 
+    // A finger is on the sheet: the pages behind are drawn before it moves.
+    private var touched by mutableStateOf(false)
+
     /** The full player is up and hides everything behind it. */
-    val coversScreen by derivedStateOf { expanded && !editing && progress.value >= 0.999f }
+    val coversScreen by derivedStateOf { expanded && !editing && !touched && progress.value >= 0.999f }
 
     /** Top edge of the sheet in px, or a huge value while the player is closed. */
-    val sheetTop by derivedStateOf { if (!visible) Float.MAX_VALUE else lerp(pill.top, 0f, progress.value) }
+    val sheetTop by derivedStateOf { if (!visible) Float.MAX_VALUE else lerp(pill.top, 0f, progress.value.coerceAtMost(1f)) }
 
     private var held = 0f
 
+    // Counts what was asked of the sheet, so that a waiting close gives way to anything newer.
+    private var move = 0
+
     fun open() {
+        move++
+        touched = false
         expanded = true
-        // Mochy's sheet spring.
-        scope.launch { progress.animateTo(1f, spring(dampingRatio = 0.98f, stiffness = 240f)) }
+        // A slight bounce on the way up.
+        scope.launch { progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 260f)) }
     }
 
     fun close() {
+        val mine = ++move
+        val wasCovering = coversScreen
+        touched = false
         expanded = false
-        scope.launch { progress.animateTo(0f, spring(dampingRatio = 0.98f, stiffness = 240f)) }
+        scope.launch {
+            if (wasCovering) {
+                // The pages behind were not being drawn. They are, before anything moves.
+                progress.stop()
+                withFrameNanos {}
+                withFrameNanos {}
+            }
+            if (mine == move) progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 260f))
+        }
     }
 
     /** A finger takes the sheet. */
     fun grab() {
-        held = progress.value
+        move++
+        touched = true
+        held = progress.value.coerceAtMost(1f)
         scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.stop() }
     }
 
@@ -129,14 +151,18 @@ internal class MochyPlayerState(
                 else -> -travelled > far
             }
         val target = if (open) 1f else 0f
-        val v = -velocity / pill.top.coerceAtLeast(1f)
+        // Held down on the way up, so that a hard fling does not overshoot far.
+        val v = (-velocity / pill.top.coerceAtLeast(1f)).coerceAtMost(3f)
         val distance = abs(target - held)
         val toward = if (open) v else -v
         val omega =
             max(15.5f, if (distance > 0.01f && toward > 0f) toward / distance else 0f).coerceAtMost(42f)
+        move++
+        touched = false
         expanded = open
+        val damping = if (open) 0.8f else 1f
         scope.launch {
-            progress.animateTo(target, spring(dampingRatio = 1f, stiffness = omega * omega), initialVelocity = v)
+            progress.animateTo(target, spring(dampingRatio = damping, stiffness = omega * omega), initialVelocity = v)
         }
     }
 }
