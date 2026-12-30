@@ -32,6 +32,7 @@ import androidx.compose.material3.*
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -156,9 +157,12 @@ private class StemfySheetShape(
 
 @Composable
 internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
-    if (!state.visible) return
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
+    val shown = state.visible
+    // Built ahead once there is a song, and kept while hidden.
+    val ready = rememberPreloadReady()
+    if (!shown && (!ready || item == null)) return
     LaunchedEffect(item == null) { if (item == null) state.close() }
     var panel by remember { mutableStateOf<StemfyPanel?>(null) }
     var lyrics by remember { mutableStateOf(false) }
@@ -177,16 +181,19 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
 
     // A page opened from a menu would be hidden under the player, so the player makes way.
     val route = LocalBackStack.current.lastScreenOrNull()
-    val openedOn = remember { route }
-    LaunchedEffect(route) { if (route != openedOn) state.close() }
+    val openedOn = remember(state.expanded) { route }
+    LaunchedEffect(route) { if (state.expanded && route != openedOn) state.close() }
 
-    BackHandler(enabled = state.expanded) { state.close() }
-    BackHandler(enabled = state.expanded && lyrics) { lyrics = false }
-    BackHandler(enabled = state.expanded && panel != null) { panel = null }
-    LightStatusIcons(state, enabled = panel == null)
+    // Added only on opening, so that they come before the back handlers of the pages behind.
+    if (state.expanded) {
+        BackHandler { state.close() }
+        BackHandler(enabled = lyrics) { lyrics = false }
+        BackHandler(enabled = panel != null) { panel = null }
+    }
+    if (shown) LightStatusIcons(state, enabled = panel == null)
 
     var origin by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+    Box(Modifier.fillMaxSize().placedWhen { state.visible }.onGloballyPositioned { origin = it.positionInRoot() }) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
@@ -228,7 +235,9 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
 
             fun spOf(px: Float) = with(density) { px.toSp() }
 
-            val pill = state.pill.translate(-origin)
+            // Hidden, the mini player's moves (as the bars hide) are not followed.
+            val anchors = if (shown) state.anchors() else Snapshot.withoutReadObservation { state.anchors() }
+            val pill = anchors.pill.translate(-origin)
 
             // Mini player parts, relative to the pill's top.
             fun local(r: Rect) = r.translate(-origin).translate(0f, -pill.top)
@@ -236,8 +245,6 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             val reduced = LocalReducedMotion.current
             // Where the parts are on the way. With reduced motion nothing travels; the player dissolves.
             val p = { if (reduced) 1f else state.progress.value }
-            val showContent by remember { derivedStateOf { state.progress.value > 0.05f } }
-            val showMini by remember { derivedStateOf { state.progress.value < 0.25f } }
             val colors = MaterialTheme.colorScheme
             val baseStyle = MaterialTheme.typography.titleMedium
             val artistStyle = MaterialTheme.typography.bodyMedium
@@ -273,7 +280,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 LaunchedEffect(actual) { if (tapped == actual) tapped = null }
                 val playing = tapped ?: actual
                 // The cover grows out of the mini player.
-                val miniArt = local(state.art)
+                val miniArt = local(anchors.art)
                 val look = rememberStemfyLook()
                 val full = look.shape == StemfyCoverShape.FullWidth
                 // Full width runs from the top down to the title; the other shapes keep the chosen size.
@@ -288,7 +295,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 val rest by animateFloatAsState(
                     targetValue = if (playing || full) 1f else 0.73f,
                     animationSpec =
-                        if (LocalReducedMotion.current) snap() else spring(dampingRatio = 0.65f, stiffness = 260f),
+                        if (LocalReducedMotion.current || !shown) snap() else spring(dampingRatio = 0.65f, stiffness = 260f),
                     label = "stemfyRest",
                 )
                 // An album's video is drawn by StemfyVideoCover, in this same place.
@@ -375,10 +382,16 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
 
                 // The mini player's words and buttons ride the sheet's top edge and are soon gone.
-                if (showMini && !reduced) {
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = (1f - state.progress.value * 4f).coerceIn(0f, 1f) }) {
-                        val miniTitle = local(state.title)
-                        val miniArtist = local(state.artist)
+                if (!reduced) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            // Kept built, and taken off the screen once it has faded.
+                            .placedWhen { state.progress.value < 0.25f }
+                            .graphicsLayer { alpha = (1f - state.progress.value * 4f).coerceIn(0f, 1f) },
+                    ) {
+                        val miniTitle = local(anchors.title)
+                        val miniArtist = local(anchors.artist)
 
                         // The same styles as the real mini player, so nothing changes on the first frame.
                         fun miniStyle(
@@ -394,7 +407,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.textAt({ miniTitle.topLeft }, { miniTitle.width }, { 1f }),
                         )
-                        if (state.artist != Rect.Zero) {
+                        if (anchors.artist != Rect.Zero) {
                             Text(
                                 text = artist,
                                 color = colors.onSurfaceVariant,
@@ -404,7 +417,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                                 modifier = Modifier.textAt({ miniArtist.topLeft }, { miniArtist.width }, { 1f }),
                             )
                         }
-                        val miniPlay = local(state.play)
+                        val miniPlay = local(anchors.play)
                         MochyPlayButton(
                             playing = playing,
                             color = colors.onSurface,
@@ -413,8 +426,8 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             modifier = Modifier.at { miniPlay },
                             unit = { state.icon * d * 0.9f / 131.26f },
                         )
-                        if (state.next != Rect.Zero) {
-                            val miniNext = local(state.next)
+                        if (anchors.next != Rect.Zero) {
+                            val miniNext = local(anchors.next)
                             MochySkipButton(
                                 backwards = false,
                                 color = colors.onSurface,
@@ -428,7 +441,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 }
 
                 // The player keeps its top left on the sheet's, grows with it and fades in.
-                if (showContent) {
+                CompositionLocalProvider(LocalPlayerLive provides shown) {
                     Box(
                         Modifier.fillMaxSize().pointerInput(Unit) {
                             awaitEachGesture {
@@ -717,13 +730,21 @@ private fun StemfyControls(
     var volumeDrag by remember { mutableStateOf<Float?>(null) }
     var menu by remember { mutableStateOf(false) }
     var customize by remember { mutableStateOf(false) }
+    val live = LocalPlayerLive.current
+    // Menus are windows of their own, so they are shut when the player is.
+    LaunchedEffect(live) {
+        if (!live) {
+            menu = false
+            customize = false
+        }
+    }
     if (customize) StemfyCustomizeSheet(onDismiss = { customize = false })
     LaunchedEffect(menu, customize) { onBusy(menu || customize) }
-    LaunchedEffect(Unit) {
-        while (true) {
+    LaunchedEffect(live) {
+        do {
             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
             delay(200)
-        }
+        } while (live)
     }
 
     val d = metrics.d
@@ -810,7 +831,7 @@ private fun StemfyControls(
     }
 
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = restAlpha }) {
-        if (lyricLine) {
+        if (lyricLine && live) {
             StemfyLyricLine(
                 Modifier.at { row(side, right, metrics.lyricCenter, 28f) }.graphicsLayer { alpha = lyricAlpha },
             )
@@ -917,11 +938,12 @@ private fun StemfySeek(metrics: StemfyMetrics) {
     val duration by player.currentDuration.collectAsStateWithLifecycle()
     var position by remember { mutableLongStateOf(player.getCurrentPositionMs()) }
     var seekDrag by remember { mutableStateOf<Float?>(null) }
-    LaunchedEffect(item?.mediaId) {
-        while (true) {
+    val live = LocalPlayerLive.current
+    LaunchedEffect(item?.mediaId, live) {
+        do {
             position = player.getCurrentPositionMs()
             delay(200)
-        }
+        } while (live)
     }
     val d = metrics.d
     val side = metrics.side

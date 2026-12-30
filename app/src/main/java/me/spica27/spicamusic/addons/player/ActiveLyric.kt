@@ -17,11 +17,12 @@ internal fun rememberActiveLyric(): String {
     val viewModel: LyricsViewModel = koinActivityViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var time by remember { mutableLongStateOf(0L) }
-    LaunchedEffect(viewModel) {
-        while (true) {
+    val live = LocalPlayerLive.current
+    LaunchedEffect(viewModel, live) {
+        do {
             time = viewModel.getCurrentPositionMs()
             delay(100)
-        }
+        } while (live)
     }
     val lyrics = uiState.displayed?.items
     if (lyrics.isNullOrEmpty()) {
