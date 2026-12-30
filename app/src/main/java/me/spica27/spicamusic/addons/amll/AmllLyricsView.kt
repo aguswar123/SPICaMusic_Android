@@ -294,6 +294,7 @@ private fun AmllLineText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val highlight =
         remember(layout, line) { layout?.takeIf { line.timed }?.let { AmllSweep.of(it, line.words) } }
+    val picture = remember { AmllPicture() }
     val typography = MaterialTheme.typography
     val color = MaterialTheme.colorScheme.onSurface
     val base = if (fullscreen) typography.headlineMedium else typography.titleLarge
@@ -331,7 +332,12 @@ private fun AmllLineText(
                         } else {
                             null
                         }
-                    if (lifts == null) drawContent() else with(highlight) { floating(lifts) }
+                    if (lifts == null) {
+                        picture.clear()
+                        drawContent()
+                    } else {
+                        with(highlight) { floating(lifts, picture, color) }
+                    }
                     val strength = sweep()
                     if (strength > 0f) {
                         val unsung = 1f - (1f - settings.unsungLevel) * strength
