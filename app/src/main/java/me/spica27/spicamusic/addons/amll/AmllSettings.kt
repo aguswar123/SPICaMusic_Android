@@ -69,6 +69,8 @@ internal data class AmllSettings(
     val heldFit: Boolean = true,
     val glow: Boolean = true,
     val glowStrength: Float = 1f,
+    val appGlow: Boolean = true,
+    val glowSize: Float = 1f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -121,6 +123,8 @@ internal data class AmllSettings(
             "heldFit" to heldFit,
             "glow" to glow,
             "glowStrength" to glowStrength,
+            "appGlow" to appGlow,
+            "glowSize" to glowSize,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -192,6 +196,8 @@ internal data class AmllSettings(
                 heldFit = flag("heldFit", d.heldFit),
                 glow = flag("glow", d.glow),
                 glowStrength = float("glowStrength", d.glowStrength),
+                appGlow = flag("appGlow", d.appGlow),
+                glowSize = float("glowSize", d.glowSize),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

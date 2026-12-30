@@ -347,9 +347,9 @@ private fun AmllLineText(
                         picture.clear()
                         drawContent()
                     } else {
-                        val glow = if (settings.glow) settings.glowStrength else 0f
+                        val glow = if (settings.glow && !settings.appGlow) settings.glowStrength else 0f
                         inset(pad) {
-                            with(highlight) { floating(moving, em, picture, settings.smoothFloat, color, glow) }
+                            with(highlight) { floating(moving, em, picture, settings.smoothFloat, color, glow, settings.glowSize) }
                         }
                     }
                     val strength = sweep()
@@ -362,6 +362,23 @@ private fun AmllLineText(
                         // An ended line keeps its highlight where it stopped while it fades.
                         val time = words?.time ?: clock()
                         inset(pad) { with(highlight) { mask(time, unsung, settings.edgeWidth, moving?.lifts) } }
+                    }
+                    // The app style glow goes on top of the highlight.
+                    if (settings.glow && settings.appGlow && moving != null && words != null) {
+                        inset(pad) {
+                            with(highlight) {
+                                appGlow(
+                                    moving,
+                                    words.time,
+                                    words.sinceEndMs,
+                                    em,
+                                    picture,
+                                    color,
+                                    settings.glowStrength,
+                                    settings.glowSize,
+                                )
+                            }
+                        }
                     }
                 }.padding(BLEED),
     )

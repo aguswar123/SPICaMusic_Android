@@ -83,4 +83,7 @@
   <string name="amll_held_fit_desc">Off is AMLL’s way: the swell can outlast the line</string>
   <string name="amll_glow">Glow on held words</string>
   <string name="amll_glow_strength">Glow strength</string>
+  <string name="amll_glow_app">App style</string>
+  <string name="amll_glow_amll">AMLL style</string>
+  <string name="amll_glow_size">Glow size</string>
 </resources>

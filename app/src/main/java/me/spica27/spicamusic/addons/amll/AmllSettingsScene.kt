@@ -178,6 +178,19 @@ fun AmllSettingsScreen() {
                     }
                     SwitchRow(R.string.amll_glow, null, s.glow) { save(s.copy(glow = it)) }
                     if (s.glow) {
+                        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = s.appGlow,
+                                onClick = { save(s.copy(appGlow = true)) },
+                                label = { Text(stringResource(R.string.amll_glow_app)) },
+                            )
+                            FilterChip(
+                                selected = !s.appGlow,
+                                onClick = { save(s.copy(appGlow = false)) },
+                                label = { Text(stringResource(R.string.amll_glow_amll)) },
+                            )
+                        }
+                        SettingSlider(R.string.amll_glow_size, s.glowSize, 0.3f..3f, ::decimal) { save(s.copy(glowSize = it)) }
                         SettingSlider(R.string.amll_glow_strength, s.glowStrength, 0.2f..3f, ::decimal) {
                             save(s.copy(glowStrength = it))
                         }

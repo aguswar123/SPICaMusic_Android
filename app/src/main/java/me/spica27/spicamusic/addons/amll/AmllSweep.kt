@@ -294,8 +294,9 @@ internal class AmllSweep private constructor(
         picture: AmllPicture,
         smooth: Boolean,
         color: Color,
-        /** Multiplies the glow of held letters; 0 turns it off. */
+        /** Multiplies AMLL's glow of held letters; 0 turns it off. */
         glow: Float,
+        glowSize: Float,
     ) {
         pieces.forEach { piece ->
             val poses = if (piece.word >= 0) motion.poses[piece.word] else null
@@ -322,7 +323,8 @@ internal class AmllSweep private constructor(
                 // The glow goes behind its letter.
                 if (held != null && shine > 0.005f) {
                     image = picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
-                    val (halo, shift) = picture.glow(image, piece, held.glowRadius * em)
+                    val radius = held.glowRadius * em * glowSize
+                    val (halo, shift) = picture.glow(image, piece to radius, radius)
                     drawImage(halo, topLeft = corner + shift, alpha = shine, colorFilter = ColorFilter.tint(color))
                 }
                 if (smooth) {
@@ -331,6 +333,48 @@ internal class AmllSweep private constructor(
                 } else {
                     drawText(piece.text, color = color, topLeft = Offset(piece.x, piece.y))
                 }
+            }
+        }
+    }
+
+    /**
+     * The app's own glow (from LyricUI): the whole held word lights and fades along a parabola over
+     * its time, drawn over the highlight so sung and unsung letters glow alike.
+     */
+    fun DrawScope.appGlow(
+        motion: AmllMotion,
+        time: Long,
+        sinceEndMs: Float,
+        em: Float,
+        picture: AmllPicture,
+        color: Color,
+        strength: Float,
+        size: Float,
+    ) {
+        val ending = (1f - sinceEndMs / 250f).coerceIn(0f, 1f)
+        pieces.forEach { piece ->
+            val word = words.getOrNull(piece.word) ?: return@forEach
+            if (word.held == null || word.end <= word.start) return@forEach
+            val part = ((time - word.start).toFloat() / (word.end - word.start)).coerceIn(0f, 1f)
+            // 0.3 and 16 px are the app's WORD_GLOW_ALPHA and WORD_GLOW_BLUR_RADIUS.
+            val alpha = (0.3f * strength * 4f * part * (1f - part) * ending).coerceIn(0f, 1f)
+            if (alpha <= 0.005f) return@forEach
+            val pose = motion.poses[piece.word]?.getOrNull(piece.letter)
+            val lift = if (pose != null) pose.y * em else motion.lifts[piece.word]
+            val image = picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
+            val radius = 16f * size / 0.87f
+            val (halo, shift) = picture.glow(image, piece to radius, radius)
+            val corner = Offset(piece.x - piece.margin, piece.y - piece.margin)
+            withTransform({
+                translate(left = (pose?.x ?: 0f) * em, top = -lift)
+                if (pose != null) {
+                    val centre = Offset(piece.x + piece.text.size.width / 2f, piece.y + piece.text.size.height / 2f)
+                    scale(pose.scale, pose.scale, centre)
+                }
+                rotate(TILT_DEGREES, Offset.Zero)
+            }) {
+                drawImage(halo, topLeft = corner + shift, alpha = alpha, colorFilter = ColorFilter.tint(color))
+                drawImage(image, topLeft = corner, alpha = alpha)
             }
         }
     }
