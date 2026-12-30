@@ -26,7 +26,7 @@ import kotlin.math.max
 internal class MochyPlayerState(
     private val scope: CoroutineScope,
 ) {
-    val progress = Animatable(0f, visibilityThreshold = 0.0005f).apply { updateBounds(lowerBound = 0f) }
+    val progress = Animatable(0f, visibilityThreshold = 0.0005f).apply { updateBounds(0f, 1f) }
 
     // Reported by the mini player, in root pixels. The morph starts from these.
     var pill by mutableStateOf(Rect.Zero)
@@ -88,6 +88,12 @@ internal class MochyPlayerState(
 
     private var held = 0f
 
+    /** How long opening and closing takes, from the Animations list. */
+    var durationMs = PLAYER_DURATION
+
+    // A soft spring with no bounce, all but still after the duration.
+    private val softness get() = 6600f / durationMs
+
     // Counts what was asked of the sheet, so that a waiting close gives way to anything newer.
     private var move = 0
 
@@ -95,8 +101,7 @@ internal class MochyPlayerState(
         move++
         touched = false
         expanded = true
-        // A slight bounce on the way up.
-        scope.launch { progress.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 260f)) }
+        scope.launch { progress.animateTo(1f, spring(dampingRatio = 1f, stiffness = softness * softness)) }
     }
 
     fun close() {
@@ -111,7 +116,7 @@ internal class MochyPlayerState(
                 withFrameNanos {}
                 withFrameNanos {}
             }
-            if (mine == move) progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = 260f))
+            if (mine == move) progress.animateTo(0f, spring(dampingRatio = 1f, stiffness = softness * softness))
         }
     }
 
@@ -156,13 +161,13 @@ internal class MochyPlayerState(
         val distance = abs(target - held)
         val toward = if (open) v else -v
         val omega =
-            max(15.5f, if (distance > 0.01f && toward > 0f) toward / distance else 0f).coerceAtMost(42f)
+            max(softness, if (distance > 0.01f && toward > 0f) toward / distance else 0f)
+                .coerceAtMost(max(softness, 42f))
         move++
         touched = false
         expanded = open
-        val damping = if (open) 0.8f else 1f
         scope.launch {
-            progress.animateTo(target, spring(dampingRatio = damping, stiffness = omega * omega), initialVelocity = v)
+            progress.animateTo(target, spring(dampingRatio = 1f, stiffness = omega * omega), initialVelocity = v)
         }
     }
 }

@@ -6,6 +6,8 @@ import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import android.os.Build
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.takeOrElse
 import me.spica27.spicamusic.addons.amll.AmllRest
 import me.spica27.spicamusic.addons.amll.LocalAmllRest
@@ -27,6 +29,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -145,13 +148,20 @@ private class StemfySheetShape(
         size: Size,
         layoutDirection: LayoutDirection,
         density: Density,
-    ): Outline =
-        playerCardOutline(
-            playerCardRect(pill, size.width, size.height, progress, density.density),
-            playerCardCorner(radius, pill.height, screenRadius, progress),
-            layoutDirection,
-            density,
-        )
+    ): Outline {
+        val rect = playerCardRect(pill, size.width, size.height, progress)
+        val corner = playerCardCorner(radius, pill.height, screenRadius, progress)
+        // The bar's smooth corner where it meets the bar. On the way, a plain round one, which is
+        // much cheaper to cut out on every frame.
+        if (progress < 0.02f) return playerCardOutline(rect, corner, layoutDirection, density)
+        return Outline.Rounded(RoundRect(rect, CornerRadius(corner.coerceAtMost(rect.height / 2f))))
+    }
+}
+
+/** 0 to 1 with no kink at either end. */
+private fun smooth(value: Float): Float {
+    val t = value.coerceIn(0f, 1f)
+    return t * t * (3f - 2f * t)
 }
 
 @Composable
@@ -162,6 +172,8 @@ internal fun StemfyPlayerOverlay(
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val shown = state.visible
+    val duration = rememberPlayerDuration()
+    SideEffect { state.durationMs = duration }
     // Built ahead once there is a song, and kept while hidden.
     val ready = rememberPreloadReady()
     if (!shown && (!ready || item == null)) return
@@ -253,14 +265,11 @@ internal fun StemfyPlayerOverlay(
             val lookup = rememberStemfyAlbum(item)
             val cover = rememberStemfyArt(item, lookup)
 
-            val screenCorner = PLAYER_CARD_CORNER * d
+            val screenCorner = rememberPlayerCorner() * d
             // The card's place, on the screen and inside the moving sheet.
-            val cardInSheet = { playerCardRect(pill, w, h, p(), d) }
+            val cardInSheet = { playerCardRect(pill, w, h, p()) }
             val cardCorner = { playerCardCorner(state.pillRadius, pill.height, screenCorner, p()) }
-            // The sheet's way up. The spring's small overshoot is not the sheet's, which stays put,
-            // but lifts what is on it.
-            val sheetY = { lerp(pill.top, 0f, p().coerceAtMost(1f)) }
-            val lift = { -(p() - 1f).coerceIn(0f, 0.03f) * pill.top }
+            val sheetY = { lerp(pill.top, 0f, p()) }
             val glass = !reduced && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
             if (glass && glassBackdrop != null) {
                 // Under the sheet, and moved by layout, so that the glass knows where it is.
@@ -295,7 +304,10 @@ internal fun StemfyPlayerOverlay(
                 // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
                 PlayerCoverGradient(
                     cover,
-                    Modifier.fillMaxSize().graphicsLayer { alpha = playerGradientAlpha(p()) },
+                    Modifier.fillMaxSize().graphicsLayer {
+                        alpha = playerGradientAlpha(p())
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    },
                 )
 
                 // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
@@ -364,7 +376,10 @@ internal fun StemfyPlayerOverlay(
                 if (!state.hasVideo) {
                     // Where the cover is now.
                     val coverNow = {
-                        val big = lerp(miniArt, coverRect, p())
+                        val t = p()
+                        // Kept clear of the mini player's words while they are on the card.
+                        val below = pill.height * 0.85f * smooth(t / 0.15f) * (1f - smooth((t - 0.55f) / 0.45f))
+                        val big = lerp(miniArt, coverRect, t).translate(0f, below)
                         if (flies) lerp(big, thumb, open) else big
                     }
                     StemfyArtImage(
@@ -379,7 +394,7 @@ internal fun StemfyPlayerOverlay(
                                     val move = if (flies) open else 0f
                                     var fit = 1f
                                     var dx = 0f
-                                    var dy = lift()
+                                    var dy = 0f
                                     if (!full && coverRect.width > 0f) {
                                         val now = coverNow()
                                         fit = (now.width / coverRect.width).coerceAtLeast(0.01f)
@@ -394,7 +409,9 @@ internal fun StemfyPlayerOverlay(
                                     alpha = if (flies) 1f - rowGone else 1f - open
                                     val corner = lerp(state.artRadius, coverRadius, p().coerceAtMost(1f))
                                     // Divided, as the scale shrinks the corner with the picture.
-                                    shape = continuousShape((lerp(corner, 8f * d, move) / fit).toDp())
+                                    val local = (lerp(corner, 8f * d, move).coerceAtLeast(0f) / fit).toDp()
+                                    // A plain round corner on the way, the smooth one at rest.
+                                    shape = if (p() in 0.02f..0.98f) RoundedCornerShape(local) else continuousShape(local)
                                     shadowElevation = if (full) 0f else 16f * d * p().coerceAtMost(1f) * rest * (1f - rowGone)
                                     clip = true
                                     if (full) compositingStrategy = CompositingStrategy.Offscreen
@@ -434,8 +451,12 @@ internal fun StemfyPlayerOverlay(
                         Modifier
                             .fillMaxSize()
                             // Kept built, and taken off the screen once it has faded.
-                            .placedWhen { state.progress.value < 0.25f }
-                            .graphicsLayer { alpha = (1f - state.progress.value * 4f).coerceIn(0f, 1f) },
+                            .placedWhen { state.progress.value < 0.7f }
+                            .graphicsLayer {
+                                alpha = 1f - smooth(state.progress.value / 0.7f)
+                                // Faded draw by draw: no screen-sized buffer on every frame.
+                                compositingStrategy = CompositingStrategy.ModulateAlpha
+                            },
                     ) {
                         if (solid) PlayerCardOutline(state, cardInSheet, cardCorner)
                         // The real mini player's own words and buttons, so their look never changes.
@@ -478,8 +499,8 @@ internal fun StemfyPlayerOverlay(
                             }
                         }.graphicsLayer {
                             // Full size from the start: it only rides up with the card and fades in.
-                            translationY = lift()
                             alpha = (state.progress.value / 0.45f).coerceIn(0f, 1f)
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
                         },
                     ) {
                         val titleY = lerp(metrics.titleCenter, thumb.center.y, open)
@@ -510,7 +531,7 @@ internal fun StemfyPlayerOverlay(
                             )
 
                         // Starts to show only once the mini player's words are gone, so never both.
-                        val textAlpha = { ((p() - 0.25f) / 0.3f).coerceIn(0f, 1f) * rowAlpha }
+                        val textAlpha = { ((p() - 0.7f) / 0.25f).coerceIn(0f, 1f) * rowAlpha }
                         // Beside the thumbnail the two lines are smaller, as STEMFY's are.
                         val small = lerp(1f, 0.85f, open)
                         val textX = metrics.side + 83f * d * open

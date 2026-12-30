@@ -21,8 +21,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.drawBackdrop
-import kotlin.math.PI
-import kotlin.math.sin
 import me.spica27.spicamusic.addons.liquidglass.utils.rememberGlassLook
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import kotlin.math.roundToInt
@@ -31,9 +29,6 @@ import kotlin.math.roundToInt
  * The card that grows from the mini player into the full player. It starts with the mini player's
  * own material, and the player's gradient fades in over it.
  */
-
-/** The corner of the card when it is almost the whole screen, in dp. */
-internal const val PLAYER_CARD_CORNER = 34f
 
 /** From the mini player's corner towards the screen's, easing to square at the very end. */
 internal fun playerCardCorner(
@@ -49,25 +44,18 @@ internal fun playerCardCorner(
     return round * (1f - t * t * (3f - 2f * t))
 }
 
-/**
- * The card inside the moving sheet: from the pill to the whole screen. In the first half its sides
- * draw in a little and let go, like a drop being pulled.
- */
+/** The card inside the moving sheet: from the pill to the whole screen. */
 internal fun playerCardRect(
     pill: Rect,
     width: Float,
     height: Float,
     progress: Float,
-    density: Float,
 ): Rect {
     val p = progress.coerceIn(0f, 1f)
-    // Nothing at both ends, with no kink where it starts or stops.
-    val wave = if (p < 0.5f) sin(2f * PI.toFloat() * p) else 0f
-    val pinch = 10f * density * wave * wave
     return Rect(
-        left = pill.left * (1f - p) + pinch,
+        left = pill.left * (1f - p),
         top = 0f,
-        right = pill.right + (width - pill.right) * p - pinch,
+        right = pill.right + (width - pill.right) * p,
         bottom = pill.height + (height - pill.height) * p,
     )
 }

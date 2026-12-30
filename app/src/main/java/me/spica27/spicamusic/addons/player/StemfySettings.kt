@@ -133,6 +133,7 @@ internal fun StemfyCustomizeSheet(onDismiss: () -> Unit) {
                     onCheckedChange = { on -> scope.launch { prefs.setInt(LyricLineKey, if (on) 1 else 0) } },
                 )
             }
+            PlayerCornerSetting()
             Text(stringResource(R.string.stemfy_hide_controls), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StemfyHide.entries.forEach { hide ->

@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.player.PlayerDurationRow
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutItemDivider
 import me.spica27.spicamusic.ui.about.AboutRow
@@ -135,6 +136,8 @@ fun AnimationScreen() {
                     icon = Icons.Default.Settings,
                     onClick = { backStack.add(PageAnimationRoute) },
                 )
+                AboutItemDivider()
+                PlayerDurationRow()
             }
         }
     }

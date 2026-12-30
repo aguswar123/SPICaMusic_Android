@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="player_motion_title">Open/close mini player</string>
+    <string name="player_motion_time">Duration: %1$d ms</string>
+    <string name="player_motion_corner">Player corner radius: %1$d dp</string>
+</resources>
