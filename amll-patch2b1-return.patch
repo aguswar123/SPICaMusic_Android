@@ -1,0 +1,86 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
+index d3d460f..9f86f3a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
+@@ -108,6 +108,14 @@ internal class AmllScroller(
+             following = true
+             scroll = 0f
+             resumed = true
++        } else if (
++            // Not in AMLL: also come back after a pause when the current line was left off screen.
++            !following && settings.returnFar && !dragging &&
++            now - releasedAt >= (settings.returnDelay * 1000f).toLong() && !onScreen(target)
++        ) {
++            following = true
++            scroll = 0f
++            resumed = true
+         }
+         val focusChanged = following && focus != target
+         if (following) focus = target
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+index 27ba54f..4183e87 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+@@ -29,6 +29,8 @@ internal data class AmllSettings(
+     val damping: Float = 15f,
+     val stiffness: Float = 90f,
+     val overscan: Float = 300f,
++    val returnFar: Boolean = true,
++    val returnDelay: Float = 3f,
+     val timing: AmllTimingOptions = AmllTimingOptions(),
+ ) {
+     fun encode(): String =
+@@ -41,6 +43,8 @@ internal data class AmllSettings(
+             "damping" to damping,
+             "stiffness" to stiffness,
+             "overscan" to overscan,
++            "returnFar" to returnFar,
++            "returnDelay" to returnDelay,
+             "spaces" to timing.normalizeSpaces,
+             "lineTimes" to timing.resetLineTimes,
+             "syncBg" to timing.syncBackground,
+@@ -72,6 +76,8 @@ internal data class AmllSettings(
+                 damping = float("damping", d.damping),
+                 stiffness = float("stiffness", d.stiffness),
+                 overscan = float("overscan", d.overscan),
++                returnFar = flag("returnFar", d.returnFar),
++                returnDelay = float("returnDelay", d.returnDelay),
+                 timing =
+                     AmllTimingOptions(
+                         normalizeSpaces = flag("spaces", true),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+index 86f92ff..6872a09 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+@@ -104,6 +104,18 @@ fun AmllSettingsScreen() {
+                 }
+             }
+         }
++        item(key = "scrolling") {
++            AboutSectionCard(title = stringResource(R.string.amll_section_scrolling)) {
++                SwitchRow(R.string.amll_return_far, R.string.amll_return_far_desc, s.returnFar) {
++                    save(s.copy(returnFar = it))
++                }
++                if (s.returnFar) {
++                    SettingSlider(R.string.amll_return_delay, s.returnDelay, 1f..10f, { "${decimal(it)} s" }) {
++                        save(s.copy(returnDelay = it))
++                    }
++                }
++            }
++        }
+         item(key = "timing") {
+             AboutSectionCard(title = stringResource(R.string.amll_section_timing)) {
+                 SwitchRow(R.string.amll_advance, R.string.amll_advance_desc, s.timing.advanceStart) {
+diff --git a/app/src/main/res/values/strings_amll.xml b/app/src/main/res/values/strings_amll.xml
+index 6fe632d..5c63274 100644
+--- a/app/src/main/res/values/strings_amll.xml
++++ b/app/src/main/res/values/strings_amll.xml
+@@ -28,4 +28,8 @@
+   <string name="amll_line_times">Take line times from word times</string>
+   <string name="amll_spaces">Collapse repeated spaces</string>
+   <string name="amll_reset">Reset AMLL settings</string>
++  <string name="amll_section_scrolling">Manual scrolling</string>
++  <string name="amll_return_far">Return from far away</string>
++  <string name="amll_return_far_desc">Off is AMLL’s way: stay while the current line is off screen</string>
++  <string name="amll_return_delay">Wait before returning</string>
+ </resources>

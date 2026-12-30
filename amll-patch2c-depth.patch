@@ -1,0 +1,337 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllDepth.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllDepth.kt
+new file mode 100644
+index 0000000..d7dda90
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllDepth.kt
+@@ -0,0 +1,142 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++// Ported to Kotlin from applemusic-like-lyrics (AMLL), https://github.com/amll-dev/applemusic-like-lyrics
++// Modified in 2026. License text: third_party/amll/LICENSE
++
++package me.spica27.spicamusic.addons.amll
++
++import android.os.Build
++import androidx.compose.animation.core.CubicBezierEasing
++import androidx.compose.animation.core.Easing
++import androidx.compose.runtime.mutableFloatStateOf
++import androidx.compose.ui.graphics.BlurEffect
++import androidx.compose.ui.graphics.RenderEffect
++import androidx.compose.ui.graphics.TileMode
++import kotlin.math.abs
++import kotlin.math.min
++import kotlin.math.roundToInt
++
++private val Ease = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
++private val EaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
++
++/** A value that fades to each new target, like a CSS transition. */
++private class Fade(
++    var value: Float,
++) {
++    private var from = value
++    private var target = value
++    private var elapsed = 0f
++    private var duration = 0f
++    private var easing: Easing = Ease
++
++    fun to(
++        newTarget: Float,
++        seconds: Float,
++        curve: Easing,
++    ) {
++        if (newTarget == target) return
++        from = value
++        target = newTarget
++        elapsed = 0f
++        duration = seconds
++        easing = curve
++    }
++
++    fun update(seconds: Float) {
++        if (value == target) return
++        elapsed += seconds
++        val part = if (duration <= 0f) 1f else (elapsed / duration).coerceIn(0f, 1f)
++        value = if (part >= 1f) target else from + (target - from) * easing.transform(part)
++    }
++}
++
++/** AMLL's depth look: size, blur and brightness of every line. */
++internal class AmllDepth(
++    private val count: Int,
++    private val wordTimed: Boolean,
++) {
++    // Scales are in percent, as in AMLL.
++    private val scales = Array(count) { AmllSpring(97f, SpringParams(2f, 25f, 100f)) }
++    private val wanted = FloatArray(count) { 97f }
++    private val opacity = Array(count) { Fade(1f) }
++    private val brightness = Array(count) { Fade(0.2f) }
++    private val blur = Array(count) { Fade(0f) }
++    private val shownScale = Array(count) { mutableFloatStateOf(0.97f) }
++    private val shownAlpha = Array(count) { mutableFloatStateOf(0.2f) }
++    private val shownBlur = Array(count) { mutableFloatStateOf(0f) }
++    private val effects = HashMap<Int, RenderEffect>()
++
++    fun scale(index: Int): Float = shownScale[index].floatValue
++
++    fun alpha(index: Int): Float = shownAlpha[index].floatValue
++
++    /** Blur needs Android 12. Radii are rounded to quarter steps so the effects can be reused. */
++    fun blurEffect(
++        index: Int,
++        density: Float,
++    ): RenderEffect? {
++        val step = (shownBlur[index].floatValue * 4f).roundToInt()
++        if (step <= 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
++        return effects.getOrPut(step) {
++            val radius = step / 4f * density
++            BlurEffect(radius, radius, TileMode.Decal)
++        }
++    }
++
++    fun frame(
++        frame: AmllFrame,
++        seconds: Float,
++        settings: AmllSettings,
++        playing: Boolean,
++        touching: Boolean,
++        delay: (Int) -> Float,
++    ) {
++        if (count == 0) return
++        val latest = frame.highlighted.maxOrNull() ?: frame.scrollTo
++        val passed = frame.interludeNext ?: frame.scrollTo
++        for (i in 0 until count) {
++            val lit = i in frame.highlighted
++            val active = lit || (i >= frame.scrollTo && i < latest)
++
++            val size = if (settings.scale && !active && playing) 97f else 100f
++            if (settings.spring) {
++                if (settings.customSpring) {
++                    scales[i].setParams(SpringParams(settings.scaleMass, settings.scaleDamping, settings.scaleStiffness))
++                } else {
++                    scales[i].setParams(SpringParams(2f, 25f, 100f))
++                }
++                // Only a new size is queued: asking again every frame would restart its delay forever.
++                if (size != wanted[i]) scales[i].setTarget(size, delay(i))
++                scales[i].update(seconds)
++            } else {
++                scales[i].snapTo(size)
++            }
++            wanted[i] = size
++
++            val hidden = settings.hidePassed && playing && i < passed
++            val level =
++                when {
++                    hidden -> 0.0001f
++                    lit -> 0.85f
++                    wordTimed -> 1f
++                    else -> 0.2f
++                }
++            opacity[i].to(level, 0.4f, Ease)
++            opacity[i].update(seconds)
++
++            // Word-timed lines are dimmed by brightness. Others are already dimmed by their opacity.
++            val light = if (active || !wordTimed) 1f else 0.2f
++            brightness[i].to(light, if (active) 0.3f else 0.45f, if (active) Ease else EaseOut)
++            brightness[i].update(seconds)
++
++            val distance = if (i < frame.scrollTo) frame.scrollTo - i + 1 else abs(i - latest)
++            // 0.8: AMLL's factor for narrow screens. The cap is 5.
++            val radius = if (!settings.blur || touching || active) 0f else min(5f, (1 + distance) * 0.8f)
++            blur[i].to(radius, 0.4f, Ease)
++            blur[i].update(seconds)
++
++            shownScale[i].floatValue = scales[i].position / 100f
++            shownAlpha[i].floatValue = opacity[i].value * brightness[i].value
++            shownBlur[i].floatValue = blur[i].value
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index d3d469b..ced6195 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -21,16 +21,15 @@ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.compositionLocalOf
+ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.key
+-import androidx.compose.runtime.mutableStateOf
+ import androidx.compose.runtime.remember
+ import androidx.compose.runtime.rememberUpdatedState
+-import androidx.compose.runtime.setValue
+ import androidx.compose.runtime.snapshotFlow
+ import androidx.compose.runtime.withFrameNanos
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clipToBounds
+ import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.layout.Layout
+ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.platform.LocalDensity
+@@ -71,18 +70,24 @@ internal fun AmllLyricsView(
+     val startY = LocalConfiguration.current.screenHeightDp * density * 2f
+     val scroller = remember(groups) { AmllScroller(groups.size, startY) }
+     val timeline = remember(groups) { AmllTimeline(groups) }
+-    var lit by remember(groups) { mutableStateOf(emptySet<Int>()) }
++    val depth = remember(groups) { AmllDepth(groups.size, groups.any { it.main.words.size > 1 }) }
+ 
+     LaunchedEffect(scroller) {
+         var last = 0L
++        var heard = Long.MIN_VALUE
++        var still = 0f
+         while (true) {
+             // All work happens inside the frame callback, so each movement is drawn in that same frame.
+             withFrameNanos { now ->
+                 val seconds = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
+                 last = now
+-                val frame = timeline.update(time())
+-                lit = frame.highlighted
++                val position = time()
++                // A clock that has stood still for a quarter of a second means paused.
++                still = if (position == heard) still + seconds else 0f
++                heard = position
++                val frame = timeline.update(position)
+                 scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime())
++                depth.frame(frame, seconds, liveSettings, still < 0.25f, scroller.dragging, scroller::delay)
+             }
+         }
+     }
+@@ -137,12 +142,13 @@ internal fun AmllLyricsView(
+                         val y = scroller.y(index)
+                         val extra = liveSettings.overscan * density
+                         translationY = y
+-                        alpha =
+-                            when {
+-                                y > height + extra || y + scroller.height(index) < -extra -> 0f
+-                                index in lit -> 0.95f
+-                                else -> 0.35f
+-                            }
++                        val size = depth.scale(index)
++                        scaleX = size
++                        scaleY = size
++                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f else 0f, 0.5f)
++                        val outside = y > height + extra || y + scroller.height(index) < -extra
++                        alpha = if (outside) 0f else depth.alpha(index)
++                        renderEffect = if (outside) null else depth.blurEffect(index, density)
+                         compositingStrategy = CompositingStrategy.ModulateAlpha
+                     }
+                 }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
+index 9f86f3a..14436e2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
+@@ -29,6 +29,7 @@ internal class AmllScroller(
+ ) {
+     private val springs = Array(count) { AmllSpring(startY) }
+     private var heights = IntArray(count)
++    private val delays = FloatArray(count)
+     private val tops = FloatArray(count + 1)
+     private var viewport = 0
+     private var resized = false
+@@ -61,6 +62,9 @@ internal class AmllScroller(
+ 
+     fun height(index: Int): Int = heights[index]
+ 
++    /** Cascade delay of the last movement, shared with the scale springs. */
++    fun delay(index: Int): Float = delays[index]
++
+     fun setSizes(
+         measured: IntArray,
+         height: Int,
+@@ -170,6 +174,7 @@ internal class AmllScroller(
+         var step = if (cascade) CASCADE_SECONDS else 0f
+         for (i in 0 until count) {
+             val position = base + tops[i]
++            delays[i] = delay
+             if (snap || !settings.spring) springs[i].snapTo(position) else springs[i].setTarget(position, delay)
+             if (position + anchor + heights[i] >= 0) {
+                 delay += step
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+index 4183e87..0763181 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+@@ -31,6 +31,12 @@ internal data class AmllSettings(
+     val overscan: Float = 300f,
+     val returnFar: Boolean = true,
+     val returnDelay: Float = 3f,
++    val scale: Boolean = true,
++    val blur: Boolean = true,
++    val hidePassed: Boolean = false,
++    val scaleMass: Float = 2f,
++    val scaleDamping: Float = 25f,
++    val scaleStiffness: Float = 100f,
+     val timing: AmllTimingOptions = AmllTimingOptions(),
+ ) {
+     fun encode(): String =
+@@ -45,6 +51,12 @@ internal data class AmllSettings(
+             "overscan" to overscan,
+             "returnFar" to returnFar,
+             "returnDelay" to returnDelay,
++            "scale" to scale,
++            "blur" to blur,
++            "hidePassed" to hidePassed,
++            "scaleMass" to scaleMass,
++            "scaleDamping" to scaleDamping,
++            "scaleStiffness" to scaleStiffness,
+             "spaces" to timing.normalizeSpaces,
+             "lineTimes" to timing.resetLineTimes,
+             "syncBg" to timing.syncBackground,
+@@ -78,6 +90,12 @@ internal data class AmllSettings(
+                 overscan = float("overscan", d.overscan),
+                 returnFar = flag("returnFar", d.returnFar),
+                 returnDelay = float("returnDelay", d.returnDelay),
++                scale = flag("scale", d.scale),
++                blur = flag("blur", d.blur),
++                hidePassed = flag("hidePassed", d.hidePassed),
++                scaleMass = float("scaleMass", d.scaleMass),
++                scaleDamping = float("scaleDamping", d.scaleDamping),
++                scaleStiffness = float("scaleStiffness", d.scaleStiffness),
+                 timing =
+                     AmllTimingOptions(
+                         normalizeSpaces = flag("spaces", true),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+index 6872a09..088ff99 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+@@ -101,9 +101,23 @@ fun AmllSettingsScreen() {
+                     SettingSlider(R.string.amll_mass, s.mass, 0.1f..5f, ::decimal) { save(s.copy(mass = it)) }
+                     SettingSlider(R.string.amll_damping, s.damping, 1f..60f, ::decimal) { save(s.copy(damping = it)) }
+                     SettingSlider(R.string.amll_stiffness, s.stiffness, 10f..400f, ::decimal) { save(s.copy(stiffness = it)) }
++                    SettingSlider(R.string.amll_scale_mass, s.scaleMass, 0.1f..5f, ::decimal) { save(s.copy(scaleMass = it)) }
++                    SettingSlider(R.string.amll_scale_damping, s.scaleDamping, 1f..60f, ::decimal) {
++                        save(s.copy(scaleDamping = it))
++                    }
++                    SettingSlider(R.string.amll_scale_stiffness, s.scaleStiffness, 10f..400f, ::decimal) {
++                        save(s.copy(scaleStiffness = it))
++                    }
+                 }
+             }
+         }
++        item(key = "depth") {
++            AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
++                SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }
++                SwitchRow(R.string.amll_blur, R.string.amll_blur_desc, s.blur) { save(s.copy(blur = it)) }
++                SwitchRow(R.string.amll_hide_passed, null, s.hidePassed) { save(s.copy(hidePassed = it)) }
++            }
++        }
+         item(key = "scrolling") {
+             AboutSectionCard(title = stringResource(R.string.amll_section_scrolling)) {
+                 SwitchRow(R.string.amll_return_far, R.string.amll_return_far_desc, s.returnFar) {
+diff --git a/app/src/main/res/values/strings_amll.xml b/app/src/main/res/values/strings_amll.xml
+index 5c63274..10795d7 100644
+--- a/app/src/main/res/values/strings_amll.xml
++++ b/app/src/main/res/values/strings_amll.xml
+@@ -32,4 +32,13 @@
+   <string name="amll_return_far">Return from far away</string>
+   <string name="amll_return_far_desc">Off is AMLL’s way: stay while the current line is off screen</string>
+   <string name="amll_return_delay">Wait before returning</string>
++  <string name="amll_section_depth">Depth</string>
++  <string name="amll_scale">Shrink other lines</string>
++  <string name="amll_scale_desc">To 97% while playing</string>
++  <string name="amll_blur">Blur other lines</string>
++  <string name="amll_blur_desc">Android 12 or newer. Turn off if it stutters</string>
++  <string name="amll_hide_passed">Hide passed lines</string>
++  <string name="amll_scale_mass">Size mass</string>
++  <string name="amll_scale_damping">Size damping</string>
++  <string name="amll_scale_stiffness">Size stiffness</string>
+ </resources>
