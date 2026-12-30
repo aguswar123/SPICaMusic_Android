@@ -40,6 +40,7 @@ internal class AmllScroller(
     private var following = true
     private var releasedAt = 0L
     private var refocus = false
+    private var inInterlude = false
     private var seenSettings: AmllSettings? = null
     private var settings = AmllSettings()
 
@@ -91,12 +92,22 @@ internal class AmllScroller(
             (frame.interludeNext ?: if (frame.ended) count - 1 else frame.scrollTo).coerceIn(0, count - 1)
         val jumped = frame.jumps != jumps
         val lineChanged = target != seenTarget
+        val interlude = frame.interludeNext != null
+        val leftInterlude = inInterlude && !interlude
+        inInterlude = interlude
         jumps = frame.jumps
         seenTarget = target
+        var resumed = false
         if (jumped && !dragging) {
             follow()
-        } else if (!following && lineChanged && !dragging && now - releasedAt >= RESUME_DELAY_MS && onScreen(target)) {
-            follow()
+        } else if (
+            // AMLL's rule: only at a line change, after a short rest, and only if that line is in view.
+            !following && (lineChanged || leftInterlude) && !interlude && !dragging &&
+            now - releasedAt >= RESUME_DELAY_MS && onScreen(target)
+        ) {
+            following = true
+            scroll = 0f
+            resumed = true
         }
         val focusChanged = following && focus != target
         if (following) focus = target
@@ -106,8 +117,8 @@ internal class AmllScroller(
         if (jumped || lineChanged || settings != seenSettings) updateParams(frame, jumped, target)
         val restyled = settings != seenSettings
         seenSettings = settings
-        val relayout = jumped || focusChanged || resized || restyled || refocus
-        if (relayout) layout(cascade = focusChanged && !jumped && !resized && !refocus, snap = false)
+        val relayout = jumped || focusChanged || resumed || resized || restyled || refocus
+        if (relayout) layout(cascade = (focusChanged || resumed) && !jumped && !resized && !refocus, snap = false)
         resized = false
         refocus = false
 
@@ -124,6 +135,7 @@ internal class AmllScroller(
         val highest = max(0f, anchor - anchorOffset() - focalTop + tops[count] - viewport / 2f)
         val before = scroll
         scroll = (scroll - delta).coerceIn(min(lowest, before), max(highest, before))
+        releasedAt = android.os.SystemClock.elapsedRealtime()
         layout(cascade = false, snap = true)
         publish()
         return before - scroll

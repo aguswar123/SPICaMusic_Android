@@ -6,9 +6,7 @@ package me.spica27.spicamusic.addons.amll
 
 import android.os.SystemClock
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.rememberScrollableState
 import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.layout.Column
@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -35,6 +34,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
@@ -90,56 +91,60 @@ internal fun AmllLyricsView(
     LaunchedEffect(scrollState, scroller) {
         snapshotFlow { scrollState.isScrollInProgress }.collect { scroller.dragging = it }
     }
-    // No fling yet: inertia comes with patch 2b.
-    val noFling =
-        remember {
-            object : FlingBehavior {
-                override suspend fun ScrollScope.performFling(initialVelocity: Float): Float = 0f
+    val fling = remember(density) { AmllFling(density) }
+    // AMLL counts a touch as a scroll only after 10 dp; anything shorter stays a tap.
+    val platform = LocalViewConfiguration.current
+    val touch =
+        remember(platform, density) {
+            object : ViewConfiguration by platform {
+                override val touchSlop: Float = 10f * density
             }
         }
 
     val fullscreen = displayMode == LyricsDisplayMode.Fullscreen
     val embedded = LocalEmbeddedLyrics.current
-    Layout(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .clipToBounds()
-                .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
-                .scrollable(scrollState, Orientation.Vertical, flingBehavior = noFling),
-        content = {
-            groups.forEach { group ->
-                key(group.key) {
-                    AmllGroupText(
-                        group = group,
-                        fullscreen = fullscreen,
-                        onClick = {
-                            scroller.follow()
-                            onSeekToTime(group.main.start)
-                        },
-                    )
+    CompositionLocalProvider(LocalViewConfiguration provides touch) {
+        Layout(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .clipToBounds()
+                    .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
+                    .scrollable(scrollState, Orientation.Vertical, flingBehavior = fling),
+            content = {
+                groups.forEach { group ->
+                    key(group.key) {
+                        AmllGroupText(
+                            group = group,
+                            fullscreen = fullscreen,
+                            onClick = {
+                                scroller.follow()
+                                onSeekToTime(group.main.start)
+                            },
+                        )
+                    }
                 }
-            }
-        },
-    ) { measurables, constraints ->
-        val width = constraints.maxWidth
-        val height = constraints.maxHeight
-        val placeables = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
-        val gap = (if (fullscreen) 12.dp else 6.dp).roundToPx()
-        scroller.setSizes(IntArray(placeables.size) { placeables[it].height + gap }, height)
-        layout(width, height) {
-            placeables.forEachIndexed { index, placeable ->
-                placeable.placeWithLayer(0, 0) {
-                    val y = scroller.y(index)
-                    val extra = liveSettings.overscan * density
-                    translationY = y
-                    alpha =
-                        when {
-                            y > height + extra || y + scroller.height(index) < -extra -> 0f
-                            index in lit -> 0.95f
-                            else -> 0.35f
-                        }
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
+            },
+        ) { measurables, constraints ->
+            val width = constraints.maxWidth
+            val height = constraints.maxHeight
+            val placeables = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
+            val gap = (if (fullscreen) 12.dp else 6.dp).roundToPx()
+            scroller.setSizes(IntArray(placeables.size) { placeables[it].height + gap }, height)
+            layout(width, height) {
+                placeables.forEachIndexed { index, placeable ->
+                    placeable.placeWithLayer(0, 0) {
+                        val y = scroller.y(index)
+                        val extra = liveSettings.overscan * density
+                        translationY = y
+                        alpha =
+                            when {
+                                y > height + extra || y + scroller.height(index) < -extra -> 0f
+                                index in lit -> 0.95f
+                                else -> 0.35f
+                            }
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
                 }
             }
         }
