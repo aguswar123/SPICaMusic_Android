@@ -35,11 +35,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import me.spica27.spicamusic.addons.player.LocalEmbeddedLyrics
 import me.spica27.spicamusic.addons.player.stemfyEdgeFade
 import me.spica27.spicamusic.common.entity.LyricItem
@@ -72,6 +74,7 @@ internal fun AmllLyricsView(
     val timeline = remember(groups) { AmllTimeline(groups) }
     val depth = remember(groups) { AmllDepth(groups.size, groups.any { it.main.words.size > 1 }) }
 
+    val background = remember(groups) { AmllBackground(groups.size) }
     LaunchedEffect(scroller) {
         var last = 0L
         var heard = Long.MIN_VALUE
@@ -86,8 +89,10 @@ internal fun AmllLyricsView(
                 still = if (position == heard) still + seconds else 0f
                 heard = position
                 val frame = timeline.update(position)
-                scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime())
-                depth.frame(frame, seconds, liveSettings, still < 0.25f, scroller.dragging, scroller::delay)
+                val playing = still < 0.25f
+                scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime(), playing)
+                depth.frame(frame, seconds, liveSettings, playing, scroller.dragging, scroller::delay)
+                background.frame(frame, seconds, liveSettings, playing, scroller.springParams, scroller::delay)
             }
         }
     }
@@ -96,7 +101,7 @@ internal fun AmllLyricsView(
     LaunchedEffect(scrollState, scroller) {
         snapshotFlow { scrollState.isScrollInProgress }.collect { scroller.dragging = it }
     }
-    val fling = remember(density) { AmllFling(density) }
+    val fling = remember(density, settings.friction) { AmllFling(density, settings.friction) }
     // AMLL counts a touch as a scroll only after 10 dp; anything shorter stays a tap.
     val platform = LocalViewConfiguration.current
     val touch =
@@ -117,11 +122,16 @@ internal fun AmllLyricsView(
                     .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
                     .scrollable(scrollState, Orientation.Vertical, flingBehavior = fling),
             content = {
-                groups.forEach { group ->
-                    key(group.key) {
-                        AmllGroupText(
-                            group = group,
+                // Background vocals come first, so they are drawn behind the main lines.
+                val singers = groups.filter { it.bg != null }
+                (singers.map { it to true } + groups.map { it to false }).forEach { (group, isBg) ->
+                    key(group.key, isBg) {
+                        AmllRow(
+                            line = if (isBg) group.bg!! else group.main,
+                            alignEnd = group.alignEnd,
                             fullscreen = fullscreen,
+                            background = isBg,
+                            settings = settings,
                             onClick = {
                                 scroller.follow()
                                 onSeekToTime(group.main.start)
@@ -134,19 +144,43 @@ internal fun AmllLyricsView(
             val width = constraints.maxWidth
             val height = constraints.maxHeight
             val placeables = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
-            val gap = (if (fullscreen) 12.dp else 6.dp).roundToPx()
-            scroller.setSizes(IntArray(placeables.size) { placeables[it].height + gap }, height)
+            val singers = groups.indices.filter { groups[it].bg != null }
+            val backgrounds = placeables.take(singers.size)
+            val mains = placeables.drop(singers.size)
+            val bgHeights = IntArray(mains.size)
+            singers.forEachIndexed { slot, index -> bgHeights[index] = backgrounds[slot].height }
+            scroller.setSizes(
+                IntArray(mains.size) { mains[it].height },
+                bgHeights,
+                settings.lineGap.dp.roundToPx(),
+                height,
+            )
             layout(width, height) {
-                placeables.forEachIndexed { index, placeable ->
+                val extra = settings.overscan * density
+                backgrounds.forEachIndexed { slot, placeable ->
+                    val index = singers[slot]
+                    placeable.placeWithLayer(0, 0) {
+                        val y = scroller.y(index) + mains[index].height + background.slide(index) * placeable.height
+                        translationY = y
+                        val size = background.scale(index)
+                        scaleX = size
+                        scaleY = size
+                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f else 0f, 0.5f)
+                        val outside = y > height + extra || y + placeable.height < -extra
+                        alpha = if (outside) 0f else depth.alpha(index) * background.alpha(index)
+                        renderEffect = if (outside || alpha == 0f) null else depth.blurEffect(index, density)
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }
+                }
+                mains.forEachIndexed { index, placeable ->
                     placeable.placeWithLayer(0, 0) {
                         val y = scroller.y(index)
-                        val extra = liveSettings.overscan * density
                         translationY = y
                         val size = depth.scale(index)
                         scaleX = size
                         scaleY = size
                         transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f else 0f, 0.5f)
-                        val outside = y > height + extra || y + scroller.height(index) < -extra
+                        val outside = y > height + extra || y + placeable.height < -extra
                         alpha = if (outside) 0f else depth.alpha(index)
                         renderEffect = if (outside) null else depth.blurEffect(index, density)
                         compositingStrategy = CompositingStrategy.ModulateAlpha
@@ -158,22 +192,23 @@ internal fun AmllLyricsView(
 }
 
 @Composable
-private fun AmllGroupText(
-    group: AmllGroup,
+private fun AmllRow(
+    line: AmllLine,
+    alignEnd: Boolean,
     fullscreen: Boolean,
+    background: Boolean,
+    settings: AmllSettings,
     onClick: () -> Unit,
 ) {
-    val align = if (group.alignEnd) TextAlign.End else TextAlign.Start
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick)
-                .padding(horizontal = if (fullscreen) 24.dp else 16.dp, vertical = 8.dp),
-        horizontalAlignment = if (group.alignEnd) Alignment.End else Alignment.Start,
+                .padding(horizontal = if (fullscreen) 24.dp else 16.dp, vertical = if (background) 2.dp else 4.dp),
+        horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {
-        AmllLineText(group.main, align, fullscreen, background = false)
-        group.bg?.let { AmllLineText(it, align, fullscreen, background = true) }
+        AmllLineText(line, if (alignEnd) TextAlign.End else TextAlign.Start, fullscreen, background, settings)
     }
 }
 
@@ -183,15 +218,15 @@ private fun AmllLineText(
     align: TextAlign,
     fullscreen: Boolean,
     background: Boolean,
+    settings: AmllSettings,
 ) {
     val typography = MaterialTheme.typography
-    val color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (background) 0.6f else 1f)
-    val mainStyle =
-        when {
-            background -> if (fullscreen) typography.titleMedium else typography.bodyMedium
-            fullscreen -> typography.headlineMedium
-            else -> typography.titleLarge
-        }
+    val color = MaterialTheme.colorScheme.onSurface
+    val base = if (fullscreen) typography.headlineMedium else typography.titleLarge
+    val scale = settings.textScale * if (background) settings.bgTextScale else 1f
+    val mainStyle = base.resized(scale)
+    val extraBase = typography.bodyMedium
+    val extraStyle = extraBase.resized(scale)
     Text(
         text = line.text,
         // Animated text motion lets letters move between pixels instead of snapping to them.
@@ -204,10 +239,17 @@ private fun AmllLineText(
     (line.translations + line.romanizations).forEach { extra ->
         Text(
             text = extra,
-            style = typography.bodyMedium.copy(textMotion = TextMotion.Animated),
+            style = extraStyle.copy(textMotion = TextMotion.Animated),
             color = color.copy(alpha = color.alpha * 0.7f),
             textAlign = align,
             modifier = Modifier.fillMaxWidth(),
         )
     }
 }
+
+/** Some fonts leave these unset, and unset sizes can't be multiplied. */
+private fun TextStyle.resized(scale: Float): TextStyle =
+    copy(
+        fontSize = if (fontSize.isSpecified) fontSize * scale else fontSize,
+        lineHeight = if (lineHeight.isSpecified) lineHeight * scale else lineHeight,
+    )

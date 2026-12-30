@@ -16,9 +16,6 @@ internal data class AmllRest(
     val shift: Float,
 )
 
-private const val CASCADE_SECONDS = 0.05f
-private const val RESUME_DELAY_MS = 500L
-
 /**
  * AMLL's layout: every line has its own spring. The springs work relative to the alignment point,
  * so the point can move with the player's controls without disturbing them.
@@ -29,6 +26,13 @@ internal class AmllScroller(
 ) {
     private val springs = Array(count) { AmllSpring(startY) }
     private var heights = IntArray(count)
+    private var mainSizes = IntArray(0)
+    private var bgSizes = IntArray(0)
+    private var gap = 0
+
+    /** The line springs' current values, shared with the background vocal slide. */
+    var springParams = SpringParams(0.9f, 15f, 90f)
+        private set
     private val delays = FloatArray(count)
     private val tops = FloatArray(count + 1)
     private var viewport = 0
@@ -66,14 +70,36 @@ internal class AmllScroller(
     fun delay(index: Int): Float = delays[index]
 
     fun setSizes(
-        measured: IntArray,
+        main: IntArray,
+        background: IntArray,
+        spacing: Int,
         height: Int,
     ) {
-        if (height == viewport && measured.contentEquals(heights)) return
-        heights = measured
+        if (height == viewport && spacing == gap && main.contentEquals(mainSizes) && background.contentEquals(bgSizes)) return
+        mainSizes = main
+        bgSizes = background
+        gap = spacing
         viewport = height
-        for (i in 0 until count) tops[i + 1] = tops[i] + measured[i]
         resized = true
+    }
+
+    /** A background vocal only takes room while it shows. Returns true when a height changed. */
+    private fun updateHeights(
+        frame: AmllFrame,
+        playing: Boolean,
+    ): Boolean {
+        if (mainSizes.size != count) return false
+        var changed = false
+        for (i in 0 until count) {
+            val extra = if (bgSizes[i] > 0 && (frame.isActive(i) || !playing)) bgSizes[i] else 0
+            val height = mainSizes[i] + gap + extra
+            if (height != heights[i]) {
+                heights[i] = height
+                changed = true
+            }
+        }
+        if (changed) for (i in 0 until count) tops[i + 1] = tops[i] + heights[i]
+        return changed
     }
 
     /** A tapped line: follow playback again. */
@@ -89,9 +115,11 @@ internal class AmllScroller(
         rest: AmllRest?,
         newSettings: AmllSettings,
         now: Long,
+        playing: Boolean,
     ) {
         if (viewport == 0 || count == 0) return
         settings = newSettings
+        val reflow = updateHeights(frame, playing)
         val target =
             (frame.interludeNext ?: if (frame.ended) count - 1 else frame.scrollTo).coerceIn(0, count - 1)
         val jumped = frame.jumps != jumps
@@ -107,7 +135,7 @@ internal class AmllScroller(
         } else if (
             // AMLL's rule: only at a line change, after a short rest, and only if that line is in view.
             !following && (lineChanged || leftInterlude) && !interlude && !dragging &&
-            now - releasedAt >= RESUME_DELAY_MS && onScreen(target)
+            now - releasedAt >= (settings.resumeSeconds * 1000f).toLong() && onScreen(target)
         ) {
             following = true
             scroll = 0f
@@ -129,7 +157,7 @@ internal class AmllScroller(
         if (jumped || lineChanged || settings != seenSettings) updateParams(frame, jumped, target)
         val restyled = settings != seenSettings
         seenSettings = settings
-        val relayout = jumped || focusChanged || resumed || resized || restyled || refocus
+        val relayout = reflow || jumped || focusChanged || resumed || resized || restyled || refocus
         if (relayout) layout(cascade = (focusChanged || resumed) && !jumped && !resized && !refocus, snap = false)
         resized = false
         refocus = false
@@ -171,7 +199,7 @@ internal class AmllScroller(
     ) {
         val base = -tops[focus] - anchorOffset() - scroll
         var delay = 0f
-        var step = if (cascade) CASCADE_SECONDS else 0f
+        var step = if (cascade) settings.cascadeMs / 1000f else 0f
         for (i in 0 until count) {
             val position = base + tops[i]
             delays[i] = delay
@@ -202,6 +230,7 @@ internal class AmllScroller(
                     SpringParams(0.9f, sqrt(stiffness) * 2.2f, stiffness)
                 }
             }
+        springParams = params
         springs.forEach { it.setParams(params) }
     }
 }

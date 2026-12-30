@@ -111,15 +111,41 @@ fun AmllSettingsScreen() {
                 }
             }
         }
+        item(key = "text") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_text)) {
+                SettingSlider(R.string.amll_text_size, s.textScale, 0.6f..1.6f, { "${(it * 100).toInt()}%" }) { save(s.copy(textScale = it)) }
+                SettingSlider(R.string.amll_line_gap, s.lineGap, 0f..40f, { "${it.toInt()} dp" }) { save(s.copy(lineGap = it)) }
+            }
+        }
+        item(key = "background") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_background)) {
+                SettingSlider(R.string.amll_bg_opacity, s.bgOpacity, 0.1f..1f, { "${(it * 100).toInt()}%" }) { save(s.copy(bgOpacity = it)) }
+                SettingSlider(R.string.amll_bg_text, s.bgTextScale, 0.5f..1f, { "${(it * 100).toInt()}%" }) { save(s.copy(bgTextScale = it)) }
+                SettingSlider(R.string.amll_bg_start, s.bgStartSize, 40f..100f, { "${it.toInt()}%" }) { save(s.copy(bgStartSize = it)) }
+            }
+        }
         item(key = "depth") {
             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }
+                if (s.scale) {
+                SettingSlider(R.string.amll_scale_size, s.scaleSize, 70f..100f, { "${it.toInt()}%" }) { save(s.copy(scaleSize = it)) }
+                }
                 SwitchRow(R.string.amll_blur, R.string.amll_blur_desc, s.blur) { save(s.copy(blur = it)) }
+                if (s.blur) {
+                SettingSlider(R.string.amll_blur_step, s.blurStep, 0.1f..3f, ::decimal) { save(s.copy(blurStep = it)) }
+                SettingSlider(R.string.amll_blur_max, s.blurMax, 1f..20f, { "${it.toInt()} dp" }) { save(s.copy(blurMax = it)) }
+                }
                 SwitchRow(R.string.amll_hide_passed, null, s.hidePassed) { save(s.copy(hidePassed = it)) }
+                SettingSlider(R.string.amll_current_opacity, s.currentOpacity, 0.3f..1f, { "${(it * 100).toInt()}%" }) { save(s.copy(currentOpacity = it)) }
+                SettingSlider(R.string.amll_dim_level, s.dimLevel, 0.05f..1f, { "${(it * 100).toInt()}%" }) { save(s.copy(dimLevel = it)) }
+                SettingSlider(R.string.amll_fade, s.fadeSeconds, 0f..1.5f, { "${String.format(Locale.US, "%.2f", it)} s" }) { save(s.copy(fadeSeconds = it)) }
             }
         }
         item(key = "scrolling") {
             AboutSectionCard(title = stringResource(R.string.amll_section_scrolling)) {
+                SettingSlider(R.string.amll_cascade, s.cascadeMs, 0f..150f, { "${it.toInt()} ms" }) { save(s.copy(cascadeMs = it)) }
+                SettingSlider(R.string.amll_resume, s.resumeSeconds, 0f..5f, { "${decimal(it)} s" }) { save(s.copy(resumeSeconds = it)) }
+                SettingSlider(R.string.amll_friction, s.friction, 0.85f..0.99f, { String.format(Locale.US, "%.2f", it) }) { save(s.copy(friction = it)) }
                 SwitchRow(R.string.amll_return_far, R.string.amll_return_far_desc, s.returnFar) {
                     save(s.copy(returnFar = it))
                 }

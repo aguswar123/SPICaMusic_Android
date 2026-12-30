@@ -14,7 +14,12 @@ internal data class AmllFrame(
     val ended: Boolean = false,
     /** Start time of every line, for the spring speed. */
     val starts: List<Long> = emptyList(),
-)
+) {
+    private val latest = highlighted.maxOrNull() ?: scrollTo
+
+    /** Lit, or between the scroll target and the newest lit line. */
+    fun isActive(index: Int): Boolean = index in highlighted || (index >= scrollTo && index < latest)
+}
 
 private const val MIN_INTERLUDE_GAP = 7000L
 
