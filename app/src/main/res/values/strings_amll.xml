@@ -68,4 +68,8 @@
   <string name="amll_sweep">Sweep word by word</string>
   <string name="amll_unsung">Brightness of words not sung yet</string>
   <string name="amll_edge">Soft edge width</string>
+  <string name="amll_section_float">Word float</string>
+  <string name="amll_float">Lift words as they are sung</string>
+  <string name="amll_float_height">Lift height compared with the text size</string>
+  <string name="amll_float_time">Shortest rise time</string>
 </resources>

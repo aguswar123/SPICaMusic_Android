@@ -149,6 +149,22 @@ fun AmllSettingsScreen() {
                 }
             }
         }
+        item(key = "float") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_float)) {
+                SwitchRow(R.string.amll_float, null, s.wordFloat) { save(s.copy(wordFloat = it)) }
+                if (s.wordFloat) {
+                    SettingSlider(
+                        R.string.amll_float_height,
+                        s.floatHeight,
+                        0.01f..0.2f,
+                        { "${(it * 100).toInt()}%" },
+                    ) { save(s.copy(floatHeight = it)) }
+                    SettingSlider(R.string.amll_float_time, s.floatMs, 200f..3000f, { "${it.toInt()} ms" }) {
+                        save(s.copy(floatMs = it))
+                    }
+                }
+            }
+        }
         item(key = "depth") {
             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }

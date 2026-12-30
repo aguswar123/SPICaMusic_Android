@@ -58,6 +58,9 @@ internal data class AmllSettings(
     val sweep: Boolean = true,
     val unsungLevel: Float = 0.4f,
     val edgeWidth: Float = 0.5f,
+    val wordFloat: Boolean = true,
+    val floatHeight: Float = 0.05f,
+    val floatMs: Float = 1000f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -99,6 +102,9 @@ internal data class AmllSettings(
             "sweep" to sweep,
             "unsungLevel" to unsungLevel,
             "edgeWidth" to edgeWidth,
+            "wordFloat" to wordFloat,
+            "floatHeight" to floatHeight,
+            "floatMs" to floatMs,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -159,6 +165,9 @@ internal data class AmllSettings(
                 sweep = flag("sweep", d.sweep),
                 unsungLevel = float("unsungLevel", d.unsungLevel),
                 edgeWidth = float("edgeWidth", d.edgeWidth),
+                wordFloat = flag("wordFloat", d.wordFloat),
+                floatHeight = float("floatHeight", d.floatHeight),
+                floatMs = float("floatMs", d.floatMs),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

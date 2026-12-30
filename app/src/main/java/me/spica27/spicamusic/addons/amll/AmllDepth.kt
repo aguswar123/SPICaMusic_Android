@@ -63,6 +63,11 @@ internal class AmllDepth(
     private val shownScale = Array(count) { mutableFloatStateOf(0.97f) }
     private val shownAlpha = Array(count) { mutableFloatStateOf(0.2f) }
     private val shownBlur = Array(count) { mutableFloatStateOf(0f) }
+    private val raise = Array(count) { AmllFade(0f) }
+    private val shownRaise = Array(count) { mutableFloatStateOf(0f) }
+
+    /** 1 on lit lines. Falls back to 0 after they end, so risen words settle. */
+    fun raise(index: Int): Float = shownRaise[index].floatValue
     private val shownSweep = Array(count) { mutableFloatStateOf(0f) }
 
     /** How strongly the word highlight applies: 0 on unlit lines, fading with them. */
@@ -141,6 +146,9 @@ internal class AmllDepth(
             shownScale[i].floatValue = scales[i].position / 100f
             shownAlpha[i].floatValue = opacity[i].value * brightness[i].value
             shownBlur[i].floatValue = blur[i].value
+            raise[i].to(if (active && wordTimed) 1f else 0f, if (active) 0.3f else 0.45f, AmllEase)
+            raise[i].update(seconds)
+            shownRaise[i].floatValue = raise[i].value
             val dim = settings.dimLevel
             shownSweep[i].floatValue =
                 if (settings.sweep && wordTimed && dim < 1f) {

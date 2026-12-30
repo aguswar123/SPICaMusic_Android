@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
+import androidx.compose.ui.unit.sp
 import me.spica27.spicamusic.addons.player.LocalEmbeddedLyrics
 import me.spica27.spicamusic.addons.player.stemfyEdgeFade
 import me.spica27.spicamusic.common.entity.LyricItem
@@ -154,6 +155,7 @@ internal fun AmllLyricsView(
                             background = isBg,
                             settings = settings,
                             sweep = { depth.sweep(position) },
+                            raise = { depth.raise(position) },
                             clock = { clock.longValue },
                             duetGap = if (duet) settings.duetGap / 100f else 0f,
                             onClick = {
@@ -229,6 +231,7 @@ private fun AmllRow(
     settings: AmllSettings,
     duetGap: Float,
     sweep: () -> Float,
+    raise: () -> Float,
     clock: () -> Long,
     onClick: () -> Unit,
 ) {
@@ -248,6 +251,7 @@ private fun AmllRow(
             background,
             settings,
             sweep,
+            raise,
             clock,
         )
     }
@@ -261,6 +265,7 @@ private fun AmllLineText(
     background: Boolean,
     settings: AmllSettings,
     sweep: () -> Float,
+    raise: () -> Float,
     clock: () -> Long,
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -289,11 +294,25 @@ private fun AmllLineText(
                     compositingStrategy =
                         if (highlight != null && sweep() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 }.drawWithContent {
-                    drawContent()
-                    val strength = if (highlight == null) 0f else sweep()
-                    if (highlight != null && strength > 0f) {
+                    if (highlight == null) {
+                        drawContent()
+                        return@drawWithContent
+                    }
+                    // AMLL lifts background vocals twice as far.
+                    val amount = if (settings.wordFloat) raise() else 0f
+                    val lifts =
+                        if (amount > 0f) {
+                            val letter = if (mainStyle.fontSize.isSpecified) mainStyle.fontSize.toPx() else 24.sp.toPx()
+                            val height = letter * settings.floatHeight * (if (background) 2f else 1f) * amount
+                            highlight.run { lifts(clock(), height, settings.floatMs) }
+                        } else {
+                            null
+                        }
+                    if (lifts == null) drawContent() else with(highlight) { floating(lifts) }
+                    val strength = sweep()
+                    if (strength > 0f) {
                         val unsung = 1f - (1f - settings.unsungLevel) * strength
-                        with(highlight) { mask(clock(), unsung, settings.edgeWidth) }
+                        with(highlight) { mask(clock(), unsung, settings.edgeWidth, lifts) }
                     }
                 },
     )

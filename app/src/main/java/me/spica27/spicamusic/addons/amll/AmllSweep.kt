@@ -4,14 +4,23 @@
 
 package me.spica27.spicamusic.addons.amll
 
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import kotlin.math.roundToInt
+
+private val EaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 
 /** The part of one word on one visual line. */
 private class Segment(
@@ -45,6 +54,7 @@ internal class AmllSweep private constructor(
         time: Long,
         unsung: Float,
         edge: Float,
+        lifts: FloatArray?,
     ) {
         val lineHeight = layout.getLineBottom(0) - layout.getLineTop(0)
         val fade = (lineHeight * edge).coerceAtLeast(1f)
@@ -69,7 +79,9 @@ internal class AmllSweep private constructor(
         val bright = Color.Black
         val dim = Color.Black.copy(alpha = unsung)
         var before = 0f
-        for (word in words) {
+        for ((wordIndex, word) in words.withIndex()) {
+            // The mask rises with its word.
+            val rise = lifts?.get(wordIndex) ?: 0f
             // Right end of the soft edge, measured from the start of this word.
             var reach = (travelled - before - fade).coerceIn(0f, word.width + fade)
             before += word.width
@@ -80,7 +92,7 @@ internal class AmllSweep private constructor(
                 val end = segment.left + here
                 drawRect(
                     brush = Brush.horizontalGradient(listOf(bright, dim), startX = end - fade, endX = end),
-                    topLeft = Offset(segment.from, layout.getLineTop(segment.line)),
+                    topLeft = Offset(segment.from, layout.getLineTop(segment.line) - rise),
                     size =
                         Size(
                             (segment.to - segment.from).coerceAtLeast(0f),
@@ -89,6 +101,58 @@ internal class AmllSweep private constructor(
                     blendMode = BlendMode.DstIn,
                 )
                 reach = (reach - length).coerceAtLeast(0f)
+            }
+        }
+    }
+
+    /**
+     * How far each word has risen, in pixels. As in AMLL, a word eases up from its start over its
+     * own length, but never faster than [shortestMs].
+     */
+    fun lifts(
+        time: Long,
+        height: Float,
+        shortestMs: Float,
+    ): FloatArray =
+        FloatArray(words.size) { index ->
+            val word = words[index]
+            val duration = maxOf(shortestMs, (word.end - word.start).toFloat(), 1f)
+            val part = ((time - word.start) / duration).coerceIn(0f, 1f)
+            height * EaseOut.transform(part)
+        }
+
+    /** Draws the text once for every distinct height, each time clipped to the words at that height. */
+    fun ContentDrawScope.floating(lifts: FloatArray) {
+        // Quarter pixel steps let words that rose equally share one draw.
+        val heights = IntArray(lifts.size) { (lifts[it] * 4f).roundToInt() }
+        if (heights.all { it == 0 }) {
+            drawContent()
+            return
+        }
+        val areas = HashMap<Int, Path>()
+
+        fun add(
+            height: Int,
+            line: Int,
+            from: Float,
+            to: Float,
+        ) {
+            areas.getOrPut(height) { Path() }.addRect(Rect(from, layout.getLineTop(line), to, layout.getLineBottom(line)))
+        }
+
+        val used = BooleanArray(layout.lineCount)
+        words.forEachIndexed { index, word ->
+            word.segments.forEach {
+                used[it.line] = true
+                add(heights[index], it.line, it.from, it.to)
+            }
+        }
+        for (line in used.indices) if (!used[line]) add(0, line, 0f, layout.size.width.toFloat())
+
+        val content = this
+        areas.forEach { (height, area) ->
+            translate(top = -height / 4f) {
+                clipPath(area) { content.drawContent() }
             }
         }
     }
