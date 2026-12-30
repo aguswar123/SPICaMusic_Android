@@ -27,7 +27,7 @@ import kotlin.math.roundToInt
 
 private const val TILT_DEGREES = 0.02f
 // Room around the text for letters that reach outside their box.
-private const val MARGIN = 16
+private const val MARGIN = 48
 
 /**
  * The line rendered once as a picture. Moving pixels of a picture is smooth at any position,
@@ -200,6 +200,11 @@ internal class AmllSweep private constructor(
         return AmllMotion(lifts, poses)
     }
 
+    // The first and last lines also reach past the text, for accents and tails.
+    private fun top(line: Int): Float = layout.getLineTop(line) - if (line == 0) MARGIN else 0
+
+    private fun bottom(line: Int): Float = layout.getLineBottom(line) + if (line == layout.lineCount - 1) MARGIN else 0
+
     /** Draws the text in pieces, each clipped to its word or letter and moved. */
     fun DrawScope.floating(
         motion: AmllMotion,
@@ -217,7 +222,7 @@ internal class AmllSweep private constructor(
         ) {
             areas
                 .getOrPut((lift * 8f).roundToInt()) { Path() }
-                .addRect(Rect(from, layout.getLineTop(line), to, layout.getLineBottom(line)))
+                .addRect(Rect(from, top(line), to, bottom(line)))
         }
 
         val used = BooleanArray(layout.lineCount)
@@ -232,8 +237,8 @@ internal class AmllSweep private constructor(
                     if (pose.scale - 1f < 0.0005f) {
                         add(pose.y * em, letter.line, letter.from, letter.to)
                     } else {
-                        val top = layout.getLineTop(letter.line)
-                        val bottom = layout.getLineBottom(letter.line)
+                        val top = top(letter.line)
+                        val bottom = bottom(letter.line)
                         withTransform({
                             translate(left = pose.x * em, top = -pose.y * em)
                             scale(pose.scale, pose.scale, Offset((letter.left + letter.right) / 2f, (top + bottom) / 2f))
@@ -245,7 +250,7 @@ internal class AmllSweep private constructor(
                 }
             }
         }
-        for (line in used.indices) if (!used[line]) add(0f, line, 0f, layout.size.width.toFloat())
+        for (line in used.indices) if (!used[line]) add(0f, line, -MARGIN.toFloat(), (layout.size.width + MARGIN).toFloat())
 
         areas.forEach { (height, area) ->
             // The tilt is too small to see. It keeps Android from rounding the position.
@@ -273,6 +278,8 @@ internal class AmllSweep private constructor(
             words: List<AmllWord>,
             heldMs: Float,
             heldLetters: Int,
+            /** Held words finish swelling by this time, or null to let them run as long as AMLL does. */
+            finishBy: Long?,
         ): AmllSweep? {
             val text = layout.layoutInput.text.text
             if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
@@ -299,11 +306,12 @@ internal class AmllSweep private constructor(
             if (swept.isEmpty()) return null
             swept.flatMap { it.segments }.groupBy { it.line }.values.forEach { row ->
                 row.forEachIndexed { index, segment ->
-                    segment.from = if (index == 0) 0f else segment.left
-                    segment.to = row.getOrNull(index + 1)?.left ?: layout.size.width.toFloat()
+                    // Outer pieces reach past the text, so edge letters can grow without being cut.
+                    segment.from = if (index == 0) -MARGIN.toFloat() else segment.left
+                    segment.to = row.getOrNull(index + 1)?.left ?: (layout.size.width + MARGIN).toFloat()
                 }
             }
-            markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters)
+            markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters, finishBy)
             return AmllSweep(layout, swept)
         }
 
@@ -314,6 +322,7 @@ internal class AmllSweep private constructor(
             swept: List<SweptWord>,
             heldMs: Float,
             heldLetters: Int,
+            finishBy: Long?,
         ) {
             val text = layout.layoutInput.text.text
             val graphemes = BreakIterator.getCharacterInstance()
@@ -354,7 +363,7 @@ internal class AmllSweep private constructor(
                     }
 
                 if (duration >= heldMs && shortEnough) {
-                    val held = AmllHeld(start, duration, pieces.sumOf { it.size }, last == source.lastIndex)
+                    val held = AmllHeld(start, duration, pieces.sumOf { it.size }, last == source.lastIndex, finishBy)
                     var index = 0
                     pieces.forEachIndexed { piece, bounds ->
                         val word = swept[first + piece]

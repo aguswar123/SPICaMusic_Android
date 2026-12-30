@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -47,6 +48,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
@@ -295,9 +298,10 @@ private fun AmllLineText(
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val highlight =
-        remember(layout, line, settings.emphasisMs, settings.emphasisLetters) {
+        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit) {
             layout?.takeIf { line.timed }?.let {
-                AmllSweep.of(it, line.words, settings.emphasisMs, settings.emphasisLetters.toInt())
+                val finishBy = line.end.takeIf { settings.heldFit }
+                AmllSweep.of(it, line.words, settings.emphasisMs, settings.emphasisLetters.toInt(), finishBy)
             }
         }
     val picture = remember { AmllPicture() }
@@ -319,6 +323,8 @@ private fun AmllLineText(
         modifier =
             Modifier
                 .fillMaxWidth()
+                // Extra room around the text in that buffer, so growing letters are not cut.
+                .bleed(BLEED)
                 // The mask needs its own buffer, but only while the highlight shows.
                 .graphicsLayer {
                     compositingStrategy =
@@ -336,17 +342,20 @@ private fun AmllLineText(
                         motion = highlight.motion(words.time, words.sinceEndMs, em, background, settings)
                     }
                     val moving = motion
+                    val pad = BLEED.roundToPx().toFloat()
                     if (moving == null) {
                         picture.clear()
                         drawContent()
                     } else {
                         val content = this
-                        with(highlight) {
-                            if (settings.smoothFloat) {
-                                floating(moving, em) { drawPicture(picture, color) }
-                            } else {
-                                picture.clear()
-                                floating(moving, em) { content.drawContent() }
+                        inset(pad) {
+                            with(highlight) {
+                                if (settings.smoothFloat) {
+                                    floating(moving, em) { drawPicture(picture, color) }
+                                } else {
+                                    picture.clear()
+                                    floating(moving, em) { inset(-pad) { content.drawContent() } }
+                                }
                             }
                         }
                     }
@@ -355,9 +364,9 @@ private fun AmllLineText(
                         val unsung = 1f - (1f - settings.unsungLevel) * strength
                         // An ended line keeps its highlight where it stopped while it fades.
                         val time = words?.time ?: clock()
-                        with(highlight) { mask(time, unsung, settings.edgeWidth, moving?.lifts) }
+                        inset(pad) { with(highlight) { mask(time, unsung, settings.edgeWidth, moving?.lifts) } }
                     }
-                },
+                }.padding(BLEED),
     )
     (line.translations + line.romanizations).forEach { extra ->
         Text(
@@ -387,4 +396,14 @@ private fun Modifier.duetPadding(
         val narrow = constraints.maxWidth - side
         val placeable = measurable.measure(constraints.copy(minWidth = narrow, maxWidth = narrow))
         layout(constraints.maxWidth, placeable.height) { placeable.place(if (alignEnd) side else 0, 0) }
+    }
+
+private val BLEED = 16.dp
+
+/** Makes the layers below larger on every side without moving or resizing anything around them. */
+private fun Modifier.bleed(extra: Dp): Modifier =
+    layout { measurable, constraints ->
+        val side = extra.roundToPx()
+        val placeable = measurable.measure(constraints.offset(side * 2, side * 2))
+        layout(placeable.width - side * 2, placeable.height - side * 2) { placeable.place(-side, -side) }
     }

@@ -66,6 +66,7 @@ internal data class AmllSettings(
     val emphasisStrength: Float = 1f,
     val emphasisMs: Float = 1000f,
     val emphasisLetters: Float = 7f,
+    val heldFit: Boolean = true,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -115,6 +116,7 @@ internal data class AmllSettings(
             "emphasisStrength" to emphasisStrength,
             "emphasisMs" to emphasisMs,
             "emphasisLetters" to emphasisLetters,
+            "heldFit" to heldFit,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -183,6 +185,7 @@ internal data class AmllSettings(
                 emphasisStrength = float("emphasisStrength", d.emphasisStrength),
                 emphasisMs = float("emphasisMs", d.emphasisMs),
                 emphasisLetters = float("emphasisLetters", d.emphasisLetters),
+                heldFit = flag("heldFit", d.heldFit),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

@@ -26,6 +26,7 @@ internal class AmllHeld(
     duration: Long,
     private val letters: Int,
     isLast: Boolean,
+    finishBy: Long?,
 ) {
     private val length: Float
     private val amount: Float
@@ -39,6 +40,11 @@ internal class AmllHeld(
         if (isLast) {
             strength *= 1.6f
             time *= 1.2f
+        }
+        if (finishBy != null) {
+            // The last letter starts 0.4 of a swell after the first one.
+            val room = maxOf(300L, finishBy - start).toFloat()
+            time = min(time, room / (1f + 0.4f * (letters - 1) / maxOf(1, letters)))
         }
         length = time
         amount = min(1.2f, strength)

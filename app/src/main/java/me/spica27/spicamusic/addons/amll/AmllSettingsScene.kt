@@ -172,6 +172,7 @@ fun AmllSettingsScreen() {
             AboutSectionCard(title = stringResource(R.string.amll_section_held)) {
                 SwitchRow(R.string.amll_held, null, s.emphasis) { save(s.copy(emphasis = it)) }
                 if (s.emphasis) {
+                    SwitchRow(R.string.amll_held_fit, R.string.amll_held_fit_desc, s.heldFit) { save(s.copy(heldFit = it)) }
                     SettingSlider(R.string.amll_held_strength, s.emphasisStrength, 0.2f..3f, ::decimal) {
                         save(s.copy(emphasisStrength = it))
                     }
