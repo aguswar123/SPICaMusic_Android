@@ -8,6 +8,7 @@ import android.os.Build
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.TileMode
@@ -16,6 +17,8 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 internal val AmllEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+private const val LIVE = -1L
+private const val REST = -2L
 private val EaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 
 /** A value that fades to each new target, like a CSS transition. */
@@ -63,11 +66,21 @@ internal class AmllDepth(
     private val shownScale = Array(count) { mutableFloatStateOf(0.97f) }
     private val shownAlpha = Array(count) { mutableFloatStateOf(0.2f) }
     private val shownBlur = Array(count) { mutableFloatStateOf(0f) }
-    private val raise = Array(count) { AmllFade(0f) }
-    private val shownRaise = Array(count) { mutableFloatStateOf(0f) }
 
-    /** 1 on lit lines. Falls back to 0 after they end, so risen words settle. */
-    fun raise(index: Int): Float = shownRaise[index].floatValue
+    // Word state of each line: lit ones follow the clock, ended ones keep the time they ended at
+    // while their words settle, all others are at rest.
+    private val wasActive = BooleanArray(count)
+    private val endedAt = Array(count) { mutableLongStateOf(REST) }
+    private val since = Array(count) { mutableFloatStateOf(0f) }
+    private var jumps = 0
+
+    fun isLive(index: Int): Boolean = endedAt[index].longValue == LIVE
+
+    /** The playback time at which the line ended, or null if it is not settling. */
+    fun endedAt(index: Int): Long? = endedAt[index].longValue.takeIf { it >= 0L }
+
+    /** Milliseconds since the line ended. */
+    fun sinceEnd(index: Int): Float = since[index].floatValue
     private val shownSweep = Array(count) { mutableFloatStateOf(0f) }
 
     /** How strongly the word highlight applies: 0 on unlit lines, fading with them. */
@@ -98,8 +111,12 @@ internal class AmllDepth(
         playing: Boolean,
         touching: Boolean,
         delay: (Int) -> Float,
+        position: Long,
+        settleMs: (Int) -> Float,
     ) {
         if (count == 0) return
+        val jumped = frame.jumps != jumps
+        jumps = frame.jumps
         val latest = frame.highlighted.maxOrNull() ?: frame.scrollTo
         val passed = frame.interludeNext ?: frame.scrollTo
         for (i in 0 until count) {
@@ -146,9 +163,20 @@ internal class AmllDepth(
             shownScale[i].floatValue = scales[i].position / 100f
             shownAlpha[i].floatValue = opacity[i].value * brightness[i].value
             shownBlur[i].floatValue = blur[i].value
-            raise[i].to(if (active && wordTimed) 1f else 0f, if (active) 0.3f else 0.45f, AmllEase)
-            raise[i].update(seconds)
-            shownRaise[i].floatValue = raise[i].value
+            if (active) {
+                endedAt[i].longValue = LIVE
+                since[i].floatValue = 0f
+            } else if (jumped) {
+                // After a seek the line shows its resting state at once.
+                endedAt[i].longValue = REST
+            } else if (wasActive[i]) {
+                endedAt[i].longValue = position
+                since[i].floatValue = 0f
+            } else if (endedAt[i].longValue >= 0L) {
+                since[i].floatValue += seconds * 1000f
+                if (since[i].floatValue >= settleMs(i)) endedAt[i].longValue = REST
+            }
+            wasActive[i] = active
             val dim = settings.dimLevel
             shownSweep[i].floatValue =
                 if (settings.sweep && wordTimed && dim < 1f) {

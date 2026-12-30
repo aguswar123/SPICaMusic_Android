@@ -15,11 +15,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import kotlin.math.roundToInt
 
+private const val TILT_DEGREES = 0.02f
 private val EaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
 
 /** The part of one word on one visual line. */
@@ -107,28 +108,27 @@ internal class AmllSweep private constructor(
 
     /**
      * How far each word has risen, in pixels. As in AMLL, a word eases up from its start over its
-     * own length, but never faster than [shortestMs].
+     * own length, but never faster than [shortestMs]. After the line ends ([sinceEndMs] > 0) each word
+     * plays the same motion backwards from where it was.
      */
     fun lifts(
         time: Long,
         height: Float,
         shortestMs: Float,
+        sinceEndMs: Float,
     ): FloatArray =
         FloatArray(words.size) { index ->
             val word = words[index]
             val duration = maxOf(shortestMs, (word.end - word.start).toFloat(), 1f)
-            val part = ((time - word.start) / duration).coerceIn(0f, 1f)
+            val reached = (time - word.start).toFloat().coerceIn(0f, duration)
+            val part = ((reached - sinceEndMs) / duration).coerceIn(0f, 1f)
             height * EaseOut.transform(part)
         }
 
     /** Draws the text once for every distinct height, each time clipped to the words at that height. */
     fun ContentDrawScope.floating(lifts: FloatArray) {
-        // Quarter pixel steps let words that rose equally share one draw.
-        val heights = IntArray(lifts.size) { (lifts[it] * 4f).roundToInt() }
-        if (heights.all { it == 0 }) {
-            drawContent()
-            return
-        }
+        // Eighth pixel steps let words that rose equally share one draw.
+        val heights = IntArray(lifts.size) { (lifts[it] * 8f).roundToInt() }
         val areas = HashMap<Int, Path>()
 
         fun add(
@@ -151,7 +151,12 @@ internal class AmllSweep private constructor(
 
         val content = this
         areas.forEach { (height, area) ->
-            translate(top = -height / 4f) {
+            // Android puts level text on whole pixels, which makes a slow rise hop. A tilt too small
+            // to see turns that off. It also applies at rest, so nothing shifts when a word starts.
+            withTransform({
+                translate(top = -height / 8f)
+                rotate(TILT_DEGREES, Offset.Zero)
+            }) {
                 clipPath(area) { content.drawContent() }
             }
         }

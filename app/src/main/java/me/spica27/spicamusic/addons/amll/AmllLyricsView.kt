@@ -56,6 +56,12 @@ import me.spica27.spicamusic.common.entity.LyricItem
 import me.spica27.spicamusic.ui.widget.LyricsDisplayMode
 import me.spica27.spicamusic.ui.widget.LyricsDisplayOptions
 
+/** The time a line's words are drawn at, and how long ago the line ended. */
+private data class AmllWords(
+    val time: Long,
+    val sinceEndMs: Float,
+)
+
 /** Set by the STEMFY player, whose lyric area grows when its controls hide. */
 internal val LocalAmllRest = compositionLocalOf<(() -> AmllRest)?> { null }
 
@@ -102,7 +108,19 @@ internal fun AmllLyricsView(
                 val frame = timeline.update(position)
                 val playing = still < 0.25f
                 scroller.frame(frame, seconds, rest?.invoke(), liveSettings, SystemClock.elapsedRealtime(), playing)
-                depth.frame(frame, seconds, liveSettings, playing, scroller.dragging, scroller::delay)
+                depth.frame(
+                    frame,
+                    seconds,
+                    liveSettings,
+                    playing,
+                    scroller.dragging,
+                    scroller::delay,
+                    position,
+                ) { index ->
+                    // As long as the slowest word needs to come back down.
+                    val words = groups[index].main.words + groups[index].bg?.words.orEmpty()
+                    words.maxOfOrNull { maxOf(liveSettings.floatMs, (it.end - it.start).toFloat()) } ?: 0f
+                }
                 background.frame(
                     frame,
                     seconds,
@@ -155,7 +173,12 @@ internal fun AmllLyricsView(
                             background = isBg,
                             settings = settings,
                             sweep = { depth.sweep(position) },
-                            raise = { depth.raise(position) },
+                            state = {
+                                when {
+                                    depth.isLive(position) -> AmllWords(clock.longValue, 0f)
+                                    else -> depth.endedAt(position)?.let { AmllWords(it, depth.sinceEnd(position)) }
+                                }
+                            },
                             clock = { clock.longValue },
                             duetGap = if (duet) settings.duetGap / 100f else 0f,
                             onClick = {
@@ -231,7 +254,7 @@ private fun AmllRow(
     settings: AmllSettings,
     duetGap: Float,
     sweep: () -> Float,
-    raise: () -> Float,
+    state: () -> AmllWords?,
     clock: () -> Long,
     onClick: () -> Unit,
 ) {
@@ -251,7 +274,7 @@ private fun AmllRow(
             background,
             settings,
             sweep,
-            raise,
+            state,
             clock,
         )
     }
@@ -265,7 +288,7 @@ private fun AmllLineText(
     background: Boolean,
     settings: AmllSettings,
     sweep: () -> Float,
-    raise: () -> Float,
+    state: () -> AmllWords?,
     clock: () -> Long,
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -298,13 +321,13 @@ private fun AmllLineText(
                         drawContent()
                         return@drawWithContent
                     }
+                    val words = state()
                     // AMLL lifts background vocals twice as far.
-                    val amount = if (settings.wordFloat) raise() else 0f
                     val lifts =
-                        if (amount > 0f) {
+                        if (settings.wordFloat && words != null) {
                             val letter = if (mainStyle.fontSize.isSpecified) mainStyle.fontSize.toPx() else 24.sp.toPx()
-                            val height = letter * settings.floatHeight * (if (background) 2f else 1f) * amount
-                            highlight.run { lifts(clock(), height, settings.floatMs) }
+                            val height = letter * settings.floatHeight * if (background) 2f else 1f
+                            highlight.lifts(words.time, height, settings.floatMs, words.sinceEndMs)
                         } else {
                             null
                         }
@@ -312,7 +335,9 @@ private fun AmllLineText(
                     val strength = sweep()
                     if (strength > 0f) {
                         val unsung = 1f - (1f - settings.unsungLevel) * strength
-                        with(highlight) { mask(clock(), unsung, settings.edgeWidth, lifts) }
+                        // An ended line keeps its highlight where it stopped while it fades.
+                        val time = words?.time ?: clock()
+                        with(highlight) { mask(time, unsung, settings.edgeWidth, lifts) }
                     }
                 },
     )
