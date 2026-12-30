@@ -50,6 +50,9 @@ internal class MochyPlayerState(
     var hasVideo by mutableStateOf(false)
     var panelOpen by mutableStateOf(false)
 
+    /** 1 with the cover in place, 0 while the lyrics have it. */
+    var coverFade by mutableFloatStateOf(1f)
+
     /** Mini players on screen. */
     var minis by mutableIntStateOf(0)
 

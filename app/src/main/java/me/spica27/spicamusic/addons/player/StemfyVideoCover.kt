@@ -66,10 +66,10 @@ internal fun StemfyVideoCover(
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
     val settled by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
     val playing =
-        state.expanded && !state.panelOpen && settled && songPlaying &&
+        state.expanded && !state.panelOpen && state.coverFade >= 1f && settled && songPlaying &&
             lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     // Out of sight it is kept, one pixel small and clear, so it can go on later.
-    val seen = !state.panelOpen && (state.visible || (barsShown && state.minis > 0))
+    val seen = !state.panelOpen && state.coverFade > 0.01f && (state.visible || (barsShown && state.minis > 0))
     var origin by remember { mutableStateOf(Offset.Zero) }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         Box(
@@ -92,7 +92,7 @@ internal fun StemfyVideoCover(
                     val scale = lerp(1f, state.coverRest, p)
                     scaleX = scale
                     scaleY = scale
-                    alpha = if (seen) 1f else 0f
+                    alpha = if (seen) state.coverFade else 0f
                     shape = continuousShape(lerp(state.artRadius, state.coverRadius, p).toDp())
                     clip = true
                     if (state.coverFull) compositingStrategy = CompositingStrategy.Offscreen
@@ -108,7 +108,7 @@ internal fun StemfyVideoCover(
                 }
                 // It takes the touches of the place it covers: a tap opens, a pull moves the player.
                 .then(
-                    if (!seen) {
+                    if (!seen || state.coverFade < 1f) {
                         Modifier
                     } else {
                         Modifier

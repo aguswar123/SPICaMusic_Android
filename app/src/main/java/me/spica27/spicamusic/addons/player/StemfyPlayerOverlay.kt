@@ -6,11 +6,19 @@ import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
@@ -23,6 +31,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.*
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,6 +53,10 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
@@ -67,6 +81,7 @@ import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
 import dev.chrisbanes.haze.rememberHazeState
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
@@ -105,6 +120,7 @@ private fun Modifier.textAt(
         val p = position()
         layout(placeable.width, placeable.height) {
             placeable.placeWithLayer(p.x.roundToInt(), p.y.roundToInt()) {
+                transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = s
                 scaleY = s
                 this.alpha = alpha()
@@ -149,7 +165,12 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             lyrics = false
         }
     }
-    SideEffect { state.panelOpen = panel != null || lyrics }
+    SideEffect { state.panelOpen = panel != null }
+    // STEMFY's lyrics: after a rest without a touch, everything but the lines fades.
+    var alone by remember { mutableStateOf(false) }
+    var held by remember { mutableStateOf(false) }
+    var touches by remember { mutableIntStateOf(0) }
+    var busy by remember { mutableStateOf(false) }
 
     // A page opened from a menu would be hidden under the player, so the player makes way.
     val route = LocalBackStack.current.lastScreenOrNull()
@@ -274,18 +295,49 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                     state.coverRest = rest
                     state.coverFull = full
                 }
-                if (!state.hasVideo && !lyrics) {
+                val open by animateFloatAsState(
+                    targetValue = if (lyrics) 1f else 0f,
+                    animationSpec =
+                        if (reduced || !state.expanded) snap() else spring(dampingRatio = 0.86f, stiffness = 320f),
+                    label = "stemfyLyrics",
+                )
+                val gone by animateFloatAsState(
+                    targetValue = if (alone) 1f else 0f,
+                    animationSpec = tween(if (alone) 500 else 180),
+                    label = "stemfyAlone",
+                )
+                val actualPlaying by player.isPlaying.collectAsStateWithLifecycle()
+                LaunchedEffect(lyrics, look.hide, actualPlaying, held, touches, busy) {
+                    if (!lyrics || look.hide == StemfyHide.Off || !actualPlaying) {
+                        alone = false
+                    } else if (!held && !busy && !alone) {
+                        delay(4000)
+                        alone = true
+                    }
+                }
+                val thumbTop = metrics.grabberTop + 34f * d
+                val thumb = Rect(metrics.side, thumbTop, metrics.side + 72f * d, thumbTop + 72f * d)
+                val flies = !state.hasVideo && !full
+                // What leaves with the controls: the thumbnail and title too, unless the title is kept.
+                val rowGone = if (look.hide == StemfyHide.Everything) gone else 0f
+                SideEffect { state.coverFade = 1f - open }
+                if (!state.hasVideo) {
                     StemfyArtImage(
                         cover,
-                    modifier =
+                        modifier =
                             Modifier
-                                .at { lerp(miniArt, coverRect, p()) }
-                                .graphicsLayer {
-                                    val scale = lerp(1f, rest, p())
+                                .at {
+                                    val big = lerp(miniArt, coverRect, p())
+                                    if (flies) lerp(big, thumb, open) else big
+                                }.graphicsLayer {
+                                    val move = if (flies) open else 0f
+                                    val scale = lerp(lerp(1f, rest, p()), 1f, move)
                                     scaleX = scale
                                     scaleY = scale
-                                    shape = continuousShape(lerp(state.artRadius, coverRadius, p()).toDp())
-                                    shadowElevation = if (full) 0f else 16f * d * p() * rest
+                                    alpha = if (flies) 1f - rowGone else 1f - open
+                                    val corner = lerp(state.artRadius, coverRadius, p())
+                                    shape = continuousShape(lerp(corner, 8f * d, move).toDp())
+                                    shadowElevation = if (full) 0f else 16f * d * p() * rest * (1f - rowGone)
                                     clip = true
                                     if (full) compositingStrategy = CompositingStrategy.Offscreen
                                 }.drawWithContent {
@@ -301,6 +353,17 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                                         )
                                     }
                                 },
+                    )
+                }
+                if (!flies && open > 0f) {
+                    StemfyArtImage(
+                        cover,
+                        modifier =
+                            Modifier.at { thumb }.graphicsLayer {
+                                alpha = open * (1f - rowGone)
+                                shape = continuousShape((8f * d).toDp())
+                                clip = true
+                            },
                     )
                 }
 
@@ -363,7 +426,33 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                 // The player keeps its top left on the sheet's, grows with it and fades in.
                 if (showContent) {
                     Box(
-                        Modifier.fillMaxSize().graphicsLayer {
+                        Modifier.fillMaxSize().pointerInput(Unit) {
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                held = true
+                                var moved = false
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                                        if ((pointer.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                            moved = true
+                                        }
+                                        // Alone, a tap above or below where the lines were only wakes.
+                                        val outside =
+                                            down.position.y < metrics.grabberTop + 126f * d ||
+                                                down.position.y > metrics.barCenter - 14f * d
+                                        if (!pointer.pressed && !moved && alone && outside) {
+                                            pointer.consume()
+                                            alone = false
+                                        }
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    held = false
+                                    touches++
+                                }
+                            }
+                        }.graphicsLayer {
                             val scale = lerp(pill.width / w, 1f, p())
                             scaleX = scale
                             scaleY = scale
@@ -372,28 +461,20 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             alpha = (state.progress.value / 0.45f).coerceIn(0f, 1f)
                         },
                     ) {
-                        // "Hide the controls" takes effect only while the lyrics are open.
-                        val hide = if (lyrics) look.hide else StemfyHide.Off
-                        // Keeping the title, it moves down to leave the lyrics more room.
-                        val titleY =
-                            if (hide == StemfyHide.KeepTitle) metrics.footerCenter - 60f * d else metrics.titleCenter
+                        val titleY = lerp(metrics.titleCenter, thumb.center.y, open)
+                        val rowAlpha = 1f - rowGone
+                        val restAlpha = 1f - gone
                         StemfyControls(
                             metrics = metrics,
                             titleY = titleY,
-                            hide = hide,
+                            rowAlpha = rowAlpha,
+                            restAlpha = restAlpha,
                             lyricsOpen = lyrics,
                             lyricLine = look.lyricLine && !lyrics,
+                            onBusy = { busy = it },
                             onLyrics = { lyrics = !lyrics },
                             onPanel = { panel = it },
                         )
-                        if (lyrics) {
-                            val end = if (hide == StemfyHide.Everything) metrics.footerCenter else titleY
-                            StemfyLyrics(
-                                big = hide != StemfyHide.Off,
-                                modifier =
-                                    Modifier.at { Rect(0f, metrics.grabberTop + 20f * d, w, end - 36f * d) },
-                            )
-                        }
 
                         val textPx = 20f * d * density.fontScale
 
@@ -406,35 +487,36 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             )
 
                         // Starts to show only once the mini player's words are gone, so never both.
-                        val textAlpha = { ((p() - 0.25f) / 0.3f).coerceIn(0f, 1f) }
+                        val textAlpha = { ((p() - 0.25f) / 0.3f).coerceIn(0f, 1f) * rowAlpha }
+                        // Beside the thumbnail the two lines are smaller, as STEMFY's are.
+                        val small = lerp(1f, 0.85f, open)
+                        val textX = metrics.side + 83f * d * open
+                        val textWidth = metrics.textWidth - 83f * d * open
 
-                        if (hide != StemfyHide.Everything) {
-                            Text(
-                                text = title,
-                                color = Color.White,
-                                style = lineStyle(FontWeight.SemiBold).withRowFont(FontRole.SongTitle, baseStyle.fontFamily),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier =
-                                    Modifier.textAt(
-                                        { Offset(metrics.side, titleY - textPx * 1.3f) },
-                                        { metrics.textWidth },
-                                        { 1f },
-                                        textAlpha,
-                                    ),
-                            )
-                            Text(
-                                text = artist,
-                                color = Color.White.copy(alpha = 0.65f),
-                                style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier =
-                                    Modifier.textAt({ Offset(metrics.side, titleY) }, { metrics.textWidth }, { 1f }, textAlpha),
-                            )
-                        }
+                        Text(
+                            text = title,
+                            color = Color.White,
+                            style = lineStyle(FontWeight.SemiBold).withRowFont(FontRole.SongTitle, baseStyle.fontFamily),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier =
+                                Modifier.textAt(
+                                    { Offset(textX, titleY - textPx * 1.3f * small) },
+                                    { textWidth },
+                                    { small },
+                                    textAlpha,
+                                ),
+                        )
+                        Text(
+                            text = artist,
+                            color = Color.White.copy(alpha = 0.65f),
+                            style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.textAt({ Offset(textX, titleY) }, { textWidth }, { small }, textAlpha),
+                        )
 
-                        if (hide == StemfyHide.Off) {
+                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = restAlpha }) {
                             StemfyTransportButton(
                                 glyph = StemfyGlyph.Previous,
                                 color = Color.White,
@@ -462,6 +544,39 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                                 point = { 32f * d },
                                 modifier = Modifier.at { metrics.button(w / 2f + metrics.reach) },
                             )
+                        }
+
+                        // A tap on the thumbnail brings the cover back.
+                        if (lyrics && rowGone == 0f) {
+                            Box(
+                                Modifier.at { thumb }.clickable(
+                                    onClickLabel = stringResource(R.string.stemfy_back),
+                                ) { lyrics = false },
+                            )
+                        }
+
+                        // Last, so that alone the lines lie over the faded controls and nothing under takes a touch.
+                        val stage = Rect(0f, thumb.bottom + 20f * d, w, metrics.barCenter - 14f * d)
+                        val aloneStage =
+                            Rect(
+                                0f,
+                                if (look.hide == StemfyHide.Everything) metrics.grabberTop else stage.top,
+                                w,
+                                h - WindowInsets.navigationBars.getBottom(density) - 8f * d,
+                            )
+                        Box(Modifier.at { lerp(stage, aloneStage, gone) }) {
+                            AnimatedVisibility(
+                                visible = lyrics,
+                                enter =
+                                    fadeIn(tween(300, delayMillis = 120)) +
+                                        scaleIn(tween(300, delayMillis = 120), initialScale = if (reduced) 1f else 0.96f),
+                                exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = if (reduced) 1f else 0.96f),
+                            ) {
+                                StemfyLyrics(
+                                    onScroll = { onward -> alone = onward && actualPlaying && look.hide != StemfyHide.Off },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
                         }
                     }
                 }
@@ -570,9 +685,11 @@ private fun stemfyMetrics(
 private fun StemfyControls(
     metrics: StemfyMetrics,
     titleY: Float,
-    hide: StemfyHide,
+    rowAlpha: Float,
+    restAlpha: Float,
     lyricsOpen: Boolean,
     lyricLine: Boolean,
+    onBusy: (Boolean) -> Unit,
     onLyrics: () -> Unit,
     onPanel: (StemfyPanel) -> Unit,
 ) {
@@ -589,6 +706,7 @@ private fun StemfyControls(
     var menu by remember { mutableStateOf(false) }
     var customize by remember { mutableStateOf(false) }
     if (customize) StemfyCustomizeSheet(onDismiss = { customize = false })
+    LaunchedEffect(menu, customize) { onBusy(menu || customize) }
     LaunchedEffect(Unit) {
         while (true) {
             volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
@@ -628,14 +746,15 @@ private fun StemfyControls(
         }
     }
 
-    // Grabber.
-    Box(
-        Modifier
-            .at { Rect(width / 2f - 30f * d, metrics.grabberTop, width / 2f + 30f * d, metrics.grabberTop + 4f * d) }
-            .background(Color.White.copy(alpha = 0.4f), CircleShape),
-    )
+    // The grabber, the heart and the menu: the top row, which "Keep the title" leaves up.
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = rowAlpha }) {
+        // Grabber.
+        Box(
+            Modifier
+                .at { Rect(width / 2f - 30f * d, metrics.grabberTop, width / 2f + 30f * d, metrics.grabberTop + 4f * d) }
+                .background(Color.White.copy(alpha = 0.4f), CircleShape),
+        )
 
-    if (hide != StemfyHide.Everything) {
         // Favorite and menu, at the end of the title row.
         GlyphButton(
             centerX = right - 68f * d,
@@ -678,7 +797,7 @@ private fun StemfyControls(
         }
     }
 
-    if (hide == StemfyHide.Off) {
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = restAlpha }) {
         if (lyricLine) StemfyLyricLine(Modifier.at { row(side, right, metrics.lyricCenter, 28f) })
 
         StemfySeek(metrics)
@@ -710,18 +829,16 @@ private fun StemfyControls(
             },
             modifier = Modifier.at { row(side + 30f * d, right - 30f * d, metrics.volumeCenter, 32f) },
         )
-    }
 
-    // Lyrics, sleep timer, queue. With the controls hidden only the lyrics button stays.
-    if (lyricsOpen) {
-        Box(
-            Modifier
-                .at { row(width * 0.2f - 22f * d, width * 0.2f + 22f * d, metrics.footerCenter, 44f) }
-                .background(Color.White.copy(alpha = 0.18f), CircleShape),
-        )
-    }
-    GlyphButton(width * 0.2f, metrics.footerCenter, StemfyIconKind.Lyrics, stringResource(R.string.stemfy_lyrics), onClick = onLyrics)
-    if (hide == StemfyHide.Off) {
+        // Lyrics, sleep timer, queue.
+        if (lyricsOpen) {
+            Box(
+                Modifier
+                    .at { row(width * 0.2f - 22f * d, width * 0.2f + 22f * d, metrics.footerCenter, 44f) }
+                    .background(Color.White.copy(alpha = 0.18f), CircleShape),
+            )
+        }
+        GlyphButton(width * 0.2f, metrics.footerCenter, StemfyIconKind.Lyrics, stringResource(R.string.stemfy_lyrics), onClick = onLyrics)
         GlyphButton(width * 0.5f, metrics.footerCenter, StemfyIconKind.Sleep, stringResource(R.string.settings_sleep_timer)) {
             backStack.add(SleepTimerRoute)
         }
@@ -731,23 +848,33 @@ private fun StemfyControls(
     }
 }
 
-/** The app's lyrics in the cover's place, always light on the player's background. */
+/** The app's lyrics, always light on the player's background. [onScroll] tells which way a finger went. */
 @Composable
 private fun StemfyLyrics(
-    big: Boolean,
+    onScroll: (onward: Boolean) -> Unit,
     modifier: Modifier,
 ) {
-    Box(modifier.clipToBounds()) {
+    val scrolled by rememberUpdatedState(onScroll)
+    val watch =
+        remember {
+            object : NestedScrollConnection {
+                override fun onPreScroll(
+                    available: Offset,
+                    source: NestedScrollSource,
+                ): Offset {
+                    if (source == NestedScrollSource.UserInput && abs(available.y) > 2f) scrolled(available.y < 0f)
+                    return Offset.Zero
+                }
+            }
+        }
+    Box(modifier.clipToBounds().nestedScroll(watch)) {
         MaterialTheme(
             colorScheme = darkColorScheme(primary = Color.White),
             typography = MaterialTheme.typography,
             shapes = MaterialTheme.shapes,
         ) {
             CompositionLocalProvider(LocalContentColor provides Color.White) {
-                LyricsPanel(
-                    modifier = Modifier.fillMaxSize(),
-                    displayMode = if (big) LyricsDisplayMode.Fullscreen else LyricsDisplayMode.Compact,
-                )
+                LyricsPanel(modifier = Modifier.fillMaxSize(), displayMode = LyricsDisplayMode.Compact)
             }
         }
     }
