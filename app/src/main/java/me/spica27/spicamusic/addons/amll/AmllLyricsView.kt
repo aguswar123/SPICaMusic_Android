@@ -119,7 +119,9 @@ internal fun AmllLyricsView(
                 ) { index ->
                     // As long as the slowest word needs to come back down.
                     val words = groups[index].main.words + groups[index].bg?.words.orEmpty()
-                    words.maxOfOrNull { maxOf(liveSettings.floatMs, (it.end - it.start).toFloat()) } ?: 0f
+                    // Held letters take up to 1.7 times their word's length.
+                    val held = if (liveSettings.emphasis) 1.7f else 1f
+                    words.maxOfOrNull { maxOf(liveSettings.floatMs, maxOf(1000L, it.end - it.start) * held) } ?: 0f
                 }
                 background.frame(
                     frame,
@@ -293,7 +295,11 @@ private fun AmllLineText(
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val highlight =
-        remember(layout, line) { layout?.takeIf { line.timed }?.let { AmllSweep.of(it, line.words) } }
+        remember(layout, line, settings.emphasisMs, settings.emphasisLetters) {
+            layout?.takeIf { line.timed }?.let {
+                AmllSweep.of(it, line.words, settings.emphasisMs, settings.emphasisLetters.toInt())
+            }
+        }
     val picture = remember { AmllPicture() }
     val typography = MaterialTheme.typography
     val color = MaterialTheme.colorScheme.onSurface
@@ -323,27 +329,33 @@ private fun AmllLineText(
                         return@drawWithContent
                     }
                     val words = state()
-                    // AMLL lifts background vocals twice as far.
-                    val lifts =
-                        if (settings.wordFloat && words != null) {
-                            val letter = if (mainStyle.fontSize.isSpecified) mainStyle.fontSize.toPx() else 24.sp.toPx()
-                            val height = letter * settings.floatHeight * if (background) 2f else 1f
-                            highlight.lifts(words.time, height, settings.floatMs, words.sinceEndMs)
-                        } else {
-                            null
-                        }
-                    if (lifts == null) {
+                    var motion: AmllMotion? = null
+                    var em = 0f
+                    if (words != null && (settings.wordFloat || settings.emphasis)) {
+                        em = if (mainStyle.fontSize.isSpecified) mainStyle.fontSize.toPx() else 24.sp.toPx()
+                        motion = highlight.motion(words.time, words.sinceEndMs, em, background, settings)
+                    }
+                    val moving = motion
+                    if (moving == null) {
                         picture.clear()
                         drawContent()
                     } else {
-                        with(highlight) { floating(lifts, picture, color) }
+                        val content = this
+                        with(highlight) {
+                            if (settings.smoothFloat) {
+                                floating(moving, em) { drawPicture(picture, color) }
+                            } else {
+                                picture.clear()
+                                floating(moving, em) { content.drawContent() }
+                            }
+                        }
                     }
                     val strength = sweep()
                     if (strength > 0f) {
                         val unsung = 1f - (1f - settings.unsungLevel) * strength
                         // An ended line keeps its highlight where it stopped while it fades.
                         val time = words?.time ?: clock()
-                        with(highlight) { mask(time, unsung, settings.edgeWidth, lifts) }
+                        with(highlight) { mask(time, unsung, settings.edgeWidth, moving?.lifts) }
                     }
                 },
     )

@@ -17,10 +17,12 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
+import java.text.BreakIterator
 import kotlin.math.roundToInt
 
 private const val TILT_DEGREES = 0.02f
@@ -72,12 +74,32 @@ private class Segment(
     var to = 0f
 }
 
+private class Letter(
+    val line: Int,
+    val left: Float,
+    val right: Float,
+    /** Position within the held word. */
+    val index: Int,
+    val from: Float,
+    val to: Float,
+)
+
+/** Where everything is at one moment: the height of each word, and the letters of held words. */
+internal class AmllMotion(
+    val lifts: FloatArray,
+    val poses: Array<List<AmllHeld.Pose>?>,
+)
+
 private class SweptWord(
     val start: Long,
     val end: Long,
     val segments: List<Segment>,
 ) {
     val width = segments.sumOf { (it.right - it.left).toDouble() }.toFloat()
+
+    // Set for the syllables of held words.
+    var held: AmllHeld? = null
+    var letters: List<Letter> = emptyList()
 }
 
 /**
@@ -129,13 +151,15 @@ internal class AmllSweep private constructor(
                 val last = index == word.segments.lastIndex
                 val here = if (last) reach else reach.coerceAtMost(length + fade)
                 val end = segment.left + here
+                val above = if (segment.line == 0) MARGIN.toFloat() else 0f
+                val below = if (segment.line == layout.lineCount - 1) MARGIN.toFloat() else 0f
                 drawRect(
                     brush = Brush.horizontalGradient(listOf(bright, dim), startX = end - fade, endX = end),
-                    topLeft = Offset(segment.from, layout.getLineTop(segment.line) - rise),
+                    topLeft = Offset(segment.from, layout.getLineTop(segment.line) - rise - above),
                     size =
                         Size(
                             (segment.to - segment.from).coerceAtLeast(0f),
-                            layout.getLineBottom(segment.line) - layout.getLineTop(segment.line),
+                            layout.getLineBottom(segment.line) - layout.getLineTop(segment.line) + above + below,
                         ),
                     blendMode = BlendMode.DstIn,
                 )
@@ -145,52 +169,83 @@ internal class AmllSweep private constructor(
     }
 
     /**
-     * How far each word has risen, in pixels. As in AMLL, a word eases up from its start over its
-     * own length, but never faster than [shortestMs]. After the line ends ([sinceEndMs] > 0) each word
-     * plays the same motion backwards from where it was.
+     * Word heights and held letter positions. As in AMLL, a word eases up from its start over its own
+     * length, but never faster than [AmllSettings.floatMs]. After the line ends each motion runs back.
      */
-    fun lifts(
+    fun motion(
         time: Long,
-        height: Float,
-        shortestMs: Float,
         sinceEndMs: Float,
-    ): FloatArray =
-        FloatArray(words.size) { index ->
-            val word = words[index]
-            val duration = maxOf(shortestMs, (word.end - word.start).toFloat(), 1f)
-            val reached = (time - word.start).toFloat().coerceIn(0f, duration)
-            val part = ((reached - sinceEndMs) / duration).coerceIn(0f, 1f)
-            height * EaseOut.transform(part)
+        em: Float,
+        background: Boolean,
+        settings: AmllSettings,
+    ): AmllMotion {
+        // AMLL lifts background vocals twice as far.
+        val rise = if (settings.wordFloat) settings.floatHeight * (if (background) 2f else 1f) else 0f
+        val lifts = FloatArray(words.size)
+        val poses = arrayOfNulls<List<AmllHeld.Pose>>(words.size)
+        words.forEachIndexed { index, word ->
+            val held = word.held
+            if (held != null && settings.emphasis) {
+                poses[index] =
+                    word.letters.map {
+                        held.pose(it.index, time, sinceEndMs, rise, settings.emphasisStrength, background)
+                    }
+            } else {
+                val duration = maxOf(settings.floatMs, (word.end - word.start).toFloat(), 1f)
+                val reached = (time - word.start).toFloat().coerceIn(0f, duration)
+                val part = ((reached - sinceEndMs) / duration).coerceIn(0f, 1f)
+                lifts[index] = em * rise * EaseOut.transform(part)
+            }
         }
+        return AmllMotion(lifts, poses)
+    }
 
-    /** Draws the picture once for every distinct height, each time clipped to the words at that height. */
+    /** Draws the text in pieces, each clipped to its word or letter and moved. */
     fun DrawScope.floating(
-        lifts: FloatArray,
-        picture: AmllPicture,
-        color: Color,
+        motion: AmllMotion,
+        em: Float,
+        text: DrawScope.() -> Unit,
     ) {
-        val image = picture.of(this, layout, color)
-        // Eighth pixel steps let words that rose equally share one draw.
-        val heights = IntArray(lifts.size) { (lifts[it] * 8f).roundToInt() }
+        // Pieces that only moved up share one draw per height, in eighth pixel steps.
         val areas = HashMap<Int, Path>()
 
         fun add(
-            height: Int,
+            lift: Float,
             line: Int,
             from: Float,
             to: Float,
         ) {
-            areas.getOrPut(height) { Path() }.addRect(Rect(from, layout.getLineTop(line), to, layout.getLineBottom(line)))
+            areas
+                .getOrPut((lift * 8f).roundToInt()) { Path() }
+                .addRect(Rect(from, layout.getLineTop(line), to, layout.getLineBottom(line)))
         }
 
         val used = BooleanArray(layout.lineCount)
         words.forEachIndexed { index, word ->
-            word.segments.forEach {
-                used[it.line] = true
-                add(heights[index], it.line, it.from, it.to)
+            word.segments.forEach { used[it.line] = true }
+            val poses = motion.poses[index]
+            if (poses == null) {
+                word.segments.forEach { add(motion.lifts[index], it.line, it.from, it.to) }
+            } else {
+                word.letters.forEachIndexed { at, letter ->
+                    val pose = poses[at]
+                    if (pose.scale - 1f < 0.0005f) {
+                        add(pose.y * em, letter.line, letter.from, letter.to)
+                    } else {
+                        val top = layout.getLineTop(letter.line)
+                        val bottom = layout.getLineBottom(letter.line)
+                        withTransform({
+                            translate(left = pose.x * em, top = -pose.y * em)
+                            scale(pose.scale, pose.scale, Offset((letter.left + letter.right) / 2f, (top + bottom) / 2f))
+                            rotate(TILT_DEGREES, Offset.Zero)
+                        }) {
+                            clipRect(letter.from, top, letter.to, bottom) { text() }
+                        }
+                    }
+                }
             }
         }
-        for (line in used.indices) if (!used[line]) add(0, line, 0f, layout.size.width.toFloat())
+        for (line in used.indices) if (!used[line]) add(0f, line, 0f, layout.size.width.toFloat())
 
         areas.forEach { (height, area) ->
             // The tilt is too small to see. It keeps Android from rounding the position.
@@ -198,9 +253,17 @@ internal class AmllSweep private constructor(
                 translate(top = -height / 8f)
                 rotate(TILT_DEGREES, Offset.Zero)
             }) {
-                clipPath(area) { drawImage(image, topLeft = Offset(-MARGIN.toFloat(), -MARGIN.toFloat())) }
+                clipPath(area) { text() }
             }
         }
+    }
+
+    /** The picture drawn where the text itself would be. */
+    fun DrawScope.drawPicture(
+        picture: AmllPicture,
+        color: Color,
+    ) {
+        drawImage(picture.of(this, layout, color), topLeft = Offset(-MARGIN.toFloat(), -MARGIN.toFloat()))
     }
 
     companion object {
@@ -208,6 +271,8 @@ internal class AmllSweep private constructor(
         fun of(
             layout: TextLayoutResult,
             words: List<AmllWord>,
+            heldMs: Float,
+            heldLetters: Int,
         ): AmllSweep? {
             val text = layout.layoutInput.text.text
             if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
@@ -238,7 +303,88 @@ internal class AmllSweep private constructor(
                     segment.to = row.getOrNull(index + 1)?.left ?: layout.size.width.toFloat()
                 }
             }
+            markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters)
             return AmllSweep(layout, swept)
+        }
+
+        /** AMLL's rule: joined syllables count as one word. Held long enough and short enough, it grows. */
+        private fun markHeld(
+            layout: TextLayoutResult,
+            source: List<AmllWord>,
+            swept: List<SweptWord>,
+            heldMs: Float,
+            heldLetters: Int,
+        ) {
+            val text = layout.layoutInput.text.text
+            val graphemes = BreakIterator.getCharacterInstance()
+            graphemes.setText(text)
+            var first = 0
+            var cursor = 0
+            while (first < source.size) {
+                var last = first
+                while (
+                    last + 1 < source.size &&
+                    !source[last].text.last().isWhitespace() &&
+                    !source[last].text.trim().isCjk() &&
+                    !source[last + 1].text.first().isWhitespace() &&
+                    !source[last + 1].text.trim().isCjk()
+                ) {
+                    last++
+                }
+                val part = source.subList(first, last + 1)
+                val joined = part.joinToString("") { it.text }.trim()
+                val start = part.minOf { it.start }
+                val duration = part.maxOf { it.end } - start
+                val shortEnough = joined.isCjk() || joined.length in 2..heldLetters
+
+                // The letters of each syllable, in text offsets.
+                val pieces =
+                    part.map { word ->
+                        val bare = word.text.trim()
+                        val at = text.indexOf(bare, cursor)
+                        cursor = at + bare.length
+                        val bounds = mutableListOf<IntRange>()
+                        var from = at
+                        while (from < cursor) {
+                            val next = graphemes.following(from).let { if (it == BreakIterator.DONE) cursor else minOf(it, cursor) }
+                            bounds.add(from until next)
+                            from = next
+                        }
+                        bounds
+                    }
+
+                if (duration >= heldMs && shortEnough) {
+                    val held = AmllHeld(start, duration, pieces.sumOf { it.size }, last == source.lastIndex)
+                    var index = 0
+                    pieces.forEachIndexed { piece, bounds ->
+                        val word = swept[first + piece]
+                        val boxes =
+                            bounds.map { range ->
+                                Triple(
+                                    layout.getLineForOffset(range.first),
+                                    layout.getBoundingBox(range.first).left,
+                                    layout.getBoundingBox(range.last).right,
+                                )
+                            }
+                        word.held = held
+                        word.letters =
+                            boxes.mapIndexed { at, (line, left, right) ->
+                                val segment = word.segments.firstOrNull { it.line == line }
+                                val before = boxes.getOrNull(at - 1)
+                                val after = boxes.getOrNull(at + 1)
+                                Letter(
+                                    line = line,
+                                    left = left,
+                                    right = right,
+                                    index = index++,
+                                    from = if (before == null || before.first != line) segment?.from ?: left else left,
+                                    to = if (after == null || after.first != line) segment?.to ?: right else after.second,
+                                )
+                            }
+                    }
+                }
+                first = last + 1
+            }
         }
     }
 }

@@ -72,4 +72,11 @@
   <string name="amll_float">Lift words as they are sung</string>
   <string name="amll_float_height">Lift height compared with the text size</string>
   <string name="amll_float_time">Shortest rise time</string>
+  <string name="amll_smooth_float">Smooth movement (line picture)</string>
+  <string name="amll_smooth_float_desc">Off moves the real text, which may hop between pixels</string>
+  <string name="amll_section_held">Held words</string>
+  <string name="amll_held">Grow long held words</string>
+  <string name="amll_held_strength">Strength</string>
+  <string name="amll_held_time">Held at least</string>
+  <string name="amll_held_letters">Longest word in letters</string>
 </resources>

@@ -152,6 +152,9 @@ fun AmllSettingsScreen() {
         item(key = "float") {
             AboutSectionCard(title = stringResource(R.string.amll_section_float)) {
                 SwitchRow(R.string.amll_float, null, s.wordFloat) { save(s.copy(wordFloat = it)) }
+                SwitchRow(R.string.amll_smooth_float, R.string.amll_smooth_float_desc, s.smoothFloat) {
+                    save(s.copy(smoothFloat = it))
+                }
                 if (s.wordFloat) {
                     SettingSlider(
                         R.string.amll_float_height,
@@ -161,6 +164,22 @@ fun AmllSettingsScreen() {
                     ) { save(s.copy(floatHeight = it)) }
                     SettingSlider(R.string.amll_float_time, s.floatMs, 200f..3000f, { "${it.toInt()} ms" }) {
                         save(s.copy(floatMs = it))
+                    }
+                }
+            }
+        }
+        item(key = "held") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_held)) {
+                SwitchRow(R.string.amll_held, null, s.emphasis) { save(s.copy(emphasis = it)) }
+                if (s.emphasis) {
+                    SettingSlider(R.string.amll_held_strength, s.emphasisStrength, 0.2f..3f, ::decimal) {
+                        save(s.copy(emphasisStrength = it))
+                    }
+                    SettingSlider(R.string.amll_held_time, s.emphasisMs, 500f..3000f, { "${it.toInt()} ms" }) {
+                        save(s.copy(emphasisMs = it))
+                    }
+                    SettingSlider(R.string.amll_held_letters, s.emphasisLetters, 2f..15f, { "${it.toInt()}" }) {
+                        save(s.copy(emphasisLetters = it))
                     }
                 }
             }

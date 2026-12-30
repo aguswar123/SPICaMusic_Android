@@ -61,6 +61,11 @@ internal data class AmllSettings(
     val wordFloat: Boolean = true,
     val floatHeight: Float = 0.05f,
     val floatMs: Float = 1000f,
+    val smoothFloat: Boolean = true,
+    val emphasis: Boolean = true,
+    val emphasisStrength: Float = 1f,
+    val emphasisMs: Float = 1000f,
+    val emphasisLetters: Float = 7f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -105,6 +110,11 @@ internal data class AmllSettings(
             "wordFloat" to wordFloat,
             "floatHeight" to floatHeight,
             "floatMs" to floatMs,
+            "smoothFloat" to smoothFloat,
+            "emphasis" to emphasis,
+            "emphasisStrength" to emphasisStrength,
+            "emphasisMs" to emphasisMs,
+            "emphasisLetters" to emphasisLetters,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -168,6 +178,11 @@ internal data class AmllSettings(
                 wordFloat = flag("wordFloat", d.wordFloat),
                 floatHeight = float("floatHeight", d.floatHeight),
                 floatMs = float("floatMs", d.floatMs),
+                smoothFloat = flag("smoothFloat", d.smoothFloat),
+                emphasis = flag("emphasis", d.emphasis),
+                emphasisStrength = float("emphasisStrength", d.emphasisStrength),
+                emphasisMs = float("emphasisMs", d.emphasisMs),
+                emphasisLetters = float("emphasisLetters", d.emphasisLetters),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),
