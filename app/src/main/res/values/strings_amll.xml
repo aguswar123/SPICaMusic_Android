@@ -64,4 +64,8 @@
   <string name="amll_bg_keep">Keep space for vocals above</string>
   <string name="amll_bg_keep_desc">On is AMLL’s way, with a gap while the vocal is hidden</string>
   <string name="amll_side_padding">Left and right padding</string>
+  <string name="amll_section_words">Word highlight</string>
+  <string name="amll_sweep">Sweep word by word</string>
+  <string name="amll_unsung">Brightness of words not sung yet</string>
+  <string name="amll_edge">Soft edge width</string>
 </resources>

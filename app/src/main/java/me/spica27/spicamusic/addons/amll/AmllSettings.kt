@@ -55,6 +55,9 @@ internal data class AmllSettings(
     val duetGap: Float = 15f,
     val bgKeepSpace: Boolean = false,
     val sidePadding: Float = 28f,
+    val sweep: Boolean = true,
+    val unsungLevel: Float = 0.4f,
+    val edgeWidth: Float = 0.5f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -93,6 +96,9 @@ internal data class AmllSettings(
             "duetGap" to duetGap,
             "bgKeepSpace" to bgKeepSpace,
             "sidePadding" to sidePadding,
+            "sweep" to sweep,
+            "unsungLevel" to unsungLevel,
+            "edgeWidth" to edgeWidth,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -150,6 +156,9 @@ internal data class AmllSettings(
                 duetGap = float("duetGap", d.duetGap),
                 bgKeepSpace = flag("bgKeepSpace", d.bgKeepSpace),
                 sidePadding = float("sidePadding", d.sidePadding),
+                sweep = flag("sweep", d.sweep),
+                unsungLevel = float("unsungLevel", d.unsungLevel),
+                edgeWidth = float("edgeWidth", d.edgeWidth),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

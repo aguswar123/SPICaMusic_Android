@@ -138,6 +138,17 @@ fun AmllSettingsScreen() {
                 SettingSlider(R.string.amll_duet_gap, s.duetGap, 0f..30f, { "${it.toInt()}%" }) { save(s.copy(duetGap = it)) }
             }
         }
+        item(key = "words") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_words)) {
+                SwitchRow(R.string.amll_sweep, null, s.sweep) { save(s.copy(sweep = it)) }
+                if (s.sweep) {
+                    SettingSlider(R.string.amll_unsung, s.unsungLevel, 0.1f..0.9f, { "${(it * 100).toInt()}%" }) {
+                        save(s.copy(unsungLevel = it))
+                    }
+                    SettingSlider(R.string.amll_edge, s.edgeWidth, 0.05f..1.5f, ::decimal) { save(s.copy(edgeWidth = it)) }
+                }
+            }
+        }
         item(key = "depth") {
             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }

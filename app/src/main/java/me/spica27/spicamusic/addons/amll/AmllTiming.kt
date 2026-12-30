@@ -13,6 +13,8 @@ internal data class AmllWord(
 internal data class AmllLine(
     val words: List<AmllWord>,
     val text: String,
+    /** The source has a time for every word. */
+    val timed: Boolean = false,
     val translations: List<String> = emptyList(),
     val romanizations: List<String> = emptyList(),
     val start: Long,

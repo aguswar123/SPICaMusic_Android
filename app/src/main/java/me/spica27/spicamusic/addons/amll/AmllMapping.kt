@@ -101,6 +101,12 @@ private fun amllLine(
     options: LyricsDisplayOptions,
 ): AmllLine {
     var text = fullText
+    fun masked(word: LyricItem.WordsLyric.WordWithTiming): String =
+        if (options.obscureObscene && word.obscene) {
+            word.content.map { if (it.isWhitespace()) it else '*' }.joinToString("")
+        } else {
+            word.content
+        }
     if (options.obscureObscene) {
         words.filter { it.obscene && it.content.isNotBlank() }.forEach { word ->
             val bare = word.content.trim()
@@ -111,9 +117,10 @@ private fun amllLine(
         words =
             words.map { word ->
                 val space = if (word.endsWithSpace && !word.content.endsWith(" ")) " " else ""
-                AmllWord(word.content + space, word.startTime, word.endTime)
+                AmllWord(masked(word) + space, word.startTime, word.endTime)
             },
         text = text.trim(),
+        timed = words.isNotEmpty(),
         translations =
             translations
                 .map { it.lang to it.content }

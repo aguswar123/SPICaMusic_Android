@@ -20,6 +20,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -76,6 +82,8 @@ internal fun AmllLyricsView(
     val depth = remember(groups) { AmllDepth(groups.size, groups.any { it.main.words.size > 1 }) }
 
     val background = remember(groups) { AmllBackground(groups.size) }
+    // Read only while drawing lit lines, so a new time redraws just those.
+    val clock = remember(groups) { mutableLongStateOf(0L) }
     LaunchedEffect(scroller) {
         var last = 0L
         var heard = Long.MIN_VALUE
@@ -86,6 +94,7 @@ internal fun AmllLyricsView(
                 val seconds = if (last == 0L) 0f else ((now - last) / 1_000_000_000f).coerceAtMost(0.1f)
                 last = now
                 val position = time()
+                clock.longValue = position
                 // A clock that has stood still for a quarter of a second means paused.
                 still = if (position == heard) still + seconds else 0f
                 heard = position
@@ -137,12 +146,15 @@ internal fun AmllLyricsView(
                 val singers = groups.filter { it.bg != null }
                 (singers.map { it to true } + groups.map { it to false }).forEach { (group, isBg) ->
                     key(group.key, isBg) {
+                        val position = remember(groups) { groups.indexOf(group) }
                         AmllRow(
                             line = if (isBg) group.bg!! else group.main,
                             alignEnd = group.alignEnd,
                             fullscreen = fullscreen,
                             background = isBg,
                             settings = settings,
+                            sweep = { depth.sweep(position) },
+                            clock = { clock.longValue },
                             duetGap = if (duet) settings.duetGap / 100f else 0f,
                             onClick = {
                                 scroller.follow()
@@ -216,6 +228,8 @@ private fun AmllRow(
     background: Boolean,
     settings: AmllSettings,
     duetGap: Float,
+    sweep: () -> Float,
+    clock: () -> Long,
     onClick: () -> Unit,
 ) {
     Column(
@@ -227,7 +241,15 @@ private fun AmllRow(
                 .duetPadding(alignEnd, duetGap),
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {
-        AmllLineText(line, if (alignEnd) TextAlign.End else TextAlign.Start, fullscreen, background, settings)
+        AmllLineText(
+            line,
+            if (alignEnd) TextAlign.End else TextAlign.Start,
+            fullscreen,
+            background,
+            settings,
+            sweep,
+            clock,
+        )
     }
 }
 
@@ -238,7 +260,12 @@ private fun AmllLineText(
     fullscreen: Boolean,
     background: Boolean,
     settings: AmllSettings,
+    sweep: () -> Float,
+    clock: () -> Long,
 ) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val highlight =
+        remember(layout, line) { layout?.takeIf { line.timed }?.let { AmllSweep.of(it, line.words) } }
     val typography = MaterialTheme.typography
     val color = MaterialTheme.colorScheme.onSurface
     val base = if (fullscreen) typography.headlineMedium else typography.titleLarge
@@ -253,7 +280,22 @@ private fun AmllLineText(
         fontWeight = FontWeight.ExtraBold,
         color = color,
         textAlign = align,
-        modifier = Modifier.fillMaxWidth(),
+        onTextLayout = { layout = it },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                // The mask needs its own buffer, but only while the highlight shows.
+                .graphicsLayer {
+                    compositingStrategy =
+                        if (highlight != null && sweep() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+                }.drawWithContent {
+                    drawContent()
+                    val strength = if (highlight == null) 0f else sweep()
+                    if (highlight != null && strength > 0f) {
+                        val unsung = 1f - (1f - settings.unsungLevel) * strength
+                        with(highlight) { mask(clock(), unsung, settings.edgeWidth) }
+                    }
+                },
     )
     (line.translations + line.romanizations).forEach { extra ->
         Text(

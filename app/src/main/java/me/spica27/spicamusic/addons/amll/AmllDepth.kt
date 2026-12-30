@@ -63,6 +63,10 @@ internal class AmllDepth(
     private val shownScale = Array(count) { mutableFloatStateOf(0.97f) }
     private val shownAlpha = Array(count) { mutableFloatStateOf(0.2f) }
     private val shownBlur = Array(count) { mutableFloatStateOf(0f) }
+    private val shownSweep = Array(count) { mutableFloatStateOf(0f) }
+
+    /** How strongly the word highlight applies: 0 on unlit lines, fading with them. */
+    fun sweep(index: Int): Float = shownSweep[index].floatValue
     private val effects = HashMap<Int, RenderEffect>()
 
     fun scale(index: Int): Float = shownScale[index].floatValue
@@ -137,6 +141,13 @@ internal class AmllDepth(
             shownScale[i].floatValue = scales[i].position / 100f
             shownAlpha[i].floatValue = opacity[i].value * brightness[i].value
             shownBlur[i].floatValue = blur[i].value
+            val dim = settings.dimLevel
+            shownSweep[i].floatValue =
+                if (settings.sweep && wordTimed && dim < 1f) {
+                    ((brightness[i].value - dim) / (1f - dim)).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
         }
     }
 }
