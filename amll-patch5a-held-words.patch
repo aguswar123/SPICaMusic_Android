@@ -1,0 +1,566 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllEmphasis.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllEmphasis.kt
+new file mode 100644
+index 0000000..d41b857
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllEmphasis.kt
+@@ -0,0 +1,98 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++// Ported to Kotlin from applemusic-like-lyrics (AMLL), https://github.com/amll-dev/applemusic-like-lyrics
++// Modified in 2026. License text: third_party/amll/LICENSE
++
++package me.spica27.spicamusic.addons.amll
++
++import androidx.compose.animation.core.CubicBezierEasing
++import kotlin.math.PI
++import kotlin.math.min
++import kotlin.math.sin
++import kotlin.math.sqrt
++
++private const val SETTLE_MS = 250f
++private val RiseEase = CubicBezierEasing(0.2f, 0.4f, 0.58f, 1f)
++private val FallEase = CubicBezierEasing(0.3f, 0f, 0.58f, 1f)
++
++private fun Char.isCjk(): Boolean =
++    code in 0x1100..0x11FF || code in 0x2000..0x2BFF || code in 0x2E00..0x4DBF || code in 0x4E00..0x9FFF ||
++        code in 0xF900..0xFAFF || code in 0xFE30..0xFE4F || code in 0xFF00..0xFFEF
++
++internal fun String.isCjk(): Boolean = isNotEmpty() && all { it.isCjk() }
++
++/** A held word: syllables written together, which grow letter by letter. */
++internal class AmllHeld(
++    val start: Long,
++    duration: Long,
++    private val letters: Int,
++    isLast: Boolean,
++) {
++    private val length: Float
++    private val amount: Float
++
++    init {
++        var time = maxOf(1000L, duration).toFloat()
++        var strength = time / 2000f
++        strength = if (strength > 1f) sqrt(strength) else strength * strength * strength
++        strength *= 0.6f
++        // AMLL makes the last word of a line stronger and slower.
++        if (isLast) {
++            strength *= 1.6f
++            time *= 1.2f
++        }
++        length = time
++        amount = min(1.2f, strength)
++    }
++
++    /** Position of one letter. Scale is a factor, the offsets are in ems, positive is right and up. */
++    class Pose(
++        val scale: Float,
++        val x: Float,
++        val y: Float,
++    )
++
++    /**
++     * [time] is the playback time, or the time the line ended at, with [sinceEndMs] counted from there.
++     * [rise] is the height in ems the letter keeps afterwards.
++     */
++    fun pose(
++        letter: Int,
++        time: Long,
++        sinceEndMs: Float,
++        rise: Float,
++        strength: Float,
++        background: Boolean,
++    ): Pose {
++        // Letters start one after another.
++        val own = (time - start).toFloat() - length / 2.5f / letters * letter
++
++        var grown = own.coerceIn(0f, length)
++        if (sinceEndMs > 0f && grown > 0f && grown < length) {
++            // After the line ends the swell goes the shorter way back to rest, without peaking again.
++            val forward = grown > length / 2f
++            val remaining = if (forward) length - grown else grown
++            val speed = maxOf(1f, remaining / SETTLE_MS)
++            grown = (grown + (if (forward) 1f else -1f) * sinceEndMs * speed).coerceIn(0f, length)
++        }
++        val at = grown / length
++        val swell =
++            if (at < 0.5f) {
++                RiseEase.transform((at * 2f).coerceIn(0f, 1f))
++            } else {
++                1f - FallEase.transform((at * 2f - 1f).coerceIn(0f, 1f))
++            }
++        val amountNow = amount * strength * swell
++
++        // The lift runs 1.4 times longer and plays backwards once the line ends.
++        val floatLength = length * 1.4f
++        val lifted = ((own.coerceIn(0f, floatLength) - sinceEndMs) / floatLength).coerceIn(0f, 1f)
++        val twice = if (background) 2f else 1f
++        val bump = sin(lifted * PI.toFloat()) * 0.05f * twice * min(1f, strength)
++
++        return Pose(
++            scale = 1f + 0.1f * amountNow,
++            x = -0.03f * amountNow * (letters / 2f - letter),
++            y = 0.025f * amountNow + bump + lifted * rise,
++        )
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index 17cf414..519a4eb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -119,7 +119,9 @@ internal fun AmllLyricsView(
+                 ) { index ->
+                     // As long as the slowest word needs to come back down.
+                     val words = groups[index].main.words + groups[index].bg?.words.orEmpty()
+-                    words.maxOfOrNull { maxOf(liveSettings.floatMs, (it.end - it.start).toFloat()) } ?: 0f
++                    // Held letters take up to 1.7 times their word's length.
++                    val held = if (liveSettings.emphasis) 1.7f else 1f
++                    words.maxOfOrNull { maxOf(liveSettings.floatMs, maxOf(1000L, it.end - it.start) * held) } ?: 0f
+                 }
+                 background.frame(
+                     frame,
+@@ -293,7 +295,11 @@ private fun AmllLineText(
+ ) {
+     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+     val highlight =
+-        remember(layout, line) { layout?.takeIf { line.timed }?.let { AmllSweep.of(it, line.words) } }
++        remember(layout, line, settings.emphasisMs, settings.emphasisLetters) {
++            layout?.takeIf { line.timed }?.let {
++                AmllSweep.of(it, line.words, settings.emphasisMs, settings.emphasisLetters.toInt())
++            }
++        }
+     val picture = remember { AmllPicture() }
+     val typography = MaterialTheme.typography
+     val color = MaterialTheme.colorScheme.onSurface
+@@ -323,27 +329,33 @@ private fun AmllLineText(
+                         return@drawWithContent
+                     }
+                     val words = state()
+-                    // AMLL lifts background vocals twice as far.
+-                    val lifts =
+-                        if (settings.wordFloat && words != null) {
+-                            val letter = if (mainStyle.fontSize.isSpecified) mainStyle.fontSize.toPx() else 24.sp.toPx()
+-                            val height = letter * settings.floatHeight * if (background) 2f else 1f
+-                            highlight.lifts(words.time, height, settings.floatMs, words.sinceEndMs)
+-                        } else {
+-                            null
+-                        }
+-                    if (lifts == null) {
++                    var motion: AmllMotion? = null
++                    var em = 0f
++                    if (words != null && (settings.wordFloat || settings.emphasis)) {
++                        em = if (mainStyle.fontSize.isSpecified) mainStyle.fontSize.toPx() else 24.sp.toPx()
++                        motion = highlight.motion(words.time, words.sinceEndMs, em, background, settings)
++                    }
++                    val moving = motion
++                    if (moving == null) {
+                         picture.clear()
+                         drawContent()
+                     } else {
+-                        with(highlight) { floating(lifts, picture, color) }
++                        val content = this
++                        with(highlight) {
++                            if (settings.smoothFloat) {
++                                floating(moving, em) { drawPicture(picture, color) }
++                            } else {
++                                picture.clear()
++                                floating(moving, em) { content.drawContent() }
++                            }
++                        }
+                     }
+                     val strength = sweep()
+                     if (strength > 0f) {
+                         val unsung = 1f - (1f - settings.unsungLevel) * strength
+                         // An ended line keeps its highlight where it stopped while it fades.
+                         val time = words?.time ?: clock()
+-                        with(highlight) { mask(time, unsung, settings.edgeWidth, lifts) }
++                        with(highlight) { mask(time, unsung, settings.edgeWidth, moving?.lifts) }
+                     }
+                 },
+     )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+index 033cb27..7e11a36 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+@@ -61,6 +61,11 @@ internal data class AmllSettings(
+     val wordFloat: Boolean = true,
+     val floatHeight: Float = 0.05f,
+     val floatMs: Float = 1000f,
++    val smoothFloat: Boolean = true,
++    val emphasis: Boolean = true,
++    val emphasisStrength: Float = 1f,
++    val emphasisMs: Float = 1000f,
++    val emphasisLetters: Float = 7f,
+     val timing: AmllTimingOptions = AmllTimingOptions(),
+ ) {
+     fun encode(): String =
+@@ -105,6 +110,11 @@ internal data class AmllSettings(
+             "wordFloat" to wordFloat,
+             "floatHeight" to floatHeight,
+             "floatMs" to floatMs,
++            "smoothFloat" to smoothFloat,
++            "emphasis" to emphasis,
++            "emphasisStrength" to emphasisStrength,
++            "emphasisMs" to emphasisMs,
++            "emphasisLetters" to emphasisLetters,
+             "spaces" to timing.normalizeSpaces,
+             "lineTimes" to timing.resetLineTimes,
+             "syncBg" to timing.syncBackground,
+@@ -168,6 +178,11 @@ internal data class AmllSettings(
+                 wordFloat = flag("wordFloat", d.wordFloat),
+                 floatHeight = float("floatHeight", d.floatHeight),
+                 floatMs = float("floatMs", d.floatMs),
++                smoothFloat = flag("smoothFloat", d.smoothFloat),
++                emphasis = flag("emphasis", d.emphasis),
++                emphasisStrength = float("emphasisStrength", d.emphasisStrength),
++                emphasisMs = float("emphasisMs", d.emphasisMs),
++                emphasisLetters = float("emphasisLetters", d.emphasisLetters),
+                 timing =
+                     AmllTimingOptions(
+                         normalizeSpaces = flag("spaces", true),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+index eec3e8b..8a5ca73 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+@@ -152,6 +152,9 @@ fun AmllSettingsScreen() {
+         item(key = "float") {
+             AboutSectionCard(title = stringResource(R.string.amll_section_float)) {
+                 SwitchRow(R.string.amll_float, null, s.wordFloat) { save(s.copy(wordFloat = it)) }
++                SwitchRow(R.string.amll_smooth_float, R.string.amll_smooth_float_desc, s.smoothFloat) {
++                    save(s.copy(smoothFloat = it))
++                }
+                 if (s.wordFloat) {
+                     SettingSlider(
+                         R.string.amll_float_height,
+@@ -165,6 +168,22 @@ fun AmllSettingsScreen() {
+                 }
+             }
+         }
++        item(key = "held") {
++            AboutSectionCard(title = stringResource(R.string.amll_section_held)) {
++                SwitchRow(R.string.amll_held, null, s.emphasis) { save(s.copy(emphasis = it)) }
++                if (s.emphasis) {
++                    SettingSlider(R.string.amll_held_strength, s.emphasisStrength, 0.2f..3f, ::decimal) {
++                        save(s.copy(emphasisStrength = it))
++                    }
++                    SettingSlider(R.string.amll_held_time, s.emphasisMs, 500f..3000f, { "${it.toInt()} ms" }) {
++                        save(s.copy(emphasisMs = it))
++                    }
++                    SettingSlider(R.string.amll_held_letters, s.emphasisLetters, 2f..15f, { "${it.toInt()}" }) {
++                        save(s.copy(emphasisLetters = it))
++                    }
++                }
++            }
++        }
+         item(key = "depth") {
+             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
+                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+index f084a01..3042632 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+@@ -17,10 +17,12 @@ import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+ import androidx.compose.ui.graphics.drawscope.DrawScope
+ import androidx.compose.ui.graphics.drawscope.clipPath
++import androidx.compose.ui.graphics.drawscope.clipRect
+ import androidx.compose.ui.graphics.drawscope.withTransform
+ import androidx.compose.ui.text.TextLayoutResult
+ import androidx.compose.ui.text.drawText
+ import androidx.compose.ui.text.style.ResolvedTextDirection
++import java.text.BreakIterator
+ import kotlin.math.roundToInt
+ 
+ private const val TILT_DEGREES = 0.02f
+@@ -72,12 +74,32 @@ private class Segment(
+     var to = 0f
+ }
+ 
++private class Letter(
++    val line: Int,
++    val left: Float,
++    val right: Float,
++    /** Position within the held word. */
++    val index: Int,
++    val from: Float,
++    val to: Float,
++)
++
++/** Where everything is at one moment: the height of each word, and the letters of held words. */
++internal class AmllMotion(
++    val lifts: FloatArray,
++    val poses: Array<List<AmllHeld.Pose>?>,
++)
++
+ private class SweptWord(
+     val start: Long,
+     val end: Long,
+     val segments: List<Segment>,
+ ) {
+     val width = segments.sumOf { (it.right - it.left).toDouble() }.toFloat()
++
++    // Set for the syllables of held words.
++    var held: AmllHeld? = null
++    var letters: List<Letter> = emptyList()
+ }
+ 
+ /**
+@@ -129,13 +151,15 @@ internal class AmllSweep private constructor(
+                 val last = index == word.segments.lastIndex
+                 val here = if (last) reach else reach.coerceAtMost(length + fade)
+                 val end = segment.left + here
++                val above = if (segment.line == 0) MARGIN.toFloat() else 0f
++                val below = if (segment.line == layout.lineCount - 1) MARGIN.toFloat() else 0f
+                 drawRect(
+                     brush = Brush.horizontalGradient(listOf(bright, dim), startX = end - fade, endX = end),
+-                    topLeft = Offset(segment.from, layout.getLineTop(segment.line) - rise),
++                    topLeft = Offset(segment.from, layout.getLineTop(segment.line) - rise - above),
+                     size =
+                         Size(
+                             (segment.to - segment.from).coerceAtLeast(0f),
+-                            layout.getLineBottom(segment.line) - layout.getLineTop(segment.line),
++                            layout.getLineBottom(segment.line) - layout.getLineTop(segment.line) + above + below,
+                         ),
+                     blendMode = BlendMode.DstIn,
+                 )
+@@ -145,52 +169,83 @@ internal class AmllSweep private constructor(
+     }
+ 
+     /**
+-     * How far each word has risen, in pixels. As in AMLL, a word eases up from its start over its
+-     * own length, but never faster than [shortestMs]. After the line ends ([sinceEndMs] > 0) each word
+-     * plays the same motion backwards from where it was.
++     * Word heights and held letter positions. As in AMLL, a word eases up from its start over its own
++     * length, but never faster than [AmllSettings.floatMs]. After the line ends each motion runs back.
+      */
+-    fun lifts(
++    fun motion(
+         time: Long,
+-        height: Float,
+-        shortestMs: Float,
+         sinceEndMs: Float,
+-    ): FloatArray =
+-        FloatArray(words.size) { index ->
+-            val word = words[index]
+-            val duration = maxOf(shortestMs, (word.end - word.start).toFloat(), 1f)
+-            val reached = (time - word.start).toFloat().coerceIn(0f, duration)
+-            val part = ((reached - sinceEndMs) / duration).coerceIn(0f, 1f)
+-            height * EaseOut.transform(part)
++        em: Float,
++        background: Boolean,
++        settings: AmllSettings,
++    ): AmllMotion {
++        // AMLL lifts background vocals twice as far.
++        val rise = if (settings.wordFloat) settings.floatHeight * (if (background) 2f else 1f) else 0f
++        val lifts = FloatArray(words.size)
++        val poses = arrayOfNulls<List<AmllHeld.Pose>>(words.size)
++        words.forEachIndexed { index, word ->
++            val held = word.held
++            if (held != null && settings.emphasis) {
++                poses[index] =
++                    word.letters.map {
++                        held.pose(it.index, time, sinceEndMs, rise, settings.emphasisStrength, background)
++                    }
++            } else {
++                val duration = maxOf(settings.floatMs, (word.end - word.start).toFloat(), 1f)
++                val reached = (time - word.start).toFloat().coerceIn(0f, duration)
++                val part = ((reached - sinceEndMs) / duration).coerceIn(0f, 1f)
++                lifts[index] = em * rise * EaseOut.transform(part)
++            }
+         }
++        return AmllMotion(lifts, poses)
++    }
+ 
+-    /** Draws the picture once for every distinct height, each time clipped to the words at that height. */
++    /** Draws the text in pieces, each clipped to its word or letter and moved. */
+     fun DrawScope.floating(
+-        lifts: FloatArray,
+-        picture: AmllPicture,
+-        color: Color,
++        motion: AmllMotion,
++        em: Float,
++        text: DrawScope.() -> Unit,
+     ) {
+-        val image = picture.of(this, layout, color)
+-        // Eighth pixel steps let words that rose equally share one draw.
+-        val heights = IntArray(lifts.size) { (lifts[it] * 8f).roundToInt() }
++        // Pieces that only moved up share one draw per height, in eighth pixel steps.
+         val areas = HashMap<Int, Path>()
+ 
+         fun add(
+-            height: Int,
++            lift: Float,
+             line: Int,
+             from: Float,
+             to: Float,
+         ) {
+-            areas.getOrPut(height) { Path() }.addRect(Rect(from, layout.getLineTop(line), to, layout.getLineBottom(line)))
++            areas
++                .getOrPut((lift * 8f).roundToInt()) { Path() }
++                .addRect(Rect(from, layout.getLineTop(line), to, layout.getLineBottom(line)))
+         }
+ 
+         val used = BooleanArray(layout.lineCount)
+         words.forEachIndexed { index, word ->
+-            word.segments.forEach {
+-                used[it.line] = true
+-                add(heights[index], it.line, it.from, it.to)
++            word.segments.forEach { used[it.line] = true }
++            val poses = motion.poses[index]
++            if (poses == null) {
++                word.segments.forEach { add(motion.lifts[index], it.line, it.from, it.to) }
++            } else {
++                word.letters.forEachIndexed { at, letter ->
++                    val pose = poses[at]
++                    if (pose.scale - 1f < 0.0005f) {
++                        add(pose.y * em, letter.line, letter.from, letter.to)
++                    } else {
++                        val top = layout.getLineTop(letter.line)
++                        val bottom = layout.getLineBottom(letter.line)
++                        withTransform({
++                            translate(left = pose.x * em, top = -pose.y * em)
++                            scale(pose.scale, pose.scale, Offset((letter.left + letter.right) / 2f, (top + bottom) / 2f))
++                            rotate(TILT_DEGREES, Offset.Zero)
++                        }) {
++                            clipRect(letter.from, top, letter.to, bottom) { text() }
++                        }
++                    }
++                }
+             }
+         }
+-        for (line in used.indices) if (!used[line]) add(0, line, 0f, layout.size.width.toFloat())
++        for (line in used.indices) if (!used[line]) add(0f, line, 0f, layout.size.width.toFloat())
+ 
+         areas.forEach { (height, area) ->
+             // The tilt is too small to see. It keeps Android from rounding the position.
+@@ -198,16 +253,26 @@ internal class AmllSweep private constructor(
+                 translate(top = -height / 8f)
+                 rotate(TILT_DEGREES, Offset.Zero)
+             }) {
+-                clipPath(area) { drawImage(image, topLeft = Offset(-MARGIN.toFloat(), -MARGIN.toFloat())) }
++                clipPath(area) { text() }
+             }
+         }
+     }
+ 
++    /** The picture drawn where the text itself would be. */
++    fun DrawScope.drawPicture(
++        picture: AmllPicture,
++        color: Color,
++    ) {
++        drawImage(picture.of(this, layout, color), topLeft = Offset(-MARGIN.toFloat(), -MARGIN.toFloat()))
++    }
++
+     companion object {
+         /** Returns null when the words can't be found in the text, or the text runs right to left. */
+         fun of(
+             layout: TextLayoutResult,
+             words: List<AmllWord>,
++            heldMs: Float,
++            heldLetters: Int,
+         ): AmllSweep? {
+             val text = layout.layoutInput.text.text
+             if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
+@@ -238,7 +303,88 @@ internal class AmllSweep private constructor(
+                     segment.to = row.getOrNull(index + 1)?.left ?: layout.size.width.toFloat()
+                 }
+             }
++            markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters)
+             return AmllSweep(layout, swept)
+         }
++
++        /** AMLL's rule: joined syllables count as one word. Held long enough and short enough, it grows. */
++        private fun markHeld(
++            layout: TextLayoutResult,
++            source: List<AmllWord>,
++            swept: List<SweptWord>,
++            heldMs: Float,
++            heldLetters: Int,
++        ) {
++            val text = layout.layoutInput.text.text
++            val graphemes = BreakIterator.getCharacterInstance()
++            graphemes.setText(text)
++            var first = 0
++            var cursor = 0
++            while (first < source.size) {
++                var last = first
++                while (
++                    last + 1 < source.size &&
++                    !source[last].text.last().isWhitespace() &&
++                    !source[last].text.trim().isCjk() &&
++                    !source[last + 1].text.first().isWhitespace() &&
++                    !source[last + 1].text.trim().isCjk()
++                ) {
++                    last++
++                }
++                val part = source.subList(first, last + 1)
++                val joined = part.joinToString("") { it.text }.trim()
++                val start = part.minOf { it.start }
++                val duration = part.maxOf { it.end } - start
++                val shortEnough = joined.isCjk() || joined.length in 2..heldLetters
++
++                // The letters of each syllable, in text offsets.
++                val pieces =
++                    part.map { word ->
++                        val bare = word.text.trim()
++                        val at = text.indexOf(bare, cursor)
++                        cursor = at + bare.length
++                        val bounds = mutableListOf<IntRange>()
++                        var from = at
++                        while (from < cursor) {
++                            val next = graphemes.following(from).let { if (it == BreakIterator.DONE) cursor else minOf(it, cursor) }
++                            bounds.add(from until next)
++                            from = next
++                        }
++                        bounds
++                    }
++
++                if (duration >= heldMs && shortEnough) {
++                    val held = AmllHeld(start, duration, pieces.sumOf { it.size }, last == source.lastIndex)
++                    var index = 0
++                    pieces.forEachIndexed { piece, bounds ->
++                        val word = swept[first + piece]
++                        val boxes =
++                            bounds.map { range ->
++                                Triple(
++                                    layout.getLineForOffset(range.first),
++                                    layout.getBoundingBox(range.first).left,
++                                    layout.getBoundingBox(range.last).right,
++                                )
++                            }
++                        word.held = held
++                        word.letters =
++                            boxes.mapIndexed { at, (line, left, right) ->
++                                val segment = word.segments.firstOrNull { it.line == line }
++                                val before = boxes.getOrNull(at - 1)
++                                val after = boxes.getOrNull(at + 1)
++                                Letter(
++                                    line = line,
++                                    left = left,
++                                    right = right,
++                                    index = index++,
++                                    from = if (before == null || before.first != line) segment?.from ?: left else left,
++                                    to = if (after == null || after.first != line) segment?.to ?: right else after.second,
++                                )
++                            }
++                    }
++                }
++                first = last + 1
++            }
++        }
+     }
+ }
+diff --git a/app/src/main/res/values/strings_amll.xml b/app/src/main/res/values/strings_amll.xml
+index 82b93ff..b001c13 100644
+--- a/app/src/main/res/values/strings_amll.xml
++++ b/app/src/main/res/values/strings_amll.xml
+@@ -72,4 +72,11 @@
+   <string name="amll_float">Lift words as they are sung</string>
+   <string name="amll_float_height">Lift height compared with the text size</string>
+   <string name="amll_float_time">Shortest rise time</string>
++  <string name="amll_smooth_float">Smooth movement (line picture)</string>
++  <string name="amll_smooth_float_desc">Off moves the real text, which may hop between pixels</string>
++  <string name="amll_section_held">Held words</string>
++  <string name="amll_held">Grow long held words</string>
++  <string name="amll_held_strength">Strength</string>
++  <string name="amll_held_time">Held at least</string>
++  <string name="amll_held_letters">Longest word in letters</string>
+ </resources>
