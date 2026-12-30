@@ -1,0 +1,234 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllFling.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllFling.kt
+new file mode 100644
+index 0000000..aedba7b
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllFling.kt
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++// Ported to Kotlin from applemusic-like-lyrics (AMLL), https://github.com/amll-dev/applemusic-like-lyrics
++// Modified in 2026. License text: third_party/amll/LICENSE
++
++package me.spica27.spicamusic.addons.amll
++
++import androidx.compose.foundation.gestures.FlingBehavior
++import androidx.compose.foundation.gestures.ScrollScope
++import androidx.compose.runtime.withFrameNanos
++import kotlin.math.abs
++import kotlin.math.pow
++
++private const val FRAME_MS = 1000f / 60f
++private const val MAX_FRAME_MS = 100f
++
++/** AMLL's inertia: the speed drops by 5% every 60th of a second. Speeds are in dp per millisecond. */
++internal class AmllFling(
++    private val density: Float,
++) : FlingBehavior {
++    override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
++        var speed = initialVelocity / 1000f
++        if (abs(speed) < 0.1f * density) return 0f
++        var last = withFrameNanos { it }
++        while (abs(speed) > 0.05f * density) {
++            withFrameNanos { now ->
++                val elapsed = (now - last) / 1_000_000f
++                last = now
++                if (elapsed > 0f && elapsed <= MAX_FRAME_MS) {
++                    scrollBy(speed * elapsed)
++                    speed *= 0.95f.pow(elapsed / FRAME_MS)
++                }
++            }
++        }
++        return 0f
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index d866d04..d3d469b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -6,9 +6,7 @@ package me.spica27.spicamusic.addons.amll
+ 
+ import android.os.SystemClock
+ import androidx.compose.foundation.clickable
+-import androidx.compose.foundation.gestures.FlingBehavior
+ import androidx.compose.foundation.gestures.Orientation
+-import androidx.compose.foundation.gestures.ScrollScope
+ import androidx.compose.foundation.gestures.rememberScrollableState
+ import androidx.compose.foundation.gestures.scrollable
+ import androidx.compose.foundation.layout.Column
+@@ -18,6 +16,7 @@ import androidx.compose.foundation.layout.padding
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.Text
+ import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
+ import androidx.compose.runtime.LaunchedEffect
+ import androidx.compose.runtime.compositionLocalOf
+ import androidx.compose.runtime.getValue
+@@ -35,6 +34,8 @@ import androidx.compose.ui.graphics.CompositingStrategy
+ import androidx.compose.ui.layout.Layout
+ import androidx.compose.ui.platform.LocalConfiguration
+ import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.platform.LocalViewConfiguration
++import androidx.compose.ui.platform.ViewConfiguration
+ import androidx.compose.ui.text.font.FontWeight
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextMotion
+@@ -90,56 +91,60 @@ internal fun AmllLyricsView(
+     LaunchedEffect(scrollState, scroller) {
+         snapshotFlow { scrollState.isScrollInProgress }.collect { scroller.dragging = it }
+     }
+-    // No fling yet: inertia comes with patch 2b.
+-    val noFling =
+-        remember {
+-            object : FlingBehavior {
+-                override suspend fun ScrollScope.performFling(initialVelocity: Float): Float = 0f
++    val fling = remember(density) { AmllFling(density) }
++    // AMLL counts a touch as a scroll only after 10 dp; anything shorter stays a tap.
++    val platform = LocalViewConfiguration.current
++    val touch =
++        remember(platform, density) {
++            object : ViewConfiguration by platform {
++                override val touchSlop: Float = 10f * density
+             }
+         }
+ 
+     val fullscreen = displayMode == LyricsDisplayMode.Fullscreen
+     val embedded = LocalEmbeddedLyrics.current
+-    Layout(
+-        modifier =
+-            modifier
+-                .fillMaxSize()
+-                .clipToBounds()
+-                .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
+-                .scrollable(scrollState, Orientation.Vertical, flingBehavior = noFling),
+-        content = {
+-            groups.forEach { group ->
+-                key(group.key) {
+-                    AmllGroupText(
+-                        group = group,
+-                        fullscreen = fullscreen,
+-                        onClick = {
+-                            scroller.follow()
+-                            onSeekToTime(group.main.start)
+-                        },
+-                    )
++    CompositionLocalProvider(LocalViewConfiguration provides touch) {
++        Layout(
++            modifier =
++                modifier
++                    .fillMaxSize()
++                    .clipToBounds()
++                    .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
++                    .scrollable(scrollState, Orientation.Vertical, flingBehavior = fling),
++            content = {
++                groups.forEach { group ->
++                    key(group.key) {
++                        AmllGroupText(
++                            group = group,
++                            fullscreen = fullscreen,
++                            onClick = {
++                                scroller.follow()
++                                onSeekToTime(group.main.start)
++                            },
++                        )
++                    }
+                 }
+-            }
+-        },
+-    ) { measurables, constraints ->
+-        val width = constraints.maxWidth
+-        val height = constraints.maxHeight
+-        val placeables = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
+-        val gap = (if (fullscreen) 12.dp else 6.dp).roundToPx()
+-        scroller.setSizes(IntArray(placeables.size) { placeables[it].height + gap }, height)
+-        layout(width, height) {
+-            placeables.forEachIndexed { index, placeable ->
+-                placeable.placeWithLayer(0, 0) {
+-                    val y = scroller.y(index)
+-                    val extra = liveSettings.overscan * density
+-                    translationY = y
+-                    alpha =
+-                        when {
+-                            y > height + extra || y + scroller.height(index) < -extra -> 0f
+-                            index in lit -> 0.95f
+-                            else -> 0.35f
+-                        }
+-                    compositingStrategy = CompositingStrategy.ModulateAlpha
++            },
++        ) { measurables, constraints ->
++            val width = constraints.maxWidth
++            val height = constraints.maxHeight
++            val placeables = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
++            val gap = (if (fullscreen) 12.dp else 6.dp).roundToPx()
++            scroller.setSizes(IntArray(placeables.size) { placeables[it].height + gap }, height)
++            layout(width, height) {
++                placeables.forEachIndexed { index, placeable ->
++                    placeable.placeWithLayer(0, 0) {
++                        val y = scroller.y(index)
++                        val extra = liveSettings.overscan * density
++                        translationY = y
++                        alpha =
++                            when {
++                                y > height + extra || y + scroller.height(index) < -extra -> 0f
++                                index in lit -> 0.95f
++                                else -> 0.35f
++                            }
++                        compositingStrategy = CompositingStrategy.ModulateAlpha
++                    }
+                 }
+             }
+         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
+index ef636f8..d3d460f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllScroller.kt
+@@ -40,6 +40,7 @@ internal class AmllScroller(
+     private var following = true
+     private var releasedAt = 0L
+     private var refocus = false
++    private var inInterlude = false
+     private var seenSettings: AmllSettings? = null
+     private var settings = AmllSettings()
+ 
+@@ -91,12 +92,22 @@ internal class AmllScroller(
+             (frame.interludeNext ?: if (frame.ended) count - 1 else frame.scrollTo).coerceIn(0, count - 1)
+         val jumped = frame.jumps != jumps
+         val lineChanged = target != seenTarget
++        val interlude = frame.interludeNext != null
++        val leftInterlude = inInterlude && !interlude
++        inInterlude = interlude
+         jumps = frame.jumps
+         seenTarget = target
++        var resumed = false
+         if (jumped && !dragging) {
+             follow()
+-        } else if (!following && lineChanged && !dragging && now - releasedAt >= RESUME_DELAY_MS && onScreen(target)) {
+-            follow()
++        } else if (
++            // AMLL's rule: only at a line change, after a short rest, and only if that line is in view.
++            !following && (lineChanged || leftInterlude) && !interlude && !dragging &&
++            now - releasedAt >= RESUME_DELAY_MS && onScreen(target)
++        ) {
++            following = true
++            scroll = 0f
++            resumed = true
+         }
+         val focusChanged = following && focus != target
+         if (following) focus = target
+@@ -106,8 +117,8 @@ internal class AmllScroller(
+         if (jumped || lineChanged || settings != seenSettings) updateParams(frame, jumped, target)
+         val restyled = settings != seenSettings
+         seenSettings = settings
+-        val relayout = jumped || focusChanged || resized || restyled || refocus
+-        if (relayout) layout(cascade = focusChanged && !jumped && !resized && !refocus, snap = false)
++        val relayout = jumped || focusChanged || resumed || resized || restyled || refocus
++        if (relayout) layout(cascade = (focusChanged || resumed) && !jumped && !resized && !refocus, snap = false)
+         resized = false
+         refocus = false
+ 
+@@ -124,6 +135,7 @@ internal class AmllScroller(
+         val highest = max(0f, anchor - anchorOffset() - focalTop + tops[count] - viewport / 2f)
+         val before = scroll
+         scroll = (scroll - delta).coerceIn(min(lowest, before), max(highest, before))
++        releasedAt = android.os.SystemClock.elapsedRealtime()
+         layout(cascade = false, snap = true)
+         publish()
+         return before - scroll
