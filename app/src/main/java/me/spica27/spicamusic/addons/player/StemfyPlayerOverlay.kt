@@ -5,6 +5,7 @@ package me.spica27.spicamusic.addons.player
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
+import android.os.Build
 import me.spica27.spicamusic.addons.amll.AmllRest
 import me.spica27.spicamusic.addons.amll.LocalAmllRest
 import androidx.activity.compose.BackHandler
@@ -84,6 +85,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.MediaItem
+import com.kyant.backdrop.Backdrop
 import dev.chrisbanes.haze.rememberHazeState
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -137,6 +139,7 @@ private fun Modifier.textAt(
 private class StemfySheetShape(
     val pill: Rect,
     val radius: Float,
+    val screenRadius: Float,
     val progress: Float,
 ) : Shape {
     override fun createOutline(
@@ -150,13 +153,16 @@ private class StemfySheetShape(
                 top = 0f,
                 right = lerp(pill.right, size.width, progress),
                 bottom = lerp(pill.height, size.height, progress),
-                cornerRadius = CornerRadius(lerp(radius.coerceAtMost(pill.height / 2f), 0f, progress)),
+                cornerRadius = CornerRadius(playerCardCorner(radius, pill.height, screenRadius, progress)),
             ),
         )
 }
 
 @Composable
-internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
+internal fun StemfyPlayerOverlay(
+    state: MochyPlayerState,
+    glassBackdrop: Backdrop? = null,
+) {
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val shown = state.visible
@@ -251,21 +257,38 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
             val lookup = rememberStemfyAlbum(item)
             val cover = rememberStemfyArt(item, lookup)
 
+            val screenCorner = PLAYER_CARD_CORNER * d
+            // The card's place, on the screen and inside the moving sheet.
+            val cardInSheet = {
+                Rect(lerp(pill.left, 0f, p()), 0f, lerp(pill.right, w, p()), lerp(pill.height, h, p()))
+            }
+            val glass = !reduced && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            if (glass && glassBackdrop != null) {
+                // Under the sheet, and moved by layout, so that the glass knows where it is.
+                PlayerCardGlass(
+                    backdrop = glassBackdrop,
+                    rect = { cardInSheet().translate(0f, lerp(pill.top, 0f, p())) },
+                    corner = { playerCardCorner(state.pillRadius, pill.height, screenCorner, p()) },
+                    visible = { state.progress.value < 0.9f },
+                )
+            }
+            val solid = !glass || glassBackdrop == null
+
             Box(
                 Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         translationY = lerp(pill.top, 0f, p())
                         alpha = if (reduced) state.progress.value.coerceIn(0f, 1f) else 1f
-                        shape = StemfySheetShape(pill, state.pillRadius, p())
+                        shape = StemfySheetShape(pill, state.pillRadius, screenCorner, p())
                         clip = true
-                    }.background(colors.surfaceContainerHigh),
+                    }.then(if (solid) Modifier.background(colors.surfaceContainerHigh) else Modifier),
             ) {
                 // A soft gradient from the cover behind everything.
                 // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
                 PlayerCoverGradient(
                     cover,
-                    Modifier.fillMaxSize().graphicsLayer { alpha = (state.progress.value * 2.5f).coerceIn(0f, 1f) },
+                    Modifier.fillMaxSize().graphicsLayer { alpha = playerGradientAlpha(p()) },
                 )
 
                 // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
@@ -390,6 +413,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                             .placedWhen { state.progress.value < 0.25f }
                             .graphicsLayer { alpha = (1f - state.progress.value * 4f).coerceIn(0f, 1f) },
                     ) {
+                        if (solid) PlayerCardOutline(state, cardInSheet)
                         val miniTitle = local(anchors.title)
                         val miniArtist = local(anchors.artist)
 
@@ -440,7 +464,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                     }
                 }
 
-                // The player keeps its top left on the sheet's, grows with it and fades in.
+                // The player rides on the card's top edge and fades in.
                 CompositionLocalProvider(LocalPlayerLive provides shown) {
                     Box(
                         Modifier.fillMaxSize().pointerInput(Unit) {
@@ -470,11 +494,7 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                                 }
                             }
                         }.graphicsLayer {
-                            val scale = lerp(pill.width / w, 1f, p())
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = lerp(pill.left, 0f, p())
-                            transformOrigin = TransformOrigin(0f, 0f)
+                            // Full size from the start: it only rides up with the card and fades in.
                             alpha = (state.progress.value / 0.45f).coerceIn(0f, 1f)
                         },
                     ) {

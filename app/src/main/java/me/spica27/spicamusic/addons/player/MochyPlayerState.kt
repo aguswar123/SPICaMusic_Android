@@ -36,6 +36,10 @@ internal class MochyPlayerState(
     var artRadius by mutableFloatStateOf(0f)
     var titleSize by mutableFloatStateOf(16f)
     var icon by mutableFloatStateOf(24f)
+
+    /** The standard mini player's outline: width in dp and opacity. */
+    var outline by mutableFloatStateOf(0f)
+    var outlineAlpha by mutableFloatStateOf(0f)
     // Size of the mini player next button relative to its default (1 = default).
     var nextScale by mutableFloatStateOf(1f)
 

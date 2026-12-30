@@ -113,6 +113,8 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
             titleSize = v.getValue(MiniOpt.Title)
             this.icon = v.getValue(MiniOpt.Icon)
             nextScale = v.getValue(MiniOpt.NextSize) / 100f
+            this.outline = v.getValue(MiniOpt.Outline)
+            outlineAlpha = v.getValue(MiniOpt.OutlineAlpha) / 100f
             if (!on(MiniOpt.Next)) next = Rect.Zero
             if (!on(MiniOpt.Artist)) artist = Rect.Zero
         }

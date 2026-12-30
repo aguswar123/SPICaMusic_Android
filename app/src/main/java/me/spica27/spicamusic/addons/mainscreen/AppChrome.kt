@@ -223,7 +223,8 @@ fun AddonAppChrome(
         }
         if (active) {
             CompositionLocalProvider(LocalMochyPlayer provides mochy) {
-                StemfyPlayerOverlay(mochy)
+                // The pages are only recorded for glass while the bars are on screen.
+                StemfyPlayerOverlay(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
                 StemfyVideoCover(mochy, barsShown = shown)
             }
         }
