@@ -1,0 +1,279 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+index 949bbc1..268bfd6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/MiniPlayer.kt
+@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
+ import androidx.compose.ui.graphics.Outline
+ import androidx.compose.ui.graphics.Path
+ import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.rememberGraphicsLayer
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.style.TextOverflow
+@@ -34,6 +35,7 @@ import me.spica27.spicamusic.addons.player.LocalMochyPlayer
+ import me.spica27.spicamusic.addons.player.MochyPlayButton
+ import me.spica27.spicamusic.addons.player.MochySkipButton
+ import me.spica27.spicamusic.addons.player.StemfyMiniCover
++import me.spica27.spicamusic.addons.player.miniCapture
+ import me.spica27.spicamusic.addons.player.mochyMiniGestures
+ import me.spica27.spicamusic.addons.player.reportBounds
+ import me.spica27.spicamusic.addons.player.withRowFont
+@@ -106,6 +108,9 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+     // The full player grows out of these parts.
+     val mochy = LocalMochyPlayer.current
+     val density = LocalDensity.current
++    val titlePicture = rememberGraphicsLayer()
++    val playPicture = rememberGraphicsLayer()
++    val nextPicture = rememberGraphicsLayer()
+     SideEffect {
+         mochy?.apply {
+             pillRadius = with(density) { dp(MiniOpt.Radius).toPx() }
+@@ -115,6 +120,12 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+             nextScale = v.getValue(MiniOpt.NextSize) / 100f
+             this.outline = v.getValue(MiniOpt.Outline)
+             outlineAlpha = v.getValue(MiniOpt.OutlineAlpha) / 100f
++            this.titlePicture = titlePicture
++            this.playPicture = playPicture
++            this.nextPicture = nextPicture.takeIf { on(MiniOpt.Next) }
++            barColor = colors.surfaceContainerHigh
++            barTint = colors.surface
++            barContent = colors.onSurface
+             if (!on(MiniOpt.Next)) next = Rect.Zero
+             if (!on(MiniOpt.Artist)) artist = Rect.Zero
+         }
+@@ -168,7 +179,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+                     .reportBounds { mochy?.art = it }
+                     .clip(continuousShape(dp(MiniOpt.ArtRadius))),
+         )
+-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
++        Column(Modifier.weight(1f).padding(horizontal = 12.dp).miniCapture(titlePicture)) {
+             Text(
+                 text = item?.mediaMetadata?.title?.toString() ?: stringResource(R.string.mini_empty),
+                 color = colors.onSurface,
+@@ -204,7 +215,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+             color = colors.onSurface,
+             description = stringResource(R.string.mini_play),
+             onClick = { player.togglePlayPause() },
+-            modifier = Modifier.size(maxOf(44.dp, icon * 1.3f)).reportBounds { mochy?.play = it },
++            modifier = Modifier.size(maxOf(44.dp, icon * 1.3f)).reportBounds { mochy?.play = it }.miniCapture(playPicture),
+             unit = { iconPx * 0.9f / 131.26f },
+         )
+         if (on(MiniOpt.Next)) {
+@@ -215,7 +226,7 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
+                 color = colors.onSurface,
+                 description = stringResource(R.string.mini_skip),
+                 onClick = { player.skipToNext() },
+-                modifier = Modifier.size(maxOf(44.dp, icon * 1.5f * nextScale)).reportBounds { mochy?.next = it },
++                modifier = Modifier.size(maxOf(44.dp, icon * 1.5f * nextScale)).reportBounds { mochy?.next = it }.miniCapture(nextPicture),
+                 unit = { iconPx * 1.5f * nextScale / 157.32f },
+             )
+         }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MiniPicture.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MiniPicture.kt
+new file mode 100644
+index 0000000..2cbab91
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MiniPicture.kt
+@@ -0,0 +1,42 @@
++package me.spica27.spicamusic.addons.player
++
++import androidx.compose.foundation.layout.Box
++import androidx.compose.runtime.Composable
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.graphics.layer.GraphicsLayer
++import androidx.compose.ui.graphics.layer.drawLayer
++import androidx.compose.ui.layout.layout
++import androidx.compose.ui.unit.Constraints
++import kotlin.math.roundToInt
++
++/*
++ * The mini player's words and buttons are not built a second time for the animation: the real ones
++ * are recorded as they are drawn, and the moving card shows that recording.
++ */
++
++/** Draws as usual, and keeps a picture of what was drawn in [layer]. */
++internal fun Modifier.miniCapture(layer: GraphicsLayer): Modifier =
++    drawWithContent {
++        layer.record { this@drawWithContent.drawContent() }
++        drawLayer(layer)
++    }
++
++/** The picture in [layer], with its top left at [position]. */
++@Composable
++internal fun MiniPicture(
++    layer: GraphicsLayer?,
++    position: () -> Offset,
++) {
++    if (layer == null) return
++    Box(
++        Modifier
++            .layout { measurable, _ ->
++                val placeable = measurable.measure(Constraints.fixed(0, 0))
++                val at = position()
++                layout(0, 0) { placeable.place(at.x.roundToInt(), at.y.roundToInt()) }
++            }.drawBehind { if (!layer.isReleased) drawLayer(layer) },
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
+index 2691cf1..01d1d31 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerState.kt
+@@ -1,5 +1,7 @@
+ package me.spica27.spicamusic.addons.player
+ 
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.layer.GraphicsLayer
+ import androidx.compose.ui.util.lerp
+ import androidx.compose.animation.core.Animatable
+ import androidx.compose.animation.core.spring
+@@ -40,6 +42,14 @@ internal class MochyPlayerState(
+     /** The standard mini player's outline: width in dp and opacity. */
+     var outline by mutableFloatStateOf(0f)
+     var outlineAlpha by mutableFloatStateOf(0f)
++
++    // Pictures of the real mini player's words and buttons, and the colors of its bar.
++    var titlePicture by mutableStateOf<GraphicsLayer?>(null)
++    var playPicture by mutableStateOf<GraphicsLayer?>(null)
++    var nextPicture by mutableStateOf<GraphicsLayer?>(null)
++    var barColor by mutableStateOf(Color.Unspecified)
++    var barTint by mutableStateOf(Color.Unspecified)
++    var barContent by mutableStateOf(Color.Unspecified)
+     // Size of the mini player next button relative to its default (1 = default).
+     var nextScale by mutableFloatStateOf(1f)
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCard.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCard.kt
+index f1dcdbe..3ce68c8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCard.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/PlayerCard.kt
+@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.runtime.Composable
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.takeOrElse
+ import androidx.compose.ui.layout.layout
+ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.unit.Constraints
+@@ -58,9 +60,9 @@ internal fun PlayerCardGlass(
+     rect: () -> Rect,
+     corner: () -> Float,
+     visible: () -> Boolean,
++    tint: Color,
+ ) {
+     val look = rememberGlassLook()
+-    val colors = MaterialTheme.colorScheme
+     val density = LocalDensity.current
+     Box(
+         Modifier
+@@ -75,7 +77,7 @@ internal fun PlayerCardGlass(
+                 shadow = { look.shadow() },
+                 innerShadow = { look.innerShadow() },
+                 onDrawSurface = {
+-                    if (look.surfaceAlpha > 0f) drawRect(colors.surface.copy(alpha = colors.surface.alpha * look.surfaceAlpha))
++                    if (look.surfaceAlpha > 0f) drawRect(tint.copy(alpha = tint.alpha * look.surfaceAlpha))
+                 },
+             ),
+     )
+@@ -94,7 +96,7 @@ internal fun PlayerCardOutline(
+             .cardAt(rect)
+             .border(
+                 state.outline.dp,
+-                MaterialTheme.colorScheme.onSurface.copy(alpha = state.outlineAlpha),
++                state.barContent.takeOrElse { MaterialTheme.colorScheme.onSurface }.copy(alpha = state.outlineAlpha),
+                 continuousShape(corner),
+             ),
+     )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+index ad631b1..57a94b1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+@@ -6,6 +6,7 @@ import android.app.Activity
+ import android.content.Context
+ import android.media.AudioManager
+ import android.os.Build
++import androidx.compose.ui.graphics.takeOrElse
+ import me.spica27.spicamusic.addons.amll.AmllRest
+ import me.spica27.spicamusic.addons.amll.LocalAmllRest
+ import androidx.activity.compose.BackHandler
+@@ -270,6 +271,7 @@ internal fun StemfyPlayerOverlay(
+                     rect = { cardInSheet().translate(0f, lerp(pill.top, 0f, p())) },
+                     corner = { playerCardCorner(state.pillRadius, pill.height, screenCorner, p()) },
+                     visible = { state.progress.value < 0.9f },
++                    tint = state.barTint.takeOrElse { colors.surface },
+                 )
+             }
+             val solid = !glass || glassBackdrop == null
+@@ -282,7 +284,13 @@ internal fun StemfyPlayerOverlay(
+                         alpha = if (reduced) state.progress.value.coerceIn(0f, 1f) else 1f
+                         shape = StemfySheetShape(pill, state.pillRadius, screenCorner, p())
+                         clip = true
+-                    }.then(if (solid) Modifier.background(colors.surfaceContainerHigh) else Modifier),
++                    }.then(
++                        if (solid) {
++                            Modifier.background(state.barColor.takeOrElse { colors.surfaceContainerHigh })
++                        } else {
++                            Modifier
++                        },
++                    ),
+             ) {
+                 // A soft gradient from the cover behind everything.
+                 // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
+@@ -414,52 +422,11 @@ internal fun StemfyPlayerOverlay(
+                             .graphicsLayer { alpha = (1f - state.progress.value * 4f).coerceIn(0f, 1f) },
+                     ) {
+                         if (solid) PlayerCardOutline(state, cardInSheet)
+-                        val miniTitle = local(anchors.title)
+-                        val miniArtist = local(anchors.artist)
+-
+-                        // The same styles as the real mini player, so nothing changes on the first frame.
+-                        fun miniStyle(
+-                            base: TextStyle,
+-                            size: Float,
+-                        ) = base.copy(fontSize = size.sp, lineHeight = (size * 1.3f).sp)
+-
+-                        Text(
+-                            text = title,
+-                            color = colors.onSurface,
+-                            style = miniStyle(baseStyle, state.titleSize).withRowFont(FontRole.SongTitle),
+-                            maxLines = 1,
+-                            overflow = TextOverflow.Ellipsis,
+-                            modifier = Modifier.textAt({ miniTitle.topLeft }, { miniTitle.width }, { 1f }),
+-                        )
+-                        if (anchors.artist != Rect.Zero) {
+-                            Text(
+-                                text = artist,
+-                                color = colors.onSurfaceVariant,
+-                                style = miniStyle(artistStyle, state.titleSize - 2f).withRowFont(FontRole.SongArtist),
+-                                maxLines = 1,
+-                                overflow = TextOverflow.Ellipsis,
+-                                modifier = Modifier.textAt({ miniArtist.topLeft }, { miniArtist.width }, { 1f }),
+-                            )
+-                        }
+-                        val miniPlay = local(anchors.play)
+-                        MochyPlayButton(
+-                            playing = playing,
+-                            color = colors.onSurface,
+-                            description = stringResource(R.string.mini_play),
+-                            onClick = { player.togglePlayPause() },
+-                            modifier = Modifier.at { miniPlay },
+-                            unit = { state.icon * d * 0.9f / 131.26f },
+-                        )
++                        // The real mini player's own words and buttons, so their look never changes.
++                        MiniPicture(state.titlePicture) { local(anchors.title).topLeft }
++                        MiniPicture(state.playPicture) { local(anchors.play).topLeft }
+                         if (anchors.next != Rect.Zero) {
+-                            val miniNext = local(anchors.next)
+-                            MochySkipButton(
+-                                backwards = false,
+-                                color = colors.onSurface,
+-                                description = stringResource(R.string.mini_skip),
+-                                onClick = { player.skipToNext() },
+-                                modifier = Modifier.at { miniNext },
+-                                unit = { state.icon * d * 1.5f * state.nextScale / 157.32f },
+-                            )
++                            MiniPicture(state.nextPicture) { local(anchors.next).topLeft }
+                         }
+                     }
+                 }
