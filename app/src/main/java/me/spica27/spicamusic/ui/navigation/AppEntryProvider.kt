@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.window.DialogProperties
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.DialogSceneStrategy
+import me.spica27.spicamusic.addons.amll.AmllSettingsScreen
 import me.spica27.spicamusic.addons.animation.CircleOpenScreen
 import me.spica27.spicamusic.addons.animation.OldEngineScreen
 import me.spica27.spicamusic.addons.animation.PageAnimationScreen
@@ -126,6 +127,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is ArtistsViewRoute -> NavEntry(key) { ArtistsSettingsScreen() }
                 is ThumbnailsRoute -> NavEntry(key) { ThumbnailsScreen() }
                 is FontsRoute -> NavEntry(key) { FontsScreen() }
+                is AmllSettingsRoute -> NavEntry(key) { AmllSettingsScreen() } // add-on hook
                 is ArtistSeparatorRoute -> NavEntry(key) { ArtistSeparatorScreen() }
                 is MorphletRoute -> NavEntry(key) { MorphletScreen() } // add-on hook
                 is ColorDodgeRoute -> NavEntry(key) { ColorDodgeHubScreen() }

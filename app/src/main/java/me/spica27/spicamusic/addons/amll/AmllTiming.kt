@@ -30,14 +30,17 @@ internal data class AmllGroup(
 private val spaces = Regex("\\s+")
 
 /** Same steps and numbers as AMLL's optimizeLyricLines. */
-internal fun optimizeAmll(groups: List<AmllGroup>): List<AmllGroup> {
+internal fun optimizeAmll(
+    groups: List<AmllGroup>,
+    options: AmllTimingOptions,
+): List<AmllGroup> {
     val sorted =
         groups
             .map { group ->
-                val main = group.main.cleaned()
-                val bg = group.bg?.cleaned()
-                if (bg == null) {
-                    group.copy(main = main)
+                val main = group.main.cleaned(options)
+                val bg = group.bg?.cleaned(options)
+                if (bg == null || !options.syncBackground) {
+                    group.copy(main = main, bg = bg)
                 } else {
                     val words = (main.words + bg.words).filter { it.text.isNotBlank() }
                     val start = minOf(main.start, bg.start, words.minOfOrNull { it.start } ?: main.start)
@@ -45,13 +48,15 @@ internal fun optimizeAmll(groups: List<AmllGroup>): List<AmllGroup> {
                     group.copy(main = main.copy(start = start, end = end), bg = bg.copy(start = start, end = end))
                 }
             }.sortedBy { it.main.start }
-    return advanceStarts(cutSmallOverlaps(sorted))
+    val cut = if (options.cutOverlaps) cutSmallOverlaps(sorted, options.syncBackground) else sorted
+    return if (options.advanceStart) advanceStarts(cut, options.syncBackground) else cut
 }
 
 /** Collapses repeated spaces and takes the line times from the word times. */
-private fun AmllLine.cleaned(): AmllLine {
-    val clean = words.map { it.copy(text = it.text.replace(spaces, " ")) }
+private fun AmllLine.cleaned(options: AmllTimingOptions): AmllLine {
+    val clean = if (options.normalizeSpaces) words.map { it.copy(text = it.text.replace(spaces, " ")) } else words
     val first = clean.firstOrNull() ?: return this
+    if (!options.resetLineTimes) return copy(words = clean)
     return if (clean.size == 1 && first.start == 0L && first.end == 0L && (start != 0L || end != 0L)) {
         copy(words = listOf(first.copy(start = start, end = end)))
     } else {
@@ -62,10 +67,18 @@ private fun AmllLine.cleaned(): AmllLine {
 private fun AmllGroup.withTimes(
     start: Long = main.start,
     end: Long = main.end,
-): AmllGroup = copy(main = main.copy(start = start, end = end), bg = bg?.copy(start = start, end = end))
+    syncBackground: Boolean,
+): AmllGroup =
+    copy(
+        main = main.copy(start = start, end = end),
+        bg = if (syncBackground) bg?.copy(start = start, end = end) else bg,
+    )
 
 /** Small overlaps are timing noise, big ones are two voices singing together. */
-private fun cutSmallOverlaps(groups: List<AmllGroup>): List<AmllGroup> {
+private fun cutSmallOverlaps(
+    groups: List<AmllGroup>,
+    syncBackground: Boolean,
+): List<AmllGroup> {
     val result = groups.toMutableList()
     for (i in 0 until result.lastIndex) {
         for (j in i + 1 until result.size) {
@@ -74,7 +87,7 @@ private fun cutSmallOverlaps(groups: List<AmllGroup>): List<AmllGroup> {
             if (overlap <= 0) break
             val intended = overlap >= 500 || (overlap > 100 && overlap > (next.end - next.start) * 0.1)
             if (!intended) {
-                result[i] = result[i].withTimes(end = next.start)
+                result[i] = result[i].withTimes(end = next.start, syncBackground = syncBackground)
                 break
             }
         }
@@ -83,7 +96,10 @@ private fun cutSmallOverlaps(groups: List<AmllGroup>): List<AmllGroup> {
 }
 
 /** Lines light up a little early: up to 600 ms, less when they overlap the line before. */
-private fun advanceStarts(groups: List<AmllGroup>): List<AmllGroup> {
+private fun advanceStarts(
+    groups: List<AmllGroup>,
+    syncBackground: Boolean,
+): List<AmllGroup> {
     var previousStart = 0L
     var previousEnd = 0L
     var clusterStart = 0L
@@ -114,6 +130,6 @@ private fun advanceStarts(groups: List<AmllGroup>): List<AmllGroup> {
         previousStart = newStart
         previousEnd = end
         hasPrevious = true
-        group.withTimes(start = newStart)
+        group.withTimes(start = newStart, syncBackground = syncBackground)
     }
 }

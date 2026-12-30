@@ -9,6 +9,11 @@ internal data class AmllFrame(
     val scrollTo: Int = 0,
     /** Counts seeks, so the list knows when to follow again. */
     val jumps: Int = 0,
+    /** Set during a long gap: the line that comes after it. */
+    val interludeNext: Int? = null,
+    val ended: Boolean = false,
+    /** Start time of every line, for the spring speed. */
+    val starts: List<Long> = emptyList(),
 )
 
 private const val MIN_INTERLUDE_GAP = 7000L
@@ -18,7 +23,8 @@ internal class AmllTimeline(
     private val groups: List<AmllGroup>,
 ) {
     private val maxEnd = groups.maxOfOrNull { it.main.end } ?: 0L
-    private val interludes: List<LongRange> = findInterludes()
+    private val interludes: List<Pair<LongRange, Int>> = findInterludes()
+    private val starts = groups.map { it.main.start }
     private val playing = mutableSetOf<Int>()
     private val highlighted = mutableSetOf<Int>()
     private var scrollTo = 0
@@ -29,7 +35,9 @@ internal class AmllTimeline(
         val before = last
         val jumped = before == null || time < before - 300 || time > before + 1000
         last = time
-        val idle = interludes.any { time in it } || time >= maxEnd
+        val interlude = interludes.firstOrNull { time in it.first }
+        val ended = groups.isNotEmpty() && time >= maxEnd
+        val idle = interlude != null || ended
         if (jumped) {
             if (before != null) jumps++
             seek(time, idle)
@@ -37,7 +45,7 @@ internal class AmllTimeline(
             play(time)
         }
         if (idle && (playing.isEmpty() || time >= maxEnd)) highlighted.clear()
-        return AmllFrame(highlighted.toSet(), scrollTo, jumps)
+        return AmllFrame(highlighted.toSet(), scrollTo, jumps, interlude?.second, ended, starts)
     }
 
     private fun play(time: Long) {
@@ -81,11 +89,11 @@ internal class AmllTimeline(
         scrollTo = first
     }
 
-    private fun findInterludes(): List<LongRange> {
-        val found = mutableListOf<LongRange>()
+    private fun findInterludes(): List<Pair<LongRange, Int>> {
+        val found = mutableListOf<Pair<LongRange, Int>>()
         var end = 0L
-        for (group in groups) {
-            if (group.main.start - end >= MIN_INTERLUDE_GAP) found.add(end until group.main.start)
+        for ((index, group) in groups.withIndex()) {
+            if (group.main.start - end >= MIN_INTERLUDE_GAP) found.add((end until group.main.start) to index)
             end = maxOf(end, group.main.end)
         }
         return found

@@ -131,6 +131,9 @@ data object FontsRoute : ScreenRoute
 data object ArtistSeparatorRoute : ScreenRoute
 
 @Serializable
+data object AmllSettingsRoute : ScreenRoute
+
+@Serializable
 data object MorphletRoute : ScreenRoute
 
 @Serializable

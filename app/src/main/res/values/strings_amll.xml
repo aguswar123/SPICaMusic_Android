@@ -2,4 +2,30 @@
 <resources>
   <string name="amll_title">AMLL lyrics</string>
   <string name="amll_desc">Apple Music-like synced lyrics</string>
+  <string name="amll_entry_on">On · tap for settings</string>
+  <string name="amll_entry_off">Off · tap to set up</string>
+  <string name="amll_enable">Use AMLL lyrics</string>
+  <string name="amll_master_off">Also turn on Enable add-ons in Settings</string>
+  <string name="amll_section_position">Position</string>
+  <string name="amll_align_position">Current line position</string>
+  <string name="amll_anchor_top">Line top</string>
+  <string name="amll_anchor_center">Line center</string>
+  <string name="amll_anchor_bottom">Line bottom</string>
+  <string name="amll_overscan">Draw beyond the edges</string>
+  <string name="amll_section_motion">Scroll motion</string>
+  <string name="amll_spring">Spring animation</string>
+  <string name="amll_custom_spring">Custom spring</string>
+  <string name="amll_custom_spring_desc">Off: AMLL changes the speed with the song</string>
+  <string name="amll_mass">Mass</string>
+  <string name="amll_damping">Damping</string>
+  <string name="amll_stiffness">Stiffness</string>
+  <string name="amll_section_timing">Timing</string>
+  <string name="amll_advance">Start lines early</string>
+  <string name="amll_advance_desc">Up to 0.6 seconds</string>
+  <string name="amll_overlaps">Trim small overlaps</string>
+  <string name="amll_overlaps_desc">Keeps two lines from lighting up by accident</string>
+  <string name="amll_sync_bg">Sync background vocals with the main line</string>
+  <string name="amll_line_times">Take line times from word times</string>
+  <string name="amll_spaces">Collapse repeated spaces</string>
+  <string name="amll_reset">Reset AMLL settings</string>
 </resources>

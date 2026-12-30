@@ -58,7 +58,7 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 
 - Source: https://github.com/amll-dev/applemusic-like-lyrics
 - License: AGPL-3.0-only. The text is in `third_party/amll/LICENSE`.
-- Its lyric timing and highlight rules, ported to Kotlin and modified in 2026, are in
+- Its lyric timing, highlight rules and scroll motion, ported to Kotlin and modified in 2026, are in
   `app/src/main/java/me/spica27/spicamusic/addons/amll/`. These files stay AGPL-3.0-only.
   GPL version 3, section 13, allows combining them with the rest of this app.
 

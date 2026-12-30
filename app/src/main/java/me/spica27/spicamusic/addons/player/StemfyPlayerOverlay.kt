@@ -5,6 +5,8 @@ package me.spica27.spicamusic.addons.player
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
+import me.spica27.spicamusic.addons.amll.AmllRest
+import me.spica27.spicamusic.addons.amll.LocalAmllRest
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -576,10 +578,15 @@ internal fun StemfyPlayerOverlay(state: MochyPlayerState) {
                                         scaleIn(tween(300, delayMillis = 120), initialScale = if (reduced) 1f else 0.96f),
                                 exit = fadeOut(tween(160)) + scaleOut(tween(160), targetScale = if (reduced) 1f else 0.96f),
                             ) {
-                                StemfyLyrics(
-                                    onScroll = { onward -> alone = onward && actualPlaying && look.hide != StemfyHide.Off },
-                                    modifier = Modifier.fillMaxSize(),
-                                )
+                                // Add-on hook: AMLL lyrics stay in place while the controls hide.
+                                CompositionLocalProvider(
+                                    LocalAmllRest provides { AmllRest(stage.height, (aloneStage.top - stage.top) * gone) },
+                                ) {
+                                    StemfyLyrics(
+                                        onScroll = { onward -> alone = onward && actualPlaying && look.hide != StemfyHide.Off },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
                             }
                         }
                     }

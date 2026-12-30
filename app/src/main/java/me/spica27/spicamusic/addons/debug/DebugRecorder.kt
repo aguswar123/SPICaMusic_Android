@@ -512,6 +512,7 @@ object DebugRecorder {
                     listOf<Addon>(
                         MainScreenUiAddon, TopBarAddon, ThumbnailsAddon, IconsAddon,
                         HazeBarsAddon, BottomBarAddon, DebugAddon,
+                        me.spica27.spicamusic.addons.amll.AmllLyricsAddon,
                     ) + AudioAddon.entries
             h.appendLine("add-on switches: " + addons.map { "${it.id}=${manager.addonSwitch(it).first()}" }.joinToString(", "))
             val keys =
