@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
@@ -23,8 +22,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -66,30 +63,32 @@ fun ArtworkFlowSettingsScreen() {
     // The preview picture is only for this screen and is not saved.
     var imageUri by rememberSaveable { mutableStateOf<String?>(null) }
     var colors by remember { mutableStateOf(ArtworkFlowColors.Fallback) }
+    var cover by remember { mutableStateOf<Bitmap?>(null) }
+    var status by remember { mutableStateOf<ArtworkFlowStatus>(ArtworkFlowStatus.NoImage) }
     LaunchedEffect(imageUri) {
         val uri = imageUri ?: return@LaunchedEffect
         val found =
             withContext(Dispatchers.IO) {
-                decodePreview(context, Uri.parse(uri))?.let { ArtworkFlowColors.from(it) }
+                decodePreview(context, Uri.parse(uri))?.let { it to ArtworkFlowColors.from(it) }
             }
-        if (found != null) colors = found
+        if (found != null) {
+            cover = found.first
+            colors = found.second
+        }
     }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) imageUri = uri.toString()
         }
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val opacity = if (dark) 0.73f else 0.98f
 
     Box(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                .background(
-                    Brush.linearGradient(listOf(Color(colors.primary), Color(colors.secondary))),
-                    alpha = opacity,
-                ),
+        ArtworkFlowBackground(
+            cover = cover,
+            colors = colors,
+            dark = dark,
+            modifier = Modifier.fillMaxSize(),
+            onStatus = { status = it },
         )
         AboutScaffold(title = stringResource(R.string.artworkflow_title)) {
             item(key = "switch") {
@@ -126,11 +125,26 @@ fun ArtworkFlowSettingsScreen() {
                         icon = Icons.Default.Palette,
                         onClick = { picker.launch("image/*") },
                     )
+                    AboutRow(
+                        title = stringResource(R.string.artworkflow_status),
+                        subtitle = statusText(status),
+                        icon = Icons.Default.Palette,
+                    )
                 }
             }
         }
     }
 }
+
+@Composable
+private fun statusText(status: ArtworkFlowStatus): String =
+    when (status) {
+        ArtworkFlowStatus.NoImage -> stringResource(R.string.artworkflow_status_no_image)
+        ArtworkFlowStatus.OldAndroid -> stringResource(R.string.artworkflow_status_old_android)
+        ArtworkFlowStatus.Preparing -> stringResource(R.string.artworkflow_status_preparing)
+        ArtworkFlowStatus.Showing -> stringResource(R.string.artworkflow_status_showing)
+        is ArtworkFlowStatus.Failed -> stringResource(R.string.artworkflow_status_failed, status.message.take(300))
+    }
 
 /** Loads a picture at a small size. */
 private fun decodePreview(

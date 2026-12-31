@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="artworkflow_title">Artwork flow</string>
-    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it only shows colors in this preview.</string>
+    <string name="artworkflow_desc">A moving background made from the album cover. Early version: a still picture in this preview only.</string>
     <string name="artworkflow_entry_on">Turned on</string>
     <string name="artworkflow_entry_off">Turned off</string>
     <string name="artworkflow_enable">Enable Artwork flow</string>
@@ -10,4 +10,10 @@
     <string name="artworkflow_preview_image">Preview image</string>
     <string name="artworkflow_preview_image_none">None chosen. Showing the default colors</string>
     <string name="artworkflow_preview_image_set">Image chosen. Tap to change</string>
+    <string name="artworkflow_status">Status</string>
+    <string name="artworkflow_status_no_image">Choose a preview image to see the effect</string>
+    <string name="artworkflow_status_old_android">Needs Android 13. Showing colors only</string>
+    <string name="artworkflow_status_preparing">Preparing the image…</string>
+    <string name="artworkflow_status_showing">Effect is showing (still picture)</string>
+    <string name="artworkflow_status_failed">Effect failed: %1$s</string>
 </resources>
