@@ -1,0 +1,446 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+index 3b30e41..48878aa 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+@@ -56,6 +56,7 @@ internal sealed interface ArtworkFlowStatus {
+ }
+ 
+ private const val MAX_SIDE_SAVING = 640
++private const val FRAME_SLACK_NANOS = 2_000_000L
+ private const val CODA_MAX_SIDE = 960
+ 
+ /**
+@@ -194,15 +195,18 @@ private fun ShaderBackground(
+     val lifecycle = LocalLifecycleOwner.current.lifecycle
+     LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate) {
+         if (reduceMotion || !ready) return@LaunchedEffect
+-        // A little under the frame time, so screen refresh jitter does not skip frames (32 for 30, as Coda).
+-        val frameGap = 1_000_000_000L / (if (settings.frameRate == 60) 64 else 32)
++        // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
++        val interval = 1_000_000_000L / settings.frameRate
+         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+             var last = 0L
++            var due = 0L
+             while (true) {
+                 withFrameNanos { now ->
+                     if (last == 0L) {
+                         last = now
+-                    } else if (now - last >= frameGap) {
++                        due = now + interval
++                    } else if (now >= due - FRAME_SLACK_NANOS) {
++                        due = max(due + interval, now)
+                         val delta = min((now - last) / 1_000_000_000.0, 0.1)
+                         last = now
+                         val target = if (latestDark) 1f else 0f
+@@ -238,13 +242,18 @@ private fun ShaderBackground(
+             .layout { measurable, constraints ->
+                 val fullWidth = constraints.maxWidth
+                 val fullHeight = constraints.maxHeight
+-                // High may use more than one pixel per dp; otherwise phones would look the same as Normal.
+-                val perDp = if (limit > CODA_MAX_SIDE) 1f else density
+-                val baseWidth = fullWidth / perDp
+-                val baseHeight = fullHeight / perDp
+-                val fit = min(1f, limit / max(baseWidth, baseHeight))
+-                val width = max(1, (baseWidth * fit).roundToInt())
+-                val height = max(1, (baseHeight * fit).roundToInt())
++                // Up to 960 (Coda): at most one pixel per dp. Above that, move smoothly towards real pixels.
++                val longPx = max(fullWidth, fullHeight).toFloat()
++                val longDp = longPx / density
++                var longSide = min(limit.toFloat(), longDp)
++                if (limit > CODA_MAX_SIDE) {
++                    val extra = (limit - CODA_MAX_SIDE).toFloat() / (ArtworkFlowSettings.MaxSideRange.last - CODA_MAX_SIDE)
++                    val top = min(ArtworkFlowSettings.MaxSideRange.last.toFloat(), longPx)
++                    longSide += (top - longSide).coerceAtLeast(0f) * extra
++                }
++                val fit = longSide / longPx
++                val width = max(1, (fullWidth * fit).roundToInt())
++                val height = max(1, (fullHeight * fit).roundToInt())
+                 val placeable = measurable.measure(Constraints.fixed(width, height))
+                 layout(fullWidth, fullHeight) {
+                     placeable.placeWithLayer(0, 0) {
+@@ -263,7 +272,17 @@ private fun ShaderBackground(
+                 shader.setFloatUniform("time", motion.time.toFloat())
+                 shader.setFloatUniform("darkness", scene.darkness)
+                 shader.setFloatUniform("blend", scene.blend(settings.fadeSeconds))
+-                shader.setFloatUniform("contrast", if (highContrast) 1f else 0f)
++                val contrastOn =
++                    when (settings.contrast) {
++                        ArtworkFlowSettings.ON -> true
++                        ArtworkFlowSettings.OFF -> false
++                        else -> highContrast
++                    }
++                shader.setFloatUniform("contrast", if (contrastOn) 1f else 0f)
++                shader.setFloatUniform("warp", settings.warp)
++                shader.setFloatUniform("saturation", settings.saturation)
++                shader.setFloatUniform("brightness", settings.brightness)
++                shader.setFloatUniform("floatingCover", settings.floatingCover)
+                 shader.setFloatUniform("energy", motion.energy.toFloat())
+                 shader.setFloatUniform("pulse", motion.pulse.toFloat())
+                 shader.setFloatUniform("melodyPulse", motion.melodyPulse.toFloat())
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
+index 91e3722..74b29e0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
+@@ -9,11 +9,27 @@ internal data class ArtworkFlowSettings(
+     val maxSide: Int = 960,
+     val frameRate: Int = 30,
+     val batterySaver: Boolean = true,
++    // The next four are multipliers of Coda's own values: 1 means unchanged.
++    val warp: Float = 1f,
++    val saturation: Float = 1f,
++    val brightness: Float = 1f,
++    val floatingCover: Float = 1f,
++    val theme: Int = FOLLOW,
++    val contrast: Int = FOLLOW,
+ ) {
+     companion object {
+         val SpeedRange = 0.25f..3f
+         val FadeRange = 0f..3f
+-        val MaxSides = listOf(640, 960, 1440)
+-        val FrameRates = listOf(30, 60)
++        val MaxSideRange = 320..1440
++        val FrameRateRange = 10..60
++        val WarpRange = 0f..2f
++        val SaturationRange = 0f..1.5f
++        val BrightnessRange = 0.5f..1.5f
++        val FloatingCoverRange = 0f..1.5f
++
++        /** Theme and contrast choices. FOLLOW means "as the phone or app is set". */
++        const val FOLLOW = 0
++        const val ON = 1
++        const val OFF = 2
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
+index 656da95..feaa168 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
+@@ -8,6 +8,7 @@ import android.net.Uri
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.foundation.gestures.Orientation
++import androidx.compose.foundation.gestures.detectTapGestures
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.PaddingValues
+@@ -35,8 +36,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.input.nestedscroll.nestedScroll
++import androidx.compose.ui.input.pointer.pointerInput
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.text.font.FontWeight
+@@ -112,7 +115,14 @@ fun ArtworkFlowSettingsScreen() {
+         scope.launch { store.save(new) }
+     }
+ 
+-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
++    var peeking by remember { mutableStateOf(false) }
++    val appDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
++    val dark =
++        when (settings.theme) {
++            ArtworkFlowSettings.ON -> true
++            ArtworkFlowSettings.OFF -> false
++            else -> appDark
++        }
+ 
+     Box(Modifier.fillMaxSize()) {
+         ArtworkFlowBackground(
+@@ -123,7 +133,10 @@ fun ArtworkFlowSettingsScreen() {
+             settings = settings,
+             onStatus = { status = it },
+         )
+-        ClearScaffold(title = stringResource(R.string.artworkflow_title)) {
++        ClearScaffold(
++            title = stringResource(R.string.artworkflow_title),
++            modifier = Modifier.graphicsLayer { alpha = if (peeking) 0f else 1f },
++        ) {
+             item(key = "switch") {
+                 AboutSectionCard(
+                     title = stringResource(R.string.artworkflow_title),
+@@ -163,6 +176,21 @@ fun ArtworkFlowSettingsScreen() {
+                         subtitle = statusText(status),
+                         icon = Icons.Default.Palette,
+                     )
++                    AboutRow(
++                        title = stringResource(R.string.artworkflow_peek),
++                        subtitle = stringResource(R.string.artworkflow_peek_desc),
++                        icon = Icons.Default.Palette,
++                        modifier =
++                            Modifier.pointerInput(Unit) {
++                                detectTapGestures(
++                                    onPress = {
++                                        peeking = true
++                                        tryAwaitRelease()
++                                        peeking = false
++                                    },
++                                )
++                            },
++                    )
+                 }
+             }
+             item(key = "motion") {
+@@ -191,24 +219,81 @@ fun ArtworkFlowSettingsScreen() {
+                     )
+                 }
+             }
+-            item(key = "performance") {
+-                AboutSectionCard(title = stringResource(R.string.artworkflow_section_performance)) {
++            item(key = "look") {
++                AboutSectionCard(title = stringResource(R.string.artworkflow_section_look)) {
++                    FlowSliderRow(
++                        title = stringResource(R.string.artworkflow_warp),
++                        valueText = stringResource(R.string.artworkflow_percent, (settings.warp * 100).roundToInt()),
++                        value = settings.warp,
++                        range = ArtworkFlowSettings.WarpRange,
++                        onChange = { settings = settings.copy(warp = (it * 20).roundToInt() / 20f) },
++                        onDone = { apply(settings) },
++                    )
++                    FlowSliderRow(
++                        title = stringResource(R.string.artworkflow_saturation),
++                        valueText = stringResource(R.string.artworkflow_percent, (settings.saturation * 100).roundToInt()),
++                        value = settings.saturation,
++                        range = ArtworkFlowSettings.SaturationRange,
++                        onChange = { settings = settings.copy(saturation = (it * 20).roundToInt() / 20f) },
++                        onDone = { apply(settings) },
++                    )
++                    FlowSliderRow(
++                        title = stringResource(R.string.artworkflow_brightness),
++                        valueText = stringResource(R.string.artworkflow_percent, (settings.brightness * 100).roundToInt()),
++                        value = settings.brightness,
++                        range = ArtworkFlowSettings.BrightnessRange,
++                        onChange = { settings = settings.copy(brightness = (it * 20).roundToInt() / 20f) },
++                        onDone = { apply(settings) },
++                    )
++                    FlowSliderRow(
++                        title = stringResource(R.string.artworkflow_floating),
++                        valueText = stringResource(R.string.artworkflow_percent, (settings.floatingCover * 100).roundToInt()),
++                        value = settings.floatingCover,
++                        range = ArtworkFlowSettings.FloatingCoverRange,
++                        onChange = { settings = settings.copy(floatingCover = (it * 20).roundToInt() / 20f) },
++                        onDone = { apply(settings) },
++                    )
+                     FlowChoiceRow(
+-                        title = stringResource(R.string.artworkflow_resolution),
++                        title = stringResource(R.string.artworkflow_theme),
+                         choices =
+                             listOf(
+-                                640 to stringResource(R.string.artworkflow_resolution_low),
+-                                960 to stringResource(R.string.artworkflow_resolution_normal),
+-                                1440 to stringResource(R.string.artworkflow_resolution_high),
++                                ArtworkFlowSettings.FOLLOW to stringResource(R.string.artworkflow_follow_app),
++                                ArtworkFlowSettings.ON to stringResource(R.string.artworkflow_dark),
++                                ArtworkFlowSettings.OFF to stringResource(R.string.artworkflow_light),
+                             ),
+-                        selected = settings.maxSide,
+-                        onSelect = { apply(settings.copy(maxSide = it)) },
++                        selected = settings.theme,
++                        onSelect = { apply(settings.copy(theme = it)) },
+                     )
+                     FlowChoiceRow(
++                        title = stringResource(R.string.artworkflow_contrast),
++                        choices =
++                            listOf(
++                                ArtworkFlowSettings.FOLLOW to stringResource(R.string.artworkflow_auto),
++                                ArtworkFlowSettings.ON to stringResource(R.string.artworkflow_on),
++                                ArtworkFlowSettings.OFF to stringResource(R.string.artworkflow_off),
++                            ),
++                        selected = settings.contrast,
++                        onSelect = { apply(settings.copy(contrast = it)) },
++                    )
++                }
++            }
++            item(key = "performance") {
++                AboutSectionCard(title = stringResource(R.string.artworkflow_section_performance)) {
++                    FlowSliderRow(
++                        title = stringResource(R.string.artworkflow_resolution),
++                        valueText = stringResource(R.string.artworkflow_pixels, settings.maxSide),
++                        value = settings.maxSide.toFloat(),
++                        range = ArtworkFlowSettings.MaxSideRange.first.toFloat()..ArtworkFlowSettings.MaxSideRange.last.toFloat(),
++                        onChange = { settings = settings.copy(maxSide = (it / 5).roundToInt() * 5) },
++                        onDone = { apply(settings) },
++                    )
++                    FlowSliderRow(
+                         title = stringResource(R.string.artworkflow_frame_rate),
+-                        choices = ArtworkFlowSettings.FrameRates.map { it to stringResource(R.string.artworkflow_fps, it) },
+-                        selected = settings.frameRate,
+-                        onSelect = { apply(settings.copy(frameRate = it)) },
++                        valueText = stringResource(R.string.artworkflow_fps, settings.frameRate),
++                        value = settings.frameRate.toFloat(),
++                        range = ArtworkFlowSettings.FrameRateRange.first.toFloat()..ArtworkFlowSettings.FrameRateRange.last.toFloat(),
++                        onChange = { settings = settings.copy(frameRate = (it / 5).roundToInt() * 5) },
++                        onDone = { apply(settings) },
+                     )
+                     FlowSwitchRow(
+                         title = stringResource(R.string.artworkflow_battery),
+@@ -253,11 +338,13 @@ private fun FlowSwitchRow(
+ @Composable
+ private fun ClearScaffold(
+     title: String,
++    modifier: Modifier = Modifier,
+     content: LazyListScope.() -> Unit,
+ ) {
+     val backStack = LocalBackStack.current
+     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+     Scaffold(
++        modifier = modifier,
+         containerColor = Color.Transparent,
+         topBar = {
+             TopAppBar(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowShader.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowShader.kt
+index a685912..4b5ccca 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowShader.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowShader.kt
+@@ -9,6 +9,10 @@ uniform float2 coverSize;
+ uniform shader prevCover;
+ uniform float2 prevSize;
+ uniform float blend;
++uniform float warp;
++uniform float saturation;
++uniform float brightness;
++uniform float floatingCover;
+ uniform float2 size;
+ uniform float time;
+ uniform float darkness;
+@@ -117,7 +121,7 @@ float3 composition(float2 lensed, float2 folded) {
+     float2 pt = (lensed - float2(mix(0.5, 0.65, wide), 0.48)) * size - drift;
+     float2 m = rotatePoint(pt, sin(time * 0.19) * 0.11) / (motifSize * breathe) + 0.5;
+     float2 edge = smoothstep(float2(0.0), float2(0.18), min(m, 1.0 - m));
+-    return mix(flow, art(m), 0.54 * edge.x * edge.y);
++    return mix(flow, art(m), min(1.0, 0.54 * floatingCover) * edge.x * edge.y);
+ }
+ 
+ float3 artPrev(float2 uv) {
+@@ -152,7 +156,7 @@ float3 compositionPrev(float2 lensed, float2 folded) {
+     float2 pt = (lensed - float2(mix(0.5, 0.65, wide), 0.48)) * size - drift;
+     float2 m = rotatePoint(pt, sin(time * 0.19) * 0.11) / (motifSize * breathe) + 0.5;
+     float2 edge = smoothstep(float2(0.0), float2(0.18), min(m, 1.0 - m));
+-    return mix(flow, artPrev(m), 0.54 * edge.x * edge.y);
++    return mix(flow, artPrev(m), min(1.0, 0.54 * floatingCover) * edge.x * edge.y);
+ }
+ 
+ half4 main(float2 coord) {
+@@ -161,8 +165,8 @@ half4 main(float2 coord) {
+     float2 uv = lensed;
+     float2 p = uv - 0.5;
+     float fold = 0.065 + energy * 0.02 + swell() * 0.08 + pulse * 0.06 + melody * 0.04 + melodyPulse * 0.028;
+-    uv += float2(sin(p.y * 7.0 + time * 0.31), cos(p.x * 6.0 - time * 0.27)) * (detail * 0.008);
+-    uv += float2(sin(p.y * 4.8 + time * 0.13), cos(p.x * 4.1 - time * 0.11)) * fold;
++    uv += float2(sin(p.y * 7.0 + time * 0.31), cos(p.x * 6.0 - time * 0.27)) * (detail * 0.008 * warp);
++    uv += float2(sin(p.y * 4.8 + time * 0.13), cos(p.x * 4.1 - time * 0.11)) * (fold * warp);
+     uv = rotatePoint(uv - 0.5, sin(time * 0.10) * 0.13 + pulse * 0.04) * 0.84 + 0.5;
+ 
+     float3 col;
+@@ -175,12 +179,13 @@ half4 main(float2 coord) {
+     }
+     float3 weights = float3(0.299, 0.587, 0.114);
+     float lum = dot(col, weights);
+-    col = clamp(float3(lum) + (col - float3(lum)) * 1.65, 0.0, 1.0);
++    col = clamp(float3(lum) + (col - float3(lum)) * (1.65 * saturation), 0.0, 1.0);
+     col *= mix(0.98, 0.73, darkness);
+     float peak = max(col.r, max(col.g, col.b));
+     float bright = dot(col, weights);
+     float high = mix(peak, bright, 0.65 * (1.0 - darkness) * (1.0 - contrast));
+     col *= min(1.0, (mix(0.80, 0.68, darkness) - contrast * 0.10) / max(high, 0.001));
++    col *= brightness;
+     float shade = mix(smoothstep(0.55, 1.0, screen.y) * 0.05, smoothstep(0.15, 1.0, screen.y) * 0.14, darkness);
+     col *= 1.0 - shade - smoothstep(0.28, 0.75, length(screen - 0.5)) * (0.10 * darkness) - contrast * 0.10;
+     float noise = fract(52.9829189 * fract(dot(coord, float2(0.06711056, 0.00583715)))) - 0.5;
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
+index d61c66b..742b5c0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
+@@ -24,15 +24,27 @@ internal class ArtworkFlowStore(
+                 prefs.getInt(MAX_SIDE, d.maxSide),
+                 prefs.getInt(FRAME_RATE, d.frameRate),
+                 prefs.getBoolean(BATTERY, d.batterySaver),
++                prefs.getFloat(WARP, d.warp),
++                prefs.getFloat(SATURATION, d.saturation),
++                prefs.getFloat(BRIGHTNESS, d.brightness),
++                prefs.getFloat(FLOATING, d.floatingCover),
++                prefs.getInt(THEME, d.theme),
++                prefs.getInt(CONTRAST, d.contrast),
+             ),
+         ) { v ->
+             ArtworkFlowSettings(
+                 speed = (v[0] as Float).coerceIn(ArtworkFlowSettings.SpeedRange),
+                 fadeSeconds = (v[1] as Float).coerceIn(ArtworkFlowSettings.FadeRange),
+                 followReducedMotion = v[2] as Boolean,
+-                maxSide = (v[3] as Int).takeIf { it in ArtworkFlowSettings.MaxSides } ?: d.maxSide,
+-                frameRate = (v[4] as Int).takeIf { it in ArtworkFlowSettings.FrameRates } ?: d.frameRate,
++                maxSide = (v[3] as Int).coerceIn(ArtworkFlowSettings.MaxSideRange),
++                frameRate = (v[4] as Int).coerceIn(ArtworkFlowSettings.FrameRateRange),
+                 batterySaver = v[5] as Boolean,
++                warp = (v[6] as Float).coerceIn(ArtworkFlowSettings.WarpRange),
++                saturation = (v[7] as Float).coerceIn(ArtworkFlowSettings.SaturationRange),
++                brightness = (v[8] as Float).coerceIn(ArtworkFlowSettings.BrightnessRange),
++                floatingCover = (v[9] as Float).coerceIn(ArtworkFlowSettings.FloatingCoverRange),
++                theme = v[10] as Int,
++                contrast = v[11] as Int,
+             )
+         }.distinctUntilChanged()
+ 
+@@ -43,6 +55,12 @@ internal class ArtworkFlowStore(
+         prefs.setInt(MAX_SIDE, settings.maxSide)
+         prefs.setInt(FRAME_RATE, settings.frameRate)
+         prefs.setBoolean(BATTERY, settings.batterySaver)
++        prefs.setFloat(WARP, settings.warp)
++        prefs.setFloat(SATURATION, settings.saturation)
++        prefs.setFloat(BRIGHTNESS, settings.brightness)
++        prefs.setFloat(FLOATING, settings.floatingCover)
++        prefs.setInt(THEME, settings.theme)
++        prefs.setInt(CONTRAST, settings.contrast)
+     }
+ 
+     private companion object {
+@@ -52,5 +70,11 @@ internal class ArtworkFlowStore(
+         val MAX_SIDE = intPreferencesKey("artworkflow_max_side")
+         val FRAME_RATE = intPreferencesKey("artworkflow_frame_rate")
+         val BATTERY = booleanPreferencesKey("artworkflow_battery_saver")
++        val WARP = stringPreferencesKey("artworkflow_warp")
++        val SATURATION = stringPreferencesKey("artworkflow_saturation")
++        val BRIGHTNESS = stringPreferencesKey("artworkflow_brightness")
++        val FLOATING = stringPreferencesKey("artworkflow_floating_cover")
++        val THEME = intPreferencesKey("artworkflow_theme")
++        val CONTRAST = intPreferencesKey("artworkflow_contrast")
+     }
+ }
+diff --git a/app/src/main/res/values/strings_artworkflow.xml b/app/src/main/res/values/strings_artworkflow.xml
+index 0b0c65e..07ce75b 100644
+--- a/app/src/main/res/values/strings_artworkflow.xml
++++ b/app/src/main/res/values/strings_artworkflow.xml
+@@ -26,9 +26,6 @@
+     <string name="artworkflow_reduced_desc">Hold still when animations are off on this phone</string>
+     <string name="artworkflow_section_performance">Performance</string>
+     <string name="artworkflow_resolution">Resolution</string>
+-    <string name="artworkflow_resolution_low">Low</string>
+-    <string name="artworkflow_resolution_normal">Normal</string>
+-    <string name="artworkflow_resolution_high">High</string>
+     <string name="artworkflow_frame_rate">Frame rate</string>
+     <string name="artworkflow_fps">%1$d fps</string>
+     <string name="artworkflow_battery">Save power in Battery Saver</string>
+@@ -36,4 +33,20 @@
+     <string name="artworkflow_section_reset">Reset</string>
+     <string name="artworkflow_reset">Restore defaults</string>
+     <string name="artworkflow_reset_desc">Does not turn the add-on on or off</string>
++    <string name="artworkflow_pixels">%1$d px</string>
++    <string name="artworkflow_peek">Hold to peek</string>
++    <string name="artworkflow_peek_desc">Press and hold to hide the settings</string>
++    <string name="artworkflow_section_look">Look</string>
++    <string name="artworkflow_warp">Warp strength</string>
++    <string name="artworkflow_saturation">Saturation</string>
++    <string name="artworkflow_brightness">Brightness</string>
++    <string name="artworkflow_floating">Floating cover strength</string>
++    <string name="artworkflow_theme">Theme</string>
++    <string name="artworkflow_follow_app">App</string>
++    <string name="artworkflow_dark">Dark</string>
++    <string name="artworkflow_light">Light</string>
++    <string name="artworkflow_contrast">High contrast</string>
++    <string name="artworkflow_auto">Auto</string>
++    <string name="artworkflow_on">On</string>
++    <string name="artworkflow_off">Off</string>
+ </resources>
