@@ -16,6 +16,7 @@ internal data class ArtworkFlowSettings(
     val floatingCover: Float = 1f,
     val theme: Int = FOLLOW,
     val contrast: Int = FOLLOW,
+    val applyPlayer: Boolean = false,
 ) {
     companion object {
         val SpeedRange = 0.25f..3f

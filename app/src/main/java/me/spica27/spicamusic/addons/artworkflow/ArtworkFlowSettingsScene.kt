@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.Orientation
@@ -303,13 +304,47 @@ fun ArtworkFlowSettingsScreen() {
                     )
                 }
             }
+            item(key = "apply") {
+                AboutSectionCard(
+                    title = stringResource(R.string.artworkflow_apply_title),
+                    subtitle = stringResource(R.string.artworkflow_apply_desc),
+                ) {
+                    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    FlowSwitchRow(
+                        title = stringResource(R.string.artworkflow_apply_player),
+                        subtitle =
+                            stringResource(
+                                if (supported) R.string.artworkflow_apply_player_desc else R.string.artworkflow_status_old_android,
+                            ),
+                        checked = supported && settings.applyPlayer,
+                        enabled = supported,
+                        onChange = { on ->
+                            apply(settings.copy(applyPlayer = on))
+                            if (on) scope.launch { takePlayerFromColorfulX(context, preferences) }
+                        },
+                    )
+                    listOf(
+                        R.string.artworkflow_apply_album,
+                        R.string.artworkflow_apply_artist,
+                        R.string.artworkflow_apply_other,
+                    ).forEach {
+                        FlowSwitchRow(
+                            title = stringResource(it),
+                            subtitle = stringResource(R.string.artworkflow_apply_later),
+                            checked = false,
+                            enabled = false,
+                            onChange = {},
+                        )
+                    }
+                }
+            }
             item(key = "reset") {
                 AboutSectionCard(title = stringResource(R.string.artworkflow_section_reset)) {
                     AboutRow(
                         title = stringResource(R.string.artworkflow_reset),
                         subtitle = stringResource(R.string.artworkflow_reset_desc),
                         icon = Icons.Default.Palette,
-                        onClick = { apply(ArtworkFlowSettings()) },
+                        onClick = { apply(ArtworkFlowSettings(applyPlayer = settings.applyPlayer)) },
                     )
                 }
             }
@@ -323,13 +358,14 @@ private fun FlowSwitchRow(
     subtitle: String,
     checked: Boolean,
     onChange: (Boolean) -> Unit,
+    enabled: Boolean = true,
 ) {
     AboutRow(
         title = title,
         subtitle = subtitle,
         icon = Icons.Default.Palette,
-        onClick = { onChange(!checked) },
-        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+        onClick = if (enabled) ({ onChange(!checked) }) else null,
+        trailingContent = { Switch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
     )
 }
 

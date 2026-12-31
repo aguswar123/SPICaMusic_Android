@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowPlayerSlot
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -242,16 +243,28 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
                     }.background(colors.surfaceContainerHigh),
             ) {
                 // Blurred cover behind everything.
-                Box(
-                    Modifier.fillMaxSize().graphicsLayer {
-                        alpha = (p() * 2.5f).coerceIn(0f, 1f)
-                        val scale = 1.1f - 0.1f * p()
-                        scaleX = scale
-                        scaleY = scale
-                    },
+                val flowOnScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
+                ArtworkFlowPlayerSlot(
+                    player = player,
+                    visible = flowOnScreen,
+                    // This player has white text, so "App" theme means dark here.
+                    darkByDefault = true,
+                    modifier =
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = (p() * 2.5f).coerceIn(0f, 1f)
+                        },
                 ) {
-                    AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = (p() * 2.5f).coerceIn(0f, 1f)
+                            val scale = 1.1f - 0.1f * p()
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                    ) {
+                        AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
+                    }
                 }
 
                 // The cover grows out of the mini player.

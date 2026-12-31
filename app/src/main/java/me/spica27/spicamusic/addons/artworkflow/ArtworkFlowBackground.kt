@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.exp
@@ -70,10 +71,12 @@ internal fun ArtworkFlowBackground(
     dark: Boolean,
     modifier: Modifier = Modifier,
     settings: ArtworkFlowSettings = ArtworkFlowSettings(),
+    playing: Boolean = true,
+    visible: Boolean = true,
     onStatus: (ArtworkFlowStatus) -> Unit = {},
 ) {
     if (cover != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ShaderBackground(cover, colors, dark, modifier, settings, onStatus)
+        ShaderBackground(cover, colors, dark, modifier, settings, playing, visible, onStatus)
     } else {
         val status = if (cover == null) ArtworkFlowStatus.NoImage else ArtworkFlowStatus.OldAndroid
         LaunchedEffect(status) { onStatus(status) }
@@ -149,11 +152,14 @@ private fun ShaderBackground(
     dark: Boolean,
     modifier: Modifier,
     settings: ArtworkFlowSettings,
+    playing: Boolean,
+    visible: Boolean,
     onStatus: (ArtworkFlowStatus) -> Unit,
 ) {
     val animationsOff = rememberAnimationsOff()
     val reduceMotion = animationsOff && settings.followReducedMotion
     val latestSpeed by rememberUpdatedState(settings.speed)
+    val latestPlaying by rememberUpdatedState(playing)
     val powerSave = rememberPowerSave()
     val highContrast = rememberHighContrast()
     val latestDark by rememberUpdatedState(dark)
@@ -193,8 +199,8 @@ private fun ShaderBackground(
 
     // About 30 frames a second, only while the screen is visible.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate) {
-        if (reduceMotion || !ready) return@LaunchedEffect
+    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate, visible) {
+        if (reduceMotion || !ready || !visible) return@LaunchedEffect
         // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
         val interval = 1_000_000_000L / settings.frameRate
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -211,8 +217,10 @@ private fun ShaderBackground(
                         last = now
                         val target = if (latestDark) 1f else 0f
                         scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
-                        scene.motion.advance(delta, scene.silentLevels, speed = latestSpeed.toDouble())
-                        frame++
+                        // Paused: the flow holds its place, and nothing is redrawn once fades are done.
+                        val idle = !latestPlaying && scene.previous == null && abs(target - scene.darkness) < 0.001f
+                        scene.motion.advance(delta, scene.silentLevels, flowing = latestPlaying, speed = latestSpeed.toDouble())
+                        if (!idle) frame++
                     }
                 }
             }

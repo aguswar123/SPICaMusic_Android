@@ -30,6 +30,7 @@ internal class ArtworkFlowStore(
                 prefs.getFloat(FLOATING, d.floatingCover),
                 prefs.getInt(THEME, d.theme),
                 prefs.getInt(CONTRAST, d.contrast),
+                prefs.getBoolean(APPLY_PLAYER, d.applyPlayer),
             ),
         ) { v ->
             ArtworkFlowSettings(
@@ -45,6 +46,7 @@ internal class ArtworkFlowStore(
                 floatingCover = (v[9] as Float).coerceIn(ArtworkFlowSettings.FloatingCoverRange),
                 theme = v[10] as Int,
                 contrast = v[11] as Int,
+                applyPlayer = v[12] as Boolean,
             )
         }.distinctUntilChanged()
 
@@ -61,6 +63,7 @@ internal class ArtworkFlowStore(
         prefs.setFloat(FLOATING, settings.floatingCover)
         prefs.setInt(THEME, settings.theme)
         prefs.setInt(CONTRAST, settings.contrast)
+        prefs.setBoolean(APPLY_PLAYER, settings.applyPlayer)
     }
 
     private companion object {
@@ -76,5 +79,6 @@ internal class ArtworkFlowStore(
         val FLOATING = stringPreferencesKey("artworkflow_floating_cover")
         val THEME = intPreferencesKey("artworkflow_theme")
         val CONTRAST = intPreferencesKey("artworkflow_contrast")
+        val APPLY_PLAYER = booleanPreferencesKey("artworkflow_apply_player")
     }
 }

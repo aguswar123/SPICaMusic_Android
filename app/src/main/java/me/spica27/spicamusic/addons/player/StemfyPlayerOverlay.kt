@@ -89,6 +89,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowPlayerSlot
 import me.spica27.spicamusic.addons.fonts.FontRole
 import me.spica27.spicamusic.addons.mainscreen.continuousShape
 import me.spica27.spicamusic.artwork.artwork
@@ -294,13 +295,26 @@ internal fun StemfyPlayerOverlay(
             ) {
                 // A soft gradient from the cover behind everything.
                 // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
-                PlayerCoverGradient(
-                    cover,
-                    Modifier.fillMaxSize().graphicsLayer {
-                        alpha = playerGradientAlpha(p())
-                        compositingStrategy = CompositingStrategy.ModulateAlpha
-                    },
-                )
+                val flowOnScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
+                ArtworkFlowPlayerSlot(
+                    player = player,
+                    visible = flowOnScreen,
+                    // This player has white text, so "App" theme means dark here.
+                    darkByDefault = true,
+                    modifier =
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = playerGradientAlpha(p())
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        },
+                ) {
+                    PlayerCoverGradient(
+                        cover,
+                        Modifier.fillMaxSize().graphicsLayer {
+                            alpha = playerGradientAlpha(p())
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        },
+                    )
+                }
 
                 // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
                 val actual by player.isPlaying.collectAsStateWithLifecycle()

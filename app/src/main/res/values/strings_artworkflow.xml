@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="artworkflow_title">Artwork flow</string>
-    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it only moves in this preview and does not react to music yet.</string>
+    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it does not react to music yet.</string>
     <string name="artworkflow_entry_on">Turned on</string>
     <string name="artworkflow_entry_off">Turned off</string>
     <string name="artworkflow_enable">Enable Artwork flow</string>
@@ -49,4 +49,14 @@
     <string name="artworkflow_auto">Auto</string>
     <string name="artworkflow_on">On</string>
     <string name="artworkflow_off">Off</string>
+    <string name="artworkflow_apply_title">Apply to</string>
+    <string name="artworkflow_apply_desc">Where Artwork flow replaces the normal background</string>
+    <string name="artworkflow_apply_player">Player</string>
+    <string name="artworkflow_apply_player_desc">Use it behind the full player</string>
+    <string name="artworkflow_apply_album">Album pages</string>
+    <string name="artworkflow_apply_artist">Artist pages</string>
+    <string name="artworkflow_apply_other">Other screens</string>
+    <string name="artworkflow_apply_later">Coming later</string>
+    <string name="artworkflow_colorfulx_off">ColorfulX was turned off for the player, because Artwork flow is now using it</string>
+    <string name="artworkflow_flow_off">Artwork flow was turned off for the player, because ColorfulX is now using it</string>
 </resources>

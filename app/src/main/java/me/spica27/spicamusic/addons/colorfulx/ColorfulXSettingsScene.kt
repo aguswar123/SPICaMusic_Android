@@ -55,6 +55,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.artworkflow.takePlayerFromArtworkFlow
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutRow
@@ -396,6 +397,7 @@ fun ColorfulXSettingsScreen() {
                 }
                 item(key = "apply") {
                     val otherPrefs = koinInject<PreferencesManager>()
+                    val appContext = LocalContext.current.applicationContext
                     val otherFlow = remember(otherPrefs) { otherPrefs.getBoolean(ApplyOtherKey, false) }
                     val otherOn by otherFlow.collectAsStateWithLifecycle(initialValue = false)
                     AboutSectionCard(
@@ -435,6 +437,7 @@ fun ColorfulXSettingsScreen() {
                                                 else -> live.copy(applyArtist = on)
                                             }
                                         finish()
+                                        if (player && on) scope.launch { takePlayerFromArtworkFlow(appContext, otherPrefs) }
                                     }
                                 },
                                 enabled = artist || album || player || other,

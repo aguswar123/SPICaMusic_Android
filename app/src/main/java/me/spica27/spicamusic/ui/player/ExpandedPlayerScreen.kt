@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowPlayerSlot
 import me.spica27.spicamusic.addons.icons.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -373,17 +374,24 @@ fun ExpandedPlayerScreen(
                 .fillMaxSize(),
     ) {
         // 仅在页面可见且应用在前台时启用动态背景。
-        FluidMusicBackground(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    // 队列顶栏在关闭玻璃时仍需采样动态背景，用于渐变模糊。
-                    .hazeSource(hazeState),
-            coverColor = coverColor,
-            isDarkMode = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
-            coverUri = { currentMediaItem?.mediaMetadata?.artworkUri },
-            enabled = animationsEnabled && isAppInForeground,
-        )
+        ArtworkFlowPlayerSlot(
+            player = viewModel,
+            visible = animationsEnabled && isAppInForeground,
+            darkByDefault = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
+            modifier = Modifier.fillMaxSize().hazeSource(hazeState),
+        ) {
+            FluidMusicBackground(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        // 队列顶栏在关闭玻璃时仍需采样动态背景，用于渐变模糊。
+                        .hazeSource(hazeState),
+                coverColor = coverColor,
+                isDarkMode = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
+                coverUri = { currentMediaItem?.mediaMetadata?.artworkUri },
+                enabled = animationsEnabled && isAppInForeground,
+            )
+        }
 
         // 歌词模式只压暗同一份动态背景，不创建第二个背景实例。
         Box(
