@@ -1,0 +1,362 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index ecdb630..ecc036d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -55,6 +55,8 @@ import androidx.compose.ui.text.AnnotatedString
+ import androidx.compose.ui.text.rememberTextMeasurer
+ import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.text.intl.LocaleList
++import androidx.compose.ui.text.style.LineBreak
+ import androidx.compose.ui.text.style.TextAlign
+ import androidx.compose.ui.text.style.TextMotion
+ import androidx.compose.ui.unit.Constraints
+@@ -93,7 +95,15 @@ internal fun AmllLyricsView(
+ ) {
+     val settings = rememberAmllSettings()
+     val groups =
+-        remember(lyric, options, settings.timing) { optimizeAmll(toAmllGroups(lyric, options), settings.timing) }
++        remember(
++            lyric,
++            options,
++            settings.timing,
++            settings.maskMode,
++            settings.maskChar,
++            settings.songPartLabel,
++            settings.singerLabel,
++        ) { optimizeAmll(toAmllGroups(lyric, options, settings), settings.timing) }
+     val time by rememberUpdatedState(currentTimeProvider)
+     val rest by rememberUpdatedState(LocalAmllRest.current)
+     val liveSettings by rememberUpdatedState(settings)
+@@ -191,6 +201,7 @@ internal fun AmllLyricsView(
+                     key(group.key, isBg) {
+                         val position = remember(groups) { groups.indexOf(group) }
+                         AmllRow(
++                            label = group.label.takeUnless { isBg },
+                             line = if (isBg) group.bg!! else group.main,
+                             alignEnd = group.alignEnd,
+                             fullscreen = fullscreen,
+@@ -298,6 +309,7 @@ internal fun AmllLyricsView(
+ 
+ @Composable
+ private fun AmllRow(
++    label: String?,
+     line: AmllLine,
+     alignEnd: Boolean,
+     fullscreen: Boolean,
+@@ -318,6 +330,15 @@ private fun AmllRow(
+                 .duetPadding(alignEnd, duetGap),
+         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
+     ) {
++        if (label != null) {
++            Text(
++                text = label,
++                style = MaterialTheme.typography.labelSmall,
++                color = amllInk().copy(alpha = 0.72f),
++                textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
++                modifier = Modifier.fillMaxWidth(),
++            )
++        }
+         AmllLineText(
+             line,
+             if (alignEnd) TextAlign.End else TextAlign.Start,
+@@ -355,8 +376,18 @@ private fun AmllLineText(
+     val under = if (settings.wordRoman && line.hasWordRoman()) romanStyle(mainStyle, settings.romanScale) else null
+     val over = if (settings.ruby && line.hasRuby()) romanStyle(mainStyle, settings.rubyScale) else null
+     val romanRoom = under?.lineHeight?.value ?: 0f
++    // Balanced wrapping; for Korean the phrase rule also keeps words whole (Android 13 and newer).
++    val wrapping =
++        if (!settings.balance) {
++            mainStyle
++        } else {
++            mainStyle.copy(
++                lineBreak = LineBreak.Heading,
++                localeList = if (line.text.any { it.code in 0xAC00..0xD7A3 }) LocaleList("ko-KR") else mainStyle.localeList,
++            )
++        }
+     val textStyle =
+-        mainStyle.withRoom(
++        wrapping.withRoom(
+             above = (over?.lineHeight?.value ?: 0f) + if (settings.romanTop) romanRoom else 0f,
+             below = if (settings.romanTop) 0f else romanRoom,
+         )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMapping.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMapping.kt
+index 480e121..34effcd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMapping.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMapping.kt
+@@ -14,12 +14,38 @@ import me.spica27.spicamusic.ui.widget.LyricsVariantDisplayMode
+ internal fun toAmllGroups(
+     lines: List<LyricItem>,
+     options: LyricsDisplayOptions,
++    settings: AmllSettings,
+ ): List<AmllGroup> {
++    val mask = settings.mask(options.obscureObscene)
++    var lastPart: String? = null
++    var lastSinger: String? = null
+     val voices = lines.flatMap { it.voiceAgents() }.map { it.id }.distinct()
+     val groups = mutableListOf<AmllGroup>()
+     lines.forEachIndexed { index, item ->
+         val voice = item.voiceAgents().firstOrNull()?.id?.let(voices::indexOf) ?: 0
+         val alignEnd = voice % 2 == 1
++        // Each label shows only where it changes.
++        val part =
++            when (item) {
++                is LyricItem.NormalLyric -> item.songPart
++                is LyricItem.WordsLyric -> item.songPart
++            }?.takeIf { it.isNotBlank() }
++        val agents = item.voiceAgents()
++        val singer =
++            agents
++                .takeIf { it.size > 1 || it.any { agent -> !agent.name.isNullOrBlank() } }
++                ?.map { it.label }
++                ?.filter { it.isNotBlank() }
++                ?.distinct()
++                ?.joinToString(" / ")
++                ?.takeIf { it.isNotBlank() }
++        val label =
++            listOfNotNull(
++                part?.takeIf { (settings.songPartLabel || options.showSongPart) && it != lastPart },
++                singer?.takeIf { (settings.singerLabel || options.showAgentLabel) && it != lastSinger },
++            ).joinToString(" / ").ifEmpty { null }
++        if (part != null) lastPart = part
++        if (singer != null) lastSinger = singer
+         when (item) {
+             is LyricItem.NormalLyric -> {
+                 // A line without word times lasts until the next later line. Blank lines only end the one before.
+@@ -47,7 +73,7 @@ internal fun toAmllGroups(
+                         start = item.time,
+                         end = end,
+                     )
+-                groups.add(AmllGroup(item.key, line, alignEnd = alignEnd))
++                groups.add(AmllGroup(item.key, line, alignEnd = alignEnd, label = label))
+             }
+ 
+             is LyricItem.WordsLyric -> {
+@@ -61,6 +87,7 @@ internal fun toAmllGroups(
+                         start = item.startTime,
+                         end = item.endTime,
+                         options = options,
++                        mask = mask,
+                     )
+                 val backgrounds =
+                     item.accompaniment.map { part ->
+@@ -73,6 +100,7 @@ internal fun toAmllGroups(
+                             start = part.startTime,
+                             end = part.endTime,
+                             options = options,
++                        mask = mask,
+                         )
+                     }
+                 val first = backgrounds.firstOrNull()
+@@ -80,7 +108,7 @@ internal fun toAmllGroups(
+                 val bgFirst =
+                     first != null &&
+                         (first.words.firstOrNull()?.start ?: first.start) < (main.words.firstOrNull()?.start ?: main.start)
+-                groups.add(AmllGroup(item.key, main, first, alignEnd, bgFirst))
++                groups.add(AmllGroup(item.key, main, first, alignEnd, bgFirst, label))
+                 // Like AMLL, only one background vocal per line. Further ones become normal lines.
+                 backgrounds.drop(1).forEachIndexed { extra, line ->
+                     groups.add(AmllGroup("${item.key}_extra$extra", line, alignEnd = alignEnd))
+@@ -100,18 +128,18 @@ private fun amllLine(
+     start: Long,
+     end: Long,
+     options: LyricsDisplayOptions,
++    mask: AmllMask,
+ ): AmllLine {
+     var text = fullText
+-    fun masked(word: LyricItem.WordsLyric.WordWithTiming): String =
+-        if (options.obscureObscene && word.obscene) {
+-            word.content.map { if (it.isWhitespace()) it else '*' }.joinToString("")
+-        } else {
+-            word.content
+-        }
+-    if (options.obscureObscene) {
+-        words.filter { it.obscene && it.content.isNotBlank() }.forEach { word ->
++    if (mask.mode != 0) {
++        var cursor = 0
++        for (word in words) {
+             val bare = word.content.trim()
+-            text = text.replace(bare, "*".repeat(bare.length))
++            if (bare.isEmpty()) continue
++            val at = text.indexOf(bare, cursor)
++            if (at < 0) continue
++            cursor = at + bare.length
++            if (word.obscene) text = text.replaceRange(at, cursor, mask.apply(bare))
+         }
+     }
+     return AmllLine(
+@@ -119,13 +147,13 @@ private fun amllLine(
+             words.map { word ->
+                 val space = if (word.endsWithSpace && !word.content.endsWith(" ")) " " else ""
+                 val roman = word.phonetic?.trim()?.takeIf { it.isNotEmpty() }
+-                val hidden = options.obscureObscene && word.obscene
++                val hidden = mask.mode != 0 && word.obscene
+                 val ruby =
+                     word.ruby
+                         .filter { !hidden && it.text.isNotBlank() }
+                         .map { AmllRuby(it.text.trim(), it.startTime, it.endTime) }
+                 AmllWord(
+-                    masked(word) + space,
++                    (if (hidden) mask.apply(word.content) else word.content) + space,
+                     word.startTime,
+                     word.endTime,
+                     roman?.takeUnless { hidden || sameWords(it, word.content) },
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMask.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMask.kt
+new file mode 100644
+index 0000000..fc7b418
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllMask.kt
+@@ -0,0 +1,32 @@
++// SPDX-License-Identifier: AGPL-3.0-only
++// Ported to Kotlin from applemusic-like-lyrics (AMLL), https://github.com/amll-dev/applemusic-like-lyrics
++// Modified in 2026. License text: third_party/amll/LICENSE
++
++package me.spica27.spicamusic.addons.amll
++
++internal val AmllMaskChars = listOf('*', '\u2022', '_', '#')
++
++/** AMLL's word masking: all of an explicit word, or all but its first and last letter. */
++internal data class AmllMask(
++    /** 0 is off, 1 masks everything, 2 keeps the first and last letter. */
++    val mode: Int,
++    val char: Char,
++) {
++    fun apply(text: String): String {
++        if (mode == 0) return text
++        val from = text.indexOfFirst { !it.isWhitespace() }
++        val to = text.indexOfLast { !it.isWhitespace() }
++        val keepEnds = mode == 2 && to - from + 1 > 2
++        return text
++            .mapIndexed { index, letter ->
++                if (letter.isWhitespace() || (keepEnds && (index == from || index == to))) letter else char
++            }.joinToString("")
++    }
++}
++
++internal fun AmllSettings.mask(appObscures: Boolean): AmllMask =
++    AmllMask(
++        // The app's own switch still counts: it means a full mask.
++        mode = maskMode.toInt().takeIf { it != 0 } ?: if (appObscures) 1 else 0,
++        char = AmllMaskChars.getOrElse(maskChar.toInt()) { '*' },
++    )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+index 8eb5901..ece07f7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+@@ -82,6 +82,11 @@ internal data class AmllSettings(
+     val ruby: Boolean = true,
+     val rubyScale: Float = 0.5f,
+     val subOpacity: Float = 0.7f,
++    val maskMode: Float = 0f,
++    val maskChar: Float = 0f,
++    val balance: Boolean = true,
++    val songPartLabel: Boolean = false,
++    val singerLabel: Boolean = false,
+     val timing: AmllTimingOptions = AmllTimingOptions(),
+ ) {
+     fun encode(): String =
+@@ -147,6 +152,11 @@ internal data class AmllSettings(
+             "ruby" to ruby,
+             "rubyScale" to rubyScale,
+             "subOpacity" to subOpacity,
++            "maskMode" to maskMode,
++            "maskChar" to maskChar,
++            "balance" to balance,
++            "songPartLabel" to songPartLabel,
++            "singerLabel" to singerLabel,
+             "spaces" to timing.normalizeSpaces,
+             "lineTimes" to timing.resetLineTimes,
+             "syncBg" to timing.syncBackground,
+@@ -231,6 +241,11 @@ internal data class AmllSettings(
+                 ruby = flag("ruby", d.ruby),
+                 rubyScale = float("rubyScale", d.rubyScale),
+                 subOpacity = float("subOpacity", d.subOpacity),
++                maskMode = float("maskMode", d.maskMode),
++                maskChar = float("maskChar", d.maskChar),
++                balance = flag("balance", d.balance),
++                songPartLabel = flag("songPartLabel", d.songPartLabel),
++                singerLabel = flag("singerLabel", d.singerLabel),
+                 timing =
+                     AmllTimingOptions(
+                         normalizeSpaces = flag("spaces", true),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+index 4cd61e2..c24cf43 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+@@ -261,6 +261,26 @@ fun AmllSettingsScreen() {
+                 }
+             }
+         }
++        item(key = "words-extra") {
++            AboutSectionCard(title = stringResource(R.string.amll_section_mask)) {
++                ChoiceRow(
++                    listOf(R.string.amll_mask_off, R.string.amll_mask_full, R.string.amll_mask_partial),
++                    s.maskMode.toInt(),
++                ) { save(s.copy(maskMode = it.toFloat())) }
++                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                    AmllMaskChars.forEachIndexed { index, char ->
++                        FilterChip(
++                            selected = s.maskChar.toInt() == index,
++                            onClick = { save(s.copy(maskChar = index.toFloat())) },
++                            label = { Text(char.toString()) },
++                        )
++                    }
++                }
++                SwitchRow(R.string.amll_balance, R.string.amll_balance_desc, s.balance) { save(s.copy(balance = it)) }
++                SwitchRow(R.string.amll_song_part, null, s.songPartLabel) { save(s.copy(songPartLabel = it)) }
++                SwitchRow(R.string.amll_singer, null, s.singerLabel) { save(s.copy(singerLabel = it)) }
++            }
++        }
+         item(key = "depth") {
+             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
+                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }
+@@ -318,6 +338,19 @@ fun AmllSettingsScreen() {
+     }
+ }
+ 
++@Composable
++private fun ChoiceRow(
++    labels: List<Int>,
++    selected: Int,
++    onSelect: (Int) -> Unit,
++) {
++    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++        labels.forEachIndexed { index, label ->
++            FilterChip(selected = selected == index, onClick = { onSelect(index) }, label = { Text(stringResource(label)) })
++        }
++    }
++}
++
+ private fun decimal(value: Float): String = String.format(Locale.US, "%.1f", value)
+ 
+ @Composable
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllTiming.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllTiming.kt
+index 5a91547..1f6b535 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllTiming.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllTiming.kt
+@@ -39,6 +39,8 @@ internal data class AmllGroup(
+     val alignEnd: Boolean = false,
+     /** The background vocal starts before its main line, so it sits above. */
+     val bgFirst: Boolean = false,
++    /** Song part and singer, shown above the line. */
++    val label: String? = null,
+ )
+ 
+ private val spaces = Regex("\\s+")
+diff --git a/app/src/main/res/values/strings_amll.xml b/app/src/main/res/values/strings_amll.xml
+index 19ab0bb..68c1681 100644
+--- a/app/src/main/res/values/strings_amll.xml
++++ b/app/src/main/res/values/strings_amll.xml
+@@ -107,4 +107,12 @@
+   <string name="amll_ruby_desc">For lyric files that include readings</string>
+   <string name="amll_ruby_size">Size compared with the line</string>
+   <string name="amll_sub_opacity">Translation brightness</string>
++  <string name="amll_section_mask">Words and labels</string>
++  <string name="amll_mask_off">Show all words</string>
++  <string name="amll_mask_full">Mask explicit</string>
++  <string name="amll_mask_partial">Keep ends</string>
++  <string name="amll_balance">Balance wrapped lines</string>
++  <string name="amll_balance_desc">Evens out line lengths</string>
++  <string name="amll_song_part">Song part label</string>
++  <string name="amll_singer">Singer label</string>
+ </resources>
