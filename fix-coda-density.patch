@@ -1,0 +1,22 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index 06444a1..7b7b31c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -142,14 +142,14 @@ internal fun CodaScreen(
+     var box by remember { mutableStateOf<LayoutCoordinates?>(null) }
+     // Worked out while composing, so it follows whichever of the two is placed last.
+     val area = codaBounds(card, box)
+-    val density = LocalDensity.current
+-    with(density) {
++    val screenDensity = LocalDensity.current
++    with(screenDensity) {
+         val left = area.left + 24.dp.toPx()
+         val top = area.top + 20.dp.toPx()
+         val thumb = Rect(left, top, left + 72.dp.toPx(), top + 72.dp.toPx())
+         SideEffect { stage.thumb = thumb }
+     }
+-    val slide = with(density) { 300.dp.roundToPx() }
++    val slide = with(screenDensity) { 300.dp.roundToPx() }
+     val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
+     LaunchedEffect(arrived) { state.squared = arrived }
+ 
