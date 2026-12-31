@@ -8,6 +8,7 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,8 +36,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -112,7 +115,14 @@ fun ArtworkFlowSettingsScreen() {
         scope.launch { store.save(new) }
     }
 
-    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    var peeking by remember { mutableStateOf(false) }
+    val appDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val dark =
+        when (settings.theme) {
+            ArtworkFlowSettings.ON -> true
+            ArtworkFlowSettings.OFF -> false
+            else -> appDark
+        }
 
     Box(Modifier.fillMaxSize()) {
         ArtworkFlowBackground(
@@ -123,7 +133,10 @@ fun ArtworkFlowSettingsScreen() {
             settings = settings,
             onStatus = { status = it },
         )
-        ClearScaffold(title = stringResource(R.string.artworkflow_title)) {
+        ClearScaffold(
+            title = stringResource(R.string.artworkflow_title),
+            modifier = Modifier.graphicsLayer { alpha = if (peeking) 0f else 1f },
+        ) {
             item(key = "switch") {
                 AboutSectionCard(
                     title = stringResource(R.string.artworkflow_title),
@@ -163,6 +176,21 @@ fun ArtworkFlowSettingsScreen() {
                         subtitle = statusText(status),
                         icon = Icons.Default.Palette,
                     )
+                    AboutRow(
+                        title = stringResource(R.string.artworkflow_peek),
+                        subtitle = stringResource(R.string.artworkflow_peek_desc),
+                        icon = Icons.Default.Palette,
+                        modifier =
+                            Modifier.pointerInput(Unit) {
+                                detectTapGestures(
+                                    onPress = {
+                                        peeking = true
+                                        tryAwaitRelease()
+                                        peeking = false
+                                    },
+                                )
+                            },
+                    )
                 }
             }
             item(key = "motion") {
@@ -191,24 +219,81 @@ fun ArtworkFlowSettingsScreen() {
                     )
                 }
             }
-            item(key = "performance") {
-                AboutSectionCard(title = stringResource(R.string.artworkflow_section_performance)) {
-                    FlowChoiceRow(
-                        title = stringResource(R.string.artworkflow_resolution),
-                        choices =
-                            listOf(
-                                640 to stringResource(R.string.artworkflow_resolution_low),
-                                960 to stringResource(R.string.artworkflow_resolution_normal),
-                                1440 to stringResource(R.string.artworkflow_resolution_high),
-                            ),
-                        selected = settings.maxSide,
-                        onSelect = { apply(settings.copy(maxSide = it)) },
+            item(key = "look") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_section_look)) {
+                    FlowSliderRow(
+                        title = stringResource(R.string.artworkflow_warp),
+                        valueText = stringResource(R.string.artworkflow_percent, (settings.warp * 100).roundToInt()),
+                        value = settings.warp,
+                        range = ArtworkFlowSettings.WarpRange,
+                        onChange = { settings = settings.copy(warp = (it * 20).roundToInt() / 20f) },
+                        onDone = { apply(settings) },
+                    )
+                    FlowSliderRow(
+                        title = stringResource(R.string.artworkflow_saturation),
+                        valueText = stringResource(R.string.artworkflow_percent, (settings.saturation * 100).roundToInt()),
+                        value = settings.saturation,
+                        range = ArtworkFlowSettings.SaturationRange,
+                        onChange = { settings = settings.copy(saturation = (it * 20).roundToInt() / 20f) },
+                        onDone = { apply(settings) },
+                    )
+                    FlowSliderRow(
+                        title = stringResource(R.string.artworkflow_brightness),
+                        valueText = stringResource(R.string.artworkflow_percent, (settings.brightness * 100).roundToInt()),
+                        value = settings.brightness,
+                        range = ArtworkFlowSettings.BrightnessRange,
+                        onChange = { settings = settings.copy(brightness = (it * 20).roundToInt() / 20f) },
+                        onDone = { apply(settings) },
+                    )
+                    FlowSliderRow(
+                        title = stringResource(R.string.artworkflow_floating),
+                        valueText = stringResource(R.string.artworkflow_percent, (settings.floatingCover * 100).roundToInt()),
+                        value = settings.floatingCover,
+                        range = ArtworkFlowSettings.FloatingCoverRange,
+                        onChange = { settings = settings.copy(floatingCover = (it * 20).roundToInt() / 20f) },
+                        onDone = { apply(settings) },
                     )
                     FlowChoiceRow(
+                        title = stringResource(R.string.artworkflow_theme),
+                        choices =
+                            listOf(
+                                ArtworkFlowSettings.FOLLOW to stringResource(R.string.artworkflow_follow_app),
+                                ArtworkFlowSettings.ON to stringResource(R.string.artworkflow_dark),
+                                ArtworkFlowSettings.OFF to stringResource(R.string.artworkflow_light),
+                            ),
+                        selected = settings.theme,
+                        onSelect = { apply(settings.copy(theme = it)) },
+                    )
+                    FlowChoiceRow(
+                        title = stringResource(R.string.artworkflow_contrast),
+                        choices =
+                            listOf(
+                                ArtworkFlowSettings.FOLLOW to stringResource(R.string.artworkflow_auto),
+                                ArtworkFlowSettings.ON to stringResource(R.string.artworkflow_on),
+                                ArtworkFlowSettings.OFF to stringResource(R.string.artworkflow_off),
+                            ),
+                        selected = settings.contrast,
+                        onSelect = { apply(settings.copy(contrast = it)) },
+                    )
+                }
+            }
+            item(key = "performance") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_section_performance)) {
+                    FlowSliderRow(
+                        title = stringResource(R.string.artworkflow_resolution),
+                        valueText = stringResource(R.string.artworkflow_pixels, settings.maxSide),
+                        value = settings.maxSide.toFloat(),
+                        range = ArtworkFlowSettings.MaxSideRange.first.toFloat()..ArtworkFlowSettings.MaxSideRange.last.toFloat(),
+                        onChange = { settings = settings.copy(maxSide = (it / 5).roundToInt() * 5) },
+                        onDone = { apply(settings) },
+                    )
+                    FlowSliderRow(
                         title = stringResource(R.string.artworkflow_frame_rate),
-                        choices = ArtworkFlowSettings.FrameRates.map { it to stringResource(R.string.artworkflow_fps, it) },
-                        selected = settings.frameRate,
-                        onSelect = { apply(settings.copy(frameRate = it)) },
+                        valueText = stringResource(R.string.artworkflow_fps, settings.frameRate),
+                        value = settings.frameRate.toFloat(),
+                        range = ArtworkFlowSettings.FrameRateRange.first.toFloat()..ArtworkFlowSettings.FrameRateRange.last.toFloat(),
+                        onChange = { settings = settings.copy(frameRate = (it / 5).roundToInt() * 5) },
+                        onDone = { apply(settings) },
                     )
                     FlowSwitchRow(
                         title = stringResource(R.string.artworkflow_battery),
@@ -253,11 +338,13 @@ private fun FlowSwitchRow(
 @Composable
 private fun ClearScaffold(
     title: String,
+    modifier: Modifier = Modifier,
     content: LazyListScope.() -> Unit,
 ) {
     val backStack = LocalBackStack.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
+        modifier = modifier,
         containerColor = Color.Transparent,
         topBar = {
             TopAppBar(

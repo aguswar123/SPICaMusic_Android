@@ -24,15 +24,27 @@ internal class ArtworkFlowStore(
                 prefs.getInt(MAX_SIDE, d.maxSide),
                 prefs.getInt(FRAME_RATE, d.frameRate),
                 prefs.getBoolean(BATTERY, d.batterySaver),
+                prefs.getFloat(WARP, d.warp),
+                prefs.getFloat(SATURATION, d.saturation),
+                prefs.getFloat(BRIGHTNESS, d.brightness),
+                prefs.getFloat(FLOATING, d.floatingCover),
+                prefs.getInt(THEME, d.theme),
+                prefs.getInt(CONTRAST, d.contrast),
             ),
         ) { v ->
             ArtworkFlowSettings(
                 speed = (v[0] as Float).coerceIn(ArtworkFlowSettings.SpeedRange),
                 fadeSeconds = (v[1] as Float).coerceIn(ArtworkFlowSettings.FadeRange),
                 followReducedMotion = v[2] as Boolean,
-                maxSide = (v[3] as Int).takeIf { it in ArtworkFlowSettings.MaxSides } ?: d.maxSide,
-                frameRate = (v[4] as Int).takeIf { it in ArtworkFlowSettings.FrameRates } ?: d.frameRate,
+                maxSide = (v[3] as Int).coerceIn(ArtworkFlowSettings.MaxSideRange),
+                frameRate = (v[4] as Int).coerceIn(ArtworkFlowSettings.FrameRateRange),
                 batterySaver = v[5] as Boolean,
+                warp = (v[6] as Float).coerceIn(ArtworkFlowSettings.WarpRange),
+                saturation = (v[7] as Float).coerceIn(ArtworkFlowSettings.SaturationRange),
+                brightness = (v[8] as Float).coerceIn(ArtworkFlowSettings.BrightnessRange),
+                floatingCover = (v[9] as Float).coerceIn(ArtworkFlowSettings.FloatingCoverRange),
+                theme = v[10] as Int,
+                contrast = v[11] as Int,
             )
         }.distinctUntilChanged()
 
@@ -43,6 +55,12 @@ internal class ArtworkFlowStore(
         prefs.setInt(MAX_SIDE, settings.maxSide)
         prefs.setInt(FRAME_RATE, settings.frameRate)
         prefs.setBoolean(BATTERY, settings.batterySaver)
+        prefs.setFloat(WARP, settings.warp)
+        prefs.setFloat(SATURATION, settings.saturation)
+        prefs.setFloat(BRIGHTNESS, settings.brightness)
+        prefs.setFloat(FLOATING, settings.floatingCover)
+        prefs.setInt(THEME, settings.theme)
+        prefs.setInt(CONTRAST, settings.contrast)
     }
 
     private companion object {
@@ -52,5 +70,11 @@ internal class ArtworkFlowStore(
         val MAX_SIDE = intPreferencesKey("artworkflow_max_side")
         val FRAME_RATE = intPreferencesKey("artworkflow_frame_rate")
         val BATTERY = booleanPreferencesKey("artworkflow_battery_saver")
+        val WARP = stringPreferencesKey("artworkflow_warp")
+        val SATURATION = stringPreferencesKey("artworkflow_saturation")
+        val BRIGHTNESS = stringPreferencesKey("artworkflow_brightness")
+        val FLOATING = stringPreferencesKey("artworkflow_floating_cover")
+        val THEME = intPreferencesKey("artworkflow_theme")
+        val CONTRAST = intPreferencesKey("artworkflow_contrast")
     }
 }

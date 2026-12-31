@@ -9,11 +9,27 @@ internal data class ArtworkFlowSettings(
     val maxSide: Int = 960,
     val frameRate: Int = 30,
     val batterySaver: Boolean = true,
+    // The next four are multipliers of Coda's own values: 1 means unchanged.
+    val warp: Float = 1f,
+    val saturation: Float = 1f,
+    val brightness: Float = 1f,
+    val floatingCover: Float = 1f,
+    val theme: Int = FOLLOW,
+    val contrast: Int = FOLLOW,
 ) {
     companion object {
         val SpeedRange = 0.25f..3f
         val FadeRange = 0f..3f
-        val MaxSides = listOf(640, 960, 1440)
-        val FrameRates = listOf(30, 60)
+        val MaxSideRange = 320..1440
+        val FrameRateRange = 10..60
+        val WarpRange = 0f..2f
+        val SaturationRange = 0f..1.5f
+        val BrightnessRange = 0.5f..1.5f
+        val FloatingCoverRange = 0f..1.5f
+
+        /** Theme and contrast choices. FOLLOW means "as the phone or app is set". */
+        const val FOLLOW = 0
+        const val ON = 1
+        const val OFF = 2
     }
 }

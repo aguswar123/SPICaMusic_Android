@@ -56,6 +56,7 @@ internal sealed interface ArtworkFlowStatus {
 }
 
 private const val MAX_SIDE_SAVING = 640
+private const val FRAME_SLACK_NANOS = 2_000_000L
 private const val CODA_MAX_SIDE = 960
 
 /**
@@ -194,15 +195,18 @@ private fun ShaderBackground(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate) {
         if (reduceMotion || !ready) return@LaunchedEffect
-        // A little under the frame time, so screen refresh jitter does not skip frames (32 for 30, as Coda).
-        val frameGap = 1_000_000_000L / (if (settings.frameRate == 60) 64 else 32)
+        // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
+        val interval = 1_000_000_000L / settings.frameRate
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var last = 0L
+            var due = 0L
             while (true) {
                 withFrameNanos { now ->
                     if (last == 0L) {
                         last = now
-                    } else if (now - last >= frameGap) {
+                        due = now + interval
+                    } else if (now >= due - FRAME_SLACK_NANOS) {
+                        due = max(due + interval, now)
                         val delta = min((now - last) / 1_000_000_000.0, 0.1)
                         last = now
                         val target = if (latestDark) 1f else 0f
@@ -238,13 +242,18 @@ private fun ShaderBackground(
             .layout { measurable, constraints ->
                 val fullWidth = constraints.maxWidth
                 val fullHeight = constraints.maxHeight
-                // High may use more than one pixel per dp; otherwise phones would look the same as Normal.
-                val perDp = if (limit > CODA_MAX_SIDE) 1f else density
-                val baseWidth = fullWidth / perDp
-                val baseHeight = fullHeight / perDp
-                val fit = min(1f, limit / max(baseWidth, baseHeight))
-                val width = max(1, (baseWidth * fit).roundToInt())
-                val height = max(1, (baseHeight * fit).roundToInt())
+                // Up to 960 (Coda): at most one pixel per dp. Above that, move smoothly towards real pixels.
+                val longPx = max(fullWidth, fullHeight).toFloat()
+                val longDp = longPx / density
+                var longSide = min(limit.toFloat(), longDp)
+                if (limit > CODA_MAX_SIDE) {
+                    val extra = (limit - CODA_MAX_SIDE).toFloat() / (ArtworkFlowSettings.MaxSideRange.last - CODA_MAX_SIDE)
+                    val top = min(ArtworkFlowSettings.MaxSideRange.last.toFloat(), longPx)
+                    longSide += (top - longSide).coerceAtLeast(0f) * extra
+                }
+                val fit = longSide / longPx
+                val width = max(1, (fullWidth * fit).roundToInt())
+                val height = max(1, (fullHeight * fit).roundToInt())
                 val placeable = measurable.measure(Constraints.fixed(width, height))
                 layout(fullWidth, fullHeight) {
                     placeable.placeWithLayer(0, 0) {
@@ -263,7 +272,17 @@ private fun ShaderBackground(
                 shader.setFloatUniform("time", motion.time.toFloat())
                 shader.setFloatUniform("darkness", scene.darkness)
                 shader.setFloatUniform("blend", scene.blend(settings.fadeSeconds))
-                shader.setFloatUniform("contrast", if (highContrast) 1f else 0f)
+                val contrastOn =
+                    when (settings.contrast) {
+                        ArtworkFlowSettings.ON -> true
+                        ArtworkFlowSettings.OFF -> false
+                        else -> highContrast
+                    }
+                shader.setFloatUniform("contrast", if (contrastOn) 1f else 0f)
+                shader.setFloatUniform("warp", settings.warp)
+                shader.setFloatUniform("saturation", settings.saturation)
+                shader.setFloatUniform("brightness", settings.brightness)
+                shader.setFloatUniform("floatingCover", settings.floatingCover)
                 shader.setFloatUniform("energy", motion.energy.toFloat())
                 shader.setFloatUniform("pulse", motion.pulse.toFloat())
                 shader.setFloatUniform("melodyPulse", motion.melodyPulse.toFloat())

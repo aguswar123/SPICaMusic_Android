@@ -9,6 +9,10 @@ uniform float2 coverSize;
 uniform shader prevCover;
 uniform float2 prevSize;
 uniform float blend;
+uniform float warp;
+uniform float saturation;
+uniform float brightness;
+uniform float floatingCover;
 uniform float2 size;
 uniform float time;
 uniform float darkness;
@@ -117,7 +121,7 @@ float3 composition(float2 lensed, float2 folded) {
     float2 pt = (lensed - float2(mix(0.5, 0.65, wide), 0.48)) * size - drift;
     float2 m = rotatePoint(pt, sin(time * 0.19) * 0.11) / (motifSize * breathe) + 0.5;
     float2 edge = smoothstep(float2(0.0), float2(0.18), min(m, 1.0 - m));
-    return mix(flow, art(m), 0.54 * edge.x * edge.y);
+    return mix(flow, art(m), min(1.0, 0.54 * floatingCover) * edge.x * edge.y);
 }
 
 float3 artPrev(float2 uv) {
@@ -152,7 +156,7 @@ float3 compositionPrev(float2 lensed, float2 folded) {
     float2 pt = (lensed - float2(mix(0.5, 0.65, wide), 0.48)) * size - drift;
     float2 m = rotatePoint(pt, sin(time * 0.19) * 0.11) / (motifSize * breathe) + 0.5;
     float2 edge = smoothstep(float2(0.0), float2(0.18), min(m, 1.0 - m));
-    return mix(flow, artPrev(m), 0.54 * edge.x * edge.y);
+    return mix(flow, artPrev(m), min(1.0, 0.54 * floatingCover) * edge.x * edge.y);
 }
 
 half4 main(float2 coord) {
@@ -161,8 +165,8 @@ half4 main(float2 coord) {
     float2 uv = lensed;
     float2 p = uv - 0.5;
     float fold = 0.065 + energy * 0.02 + swell() * 0.08 + pulse * 0.06 + melody * 0.04 + melodyPulse * 0.028;
-    uv += float2(sin(p.y * 7.0 + time * 0.31), cos(p.x * 6.0 - time * 0.27)) * (detail * 0.008);
-    uv += float2(sin(p.y * 4.8 + time * 0.13), cos(p.x * 4.1 - time * 0.11)) * fold;
+    uv += float2(sin(p.y * 7.0 + time * 0.31), cos(p.x * 6.0 - time * 0.27)) * (detail * 0.008 * warp);
+    uv += float2(sin(p.y * 4.8 + time * 0.13), cos(p.x * 4.1 - time * 0.11)) * (fold * warp);
     uv = rotatePoint(uv - 0.5, sin(time * 0.10) * 0.13 + pulse * 0.04) * 0.84 + 0.5;
 
     float3 col;
@@ -175,12 +179,13 @@ half4 main(float2 coord) {
     }
     float3 weights = float3(0.299, 0.587, 0.114);
     float lum = dot(col, weights);
-    col = clamp(float3(lum) + (col - float3(lum)) * 1.65, 0.0, 1.0);
+    col = clamp(float3(lum) + (col - float3(lum)) * (1.65 * saturation), 0.0, 1.0);
     col *= mix(0.98, 0.73, darkness);
     float peak = max(col.r, max(col.g, col.b));
     float bright = dot(col, weights);
     float high = mix(peak, bright, 0.65 * (1.0 - darkness) * (1.0 - contrast));
     col *= min(1.0, (mix(0.80, 0.68, darkness) - contrast * 0.10) / max(high, 0.001));
+    col *= brightness;
     float shade = mix(smoothstep(0.55, 1.0, screen.y) * 0.05, smoothstep(0.15, 1.0, screen.y) * 0.14, darkness);
     col *= 1.0 - shade - smoothstep(0.28, 0.75, length(screen - 0.5)) * (0.10 * darkness) - contrast * 0.10;
     float noise = fract(52.9829189 * fract(dot(coord, float2(0.06711056, 0.00583715)))) - 0.5;
