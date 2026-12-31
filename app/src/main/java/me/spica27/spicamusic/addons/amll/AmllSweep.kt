@@ -205,13 +205,16 @@ internal class AmllSweep private constructor(
     private fun room(
         word: SweptWord,
         line: Int,
+        end: Int = word.textEnd,
     ): Pair<Float, Float> {
         val text = layout.layoutInput.text.text
         var first = word.at
         while (first > layout.getLineStart(line) && text[first - 1].isRomanPad()) first--
-        var after = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true))
+        var after = minOf(end, layout.getLineEnd(line, visibleEnd = true))
         while (after < text.length && text[after].isRomanPad()) after++
-        return layout.getBoundingBox(first).left to layout.getBoundingBox(maxOf(first, after - 1)).right
+        // Right-to-left letters are not in left to right order, so look at all of them.
+        val boxes = (first until maxOf(first + 1, after)).map { layout.getBoundingBox(it) }
+        return boxes.minOf { it.left } to boxes.maxOf { it.right }
     }
 
     // The first and last lines also reach past the text, for accents and tails.
@@ -400,10 +403,13 @@ internal class AmllSweep private constructor(
         val input = layout.layoutInput
         val measurer = TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection)
         words.mapIndexedNotNull { index, word ->
-            val under = word.roman ?: return@mapIndexedNotNull null
+            // One romanization for all syllables drawn together.
+            if (word.leader != index) return@mapIndexedNotNull null
+            val syllables = words.filter { it.leader == index }
+            val under = syllables.mapNotNull { it.roman }.joinToString("").ifEmpty { return@mapIndexedNotNull null }
             val line = word.segments.firstOrNull()?.line ?: return@mapIndexedNotNull null
             val measured = measurer.measure(under, style, softWrap = false, maxLines = 1)
-            val (left, right) = room(word, line)
+            val (left, right) = room(word, line, syllables.maxOf { it.textEnd })
             Piece(
                 text = measured,
                 x = (left + (right - left - measured.size.width) * romanAlign).coerceAtLeast(0f),

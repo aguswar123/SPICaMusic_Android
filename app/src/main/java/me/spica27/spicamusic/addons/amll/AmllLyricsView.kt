@@ -265,8 +265,7 @@ internal fun AmllLyricsView(
                         scaleY = size
                         // Grow from the text's own edge, not the screen's, so it never slides sideways.
                         val edge = settings.sidePadding.dp.toPx() / placeable.width
-                        // A right-to-left line sits on the other side.
-                        val right = groups[index].alignEnd != groups[index].main.text.startsRightToLeft()
+                        val right = groups[index].alignEnd
                         transformOrigin = TransformOrigin(if (right) 1f - edge else edge, 0.5f)
                         val outside = y > height + extra || y + placeable.height < -extra
                         alpha = if (outside) 0f else depth.alpha(index) * background.alpha(index)
@@ -298,8 +297,7 @@ internal fun AmllLyricsView(
                         scaleY = size
                         // Grow from the text's own edge, not the screen's, so it never slides sideways.
                         val edge = settings.sidePadding.dp.toPx() / placeable.width
-                        // A right-to-left line sits on the other side.
-                        val right = groups[index].alignEnd != groups[index].main.text.startsRightToLeft()
+                        val right = groups[index].alignEnd
                         transformOrigin = TransformOrigin(if (right) 1f - edge else edge, 0.5f)
                         val outside = y > height + extra || y + placeable.height < -extra
                         alpha = if (outside) 0f else depth.alpha(index)
@@ -340,13 +338,13 @@ private fun AmllRow(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = amllInk().copy(alpha = 0.72f),
-                textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                textAlign = if (alignEnd) TextAlign.Right else TextAlign.Left,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
         AmllLineText(
             line,
-            if (alignEnd) TextAlign.End else TextAlign.Start,
+            if (alignEnd) TextAlign.Right else TextAlign.Left,
             fullscreen,
             background,
             settings,
@@ -392,7 +390,7 @@ private fun AmllLineText(
             )
         }
     val textStyle =
-        // Arabic and Hebrew lines read, and align, right to left.
+        // Arabic and Hebrew read right to left, but stay on their singer's side (TextAlign.Left or Right).
         wrapping.copy(textDirection = TextDirection.Content).withRoom(
             above = (over?.lineHeight?.value ?: 0f) + if (settings.romanTop) romanRoom else 0f,
             below = if (settings.romanTop) 0f else romanRoom,

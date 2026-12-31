@@ -17,14 +17,11 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 
 /** Whether this line can show a romanization under each word. Right-to-left text keeps the line below. */
-internal fun AmllLine.hasWordRoman(): Boolean = timed && words.any { it.roman != null } && !hasRightToLeft()
+internal fun AmllLine.hasWordRoman(): Boolean = timed && words.any { it.roman != null }
 
 internal fun AmllLine.hasRuby(): Boolean = timed && words.any { it.ruby.isNotEmpty() } && !hasRightToLeft()
 
 private fun AmllLine.hasRightToLeft(): Boolean = text.hasRightToLeft()
-
-/** The first letter decides which way a line reads. */
-internal fun String.startsRightToLeft(): Boolean = firstOrNull { it.isLetter() }?.toString()?.hasRightToLeft() == true
 
 /** Hebrew, Arabic and related scripts. */
 internal fun String.hasRightToLeft(): Boolean = any { it.code in 0x0590..0x08FF || it.code in 0xFB1D..0xFDFF || it.code in 0xFE70..0xFEFC }
@@ -93,7 +90,9 @@ internal fun romanSpacedText(
         val gap = if (roman == null) 0f else with(density) { roman.fontSize.toPx() } * 0.3f
         var done = 0
         var cursor = 0
-        for (word in line.words) {
+        // Arabic and Hebrew syllables written together share one box, or their letters would come apart.
+        val words = if (line.text.hasRightToLeft()) line.words.joinSyllables() else line.words
+        for (word in words) {
             val bare = word.text.trim()
             if (bare.isEmpty()) continue
             val at = line.text.indexOf(bare, cursor)
@@ -120,3 +119,17 @@ internal fun romanSpacedText(
         }
         append(line.text.substring(done))
     }
+
+private fun List<AmllWord>.joinSyllables(): List<AmllWord> {
+    val joined = mutableListOf<AmllWord>()
+    for (word in this) {
+        val before = joined.lastOrNull()
+        if (before != null && before.text.lastOrNull()?.isWhitespace() == false && word.text.firstOrNull()?.isWhitespace() == false) {
+            val roman = listOfNotNull(before.roman, word.roman).joinToString("").ifEmpty { null }
+            joined[joined.lastIndex] = before.copy(text = before.text + word.text, roman = roman, end = word.end)
+        } else {
+            joined.add(word)
+        }
+    }
+    return joined
+}
