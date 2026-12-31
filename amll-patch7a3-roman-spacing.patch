@@ -1,0 +1,152 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
+index 93729e0..f82f903 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
+@@ -9,11 +9,12 @@ import androidx.compose.ui.text.SpanStyle
+ import androidx.compose.ui.text.TextMeasurer
+ import androidx.compose.ui.text.TextStyle
+ import androidx.compose.ui.text.buildAnnotatedString
++import androidx.compose.ui.text.withStyle
+ import androidx.compose.ui.text.style.LineHeightStyle
++import androidx.compose.ui.text.style.TextGeometricTransform
+ import androidx.compose.ui.unit.Density
+ import androidx.compose.ui.unit.isSpecified
+ import androidx.compose.ui.unit.sp
+-import java.text.BreakIterator
+ 
+ /** Whether this line can show a romanization under each word. Right-to-left text keeps the line below. */
+ internal fun AmllLine.hasWordRoman(): Boolean =
+@@ -45,9 +46,18 @@ internal fun TextStyle.withRomanRoom(
+     )
+ }
+ 
++/** Room for a romanization wider than its word: a stretched no-break space on each side. */
++private const val PAD = '\u00A0'
++
++/** Lets a line of Japanese or Chinese still wrap between two padded words. */
++private const val BREAK = '\u200B'
++
++internal fun Char.isRomanPad(): Boolean = this == PAD
++
+ /**
+- * AMLL makes each word's box as wide as the wider of the word and its romanization. Here the
+- * narrower word gets a little more space between its letters, so wrapping still works as usual.
++ * AMLL makes each word's box as wide as the wider of the word and its romanization, with the word
++ * centred in it. Here spaces of exactly the missing width do that. The letters themselves are not
++ * touched, so a word drawn on its own looks just as it does in the line.
+  */
+ internal fun romanSpacedText(
+     line: AmllLine,
+@@ -57,8 +67,15 @@ internal fun romanSpacedText(
+     density: Density,
+ ): AnnotatedString =
+     buildAnnotatedString {
+-        append(line.text)
+-        val graphemes = BreakIterator.getCharacterInstance()
++        fun width(
++            text: String,
++            style: TextStyle,
++        ): Float = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toFloat()
++
++        val space = (width("x${PAD}x", main) - width("xx", main)).coerceAtLeast(1f)
++        // AMLL also leaves 0.3 of the small size after each romanization.
++        val gap = with(density) { roman.fontSize.toPx() } * 0.3f
++        var done = 0
+         var cursor = 0
+         for (word in line.words) {
+             val bare = word.text.trim()
+@@ -67,16 +84,19 @@ internal fun romanSpacedText(
+             if (at < 0) continue
+             cursor = at + bare.length
+             val under = word.roman ?: continue
+-            val romanWidth = measurer.measure(under, roman, softWrap = false, maxLines = 1).size.width
+-            val wordWidth = measurer.measure(bare, main, softWrap = false, maxLines = 1).size.width
+-            // AMLL also leaves 0.3 of the small size after each romanization.
+-            val missing = romanWidth + with(density) { roman.fontSize.toPx() } * 0.3f - wordWidth
++            val missing = width(under, roman) + gap - width(bare, main)
+             if (missing <= 0f) continue
+-            graphemes.setText(bare)
+-            var letters = 0
+-            while (graphemes.next() != BreakIterator.DONE) letters++
+-            val extra = with(density) { (missing / maxOf(1, letters)).toSp() }
+-            val base = if (main.letterSpacing.isSpecified && main.letterSpacing.isSp) main.letterSpacing.value else 0f
+-            addStyle(SpanStyle(letterSpacing = (base + extra.value).sp), at, cursor)
++
++            fun pad() {
++                val stretch = TextGeometricTransform(scaleX = missing / 2f / space)
++                withStyle(SpanStyle(textGeometricTransform = stretch)) { append(PAD) }
++            }
++            append(line.text.substring(done, at))
++            pad()
++            append(bare)
++            pad()
++            done = cursor
++            if (bare.isCjk() && cursor < line.text.length && !line.text[cursor].isWhitespace()) append(BREAK)
+         }
++        append(line.text.substring(done))
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+index d138351..a5b95f3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+@@ -151,7 +151,6 @@ private class SweptWord(
+ 
+     /** Text offset just after the word. */
+     var textEnd = 0
+-    var letterStarts: List<Int> = emptyList()
+ }
+ 
+ /**
+@@ -275,20 +274,15 @@ internal class AmllSweep private constructor(
+                         if (it.line == line) starts.add(Triple(it.at, index, letter))
+                     }
+                 } else if (word.segments.any { it.line == line }) {
+-                    if (word.roman != null && roman != null) {
+-                        // A spread word is placed letter by letter, so it sits exactly where the resting line has it.
+-                        word.letterStarts.filter { it >= lineStart && it < lineEnd }.forEach {
+-                            starts.add(Triple(it, index, -1))
+-                        }
+-                    } else {
+-                        starts.add(Triple(maxOf(word.at, lineStart), index, -1))
+-                    }
++                    starts.add(Triple(maxOf(word.at, lineStart), index, -1))
+                 }
+             }
+             if (starts.isEmpty()) starts.add(Triple(lineStart, -1, -1))
+             starts.mapIndexedNotNull { at, (offset, word, letter) ->
+                 // Each piece runs up to the next one, so punctuation in between is kept.
+-                val from = if (at == 0) lineStart else offset
++                var from = if (at == 0) lineStart else offset
++                // The room left for a romanization is not part of any piece.
++                while (from < lineEnd && text[from].isRomanPad()) from++
+                 val to = starts.getOrNull(at + 1)?.first ?: lineEnd
+                 val part = if (to > from) text.substring(from, to).trimEnd() else ""
+                 if (part.isEmpty()) {
+@@ -318,9 +312,12 @@ internal class AmllSweep private constructor(
+             val line = word.segments.firstOrNull()?.line ?: return@mapIndexedNotNull null
+             val measured = measurer.measure(under, style, softWrap = false, maxLines = 1)
+             // The room the word takes on this line, and where in it the romanization goes.
+-            val left = layout.getBoundingBox(word.at).left
+-            val last = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true)) - 1
+-            val right = layout.getBoundingBox(maxOf(word.at, last)).right
++            var first = word.at
++            while (first > layout.getLineStart(line) && input.text.text[first - 1].isRomanPad()) first--
++            var after = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true))
++            while (after < input.text.text.length && input.text.text[after].isRomanPad()) after++
++            val left = layout.getBoundingBox(first).left
++            val right = layout.getBoundingBox(maxOf(first, after - 1)).right
+             Piece(
+                 text = measured,
+                 x = (left + (right - left - measured.size.width) * romanAlign).coerceAtLeast(0f),
+@@ -461,11 +458,6 @@ internal class AmllSweep private constructor(
+                     }
+                 val added = SweptWord(word.roman, at, word.start, word.end, segments)
+                 added.textEnd = cursor
+-                val letters = BreakIterator.getCharacterInstance().apply { setText(text) }
+-                added.letterStarts =
+-                    generateSequence(at) { from ->
+-                        letters.following(from).takeIf { it != BreakIterator.DONE && it < cursor }
+-                    }.toList()
+                 swept.add(added)
+             }
+             if (swept.isEmpty()) return null
