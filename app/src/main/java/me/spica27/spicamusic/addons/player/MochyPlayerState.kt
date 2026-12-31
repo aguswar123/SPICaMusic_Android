@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -16,6 +18,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Open amount of the player (0 = mini player, 1 = full) and where the mini player's parts are. */
@@ -94,8 +97,52 @@ internal class MochyPlayerState(
     // Counts what was asked of the sheet, so that a waiting close gives way to anything newer.
     private var move = 0
 
+    /** "Ride and drop" is chosen in the Animations list. */
+    var ride = false
+
+    // Chosen when a trip starts from one end, so the cover's path never changes on the way.
+    private var dropping by mutableStateOf(false)
+
+    /** The little dip of the bar as the player lands in it, in dp. */
+    val bounce = Animatable(0f, visibilityThreshold = 0.1f)
+
+    /**
+     * How far along its way the cover is when the card is [progress] up. With "Ride and drop" a
+     * closing cover stays full size on the card until its foot meets the bar's, and only then
+     * shrinks. [miniFoot] is the small cover's foot from the bar's top, [bigFoot] the big one's
+     * from the card's top, and [travel] how far the card's top goes.
+     */
+    fun coverProgress(
+        miniFoot: Float,
+        bigFoot: Float,
+        travel: Float,
+        progress: Float,
+    ): Float {
+        val p = progress.coerceIn(0f, 1f)
+        if (!dropping || travel <= 0f) return p
+        val x = p / ((bigFoot - miniFoot) / travel).coerceIn(0.2f, 0.8f)
+        // The corner of the curve is rounded off, so the shrinking does not start with a kink.
+        return when {
+            x <= 0.8f -> x
+            x >= 1.2f -> 1f
+            else -> x - (x - 0.8f) * (x - 0.8f) / 0.8f
+        }
+    }
+
+    // Kicked just before the card is down, so the bar takes the landing and springs back.
+    private fun bounceOnLanding(mine: Int) {
+        if (progress.value < 0.2f) return
+        scope.launch {
+            snapshotFlow { progress.value }.first { it < 0.06f }
+            if (mine == move) {
+                bounce.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 300f), initialVelocity = 266f)
+            }
+        }
+    }
+
     fun open() {
         move++
+        if (progress.value <= 0.001f) dropping = false
         touched = false
         expanded = true
         scope.launch { progress.glideTo(1f, durationMs) }
@@ -104,6 +151,8 @@ internal class MochyPlayerState(
     fun close() {
         val mine = ++move
         val wasCovering = coversScreen
+        if (progress.value >= 0.999f) dropping = ride
+        bounceOnLanding(mine)
         touched = false
         expanded = false
         scope.launch {
@@ -120,6 +169,8 @@ internal class MochyPlayerState(
     /** A finger takes the sheet. */
     fun grab() {
         move++
+        if (progress.value >= 0.999f) dropping = ride
+        if (progress.value <= 0.001f) dropping = false
         touched = true
         held = progress.value.coerceAtMost(1f)
         scope.launch(start = CoroutineStart.UNDISPATCHED) { progress.stop() }
@@ -154,7 +205,8 @@ internal class MochyPlayerState(
             }
         val target = if (open) 1f else 0f
         val v = -velocity / pill.top.coerceAtLeast(1f)
-        move++
+        val mine = ++move
+        if (!open) bounceOnLanding(mine)
         touched = false
         expanded = open
         scope.launch { progress.glideTo(target, durationMs, v) }

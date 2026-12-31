@@ -2,10 +2,12 @@ package me.spica27.spicamusic.addons.player
 
 import android.os.Build
 import android.view.RoundedCorner
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -39,6 +41,7 @@ internal const val PLAYER_CORNER = 34
 
 private val DurationKey = intPreferencesKey("player_open_duration")
 private val CornerKey = intPreferencesKey("player_card_corner")
+private val CoverStyleKey = intPreferencesKey("player_cover_style")
 private val ScreenCornerKey = intPreferencesKey("player_card_corner_screen")
 
 @Composable
@@ -95,6 +98,15 @@ internal fun rememberPlayerCornerPx(): Float {
     return if (match && screen > 0) screen.toFloat() else chosen * density
 }
 
+/** True for the "Ride and drop" cover animation, false for "Morph". */
+@Composable
+internal fun rememberCoverRide(): Boolean {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember(prefs) { prefs.getInt(CoverStyleKey, 0) }
+    val value by flow.collectWarm(CoverStyleKey.name, 0)
+    return value == 1
+}
+
 /** The row in the Animations list. */
 @Composable
 fun PlayerDurationRow() {
@@ -111,6 +123,20 @@ fun PlayerDurationRow() {
             valueRange = 200f..800f,
             onValueChangeFinished = { scope.launch { prefs.setInt(DurationKey, drag.roundToInt()) } },
         )
+        val ride = rememberCoverRide()
+        Text(stringResource(R.string.player_motion_cover), style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !ride,
+                onClick = { scope.launch { prefs.setInt(CoverStyleKey, 0) } },
+                label = { Text(stringResource(R.string.player_motion_cover_morph)) },
+            )
+            FilterChip(
+                selected = ride,
+                onClick = { scope.launch { prefs.setInt(CoverStyleKey, 1) } },
+                label = { Text(stringResource(R.string.player_motion_cover_ride)) },
+            )
+        }
     }
 }
 

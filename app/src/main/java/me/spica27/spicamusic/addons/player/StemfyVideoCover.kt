@@ -71,6 +71,11 @@ internal fun StemfyVideoCover(
     // Out of sight it is kept, one pixel small and clear, so it can go on later.
     val seen = !state.panelOpen && state.coverFade > 0.01f && (state.visible || (barsShown && state.minis > 0))
     var origin by remember { mutableStateOf(Offset.Zero) }
+    // The same way as the still cover, from where the bar's cover is to the big place.
+    val coverAt = {
+        val travel = state.pill.top
+        state.coverProgress(state.art.bottom - travel, state.coverRect.bottom, travel, state.progress.value)
+    }
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         Box(
             Modifier
@@ -81,14 +86,22 @@ internal fun StemfyVideoCover(
                         } else {
                             val mini = state.art.translate(-origin)
                             val big = state.coverRect
-                            if (big.isEmpty) mini else lerp(mini, big.translate(-origin), state.progress.value.coerceIn(0f, 1f))
+                            if (big.isEmpty) {
+                                mini
+                            } else {
+                                // Set against the card's top, then carried down with it.
+                                val travel = state.pill.top
+                                val onCard = lerp(mini.translate(0f, -travel), big.translate(-origin), coverAt())
+                                onCard.translate(0f, travel * (1f - state.progress.value.coerceIn(0f, 1f)))
+                            }
                         }
                     val w = rect.width.roundToInt().coerceAtLeast(1)
                     val h = rect.height.roundToInt().coerceAtLeast(1)
                     val placeable = measurable.measure(Constraints.fixed(w, h))
                     layout(w, h) { placeable.place(rect.left.roundToInt(), rect.top.roundToInt()) }
                 }.graphicsLayer {
-                    val p = state.progress.value.coerceIn(0f, 1f)
+                    val p = coverAt()
+                    translationY = state.bounce.value * density
                     val scale = lerp(1f, state.coverRest, p)
                     scaleX = scale
                     scaleY = scale
@@ -99,7 +112,7 @@ internal fun StemfyVideoCover(
                 }.drawWithContent {
                     drawContent()
                     if (state.coverFull) {
-                        val p = state.progress.value.coerceIn(0f, 1f)
+                        val p = coverAt()
                         drawRect(
                             Brush.verticalGradient(0.65f to Color.Black, 1f to Color.Black.copy(alpha = 1f - p)),
                             blendMode = BlendMode.DstIn,

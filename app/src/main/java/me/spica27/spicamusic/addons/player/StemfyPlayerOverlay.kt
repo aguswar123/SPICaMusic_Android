@@ -138,7 +138,11 @@ internal fun StemfyPlayerOverlay(
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val shown = state.visible
     val duration = rememberPlayerDuration()
-    SideEffect { state.durationMs = duration }
+    val ride = rememberCoverRide()
+    SideEffect {
+        state.durationMs = duration
+        state.ride = ride
+    }
     // Built ahead once there is a song, and kept while hidden.
     val ready = rememberPreloadReady()
     if (!shown && (!ready || item == null)) return
@@ -176,7 +180,8 @@ internal fun StemfyPlayerOverlay(
         Modifier
             .fillMaxSize()
             .placedWhen { state.visible }
-            .onGloballyPositioned { origin = it.positionInRoot() },
+            .onGloballyPositioned { origin = it.positionInRoot() }
+            .graphicsLayer { translationY = state.bounce.value * density },
     ) {
         BoxWithConstraints(
             Modifier
@@ -356,10 +361,13 @@ internal fun StemfyPlayerOverlay(
                 val rowGone = if (look.hide == StemfyHide.Everything) gone else 0f
                 SideEffect { state.coverFade = 1f - open }
                 if (!state.hasVideo) {
+                    // How far the cover is on its way. With lyrics up it is already small.
+                    val coverAt = {
+                        lerp(state.coverProgress(miniArt.bottom, coverRect.bottom, pill.top, p()), p().coerceIn(0f, 1f), open)
+                    }
                     // Where the cover is now.
                     val coverNow = {
-                        // A straight line from the bar to its big place, as the animated cover goes.
-                        val big = lerp(miniArt, coverRect, p())
+                        val big = lerp(miniArt, coverRect, coverAt())
                         if (flies) lerp(big, thumb, open) else big
                     }
                     StemfyArtImage(
@@ -383,16 +391,16 @@ internal fun StemfyPlayerOverlay(
                                     }
                                     translationX = dx
                                     translationY = dy
-                                    val scale = fit * lerp(lerp(1f, rest, p()), 1f, move)
+                                    val scale = fit * lerp(lerp(1f, rest, coverAt()), 1f, move)
                                     scaleX = scale
                                     scaleY = scale
                                     alpha = if (flies) 1f - rowGone else 1f - open
-                                    val corner = lerp(state.artRadius, coverRadius, p().coerceAtMost(1f))
+                                    val corner = lerp(state.artRadius, coverRadius, coverAt())
                                     // Divided, as the scale shrinks the corner with the picture.
                                     val local = (lerp(corner, 8f * d, move).coerceAtLeast(0f) / fit).toDp()
                                     // The same smooth corner all the way, as the animated cover has.
                                     shape = continuousShape(local)
-                                    shadowElevation = if (full) 0f else 16f * d * p().coerceAtMost(1f) * rest * (1f - rowGone)
+                                    shadowElevation = if (full) 0f else 16f * d * coverAt() * rest * (1f - rowGone)
                                     clip = true
                                     if (full) compositingStrategy = CompositingStrategy.Offscreen
                                 }.drawWithContent {
@@ -402,7 +410,7 @@ internal fun StemfyPlayerOverlay(
                                         drawRect(
                                             Brush.verticalGradient(
                                                 0.65f to Color.Black,
-                                                1f to Color.Black.copy(alpha = (1f - p()).coerceIn(0f, 1f)),
+                                                1f to Color.Black.copy(alpha = (1f - coverAt()).coerceIn(0f, 1f)),
                                             ),
                                             blendMode = BlendMode.DstIn,
                                         )
