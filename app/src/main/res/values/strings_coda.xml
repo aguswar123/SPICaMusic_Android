@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="coda_player_style">Player style</string>
+    <string name="coda_style_stemfy" translatable="false">Stemfy</string>
+    <string name="coda_style_coda" translatable="false">Coda</string>
+    <string name="coda_use_stemfy">Switch to Stemfy style</string>
+    <string name="coda_add_to_playlist">Add to playlist</string>
+    <string name="coda_play_mode">Play mode</string>
+    <string name="coda_more">More</string>
+    <string name="coda_back">Back to cover</string>
+    <string name="coda_lyrics">Lyrics</string>
+    <string name="coda_queue">Queue</string>
+    <string name="coda_position">Song position</string>
+    <string name="coda_volume">Volume</string>
+    <string name="coda_lyrics_source">Lyrics source</string>
+</resources>

@@ -130,6 +130,15 @@ internal fun StemfyCustomizeSheet(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.stemfy_customize), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.coda_player_style), style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = true, onClick = {}, label = { Text(stringResource(R.string.coda_style_stemfy)) })
+                FilterChip(
+                    selected = false,
+                    onClick = { scope.launch { prefs.setInt(CodaStyleKey, 1) } },
+                    label = { Text(stringResource(R.string.coda_style_coda)) },
+                )
+            }
             Text(stringResource(R.string.stemfy_cover_shape), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StemfyCoverShape.entries.forEach { shape ->

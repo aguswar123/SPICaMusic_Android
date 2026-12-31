@@ -66,6 +66,7 @@ import me.spica27.spicamusic.ui.navigation.CreatePlaylistForSongRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.PlaylistCreatorRoute
 import me.spica27.spicamusic.ui.navigation.PlaylistPickerRoute
+import me.spica27.spicamusic.ui.navigation.SongMenuRoute
 import me.spica27.spicamusic.ui.navigation.SongInfoRoute
 import me.spica27.spicamusic.ui.widget.AudioCover
 import org.koin.compose.viewmodel.koinViewModel
@@ -181,7 +182,7 @@ fun PlaylistPickerDialogContent(song: Song) {
                 viewModel.addToPlaylist(playlistId)
                 // Pop self (PlaylistPicker) and parent (SongMenu)
                 backStack.removeLastOrNull()
-                backStack.removeLastOrNull()
+                if (backStack.lastOrNull() is SongMenuRoute) backStack.removeLastOrNull()
             } else {
                 backStack.removeLastOrNull()
             }
@@ -201,12 +202,12 @@ fun CreatePlaylistForSongDialogContent(song: Song) {
             viewModel.createPlaylistAndAdd(name)
             // Pop self (CreatePlaylist) and parent (SongMenu)
             backStack.removeLastOrNull()
-            backStack.removeLastOrNull()
+            if (backStack.lastOrNull() is SongMenuRoute) backStack.removeLastOrNull()
         },
         onOpenFullCreator = {
             // Pop self (CreatePlaylist) and parent (SongMenu)
             backStack.removeLastOrNull()
-            backStack.removeLastOrNull()
+            if (backStack.lastOrNull() is SongMenuRoute) backStack.removeLastOrNull()
             backStack.add(PlaylistCreatorRoute)
         },
     )
