@@ -151,7 +151,6 @@ private class SweptWord(
 
     /** Text offset just after the word. */
     var textEnd = 0
-    var letterStarts: List<Int> = emptyList()
 }
 
 /**
@@ -275,20 +274,15 @@ internal class AmllSweep private constructor(
                         if (it.line == line) starts.add(Triple(it.at, index, letter))
                     }
                 } else if (word.segments.any { it.line == line }) {
-                    if (word.roman != null && roman != null) {
-                        // A spread word is placed letter by letter, so it sits exactly where the resting line has it.
-                        word.letterStarts.filter { it >= lineStart && it < lineEnd }.forEach {
-                            starts.add(Triple(it, index, -1))
-                        }
-                    } else {
-                        starts.add(Triple(maxOf(word.at, lineStart), index, -1))
-                    }
+                    starts.add(Triple(maxOf(word.at, lineStart), index, -1))
                 }
             }
             if (starts.isEmpty()) starts.add(Triple(lineStart, -1, -1))
             starts.mapIndexedNotNull { at, (offset, word, letter) ->
                 // Each piece runs up to the next one, so punctuation in between is kept.
-                val from = if (at == 0) lineStart else offset
+                var from = if (at == 0) lineStart else offset
+                // The room left for a romanization is not part of any piece.
+                while (from < lineEnd && text[from].isRomanPad()) from++
                 val to = starts.getOrNull(at + 1)?.first ?: lineEnd
                 val part = if (to > from) text.substring(from, to).trimEnd() else ""
                 if (part.isEmpty()) {
@@ -318,9 +312,12 @@ internal class AmllSweep private constructor(
             val line = word.segments.firstOrNull()?.line ?: return@mapIndexedNotNull null
             val measured = measurer.measure(under, style, softWrap = false, maxLines = 1)
             // The room the word takes on this line, and where in it the romanization goes.
-            val left = layout.getBoundingBox(word.at).left
-            val last = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true)) - 1
-            val right = layout.getBoundingBox(maxOf(word.at, last)).right
+            var first = word.at
+            while (first > layout.getLineStart(line) && input.text.text[first - 1].isRomanPad()) first--
+            var after = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true))
+            while (after < input.text.text.length && input.text.text[after].isRomanPad()) after++
+            val left = layout.getBoundingBox(first).left
+            val right = layout.getBoundingBox(maxOf(first, after - 1)).right
             Piece(
                 text = measured,
                 x = (left + (right - left - measured.size.width) * romanAlign).coerceAtLeast(0f),
@@ -461,11 +458,6 @@ internal class AmllSweep private constructor(
                     }
                 val added = SweptWord(word.roman, at, word.start, word.end, segments)
                 added.textEnd = cursor
-                val letters = BreakIterator.getCharacterInstance().apply { setText(text) }
-                added.letterStarts =
-                    generateSequence(at) { from ->
-                        letters.following(from).takeIf { it != BreakIterator.DONE && it < cursor }
-                    }.toList()
                 swept.add(added)
             }
             if (swept.isEmpty()) return null

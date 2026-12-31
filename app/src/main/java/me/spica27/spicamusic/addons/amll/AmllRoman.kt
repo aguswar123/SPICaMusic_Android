@@ -9,11 +9,12 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.style.TextGeometricTransform
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
-import java.text.BreakIterator
 
 /** Whether this line can show a romanization under each word. Right-to-left text keeps the line below. */
 internal fun AmllLine.hasWordRoman(): Boolean =
@@ -45,9 +46,18 @@ internal fun TextStyle.withRomanRoom(
     )
 }
 
+/** Room for a romanization wider than its word: a stretched no-break space on each side. */
+private const val PAD = '\u00A0'
+
+/** Lets a line of Japanese or Chinese still wrap between two padded words. */
+private const val BREAK = '\u200B'
+
+internal fun Char.isRomanPad(): Boolean = this == PAD
+
 /**
- * AMLL makes each word's box as wide as the wider of the word and its romanization. Here the
- * narrower word gets a little more space between its letters, so wrapping still works as usual.
+ * AMLL makes each word's box as wide as the wider of the word and its romanization, with the word
+ * centred in it. Here spaces of exactly the missing width do that. The letters themselves are not
+ * touched, so a word drawn on its own looks just as it does in the line.
  */
 internal fun romanSpacedText(
     line: AmllLine,
@@ -57,8 +67,15 @@ internal fun romanSpacedText(
     density: Density,
 ): AnnotatedString =
     buildAnnotatedString {
-        append(line.text)
-        val graphemes = BreakIterator.getCharacterInstance()
+        fun width(
+            text: String,
+            style: TextStyle,
+        ): Float = measurer.measure(text, style, softWrap = false, maxLines = 1).size.width.toFloat()
+
+        val space = (width("x${PAD}x", main) - width("xx", main)).coerceAtLeast(1f)
+        // AMLL also leaves 0.3 of the small size after each romanization.
+        val gap = with(density) { roman.fontSize.toPx() } * 0.3f
+        var done = 0
         var cursor = 0
         for (word in line.words) {
             val bare = word.text.trim()
@@ -67,16 +84,19 @@ internal fun romanSpacedText(
             if (at < 0) continue
             cursor = at + bare.length
             val under = word.roman ?: continue
-            val romanWidth = measurer.measure(under, roman, softWrap = false, maxLines = 1).size.width
-            val wordWidth = measurer.measure(bare, main, softWrap = false, maxLines = 1).size.width
-            // AMLL also leaves 0.3 of the small size after each romanization.
-            val missing = romanWidth + with(density) { roman.fontSize.toPx() } * 0.3f - wordWidth
+            val missing = width(under, roman) + gap - width(bare, main)
             if (missing <= 0f) continue
-            graphemes.setText(bare)
-            var letters = 0
-            while (graphemes.next() != BreakIterator.DONE) letters++
-            val extra = with(density) { (missing / maxOf(1, letters)).toSp() }
-            val base = if (main.letterSpacing.isSpecified && main.letterSpacing.isSp) main.letterSpacing.value else 0f
-            addStyle(SpanStyle(letterSpacing = (base + extra.value).sp), at, cursor)
+
+            fun pad() {
+                val stretch = TextGeometricTransform(scaleX = missing / 2f / space)
+                withStyle(SpanStyle(textGeometricTransform = stretch)) { append(PAD) }
+            }
+            append(line.text.substring(done, at))
+            pad()
+            append(bare)
+            pad()
+            done = cursor
+            if (bare.isCjk() && cursor < line.text.length && !line.text[cursor].isWhitespace()) append(BREAK)
         }
+        append(line.text.substring(done))
     }
