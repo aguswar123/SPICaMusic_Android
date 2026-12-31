@@ -82,6 +82,11 @@ internal data class AmllSettings(
     val ruby: Boolean = true,
     val rubyScale: Float = 0.5f,
     val subOpacity: Float = 0.7f,
+    val maskMode: Float = 0f,
+    val maskChar: Float = 0f,
+    val balance: Boolean = true,
+    val songPartLabel: Boolean = false,
+    val singerLabel: Boolean = false,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -147,6 +152,11 @@ internal data class AmllSettings(
             "ruby" to ruby,
             "rubyScale" to rubyScale,
             "subOpacity" to subOpacity,
+            "maskMode" to maskMode,
+            "maskChar" to maskChar,
+            "balance" to balance,
+            "songPartLabel" to songPartLabel,
+            "singerLabel" to singerLabel,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -231,6 +241,11 @@ internal data class AmllSettings(
                 ruby = flag("ruby", d.ruby),
                 rubyScale = float("rubyScale", d.rubyScale),
                 subOpacity = float("subOpacity", d.subOpacity),
+                maskMode = float("maskMode", d.maskMode),
+                maskChar = float("maskChar", d.maskChar),
+                balance = flag("balance", d.balance),
+                songPartLabel = flag("songPartLabel", d.songPartLabel),
+                singerLabel = flag("singerLabel", d.singerLabel),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

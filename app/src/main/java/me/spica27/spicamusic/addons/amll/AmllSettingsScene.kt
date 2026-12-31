@@ -261,6 +261,26 @@ fun AmllSettingsScreen() {
                 }
             }
         }
+        item(key = "words-extra") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_mask)) {
+                ChoiceRow(
+                    listOf(R.string.amll_mask_off, R.string.amll_mask_full, R.string.amll_mask_partial),
+                    s.maskMode.toInt(),
+                ) { save(s.copy(maskMode = it.toFloat())) }
+                Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AmllMaskChars.forEachIndexed { index, char ->
+                        FilterChip(
+                            selected = s.maskChar.toInt() == index,
+                            onClick = { save(s.copy(maskChar = index.toFloat())) },
+                            label = { Text(char.toString()) },
+                        )
+                    }
+                }
+                SwitchRow(R.string.amll_balance, R.string.amll_balance_desc, s.balance) { save(s.copy(balance = it)) }
+                SwitchRow(R.string.amll_song_part, null, s.songPartLabel) { save(s.copy(songPartLabel = it)) }
+                SwitchRow(R.string.amll_singer, null, s.singerLabel) { save(s.copy(singerLabel = it)) }
+            }
+        }
         item(key = "depth") {
             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }
@@ -314,6 +334,19 @@ fun AmllSettingsScreen() {
         }
         item(key = "reset") {
             TextButton(onClick = { save(AmllSettings()) }) { Text(stringResource(R.string.amll_reset)) }
+        }
+    }
+}
+
+@Composable
+private fun ChoiceRow(
+    labels: List<Int>,
+    selected: Int,
+    onSelect: (Int) -> Unit,
+) {
+    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed { index, label ->
+            FilterChip(selected = selected == index, onClick = { onSelect(index) }, label = { Text(stringResource(label)) })
         }
     }
 }

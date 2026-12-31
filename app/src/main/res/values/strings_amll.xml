@@ -107,4 +107,12 @@
   <string name="amll_ruby_desc">For lyric files that include readings</string>
   <string name="amll_ruby_size">Size compared with the line</string>
   <string name="amll_sub_opacity">Translation brightness</string>
+  <string name="amll_section_mask">Words and labels</string>
+  <string name="amll_mask_off">Show all words</string>
+  <string name="amll_mask_full">Mask explicit</string>
+  <string name="amll_mask_partial">Keep ends</string>
+  <string name="amll_balance">Balance wrapped lines</string>
+  <string name="amll_balance_desc">Evens out line lengths</string>
+  <string name="amll_song_part">Song part label</string>
+  <string name="amll_singer">Singer label</string>
 </resources>

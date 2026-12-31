@@ -55,6 +55,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Constraints
@@ -93,7 +95,15 @@ internal fun AmllLyricsView(
 ) {
     val settings = rememberAmllSettings()
     val groups =
-        remember(lyric, options, settings.timing) { optimizeAmll(toAmllGroups(lyric, options), settings.timing) }
+        remember(
+            lyric,
+            options,
+            settings.timing,
+            settings.maskMode,
+            settings.maskChar,
+            settings.songPartLabel,
+            settings.singerLabel,
+        ) { optimizeAmll(toAmllGroups(lyric, options, settings), settings.timing) }
     val time by rememberUpdatedState(currentTimeProvider)
     val rest by rememberUpdatedState(LocalAmllRest.current)
     val liveSettings by rememberUpdatedState(settings)
@@ -191,6 +201,7 @@ internal fun AmllLyricsView(
                     key(group.key, isBg) {
                         val position = remember(groups) { groups.indexOf(group) }
                         AmllRow(
+                            label = group.label.takeUnless { isBg },
                             line = if (isBg) group.bg!! else group.main,
                             alignEnd = group.alignEnd,
                             fullscreen = fullscreen,
@@ -298,6 +309,7 @@ internal fun AmllLyricsView(
 
 @Composable
 private fun AmllRow(
+    label: String?,
     line: AmllLine,
     alignEnd: Boolean,
     fullscreen: Boolean,
@@ -318,6 +330,15 @@ private fun AmllRow(
                 .duetPadding(alignEnd, duetGap),
         horizontalAlignment = if (alignEnd) Alignment.End else Alignment.Start,
     ) {
+        if (label != null) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = amllInk().copy(alpha = 0.72f),
+                textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
         AmllLineText(
             line,
             if (alignEnd) TextAlign.End else TextAlign.Start,
@@ -355,8 +376,18 @@ private fun AmllLineText(
     val under = if (settings.wordRoman && line.hasWordRoman()) romanStyle(mainStyle, settings.romanScale) else null
     val over = if (settings.ruby && line.hasRuby()) romanStyle(mainStyle, settings.rubyScale) else null
     val romanRoom = under?.lineHeight?.value ?: 0f
+    // Balanced wrapping; for Korean the phrase rule also keeps words whole (Android 13 and newer).
+    val wrapping =
+        if (!settings.balance) {
+            mainStyle
+        } else {
+            mainStyle.copy(
+                lineBreak = LineBreak.Heading,
+                localeList = if (line.text.any { it.code in 0xAC00..0xD7A3 }) LocaleList("ko-KR") else mainStyle.localeList,
+            )
+        }
     val textStyle =
-        mainStyle.withRoom(
+        wrapping.withRoom(
             above = (over?.lineHeight?.value ?: 0f) + if (settings.romanTop) romanRoom else 0f,
             below = if (settings.romanTop) 0f else romanRoom,
         )

@@ -14,12 +14,38 @@ import me.spica27.spicamusic.ui.widget.LyricsVariantDisplayMode
 internal fun toAmllGroups(
     lines: List<LyricItem>,
     options: LyricsDisplayOptions,
+    settings: AmllSettings,
 ): List<AmllGroup> {
+    val mask = settings.mask(options.obscureObscene)
+    var lastPart: String? = null
+    var lastSinger: String? = null
     val voices = lines.flatMap { it.voiceAgents() }.map { it.id }.distinct()
     val groups = mutableListOf<AmllGroup>()
     lines.forEachIndexed { index, item ->
         val voice = item.voiceAgents().firstOrNull()?.id?.let(voices::indexOf) ?: 0
         val alignEnd = voice % 2 == 1
+        // Each label shows only where it changes.
+        val part =
+            when (item) {
+                is LyricItem.NormalLyric -> item.songPart
+                is LyricItem.WordsLyric -> item.songPart
+            }?.takeIf { it.isNotBlank() }
+        val agents = item.voiceAgents()
+        val singer =
+            agents
+                .takeIf { it.size > 1 || it.any { agent -> !agent.name.isNullOrBlank() } }
+                ?.map { it.label }
+                ?.filter { it.isNotBlank() }
+                ?.distinct()
+                ?.joinToString(" / ")
+                ?.takeIf { it.isNotBlank() }
+        val label =
+            listOfNotNull(
+                part?.takeIf { (settings.songPartLabel || options.showSongPart) && it != lastPart },
+                singer?.takeIf { (settings.singerLabel || options.showAgentLabel) && it != lastSinger },
+            ).joinToString(" / ").ifEmpty { null }
+        if (part != null) lastPart = part
+        if (singer != null) lastSinger = singer
         when (item) {
             is LyricItem.NormalLyric -> {
                 // A line without word times lasts until the next later line. Blank lines only end the one before.
@@ -47,7 +73,7 @@ internal fun toAmllGroups(
                         start = item.time,
                         end = end,
                     )
-                groups.add(AmllGroup(item.key, line, alignEnd = alignEnd))
+                groups.add(AmllGroup(item.key, line, alignEnd = alignEnd, label = label))
             }
 
             is LyricItem.WordsLyric -> {
@@ -61,6 +87,7 @@ internal fun toAmllGroups(
                         start = item.startTime,
                         end = item.endTime,
                         options = options,
+                        mask = mask,
                     )
                 val backgrounds =
                     item.accompaniment.map { part ->
@@ -73,6 +100,7 @@ internal fun toAmllGroups(
                             start = part.startTime,
                             end = part.endTime,
                             options = options,
+                        mask = mask,
                         )
                     }
                 val first = backgrounds.firstOrNull()
@@ -80,7 +108,7 @@ internal fun toAmllGroups(
                 val bgFirst =
                     first != null &&
                         (first.words.firstOrNull()?.start ?: first.start) < (main.words.firstOrNull()?.start ?: main.start)
-                groups.add(AmllGroup(item.key, main, first, alignEnd, bgFirst))
+                groups.add(AmllGroup(item.key, main, first, alignEnd, bgFirst, label))
                 // Like AMLL, only one background vocal per line. Further ones become normal lines.
                 backgrounds.drop(1).forEachIndexed { extra, line ->
                     groups.add(AmllGroup("${item.key}_extra$extra", line, alignEnd = alignEnd))
@@ -100,18 +128,18 @@ private fun amllLine(
     start: Long,
     end: Long,
     options: LyricsDisplayOptions,
+    mask: AmllMask,
 ): AmllLine {
     var text = fullText
-    fun masked(word: LyricItem.WordsLyric.WordWithTiming): String =
-        if (options.obscureObscene && word.obscene) {
-            word.content.map { if (it.isWhitespace()) it else '*' }.joinToString("")
-        } else {
-            word.content
-        }
-    if (options.obscureObscene) {
-        words.filter { it.obscene && it.content.isNotBlank() }.forEach { word ->
+    if (mask.mode != 0) {
+        var cursor = 0
+        for (word in words) {
             val bare = word.content.trim()
-            text = text.replace(bare, "*".repeat(bare.length))
+            if (bare.isEmpty()) continue
+            val at = text.indexOf(bare, cursor)
+            if (at < 0) continue
+            cursor = at + bare.length
+            if (word.obscene) text = text.replaceRange(at, cursor, mask.apply(bare))
         }
     }
     return AmllLine(
@@ -119,13 +147,13 @@ private fun amllLine(
             words.map { word ->
                 val space = if (word.endsWithSpace && !word.content.endsWith(" ")) " " else ""
                 val roman = word.phonetic?.trim()?.takeIf { it.isNotEmpty() }
-                val hidden = options.obscureObscene && word.obscene
+                val hidden = mask.mode != 0 && word.obscene
                 val ruby =
                     word.ruby
                         .filter { !hidden && it.text.isNotBlank() }
                         .map { AmllRuby(it.text.trim(), it.startTime, it.endTime) }
                 AmllWord(
-                    masked(word) + space,
+                    (if (hidden) mask.apply(word.content) else word.content) + space,
                     word.startTime,
                     word.endTime,
                     roman?.takeUnless { hidden || sameWords(it, word.content) },

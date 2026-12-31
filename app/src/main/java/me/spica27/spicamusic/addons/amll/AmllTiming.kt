@@ -39,6 +39,8 @@ internal data class AmllGroup(
     val alignEnd: Boolean = false,
     /** The background vocal starts before its main line, so it sits above. */
     val bgFirst: Boolean = false,
+    /** Song part and singer, shown above the line. */
+    val label: String? = null,
 )
 
 private val spaces = Regex("\\s+")
