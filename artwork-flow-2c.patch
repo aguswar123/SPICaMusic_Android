@@ -1,0 +1,527 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+index 48878aa..12a8291 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Constraints
+ import androidx.lifecycle.Lifecycle
+ import androidx.lifecycle.compose.LocalLifecycleOwner
+ import androidx.lifecycle.repeatOnLifecycle
++import kotlin.math.abs
+ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.withContext
+ import kotlin.math.exp
+@@ -70,10 +71,12 @@ internal fun ArtworkFlowBackground(
+     dark: Boolean,
+     modifier: Modifier = Modifier,
+     settings: ArtworkFlowSettings = ArtworkFlowSettings(),
++    playing: Boolean = true,
++    visible: Boolean = true,
+     onStatus: (ArtworkFlowStatus) -> Unit = {},
+ ) {
+     if (cover != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+-        ShaderBackground(cover, colors, dark, modifier, settings, onStatus)
++        ShaderBackground(cover, colors, dark, modifier, settings, playing, visible, onStatus)
+     } else {
+         val status = if (cover == null) ArtworkFlowStatus.NoImage else ArtworkFlowStatus.OldAndroid
+         LaunchedEffect(status) { onStatus(status) }
+@@ -149,11 +152,14 @@ private fun ShaderBackground(
+     dark: Boolean,
+     modifier: Modifier,
+     settings: ArtworkFlowSettings,
++    playing: Boolean,
++    visible: Boolean,
+     onStatus: (ArtworkFlowStatus) -> Unit,
+ ) {
+     val animationsOff = rememberAnimationsOff()
+     val reduceMotion = animationsOff && settings.followReducedMotion
+     val latestSpeed by rememberUpdatedState(settings.speed)
++    val latestPlaying by rememberUpdatedState(playing)
+     val powerSave = rememberPowerSave()
+     val highContrast = rememberHighContrast()
+     val latestDark by rememberUpdatedState(dark)
+@@ -193,8 +199,8 @@ private fun ShaderBackground(
+ 
+     // About 30 frames a second, only while the screen is visible.
+     val lifecycle = LocalLifecycleOwner.current.lifecycle
+-    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate) {
+-        if (reduceMotion || !ready) return@LaunchedEffect
++    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate, visible) {
++        if (reduceMotion || !ready || !visible) return@LaunchedEffect
+         // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
+         val interval = 1_000_000_000L / settings.frameRate
+         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+@@ -211,8 +217,10 @@ private fun ShaderBackground(
+                         last = now
+                         val target = if (latestDark) 1f else 0f
+                         scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
+-                        scene.motion.advance(delta, scene.silentLevels, speed = latestSpeed.toDouble())
+-                        frame++
++                        // Paused: the flow holds its place, and nothing is redrawn once fades are done.
++                        val idle = !latestPlaying && scene.previous == null && abs(target - scene.darkness) < 0.001f
++                        scene.motion.advance(delta, scene.silentLevels, flowing = latestPlaying, speed = latestSpeed.toDouble())
++                        if (!idle) frame++
+                     }
+                 }
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowExclusive.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowExclusive.kt
+new file mode 100644
+index 0000000..a0f0629
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowExclusive.kt
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++package me.spica27.spicamusic.addons.artworkflow
++
++import android.content.Context
++import android.widget.Toast
++import kotlinx.coroutines.flow.first
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.colorfulx.ColorfulXStore
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++
++// Only one add-on background can be on the player. Each side calls these when it is switched on.
++
++/** Artwork flow takes the player: switches ColorfulX's "Apply to: Player" off and says so. */
++internal suspend fun takePlayerFromColorfulX(
++    context: Context,
++    prefs: PreferencesManager,
++) {
++    val store = ColorfulXStore(prefs)
++    val now = store.flow.first()
++    if (!now.applyPlayer) return
++    store.save(now, now.copy(applyPlayer = false))
++    Toast.makeText(context, R.string.artworkflow_colorfulx_off, Toast.LENGTH_LONG).show()
++}
++
++/** ColorfulX takes the player: switches Artwork flow's "Apply to: Player" off and says so. */
++internal suspend fun takePlayerFromArtworkFlow(
++    context: Context,
++    prefs: PreferencesManager,
++) {
++    val store = ArtworkFlowStore(prefs)
++    val now = store.flow.first()
++    if (!now.applyPlayer) return
++    store.save(now.copy(applyPlayer = false))
++    Toast.makeText(context, R.string.artworkflow_flow_off, Toast.LENGTH_LONG).show()
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowPlayer.kt
+new file mode 100644
+index 0000000..5b71fa6
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowPlayer.kt
+@@ -0,0 +1,90 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++package me.spica27.spicamusic.addons.artworkflow
++
++import android.graphics.Bitmap
++import android.os.Build
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.asAndroidBitmap
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++import me.spica27.spicamusic.addons.core.collectWarm
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.addons.player.rememberStemfyAlbum
++import me.spica27.spicamusic.addons.player.rememberStemfyArt
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.ui.player.PlayerViewModel
++import org.koin.compose.koinInject
++
++private class PlayerCover(
++    val bitmap: Bitmap,
++    val colors: ArtworkFlowColors,
++)
++
++/**
++ * The player's background. Draws Artwork flow while "Apply to: Player" is on,
++ * otherwise [original], the player's own background.
++ */
++@Composable
++internal fun ArtworkFlowPlayerSlot(
++    player: PlayerViewModel,
++    visible: Boolean,
++    darkByDefault: Boolean,
++    modifier: Modifier,
++    original: @Composable () -> Unit,
++) {
++    val manager = rememberAddonManager()
++    val prefs = koinInject<PreferencesManager>()
++    val activeFlow = remember(manager) { manager.isActive(ArtworkFlowAddon) }
++    val active by activeFlow.collectWarm("warm_artworkflow_active", false)
++    val settingsFlow = remember(prefs) { ArtworkFlowStore(prefs).flow }
++    val settings by settingsFlow.collectWarm("warm_artworkflow_settings", ArtworkFlowSettings())
++
++    // Android 12 and older cannot run the effect, so the player keeps its own background.
++    if (!active || !settings.applyPlayer || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
++        original()
++        return
++    }
++
++    val item by player.currentMediaItem.collectAsStateWithLifecycle()
++    val playing by player.isPlaying.collectAsStateWithLifecycle()
++    val art = rememberStemfyArt(item, rememberStemfyAlbum(item))
++    // The last cover stays while the next one is prepared, so the change can fade.
++    val cover by produceState<PlayerCover?>(null, art.bitmap, art.loading) {
++        val image = art.bitmap
++        if (image == null) {
++            if (!art.loading) value = null
++            return@produceState
++        }
++        val next =
++            withContext(Dispatchers.Default) {
++                runCatching {
++                    val source = image.asAndroidBitmap()
++                    // The pixels of a hardware bitmap can't be read, so read a copy.
++                    val bitmap =
++                        if (source.config == Bitmap.Config.HARDWARE) source.copy(Bitmap.Config.ARGB_8888, false) else source
++                    PlayerCover(bitmap, ArtworkFlowColors.from(bitmap))
++                }.getOrNull()
++            }
++        if (next != null) value = next
++    }
++    val dark =
++        when (settings.theme) {
++            ArtworkFlowSettings.ON -> true
++            ArtworkFlowSettings.OFF -> false
++            else -> darkByDefault
++        }
++    ArtworkFlowBackground(
++        cover = cover?.bitmap,
++        colors = cover?.colors ?: ArtworkFlowColors.Fallback,
++        dark = dark,
++        modifier = modifier,
++        settings = settings,
++        playing = playing,
++        visible = visible,
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
+index 74b29e0..498c1ed 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
+@@ -16,6 +16,7 @@ internal data class ArtworkFlowSettings(
+     val floatingCover: Float = 1f,
+     val theme: Int = FOLLOW,
+     val contrast: Int = FOLLOW,
++    val applyPlayer: Boolean = false,
+ ) {
+     companion object {
+         val SpeedRange = 0.25f..3f
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
+index feaa168..e6a8a99 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
+@@ -5,6 +5,7 @@ import android.content.Context
+ import android.graphics.Bitmap
+ import android.graphics.BitmapFactory
+ import android.net.Uri
++import android.os.Build
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+ import androidx.compose.foundation.gestures.Orientation
+@@ -303,13 +304,47 @@ fun ArtworkFlowSettingsScreen() {
+                     )
+                 }
+             }
++            item(key = "apply") {
++                AboutSectionCard(
++                    title = stringResource(R.string.artworkflow_apply_title),
++                    subtitle = stringResource(R.string.artworkflow_apply_desc),
++                ) {
++                    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
++                    FlowSwitchRow(
++                        title = stringResource(R.string.artworkflow_apply_player),
++                        subtitle =
++                            stringResource(
++                                if (supported) R.string.artworkflow_apply_player_desc else R.string.artworkflow_status_old_android,
++                            ),
++                        checked = supported && settings.applyPlayer,
++                        enabled = supported,
++                        onChange = { on ->
++                            apply(settings.copy(applyPlayer = on))
++                            if (on) scope.launch { takePlayerFromColorfulX(context, preferences) }
++                        },
++                    )
++                    listOf(
++                        R.string.artworkflow_apply_album,
++                        R.string.artworkflow_apply_artist,
++                        R.string.artworkflow_apply_other,
++                    ).forEach {
++                        FlowSwitchRow(
++                            title = stringResource(it),
++                            subtitle = stringResource(R.string.artworkflow_apply_later),
++                            checked = false,
++                            enabled = false,
++                            onChange = {},
++                        )
++                    }
++                }
++            }
+             item(key = "reset") {
+                 AboutSectionCard(title = stringResource(R.string.artworkflow_section_reset)) {
+                     AboutRow(
+                         title = stringResource(R.string.artworkflow_reset),
+                         subtitle = stringResource(R.string.artworkflow_reset_desc),
+                         icon = Icons.Default.Palette,
+-                        onClick = { apply(ArtworkFlowSettings()) },
++                        onClick = { apply(ArtworkFlowSettings(applyPlayer = settings.applyPlayer)) },
+                     )
+                 }
+             }
+@@ -323,13 +358,14 @@ private fun FlowSwitchRow(
+     subtitle: String,
+     checked: Boolean,
+     onChange: (Boolean) -> Unit,
++    enabled: Boolean = true,
+ ) {
+     AboutRow(
+         title = title,
+         subtitle = subtitle,
+         icon = Icons.Default.Palette,
+-        onClick = { onChange(!checked) },
+-        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
++        onClick = if (enabled) ({ onChange(!checked) }) else null,
++        trailingContent = { Switch(checked = checked, onCheckedChange = onChange, enabled = enabled) },
+     )
+ }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
+index 742b5c0..179d306 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
+@@ -30,6 +30,7 @@ internal class ArtworkFlowStore(
+                 prefs.getFloat(FLOATING, d.floatingCover),
+                 prefs.getInt(THEME, d.theme),
+                 prefs.getInt(CONTRAST, d.contrast),
++                prefs.getBoolean(APPLY_PLAYER, d.applyPlayer),
+             ),
+         ) { v ->
+             ArtworkFlowSettings(
+@@ -45,6 +46,7 @@ internal class ArtworkFlowStore(
+                 floatingCover = (v[9] as Float).coerceIn(ArtworkFlowSettings.FloatingCoverRange),
+                 theme = v[10] as Int,
+                 contrast = v[11] as Int,
++                applyPlayer = v[12] as Boolean,
+             )
+         }.distinctUntilChanged()
+ 
+@@ -61,6 +63,7 @@ internal class ArtworkFlowStore(
+         prefs.setFloat(FLOATING, settings.floatingCover)
+         prefs.setInt(THEME, settings.theme)
+         prefs.setInt(CONTRAST, settings.contrast)
++        prefs.setBoolean(APPLY_PLAYER, settings.applyPlayer)
+     }
+ 
+     private companion object {
+@@ -76,5 +79,6 @@ internal class ArtworkFlowStore(
+         val FLOATING = stringPreferencesKey("artworkflow_floating_cover")
+         val THEME = intPreferencesKey("artworkflow_theme")
+         val CONTRAST = intPreferencesKey("artworkflow_contrast")
++        val APPLY_PLAYER = booleanPreferencesKey("artworkflow_apply_player")
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettingsScene.kt
+index 6c94963..748b5f4 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXSettingsScene.kt
+@@ -55,6 +55,7 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.withContext
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.artworkflow.takePlayerFromArtworkFlow
+ import me.spica27.spicamusic.addons.core.rememberAddonManager
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import me.spica27.spicamusic.ui.about.AboutRow
+@@ -396,6 +397,7 @@ fun ColorfulXSettingsScreen() {
+                 }
+                 item(key = "apply") {
+                     val otherPrefs = koinInject<PreferencesManager>()
++                    val appContext = LocalContext.current.applicationContext
+                     val otherFlow = remember(otherPrefs) { otherPrefs.getBoolean(ApplyOtherKey, false) }
+                     val otherOn by otherFlow.collectAsStateWithLifecycle(initialValue = false)
+                     AboutSectionCard(
+@@ -435,6 +437,7 @@ fun ColorfulXSettingsScreen() {
+                                                 else -> live.copy(applyArtist = on)
+                                             }
+                                         finish()
++                                        if (player && on) scope.launch { takePlayerFromArtworkFlow(appContext, otherPrefs) }
+                                     }
+                                 },
+                                 enabled = artist || album || player || other,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+index 3aef1ed..2ff169e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/MochyPlayerOverlay.kt
+@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.graphics.drawOutline
+ import androidx.compose.ui.graphics.drawscope.Stroke
+ import androidx.compose.ui.graphics.drawscope.translate
++import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowPlayerSlot
+ import me.spica27.spicamusic.addons.mainscreen.continuousShape
+ import androidx.compose.ui.graphics.graphicsLayer
+ import androidx.compose.ui.graphics.lerp
+@@ -242,16 +243,28 @@ internal fun MochyPlayerOverlay(state: MochyPlayerState) {
+                     }.background(colors.surfaceContainerHigh),
+             ) {
+                 // Blurred cover behind everything.
+-                Box(
+-                    Modifier.fillMaxSize().graphicsLayer {
+-                        alpha = (p() * 2.5f).coerceIn(0f, 1f)
+-                        val scale = 1.1f - 0.1f * p()
+-                        scaleX = scale
+-                        scaleY = scale
+-                    },
++                val flowOnScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
++                ArtworkFlowPlayerSlot(
++                    player = player,
++                    visible = flowOnScreen,
++                    // This player has white text, so "App" theme means dark here.
++                    darkByDefault = true,
++                    modifier =
++                        Modifier.fillMaxSize().graphicsLayer {
++                            alpha = (p() * 2.5f).coerceIn(0f, 1f)
++                        },
+                 ) {
+-                    AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
+-                    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
++                    Box(
++                        Modifier.fillMaxSize().graphicsLayer {
++                            alpha = (p() * 2.5f).coerceIn(0f, 1f)
++                            val scale = 1.1f - 0.1f * p()
++                            scaleX = scale
++                            scaleY = scale
++                        },
++                    ) {
++                        AudioCover(artwork = item?.mediaMetadata?.artwork(), modifier = Modifier.fillMaxSize().blur(60.dp))
++                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.55f)))
++                    }
+                 }
+ 
+                 // The cover grows out of the mini player.
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+index 0d16792..692016d 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+@@ -89,6 +89,7 @@ import kotlin.math.abs
+ import kotlin.math.roundToInt
+ import kotlinx.coroutines.delay
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowPlayerSlot
+ import me.spica27.spicamusic.addons.fonts.FontRole
+ import me.spica27.spicamusic.addons.mainscreen.continuousShape
+ import me.spica27.spicamusic.artwork.artwork
+@@ -294,13 +295,26 @@ internal fun StemfyPlayerOverlay(
+             ) {
+                 // A soft gradient from the cover behind everything.
+                 // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
+-                PlayerCoverGradient(
+-                    cover,
+-                    Modifier.fillMaxSize().graphicsLayer {
+-                        alpha = playerGradientAlpha(p())
+-                        compositingStrategy = CompositingStrategy.ModulateAlpha
+-                    },
+-                )
++                val flowOnScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
++                ArtworkFlowPlayerSlot(
++                    player = player,
++                    visible = flowOnScreen,
++                    // This player has white text, so "App" theme means dark here.
++                    darkByDefault = true,
++                    modifier =
++                        Modifier.fillMaxSize().graphicsLayer {
++                            alpha = playerGradientAlpha(p())
++                            compositingStrategy = CompositingStrategy.ModulateAlpha
++                        },
++                ) {
++                    PlayerCoverGradient(
++                        cover,
++                        Modifier.fillMaxSize().graphicsLayer {
++                            alpha = playerGradientAlpha(p())
++                            compositingStrategy = CompositingStrategy.ModulateAlpha
++                        },
++                    )
++                }
+ 
+                 // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
+                 val actual by player.isPlaying.collectAsStateWithLifecycle()
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/player/ExpandedPlayerScreen.kt b/app/src/main/java/me/spica27/spicamusic/ui/player/ExpandedPlayerScreen.kt
+index a7c1b02..8b739b3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/player/ExpandedPlayerScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/player/ExpandedPlayerScreen.kt
+@@ -56,6 +56,7 @@ import androidx.compose.material.icons.rounded.RepeatOne
+ import androidx.compose.material.icons.rounded.Shuffle
+ import androidx.compose.material.icons.rounded.SkipNext
+ import androidx.compose.material.icons.rounded.SkipPrevious
++import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowPlayerSlot
+ import me.spica27.spicamusic.addons.icons.Icon
+ import androidx.compose.material3.IconButton
+ import androidx.compose.material3.IconButtonDefaults
+@@ -373,17 +374,24 @@ fun ExpandedPlayerScreen(
+                 .fillMaxSize(),
+     ) {
+         // 仅在页面可见且应用在前台时启用动态背景。
+-        FluidMusicBackground(
+-            modifier =
+-                Modifier
+-                    .fillMaxSize()
+-                    // 队列顶栏在关闭玻璃时仍需采样动态背景，用于渐变模糊。
+-                    .hazeSource(hazeState),
+-            coverColor = coverColor,
+-            isDarkMode = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
+-            coverUri = { currentMediaItem?.mediaMetadata?.artworkUri },
+-            enabled = animationsEnabled && isAppInForeground,
+-        )
++        ArtworkFlowPlayerSlot(
++            player = viewModel,
++            visible = animationsEnabled && isAppInForeground,
++            darkByDefault = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
++            modifier = Modifier.fillMaxSize().hazeSource(hazeState),
++        ) {
++            FluidMusicBackground(
++                modifier =
++                    Modifier
++                        .fillMaxSize()
++                        // 队列顶栏在关闭玻璃时仍需采样动态背景，用于渐变模糊。
++                        .hazeSource(hazeState),
++                coverColor = coverColor,
++                isDarkMode = MaterialTheme.colorScheme.surface.luminance() < 0.5f,
++                coverUri = { currentMediaItem?.mediaMetadata?.artworkUri },
++                enabled = animationsEnabled && isAppInForeground,
++            )
++        }
+ 
+         // 歌词模式只压暗同一份动态背景，不创建第二个背景实例。
+         Box(
+diff --git a/app/src/main/res/values/strings_artworkflow.xml b/app/src/main/res/values/strings_artworkflow.xml
+index 07ce75b..8890eed 100644
+--- a/app/src/main/res/values/strings_artworkflow.xml
++++ b/app/src/main/res/values/strings_artworkflow.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="artworkflow_title">Artwork flow</string>
+-    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it only moves in this preview and does not react to music yet.</string>
++    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it does not react to music yet.</string>
+     <string name="artworkflow_entry_on">Turned on</string>
+     <string name="artworkflow_entry_off">Turned off</string>
+     <string name="artworkflow_enable">Enable Artwork flow</string>
+@@ -49,4 +49,14 @@
+     <string name="artworkflow_auto">Auto</string>
+     <string name="artworkflow_on">On</string>
+     <string name="artworkflow_off">Off</string>
++    <string name="artworkflow_apply_title">Apply to</string>
++    <string name="artworkflow_apply_desc">Where Artwork flow replaces the normal background</string>
++    <string name="artworkflow_apply_player">Player</string>
++    <string name="artworkflow_apply_player_desc">Use it behind the full player</string>
++    <string name="artworkflow_apply_album">Album pages</string>
++    <string name="artworkflow_apply_artist">Artist pages</string>
++    <string name="artworkflow_apply_other">Other screens</string>
++    <string name="artworkflow_apply_later">Coming later</string>
++    <string name="artworkflow_colorfulx_off">ColorfulX was turned off for the player, because Artwork flow is now using it</string>
++    <string name="artworkflow_flow_off">Artwork flow was turned off for the player, because ColorfulX is now using it</string>
+ </resources>
