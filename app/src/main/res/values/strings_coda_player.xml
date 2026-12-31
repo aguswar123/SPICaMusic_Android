@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="coda_player_style">Player style</string>
-    <string name="coda_style_stemfy" translatable="false">Stemfy</string>
-    <string name="coda_style_coda" translatable="false">Coda</string>
-    <string name="coda_style_note">Coda has its own cover and controls, so some options below apply to Stemfy only.</string>
-    <string name="coda_add_to_playlist">Add to playlist</string>
-    <string name="coda_play_mode">Play mode</string>
-</resources>

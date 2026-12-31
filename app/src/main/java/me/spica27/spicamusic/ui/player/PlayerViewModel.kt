@@ -372,12 +372,14 @@ class PlayerViewModel(
      * 切换当前歌曲的喜欢状态
      */
     fun toggleLikeCurrentSong() {
+        // Decided at the tap: saving the same choice twice can't undo it.
+        val mediaStoreId = currentMediaItem.value?.mediaId?.toLongOrNull() ?: return
+        val like = !currentSongIsLike.value
         viewModelScope.launch(Dispatchers.IO) {
-            val mediaStoreId = currentMediaItem.value?.mediaId?.toLongOrNull() ?: return@launch
             Timber
                 .tag("PlayerViewModel")
-                .d("切换喜欢状态: mediaStoreId=$mediaStoreId")
-            songRepository.toggleLikeByMediaStoreId(mediaStoreId)
+                .d("切换喜欢状态: mediaStoreId=$mediaStoreId like=$like")
+            songRepository.likeSongsByMediaStoreIds(listOf(mediaStoreId), like)
         }
     }
 }

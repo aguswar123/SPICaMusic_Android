@@ -69,8 +69,6 @@ As a whole it is distributed under the GNU General Public License v3.0 only
   Kotlin and modified in 2026, is in
   `app/src/main/java/me/spica27/spicamusic/addons/artworkflow/`. These files stay AGPL-3.0-or-later.
   GPL version 3, section 13, allows combining them with the rest of this app.
-- The "Coda" player style (layout values, cover motion, artist line) is in
-  `addons/player/CodaPlayer.kt` and hooks in `addons/player/Stemfy*.kt`.
 - Coda credits MeloX (https://github.com/youshen2/MeloX, GPL-3.0-only) for the layered cover
   composition of that background.
 

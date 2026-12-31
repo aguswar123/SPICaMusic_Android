@@ -36,7 +36,14 @@ class LibraryWriter(
         finalizeRebuild: Boolean = false,
     ) = database.withTransaction {
         if (upserts.isNotEmpty()) {
-            songDao.upsertSongs(upserts)
+            // A scan reads the likes when it starts. Keep what was chosen since then.
+            val liked =
+                upserts
+                    .map { it.mediaStoreId }
+                    .chunked(500)
+                    .flatMap { songDao.getScanInfoByMediaStoreIds(it) }
+                    .associate { it.mediaStoreId to it.like }
+            songDao.upsertSongs(upserts.map { song -> liked[song.mediaStoreId]?.let { song.copy(like = it) } ?: song })
             applyCarryOver()
         }
         // 删除用 IN 参数，SQLite 上限 999，分批执行
