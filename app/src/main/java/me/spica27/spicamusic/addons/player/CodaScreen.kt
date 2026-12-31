@@ -2,6 +2,12 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
 import org.koin.compose.viewmodel.koinActivityViewModel
 import me.spica27.spicamusic.ui.player.LyricsViewModel
 import me.spica27.spicamusic.common.entity.LyricItem
@@ -11,7 +17,6 @@ import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Abc
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
@@ -19,16 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.Canvas
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -166,7 +162,6 @@ internal fun CodaScreen(
         val thumb = Rect(left, top, left + 72.dp.toPx(), top + 72.dp.toPx())
         SideEffect { stage.thumb = thumb }
     }
-    val slide = with(screenDensity) { 300.dp.roundToPx() }
     val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
     LaunchedEffect(arrived) { state.squared = arrived }
 
@@ -247,33 +242,80 @@ internal fun CodaScreen(
                         controls = false
                     }
                 }
-                val away by animateFloatAsState(
-                    if (page == CodaPage.Lyrics && !controls) 1f else 0f,
-                    if (page == CodaPage.Lyrics) tween(300) else snap(),
-                    label = "codaAway",
+                // Pages are stacked and only drawn differently, so nothing changes size on the way.
+                val onCover = page == CodaPage.Cover
+                val hidden = page == CodaPage.Lyrics && !controls
+                var lastPanel by remember { mutableStateOf(CodaPage.Lyrics) }
+                val panel = if (onCover) lastPanel else page
+                // As Coda does, the lyrics are made ready shortly after the player has opened.
+                var loaded by remember { mutableStateOf(false) }
+                LaunchedEffect(arrived, page) {
+                    if (page == CodaPage.Lyrics) {
+                        loaded = true
+                    } else if (arrived) {
+                        delay(600)
+                        loaded = true
+                    }
+                }
+                SideEffect { lastPanel = panel }
+                val cover by animateFloatAsState(
+                    if (onCover) 1f else 0f,
+                    if (onCover) tween(220, 70) else tween(240),
+                    label = "codaCoverPage",
                 )
-                Box(Modifier.fillMaxSize()) {
-            AnimatedContent(
-                targetState = page,
-                modifier =
-                    Modifier.align(Alignment.TopCenter).height(upper + lower * away).fillMaxWidth().onGloballyPositioned { box = it },
-                // Coda: the cover page leaves upward, lyrics and queue grow from 90%.
-                transitionSpec = {
-                    val change =
-                        if (initialState == CodaPage.Cover) {
-                            (fadeIn(tween(180)) + scaleIn(spring(1f, 350f), 0.9f)) togetherWith
-                                (slideOutVertically(tween(240)) { -slide } + fadeOut(tween(240)))
-                        } else if (targetState == CodaPage.Cover) {
-                            (slideInVertically(tween(220, 70)) { -slide } + fadeIn(tween(220, 70))) togetherWith
-                                (fadeOut(tween(180)) + scaleOut(spring(1f, 350f), 0.9f))
-                        } else {
-                            fadeIn(tween(180)) togetherWith fadeOut(tween(180))
+                val content by animateFloatAsState(if (onCover) 0f else 1f, tween(180), label = "codaContent")
+                val grow by animateFloatAsState(if (onCover) 0.9f else 1f, spring(1f, 350f), label = "codaGrow")
+                val header by animateFloatAsState(
+                    if (onCover) 0f else 1f,
+                    if (onCover) tween(240) else tween(400, 80),
+                    label = "codaTitle",
+                )
+                val queued by animateFloatAsState(if (panel == CodaPage.Queue) 1f else 0f, tween(180), label = "codaQueued")
+
+                Box(Modifier.fillMaxSize().onGloballyPositioned { box = it }) {
+                    if (loaded || panel == CodaPage.Queue) {
+                        Column(Modifier.fillMaxSize().graphicsLayer { codaShow(content) }) {
+                            Row(
+                                Modifier
+                                    .padding(start = 24.dp, end = 24.dp, top = 20.dp)
+                                    .graphicsLayer { alpha = header },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(Modifier.size(72.dp))
+                                CodaTitleRow(Modifier.padding(start = 12.dp))
+                            }
+                            Box(
+                                Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp).graphicsLayer {
+                                    scaleX = grow
+                                    scaleY = grow
+                                },
+                            ) {
+                                if (loaded) {
+                                    CodaPanel(
+                                        CodaPage.Lyrics,
+                                        Modifier.fillMaxSize().graphicsLayer { codaShow(1f - queued) },
+                                        hidden = hidden,
+                                        below = lower,
+                                        onTouch = { down, tapped ->
+                                            held = down
+                                            if (tapped) controls = !controls
+                                            if (!down) touches++
+                                        },
+                                    ) { page = CodaPage.Cover }
+                                }
+                                if (panel == CodaPage.Queue) {
+                                    CodaPanel(
+                                        CodaPage.Queue,
+                                        Modifier.fillMaxSize().graphicsLayer { alpha = queued },
+                                        hidden = false,
+                                        below = lower,
+                                        onTouch = { _, _ -> },
+                                    ) { page = CodaPage.Cover }
+                                }
+                            }
                         }
-                    change using SizeTransform(clip = false)
-                },
-                label = "codaPage",
-            ) { shown ->
-                if (shown == CodaPage.Cover) {
+                    }
+
                     var column by remember { mutableStateOf<LayoutCoordinates?>(null) }
                     var hole by remember { mutableStateOf<LayoutCoordinates?>(null) }
                     // Measured inside its own page, so the page's slide does not move the target.
@@ -282,7 +324,15 @@ internal fun CodaScreen(
                     SideEffect {
                         if (!slot.isEmpty) stage.big = slot.translate(corner)
                     }
-                    Column(Modifier.fillMaxSize().onGloballyPositioned { column = it }) {
+                    Column(
+                        Modifier
+                            .height(upper)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                codaShow(cover)
+                                translationY = -300.dp.toPx() * (1f - cover)
+                            }.onGloballyPositioned { column = it },
+                    ) {
                         BoxWithConstraints(
                             Modifier.weight(1f).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 32.dp),
                             contentAlignment = Alignment.TopCenter,
@@ -292,50 +342,59 @@ internal fun CodaScreen(
                         }
                         CodaTitleRow(Modifier.height(60.dp).padding(horizontal = 32.dp))
                     }
-                } else {
-                    Column {
-                        Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.size(72.dp))
-                            CodaTitleRow(Modifier.padding(start = 12.dp))
-                        }
-                        CodaPanel(
-                            shown,
-                            Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
-                            buttons = controls,
-                            onTouch = { down, tapped ->
-                                held = down
-                                if (tapped) controls = !controls
-                                if (!down) touches++
-                            },
-                        ) { page = CodaPage.Cover }
-                    }
-                }
-            }
-                    // Coda's gaps between the rows, stretched to fill the screen.
+
+                    // Coda's gaps between the rows. The rows leave one a little after another.
                     Column(
                         Modifier
                             .align(Alignment.BottomCenter)
                             .height(lower)
-                            .graphicsLayer {
-                                translationY = size.height * away
-                                alpha = 1f - away
-                            }.widthIn(max = 484.dp)
+                            .widthIn(max = 484.dp)
                             .fillMaxWidth()
+                            // Shown, they keep touches from the lyrics behind.
+                            .then(if (hidden) Modifier else Modifier.pointerInput(Unit) { detectTapGestures {} })
                             .padding(horizontal = 32.dp),
                     ) {
                         Spacer(Modifier.weight(1f))
-                        CodaSeek()
+                        Column(Modifier.codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75)) { CodaSeek() }
                         Spacer(Modifier.weight(1.7f))
-                        CodaTransport()
+                        Box(Modifier.codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50)) { CodaTransport() }
                         Spacer(Modifier.weight(2.2f))
-                        CodaVolume(state)
+                        Box(Modifier.codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25)) { CodaVolume(state) }
                         Spacer(Modifier.weight(0.3f))
-                        CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
+                        Box(Modifier.codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)) {
+                            CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
+                        }
                         Spacer(Modifier.weight(0.5f))
                     }
                 }
             }
         }
+    }
+}
+
+/** Fades a stacked page. Once unseen it is moved away, so that it takes no touches. */
+private fun GraphicsLayerScope.codaShow(amount: Float) {
+    alpha = amount
+    translationX = if (amount <= 0.001f) size.width * 3f else 0f
+}
+
+/** A control row on its way out or back: down and fading, then out of reach. */
+@Composable
+private fun Modifier.codaLeave(
+    hidden: Boolean,
+    distance: Dp,
+    showDelay: Int,
+    hideDelay: Int,
+): Modifier {
+    val gone by animateFloatAsState(
+        if (hidden) 1f else 0f,
+        tween(240, if (hidden) hideDelay else showDelay),
+        label = "codaLeave",
+    )
+    return graphicsLayer {
+        translationY = distance.toPx() * gone
+        translationX = if (gone >= 0.999f) size.width * 3f else 0f
+        alpha = 1f - gone
     }
 }
 
@@ -449,7 +508,8 @@ private fun CodaTitleRow(modifier: Modifier) {
 private fun CodaPanel(
     page: CodaPage,
     modifier: Modifier,
-    buttons: Boolean,
+    hidden: Boolean,
+    below: Dp,
     onTouch: (down: Boolean, tapped: Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -464,6 +524,8 @@ private fun CodaPanel(
     val hasRoman = remember(items) { items.any { it.hasRomanization() } }
     val lines = remember(translated, romanized) { { all: List<LyricItem> -> all.codaVariants(translated, romanized) } }
     val touch by rememberUpdatedState(onTouch)
+    val away by animateFloatAsState(if (hidden) 1f else 0f, tween(240), label = "codaRoom")
+    val under by rememberUpdatedState(below)
     MaterialTheme(colorScheme = darkColorScheme(primary = Color.White, onPrimary = Color.Black)) {
         CompositionLocalProvider(LocalContentColor provides Color.White, LocalEmbeddedLyrics provides true) {
             Box(modifier) {
@@ -471,7 +533,23 @@ private fun CodaPanel(
                     LyricsPanel(
                         // Watches the finger without taking the touch from the lyrics.
                         modifier =
-                            Modifier.fillMaxSize().pointerInput(Unit) {
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                .drawWithContent {
+                                    drawContent()
+                                    val edge = size.height - under.toPx() * (1f - away)
+                                    if (away < 0.999f) {
+                                        drawRect(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Black, Color.Transparent),
+                                                startY = edge - 56.dp.toPx(),
+                                                endY = edge,
+                                            ),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                }.pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                                     touch(true, false)
@@ -493,9 +571,12 @@ private fun CodaPanel(
                         toolbar = false,
                         lines = lines,
                     )
-                    if (buttons) {
+                    run {
                         Column(
-                            Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 12.dp),
+                            Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(end = 24.dp, bottom = below + 8.dp)
+                                .codaLeave(hidden, 64.dp, showDelay = 0, hideDelay = 100),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             val plate = Modifier.background(Color.White.copy(alpha = 0.12f), CircleShape)
@@ -518,7 +599,7 @@ private fun CodaPanel(
                         navigationContentDescription = stringResource(R.string.coda_back),
                         chromeColor = Color.Black,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().padding(bottom = below),
                         hazeState = rememberHazeState(),
                     )
                 }
