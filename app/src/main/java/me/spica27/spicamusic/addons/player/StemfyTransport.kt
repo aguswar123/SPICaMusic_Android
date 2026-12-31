@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -53,6 +54,7 @@ internal fun StemfyTransportButton(
     onClick: () -> Unit,
     point: () -> Float,
     modifier: Modifier = Modifier,
+    coda: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -62,8 +64,13 @@ internal fun StemfyTransportButton(
         modifier
             .semantics { contentDescription = description }
             .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .graphicsLayer {
-                alpha = 1f - 0.5f * press
+            // Coda: a faint circle behind a pressed button instead of fading it.
+            .drawBehind {
+                if (coda && press > 0f) {
+                    drawCircle(Color.White.copy(alpha = 0.1f * press), (point() + 16f * density) / 2f)
+                }
+            }.graphicsLayer {
+                alpha = if (coda) 1f else 1f - 0.5f * press
                 scaleX = 1f - 0.1f * press
                 scaleY = 1f - 0.1f * press
             },
@@ -72,7 +79,7 @@ internal fun StemfyTransportButton(
         AnimatedContent(
             targetState = glyph,
             transitionSpec = {
-                val time = if (reduced) 0 else 120
+                val time = if (reduced) 0 else if (coda) 145 else 120
                 (scaleIn(tween(time, delayMillis = time / 2), initialScale = 0.5f) + fadeIn(tween(time, delayMillis = time / 2))) togetherWith
                     (scaleOut(tween(time), targetScale = 0.5f) + fadeOut(tween(time)))
             },

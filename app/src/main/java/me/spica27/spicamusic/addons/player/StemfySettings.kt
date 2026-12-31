@@ -63,6 +63,7 @@ internal data class StemfyLook(
     val shuffle: Boolean = true,
     val repeat: Boolean = true,
     val tint: Boolean = false,
+    val coda: Boolean = false,
 )
 
 private val ShapeKey = intPreferencesKey("stemfy_cover_shape")
@@ -75,6 +76,7 @@ private val ChorusKey = intPreferencesKey("stemfy_chorus")
 private val ShuffleKey = intPreferencesKey("stemfy_shuffle")
 private val RepeatKey = intPreferencesKey("stemfy_repeat")
 private val TintKey = intPreferencesKey("stemfy_tint")
+private val CodaKey = intPreferencesKey("player_style_coda")
 
 @Composable
 private fun rememberSwitch(
@@ -109,6 +111,7 @@ internal fun rememberStemfyLook(): StemfyLook {
         shuffle = rememberSwitch(prefs, ShuffleKey, 1),
         repeat = rememberSwitch(prefs, RepeatKey, 1),
         tint = rememberSwitch(prefs, TintKey, 0),
+        coda = rememberSwitch(prefs, CodaKey, 0),
     )
 }
 
@@ -130,6 +133,17 @@ internal fun StemfyCustomizeSheet(onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(stringResource(R.string.stemfy_customize), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.coda_player_style), style = MaterialTheme.typography.titleSmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(false, true).forEach { coda ->
+                    FilterChip(
+                        selected = look.coda == coda,
+                        onClick = { scope.launch { prefs.setInt(CodaKey, if (coda) 1 else 0) } },
+                        label = { Text(stringResource(if (coda) R.string.coda_style_coda else R.string.coda_style_stemfy)) },
+                    )
+                }
+            }
+            if (look.coda) Text(stringResource(R.string.coda_style_note), style = MaterialTheme.typography.bodySmall)
             Text(stringResource(R.string.stemfy_cover_shape), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 StemfyCoverShape.entries.forEach { shape ->

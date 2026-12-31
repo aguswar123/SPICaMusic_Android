@@ -2,6 +2,15 @@ package me.spica27.spicamusic.addons.player
 
 // Layout of STEMFY's redesigned player (GPL-3.0); the open and close motion is from the Mochy style player. See NOTICE.md.
 
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import me.spica27.spicamusic.storage.api.ISongRepository
+import me.spica27.spicamusic.ui.navigation.PlaylistPickerRoute
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
@@ -219,13 +228,14 @@ internal fun StemfyPlayerOverlay(
             val d = density.density
             val w = constraints.maxWidth.toFloat()
             val h = constraints.maxHeight.toFloat()
+            val look = rememberStemfyLook()
             val metrics =
-                stemfyMetrics(
-                    w = w,
-                    h = h,
-                    top = WindowInsets.statusBars.getTop(density).toFloat(),
-                    bottom = WindowInsets.navigationBars.getBottom(density).toFloat(),
-                    d = d,
+                (if (look.coda) ::codaMetrics else ::stemfyMetrics)(
+                    w,
+                    h,
+                    WindowInsets.statusBars.getTop(density).toFloat(),
+                    WindowInsets.navigationBars.getBottom(density).toFloat(),
+                    d,
                 )
 
             fun spOf(px: Float) = with(density) { px.toSp() }
@@ -329,23 +339,31 @@ internal fun StemfyPlayerOverlay(
                 val playing = tapped ?: actual
                 // The cover grows out of the mini player.
                 val miniArt = local(anchors.art)
-                val look = rememberStemfyLook()
-                val full = look.shape == StemfyCoverShape.FullWidth
+                val full = !look.coda && look.shape == StemfyCoverShape.FullWidth
                 // Full width runs from the top down to the title; the other shapes keep the chosen size.
                 val coverRect =
                     if (full) {
                         Rect(0f, 0f, w, maxOf(metrics.titleCenter - 30f * d, 0f))
+                    } else if (look.coda) {
+                        metrics.art
                     } else {
                         metrics.art.deflate(metrics.art.width * (100 - look.size) / 200f)
                     }
-                val coverRadius = if (look.shape == StemfyCoverShape.Rounded) 10f * d else 0f
+                val coverRadius =
+                    when {
+                        look.coda -> 12f * d
+                        look.shape == StemfyCoverShape.Rounded -> 10f * d
+                        else -> 0f
+                    }
                 // A paused cover draws back, as in STEMFY.
-                val rest by animateFloatAsState(
-                    targetValue = if (playing || full) 1f else 0.73f,
+                val settle by animateFloatAsState(
+                    targetValue = if (playing || full) 1f else if (look.coda) 0.74f else 0.73f,
                     animationSpec =
                         if (LocalReducedMotion.current || !shown) snap() else spring(dampingRatio = 0.65f, stiffness = 260f),
                     label = "stemfyRest",
                 )
+                val pop by rememberCodaPop(playing, look.coda && state.expanded)
+                val rest = settle * pop
                 // An album's video is drawn by StemfyVideoCover, in this same place.
                 SideEffect {
                     state.coverRect = coverRect.translate(origin)
@@ -397,6 +415,11 @@ internal fun StemfyPlayerOverlay(
                                 // Laid out once at full size, then only moved and scaled. Full width
                                 // changes its proportions on the way, so it is still measured.
                                 .at { if (full) coverNow() else coverRect }
+                                .codaSwipe(
+                                    enabled = look.coda && state.expanded && !lyrics && !queue,
+                                    onPrevious = { player.skipToPrevious() },
+                                    onNext = { player.skipToNext() },
+                                )
                                 .graphicsLayer {
                                     val move = if (flies) open else 0f
                                     var fit = 1f
@@ -523,7 +546,7 @@ internal fun StemfyPlayerOverlay(
                             look = look,
                             accent = if (look.tint) rememberStemfyAccent(cover.bitmap) else Color.White,
                             // The small line fades with the move, back only as the lyrics are nearly gone.
-                            lyricLine = look.lyricLine && open < 0.4f && !queue,
+                            lyricLine = !look.coda && look.lyricLine && open < 0.4f && !queue,
                             lyricAlpha = ((0.4f - open) / 0.4f).coerceIn(0f, 1f),
                             onBusy = { busy = it },
                             onLyrics = {
@@ -567,18 +590,27 @@ internal fun StemfyPlayerOverlay(
                                     textAlpha,
                                 ),
                         )
-                        Text(
-                            text = artist,
-                            color = Color.White.copy(alpha = 0.65f),
-                            style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.textAt({ Offset(textX, titleY) }, { textWidth }, { small }, textAlpha),
-                        )
+                        if (look.coda) {
+                            CodaArtists(
+                                artists = artist,
+                                color = Color.White.copy(alpha = 0.62f),
+                                style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
+                                modifier = Modifier.textAt({ Offset(textX, titleY) }, { textWidth }, { small }, textAlpha),
+                            )
+                        } else {
+                            Text(
+                                text = artist,
+                                color = Color.White.copy(alpha = 0.65f),
+                                style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.textAt({ Offset(textX, titleY) }, { textWidth }, { small }, textAlpha),
+                            )
+                        }
 
                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = restAlpha }) {
                             // First, so that previous and next win where they are close.
-                            StemfyModes(
+                            if (!look.coda) StemfyModes(
                                 metrics = metrics,
                                 shuffle = look.shuffle,
                                 repeat = look.repeat,
@@ -589,8 +621,9 @@ internal fun StemfyPlayerOverlay(
                                 color = Color.White,
                                 description = stringResource(R.string.stemfy_previous),
                                 onClick = { player.skipToPrevious() },
-                                point = { 32f * d },
-                                modifier = Modifier.at { metrics.button(w / 2f - metrics.reach) },
+                                point = { (if (look.coda) 28f else 32f) * d },
+                                coda = look.coda,
+                                modifier = Modifier.at { metrics.button(w / 2f - metrics.reachFor(look.coda)) },
                             )
                             StemfyTransportButton(
                                 glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
@@ -600,7 +633,8 @@ internal fun StemfyPlayerOverlay(
                                     tapped = !playing
                                     player.togglePlayPause()
                                 },
-                                point = { 44f * d },
+                                point = { (if (look.coda) 40f else 44f) * d },
+                                coda = look.coda,
                                 modifier = Modifier.at { metrics.button(w / 2f) },
                             )
                             StemfyTransportButton(
@@ -608,8 +642,9 @@ internal fun StemfyPlayerOverlay(
                                 color = Color.White,
                                 description = stringResource(R.string.mini_skip),
                                 onClick = { player.skipToNext() },
-                                point = { 32f * d },
-                                modifier = Modifier.at { metrics.button(w / 2f + metrics.reach) },
+                                point = { (if (look.coda) 28f else 32f) * d },
+                                coda = look.coda,
+                                modifier = Modifier.at { metrics.button(w / 2f + metrics.reachFor(look.coda)) },
                             )
                         }
 
@@ -750,7 +785,7 @@ private fun StemfyModes(
 }
 
 /** Where the full player's parts are, in pixels. */
-private class StemfyMetrics(
+internal class StemfyMetrics(
     val d: Float,
     val side: Float,
     val art: Rect,
@@ -763,12 +798,16 @@ private class StemfyMetrics(
     val volumeCenter: Float,
     val footerCenter: Float,
     val width: Float,
+    val extraActions: Float = 0f,
 ) {
     /** Room left of the heart and the menu. */
-    val textWidth = width - 2f * side - 104f * d
+    val textWidth = width - 2f * side - 104f * d - extraActions
 
     /** Distance from play to the skip buttons. */
     val reach = minOf(106f * d, width * 0.28f)
+
+    /** Coda keeps five equal places and uses the middle three. */
+    fun reachFor(coda: Boolean) = if (coda) (width - 2f * side) / 5f else reach
 
     fun button(centerX: Float): Rect {
         val half = 38f * d
@@ -844,6 +883,20 @@ private fun StemfyControls(
     var volumeDrag by remember { mutableStateOf<Float?>(null) }
     var menu by remember { mutableStateOf(false) }
     var customize by remember { mutableStateOf(false) }
+    // The heart changes on the tap, and the library's word is waited for.
+    var tappedLike by remember(item?.mediaId) { mutableStateOf<Boolean?>(null) }
+    LaunchedEffect(tappedLike) {
+        if (tappedLike != null) {
+            delay(1500)
+            tappedLike = null
+        }
+    }
+    LaunchedEffect(liked) { if (tappedLike == liked) tappedLike = null }
+    val heart = tappedLike ?: liked
+    val haptic = LocalHapticFeedback.current
+    val songs = koinInject<ISongRepository>()
+    val scope = rememberCoroutineScope()
+    val mode by player.playMode.collectAsStateWithLifecycle()
     val live = LocalPlayerLive.current
     // Menus are windows of their own, so they are shut when the player is.
     LaunchedEffect(live) {
@@ -904,14 +957,45 @@ private fun StemfyControls(
         )
 
         // Favorite and menu, at the end of the title row.
-        GlyphButton(
-            centerX = right - 68f * d,
-            centerY = titleY,
-            icon = if (liked) StemfyIconKind.Added else StemfyIconKind.Add,
-            description = stringResource(R.string.favorite),
-            tint = if (liked) accent else Color.White,
-            onClick = { player.toggleLikeCurrentSong() },
-        )
+        val like = {
+            tappedLike = !heart
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            player.toggleLikeCurrentSong()
+        }
+        if (look.coda) {
+            CodaButton(
+                right - 60f * d,
+                titleY,
+                if (heart) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                stringResource(R.string.favorite),
+                d,
+                tint = if (heart) Color(0xFFFF3B30) else Color.White,
+                onClick = like,
+            )
+            CodaButton(
+                right - 106f * d,
+                titleY,
+                Icons.AutoMirrored.Rounded.PlaylistAdd,
+                stringResource(R.string.coda_add_to_playlist),
+                d,
+            ) {
+                val id = item?.mediaId?.toLongOrNull()
+                if (id != null) {
+                    scope.launch {
+                        songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) }
+                    }
+                }
+            }
+        } else {
+            GlyphButton(
+                centerX = right - 68f * d,
+                centerY = titleY,
+                icon = if (heart) StemfyIconKind.Added else StemfyIconKind.Add,
+                description = stringResource(R.string.favorite),
+                tint = if (heart) accent else Color.White,
+                onClick = like,
+            )
+        }
         GlyphButton(
             centerX = right - 18f * d,
             centerY = titleY,
@@ -953,7 +1037,7 @@ private fun StemfyControls(
             )
         }
 
-        StemfySeek(metrics, quality = look.quality, chorus = look.chorus)
+        StemfySeek(metrics, quality = look.quality, chorus = look.chorus, coda = look.coda)
 
         if (look.volume) {
             // Volume.
@@ -982,25 +1066,71 @@ private fun StemfyControls(
                     volumeDrag = null
                 },
                 modifier = Modifier.at { row(side + 30f * d, right - 30f * d, metrics.volumeCenter, 32f) },
+                coda = look.coda,
             )
         }
 
-        // Lyrics, sleep timer, queue.
+        // Lyrics, sleep timer, queue. Coda style has the play mode before them.
+        fun slot(i: Int) = side + (width - 2f * side) * (2 * i + 1) / 8f
+        val lyricsX = if (look.coda) slot(1) else width * 0.2f
+        val sleepX = if (look.coda) slot(2) else width * 0.5f
+        val queueX = if (look.coda) slot(3) else width * 0.8f
         if (lyricsOpen || queueOpen) {
-            val lit = if (lyricsOpen) width * 0.2f else width * 0.8f
+            val lit = if (lyricsOpen) lyricsX else queueX
             Box(
                 Modifier
                     .at { row(lit - 22f * d, lit + 22f * d, metrics.footerCenter, 44f) }
                     .background(Color.White.copy(alpha = 0.18f), CircleShape),
             )
         }
-        GlyphButton(width * 0.2f, metrics.footerCenter, StemfyIconKind.Lyrics, stringResource(R.string.stemfy_lyrics), onClick = onLyrics)
-        GlyphButton(width * 0.5f, metrics.footerCenter, StemfyIconKind.Sleep, stringResource(R.string.settings_sleep_timer)) {
+        if (look.coda) {
+            val on = mode != PlayMode.LOOP
+            if (on) {
+                Box(
+                    Modifier
+                        .at { row(slot(0) - 20f * d, slot(0) + 20f * d, metrics.footerCenter, 36f) }
+                        .background(Color.White.copy(alpha = 0.14f), continuousShape(8.dp)),
+                )
+            }
+            CodaButton(slot(0), metrics.footerCenter, codaModeIcon(mode), stringResource(R.string.coda_play_mode), d) {
+                player.setPlayMode(
+                    when (mode) {
+                        PlayMode.LOOP -> PlayMode.LIST
+                        PlayMode.LIST -> PlayMode.SHUFFLE
+                        else -> PlayMode.LOOP
+                    },
+                )
+            }
+        }
+        GlyphButton(lyricsX, metrics.footerCenter, StemfyIconKind.Lyrics, stringResource(R.string.stemfy_lyrics), onClick = onLyrics)
+        GlyphButton(sleepX, metrics.footerCenter, StemfyIconKind.Sleep, stringResource(R.string.settings_sleep_timer)) {
             backStack.add(SleepTimerRoute)
         }
-        GlyphButton(width * 0.8f, metrics.footerCenter, StemfyIconKind.Queue, stringResource(R.string.stemfy_queue)) {
+        GlyphButton(queueX, metrics.footerCenter, StemfyIconKind.Queue, stringResource(R.string.stemfy_queue)) {
             onQueue()
         }
+    }
+}
+
+/** A title row or footer button. Its icon follows the Icons add-on. */
+@Composable
+private fun CodaButton(
+    centerX: Float,
+    centerY: Float,
+    icon: ImageVector,
+    description: String,
+    d: Float,
+    tint: Color = Color.White,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .at { Rect(centerX - 23f * d, centerY - 24f * d, centerX + 23f * d, centerY + 24f * d) }
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        me.spica27.spicamusic.addons.icons.Icon(icon, description, Modifier.size(24.dp), tint)
     }
 }
 
@@ -1055,6 +1185,7 @@ private fun StemfySeek(
     metrics: StemfyMetrics,
     quality: Boolean,
     chorus: Boolean,
+    coda: Boolean,
 ) {
     val lyricsViewModel: LyricsViewModel = koinActivityViewModel()
     val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
@@ -1095,6 +1226,7 @@ private fun StemfySeek(
             seekDrag = null
         },
         modifier = Modifier.at { row(side, right, metrics.barCenter, 32f) },
+        coda = coda,
         marks =
             remember(chorus, lyricsState.displayed, lyricsState.lyricsOffsetMs, duration) {
                 val shownLyrics = lyricsState.displayed

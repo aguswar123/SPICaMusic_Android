@@ -32,11 +32,13 @@ internal fun StemfyBar(
     modifier: Modifier = Modifier,
     /** Parts of the bar shown a little lighter, such as the choruses. */
     marks: List<ClosedFloatingPointRange<Float>> = emptyList(),
+    /** Coda: the bar keeps its height and shows a dot while dragged. */
+    coda: Boolean = false,
 ) {
     val change by rememberUpdatedState(onChange)
     val finish by rememberUpdatedState(onFinished)
     var held by remember { mutableStateOf(false) }
-    val height by animateFloatAsState(if (held) 12f else 7f, label = "stemfyBar")
+    val height by animateFloatAsState(if (held && !coda) 12f else 7f, label = "stemfyBar")
     Canvas(
         modifier
             .semantics {
@@ -95,6 +97,9 @@ internal fun StemfyBar(
                 Offset(0f, top),
                 Size(size.width * value.coerceIn(0f, 1f), bar),
             )
+        }
+        if (coda && held) {
+            drawCircle(Color.White, 6.5.dp.toPx(), Offset(size.width * value.coerceIn(0f, 1f), size.height / 2f))
         }
     }
 }
