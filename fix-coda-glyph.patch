@@ -1,0 +1,32 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
+index 33482ef..3d3ec06 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
+@@ -125,7 +125,7 @@ private fun DrawScope.drawCodaGlyph(
+     glyph: CodaGlyph,
+     s: Float,
+ ) {
+-    fun shape(vararg points: Offset) {
++    fun shape(points: List<Offset>) {
+         val path = Path()
+         points.forEachIndexed { i, p ->
+             val x = center.x + p.x * s
+@@ -137,15 +137,15 @@ private fun DrawScope.drawCodaGlyph(
+         drawPath(path, Color.White, style = Stroke(width = 0.1f * s, join = StrokeJoin.Round))
+     }
+     when (glyph) {
+-        CodaGlyph.Play -> shape(Offset(-0.30f, -0.37f), Offset(0.34f, 0f), Offset(-0.30f, 0.37f))
++        CodaGlyph.Play -> shape(listOf(Offset(-0.30f, -0.37f), Offset(0.34f, 0f), Offset(-0.30f, 0.37f)))
+         CodaGlyph.Pause ->
+             listOf(-0.26f, 0.13f).forEach { x ->
+-                shape(Offset(x, -0.37f), Offset(x + 0.13f, -0.37f), Offset(x + 0.13f, 0.37f), Offset(x, 0.37f))
++                shape(listOf(Offset(x, -0.37f), Offset(x + 0.13f, -0.37f), Offset(x + 0.13f, 0.37f), Offset(x, 0.37f)))
+             }
+         else -> {
+             val way = if (glyph == CodaGlyph.Next) 1f else -1f
+             listOf(-0.575f, 0.085f).forEach { x ->
+-                shape(Offset(way * x, -0.33f), Offset(way * (x + 0.52f), 0f), Offset(way * x, 0.33f))
++                shape(listOf(Offset(way * x, -0.33f), Offset(way * (x + 0.52f), 0f), Offset(way * x, 0.33f)))
+             }
+         }
+     }
