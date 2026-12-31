@@ -216,6 +216,16 @@ fun AmllSettingsScreen() {
                 SwitchRow(R.string.amll_credits, R.string.amll_credits_desc, s.credits) { save(s.copy(credits = it)) }
             }
         }
+        item(key = "roman") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_roman)) {
+                SwitchRow(R.string.amll_word_roman, R.string.amll_word_roman_desc, s.wordRoman) { save(s.copy(wordRoman = it)) }
+                if (s.wordRoman) {
+                    SettingSlider(R.string.amll_roman_size, s.romanScale, 0.3f..0.8f, { "${(it * 100).toInt()}%" }) {
+                        save(s.copy(romanScale = it))
+                    }
+                }
+            }
+        }
         item(key = "depth") {
             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }

@@ -117,7 +117,9 @@ private fun amllLine(
         words =
             words.map { word ->
                 val space = if (word.endsWithSpace && !word.content.endsWith(" ")) " " else ""
-                AmllWord(masked(word) + space, word.startTime, word.endTime)
+                val roman = word.phonetic?.trim()?.takeIf { it.isNotEmpty() }
+                val hidden = options.obscureObscene && word.obscene
+                AmllWord(masked(word) + space, word.startTime, word.endTime, roman?.takeUnless { hidden })
             },
         text = text.trim(),
         timed = words.isNotEmpty(),

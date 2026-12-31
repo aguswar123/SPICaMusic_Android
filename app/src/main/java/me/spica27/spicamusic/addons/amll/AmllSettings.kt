@@ -75,6 +75,8 @@ internal data class AmllSettings(
     val interludeGap: Float = 7f,
     val dotSize: Float = 1f,
     val credits: Boolean = true,
+    val wordRoman: Boolean = true,
+    val romanScale: Float = 0.5f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -133,6 +135,8 @@ internal data class AmllSettings(
             "interludeGap" to interludeGap,
             "dotSize" to dotSize,
             "credits" to credits,
+            "wordRoman" to wordRoman,
+            "romanScale" to romanScale,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -210,6 +214,8 @@ internal data class AmllSettings(
                 interludeGap = float("interludeGap", d.interludeGap),
                 dotSize = float("dotSize", d.dotSize),
                 credits = flag("credits", d.credits),
+                wordRoman = flag("wordRoman", d.wordRoman),
+                romanScale = float("romanScale", d.romanScale),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

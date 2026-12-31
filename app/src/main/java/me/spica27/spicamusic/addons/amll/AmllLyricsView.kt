@@ -49,6 +49,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -335,13 +337,6 @@ private fun AmllLineText(
     clock: () -> Long,
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    val highlight =
-        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit) {
-            layout?.takeIf { line.timed }?.let {
-                val finishBy = line.end.takeIf { settings.heldFit }
-                AmllSweep.of(it, line.words, settings.emphasisMs, settings.emphasisLetters.toInt(), finishBy)
-            }
-        }
     val picture = remember { AmllPicture() }
     val typography = MaterialTheme.typography
     val color = MaterialTheme.colorScheme.onSurface
@@ -350,10 +345,26 @@ private fun AmllLineText(
     val mainStyle = base.resized(scale)
     val extraBase = typography.bodyMedium
     val extraStyle = extraBase.resized(scale)
+    // Word romanizations: more height under the text, and more room for short words.
+    val under = if (settings.wordRoman && line.hasWordRoman()) romanStyle(mainStyle, settings.romanScale) else null
+    val textStyle = if (under == null) mainStyle else mainStyle.withRomanRoom(under)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val content =
+        remember(line, mainStyle, under, density) {
+            if (under == null) AnnotatedString(line.text) else romanSpacedText(line, mainStyle, under, measurer, density)
+        }
+    val highlight =
+        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit, under) {
+            layout?.takeIf { line.timed }?.let {
+                val finishBy = line.end.takeIf { settings.heldFit }
+                AmllSweep.of(it, line.words, settings.emphasisMs, settings.emphasisLetters.toInt(), finishBy, under)
+            }
+        }
     Text(
-        text = line.text,
+        text = content,
         // Animated text motion lets letters move between pixels instead of snapping to them.
-        style = mainStyle.copy(textMotion = TextMotion.Animated),
+        style = textStyle.copy(textMotion = TextMotion.Animated),
         fontWeight = FontWeight.ExtraBold,
         color = color,
         textAlign = align,
@@ -384,6 +395,7 @@ private fun AmllLineText(
                     if (moving == null) {
                         picture.clear()
                         drawContent()
+                        inset(pad) { with(highlight) { restingRoman(color) } }
                     } else {
                         val glow = if (settings.glow && !settings.appGlow) settings.glowStrength else 0f
                         inset(pad) {
@@ -419,7 +431,8 @@ private fun AmllLineText(
                     }
                 }.padding(BLEED),
     )
-    (line.translations + line.romanizations).forEach { extra ->
+    // The line under each word replaces the first romanization line.
+    (line.translations + line.romanizations.drop(if (under == null) 0 else 1)).forEach { extra ->
         Text(
             text = extra,
             style = extraStyle.copy(textMotion = TextMotion.Animated),

@@ -8,6 +8,8 @@ internal data class AmllWord(
     val text: String,
     val start: Long,
     val end: Long,
+    /** Romanization of just this word. */
+    val roman: String? = null,
 )
 
 internal data class AmllLine(

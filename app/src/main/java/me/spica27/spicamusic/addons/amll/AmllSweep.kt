@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
@@ -136,6 +137,7 @@ internal class AmllMotion(
 )
 
 private class SweptWord(
+    val roman: String?,
     val at: Int,
     val start: Long,
     val end: Long,
@@ -155,6 +157,8 @@ private class SweptWord(
 internal class AmllSweep private constructor(
     private val layout: TextLayoutResult,
     private val words: List<SweptWord>,
+    /** Style of the word romanizations, or null when they are not shown. */
+    private val roman: TextStyle?,
 ) {
     /** [unsung] is the alpha of the part not reached yet. [edge] is the soft edge, relative to the line height. */
     fun DrawScope.mask(
@@ -252,6 +256,7 @@ internal class AmllSweep private constructor(
         val measurer = TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection)
         val style = input.style.copy(textAlign = TextAlign.Unspecified)
         val text = input.text.text
+        // Pieces keep the spacing the line was laid out with.
         (0 until layout.lineCount).flatMap { line ->
             val lineStart = layout.getLineStart(line)
             val lineEnd = layout.getLineEnd(line, visibleEnd = true)
@@ -275,7 +280,8 @@ internal class AmllSweep private constructor(
                 if (part.isEmpty()) {
                     null
                 } else {
-                    val measured = measurer.measure(part, style, softWrap = false, maxLines = 1)
+                    val styled = input.text.subSequence(from, from + part.length)
+                    val measured = measurer.measure(styled, style, softWrap = false, maxLines = 1)
                     Piece(
                         text = measured,
                         x = layout.getBoundingBox(from).left,
@@ -286,6 +292,30 @@ internal class AmllSweep private constructor(
                 }
             }
         }
+    }
+
+    // The small romanization under each word, moving with it.
+    private val romanPieces: List<Piece> by lazy {
+        val style = roman ?: return@lazy emptyList()
+        val input = layout.layoutInput
+        val measurer = TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection)
+        words.mapIndexedNotNull { index, word ->
+            val under = word.roman ?: return@mapIndexedNotNull null
+            val line = word.segments.firstOrNull()?.line ?: return@mapIndexedNotNull null
+            val measured = measurer.measure(under, style, softWrap = false, maxLines = 1)
+            Piece(
+                text = measured,
+                x = layout.getBoundingBox(word.at).left,
+                y = layout.getLineBottom(line) - measured.size.height,
+                word = index,
+                letter = -1,
+            )
+        }
+    }
+
+    /** The romanizations where they rest, for when nothing is moving. */
+    fun DrawScope.restingRoman(color: Color) {
+        romanPieces.forEach { drawText(it.text, color = color, topLeft = Offset(it.x, it.y)) }
     }
 
     /** Draws the line piece by piece, each moved on its own. With no [picture], as live text. */
@@ -299,12 +329,14 @@ internal class AmllSweep private constructor(
         glow: Float,
         glowSize: Float,
     ) {
-        pieces.forEach { piece ->
+        (pieces + romanPieces).forEach { piece ->
             val poses = if (piece.word >= 0) motion.poses[piece.word] else null
             val pose = if (piece.letter >= 0) poses?.getOrNull(piece.letter) else null
             val lift =
                 when {
                     pose != null -> pose.y * em
+                    // Under a held word: stays level with its last letter.
+                    poses != null -> (poses.lastOrNull()?.y ?: 0f) * em
                     piece.word >= 0 -> motion.lifts[piece.word]
                     else -> 0f
                 }
@@ -385,6 +417,7 @@ internal class AmllSweep private constructor(
             heldLetters: Int,
             /** Held words finish swelling by this time, or null to let them run as long as AMLL does. */
             finishBy: Long?,
+            roman: TextStyle?,
         ): AmllSweep? {
             val text = layout.layoutInput.text.text
             if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
@@ -406,7 +439,7 @@ internal class AmllSweep private constructor(
                             Segment(line, layout.getBoundingBox(first).left, layout.getBoundingBox(after - 1).right)
                         }
                     }
-                swept.add(SweptWord(at, word.start, word.end, segments))
+                swept.add(SweptWord(word.roman, at, word.start, word.end, segments))
             }
             if (swept.isEmpty()) return null
             swept.flatMap { it.segments }.groupBy { it.line }.values.forEach { row ->
@@ -417,7 +450,7 @@ internal class AmllSweep private constructor(
                 }
             }
             markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters, finishBy)
-            return AmllSweep(layout, swept)
+            return AmllSweep(layout, swept, roman)
         }
 
         /** AMLL's rule: joined syllables count as one word. Held long enough and short enough, it grows. */
