@@ -11,6 +11,15 @@ import me.spica27.spicamusic.core.preferences.PreferencesManager
 import org.koin.compose.koinInject
 
 internal val CodaStyleKey = intPreferencesKey("player_style_coda")
+internal val CodaHidePlaylistKey = intPreferencesKey("coda_hide_playlist")
+
+@Composable
+internal fun rememberCodaPlaylistHidden(): Boolean {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember(prefs) { prefs.getInt(CodaHidePlaylistKey, 0) }
+    val value by flow.collectWarm(CodaHidePlaylistKey.name, 0)
+    return value == 1
+}
 
 @Composable
 internal fun rememberCodaStyle(): Boolean {

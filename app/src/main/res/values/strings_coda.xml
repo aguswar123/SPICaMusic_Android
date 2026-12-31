@@ -13,4 +13,9 @@
     <string name="coda_position">Song position</string>
     <string name="coda_volume">Volume</string>
     <string name="coda_lyrics_source">Lyrics source</string>
+    <string name="coda_hide_playlist">Hide playlist button</string>
+    <string name="coda_show_playlist">Show playlist button</string>
+    <string name="coda_hi_res">Hi-Res Lossless</string>
+    <string name="coda_lossless">Lossless</string>
+    <string name="coda_high_quality">High Quality</string>
 </resources>

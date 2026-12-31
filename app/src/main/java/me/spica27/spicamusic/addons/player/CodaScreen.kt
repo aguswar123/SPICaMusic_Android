@@ -2,6 +2,12 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.Path
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.spring
@@ -215,10 +221,14 @@ internal fun CodaScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.size(60.dp, 5.dp).background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                // Cover with Coda's gaps (28 above, 32 below) and the title; short screens shrink it.
+                val upper = minOf(maxWidth - 48.dp + 28.dp + 32.dp + 60.dp, maxHeight - 244.dp).coerceAtLeast(0.dp)
+                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             AnimatedContent(
                 targetState = page,
                 modifier =
-                    Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { box = it },
+                    Modifier.height(upper).fillMaxWidth().onGloballyPositioned { box = it },
                 // Coda: the cover page leaves upward, lyrics and queue grow from 90%.
                 transitionSpec = {
                     val change =
@@ -245,11 +255,14 @@ internal fun CodaScreen(
                         if (!slot.isEmpty) stage.big = slot.translate(corner)
                     }
                     Column(Modifier.fillMaxSize().onGloballyPositioned { column = it }) {
-                        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        BoxWithConstraints(
+                            Modifier.weight(1f).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 32.dp),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
                             // Room only: CodaCover draws the picture here.
                             Spacer(Modifier.size(minOf(maxWidth, maxHeight)).onGloballyPositioned { hole = it })
                         }
-                        CodaTitleRow(Modifier.padding(horizontal = 32.dp))
+                        CodaTitleRow(Modifier.height(60.dp).padding(horizontal = 32.dp))
                     }
                 } else {
                     Column {
@@ -261,15 +274,19 @@ internal fun CodaScreen(
                     }
                 }
             }
-            Column(Modifier.widthIn(max = 484.dp).fillMaxWidth().padding(horizontal = 32.dp)) {
-                Spacer(Modifier.height(12.dp))
-                CodaSeek()
-                Spacer(Modifier.height(16.dp))
-                CodaTransport()
-                Spacer(Modifier.height(20.dp))
-                CodaVolume(state)
-                Spacer(Modifier.height(4.dp))
-                CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
+                    // Coda's gaps between the rows, stretched to fill the screen.
+                    Column(Modifier.weight(1f).widthIn(max = 484.dp).fillMaxWidth().padding(horizontal = 32.dp)) {
+                        Spacer(Modifier.weight(1f))
+                        CodaSeek()
+                        Spacer(Modifier.weight(1.7f))
+                        CodaTransport()
+                        Spacer(Modifier.weight(2.2f))
+                        CodaVolume(state)
+                        Spacer(Modifier.weight(0.3f))
+                        CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
+                        Spacer(Modifier.weight(0.5f))
+                    }
+                }
             }
         }
     }
@@ -296,19 +313,26 @@ private fun CodaTitleRow(modifier: Modifier) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    val hidden = rememberCodaPlaylistHidden()
+    val addToPlaylist: () -> Unit = {
+        val id = item?.mediaId?.toLongOrNull()
+        if (id != null) {
+            scope.launch { songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) } }
+        }
+    }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(
                 item?.mediaMetadata?.title?.toString().orEmpty(),
-                style = TextStyle(Color.White, 20.sp, FontWeight.SemiBold),
+                style = TextStyle(Color.White, 20.sp, FontWeight.SemiBold, lineHeight = 28.sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), 20.sp))
+            CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), 20.sp, lineHeight = 28.sp))
         }
-        CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist)) {
-            val id = item?.mediaId?.toLongOrNull() ?: return@CodaIconButton
-            scope.launch { songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) } }
+        if (!hidden) {
+            CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), onClick = addToPlaylist)
+            Spacer(Modifier.width(8.dp))
         }
         CodaIconButton(
             if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -316,9 +340,26 @@ private fun CodaTitleRow(modifier: Modifier) {
             tint = if (liked) Color(0xFFFF3B30) else Color.White,
             onClick = { player.toggleLikeCurrentSong() },
         )
+        Spacer(Modifier.width(8.dp))
         Box {
             CodaIconButton(Icons.Filled.MoreHoriz, stringResource(R.string.coda_more)) { menu = true }
             DropdownMenu(menu, { menu = false }) {
+                if (hidden) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.coda_add_to_playlist)) },
+                        onClick = {
+                            menu = false
+                            addToPlaylist()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (hidden) R.string.coda_show_playlist else R.string.coda_hide_playlist)) },
+                    onClick = {
+                        menu = false
+                        scope.launch { prefs.setInt(CodaHidePlaylistKey, if (hidden) 0 else 1) }
+                    },
+                )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.coda_lyrics_source)) },
                     onClick = {
@@ -401,26 +442,54 @@ private fun CodaSeek() {
     )
     val faint = TextStyle(Color.White.copy(alpha = 0.6f), 12.sp)
     val extras = item?.mediaMetadata?.extras
-    val format = extras?.getString("mimeType").orEmpty().substringAfter('/').removePrefix("x-").uppercase()
+    val format =
+        when (val type = extras?.getString("mimeType").orEmpty().substringAfter('/').removePrefix("x-").uppercase()) {
+            "MPEG" -> "MP3"
+            "MP4", "MP4A-LATM" -> "M4A"
+            else -> type
+        }
     val rate = (extras?.getInt("bitRate") ?: 0) / 1000
-    val quality =
-        listOfNotNull(
-            when (format) {
-                "MPEG" -> "MP3"
-                "MP4", "MP4A-LATM" -> "M4A"
-                else -> format.ifEmpty { null }
-            },
-            if (rate > 0) "${rate}kbps" else null,
-        ).joinToString(" · ")
-    Box(Modifier.fillMaxWidth()) {
+    // M4A holds both kinds; at these rates it is the lossless one.
+    val lossless = format in setOf("FLAC", "ALAC", "WAV", "AIFF", "APE") || (format == "M4A" && rate >= 500)
+    val label =
+        when {
+            lossless && (extras?.getInt("sampleRate") ?: 0) > 48000 -> stringResource(R.string.coda_hi_res)
+            lossless -> stringResource(R.string.coda_lossless)
+            rate >= 192 -> stringResource(R.string.coda_high_quality)
+            else -> null
+        }
+    val detail =
+        listOfNotNull(format.ifEmpty { null }, if (rate > 0) "${rate}kbps" else null).joinToString(" · ")
+    var showDetail by remember { mutableStateOf(false) }
+    val tag = if (showDetail) detail else label ?: detail
+    Box(Modifier.fillMaxWidth().height(22.dp)) {
         Text(codaTime(shown.toLong()), Modifier.align(Alignment.CenterStart), style = faint)
-        if (quality.isNotEmpty()) {
-            Text(
-                quality,
-                Modifier.align(Alignment.Center).background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(9.dp)).padding(horizontal = 8.dp),
-                style = faint.copy(fontSize = 11.sp),
-                maxLines = 1,
-            )
+        if (tag.isNotEmpty()) {
+            Row(
+                Modifier
+                    .align(Alignment.Center)
+                    .height(21.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.06f))
+                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                    .clickable { showDetail = !showDetail }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (lossless && !showDetail) {
+                    Canvas(Modifier.padding(end = 4.dp).size(14.dp, 9.dp)) {
+                        // Three slanting waves, as on Coda's tag.
+                        repeat(3) { i ->
+                            val x = i * size.width * 0.22f
+                            val wave = Path()
+                            wave.moveTo(x, size.height * 0.45f)
+                            wave.cubicTo(x + size.width * 0.2f, -size.height * 0.3f, x + size.width * 0.3f, size.height * 1.3f, x + size.width * 0.55f, size.height * 0.6f)
+                            drawPath(wave, Color.White.copy(alpha = 0.7f), style = Stroke(1.dp.toPx()))
+                        }
+                    }
+                }
+                Text(tag, style = faint.copy(fontSize = 11.sp, lineHeight = 14.sp), maxLines = 1)
+            }
         }
         Text("-" + codaTime((duration - shown.toLong()).coerceAtLeast(0L)), Modifier.align(Alignment.CenterEnd), style = faint)
     }
