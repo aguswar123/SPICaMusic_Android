@@ -7,12 +7,24 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -22,20 +34,26 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.addons.icons.Icon
+import me.spica27.spicamusic.addons.mainscreen.addonBarBottom
 import me.spica27.spicamusic.ui.about.AboutRow
-import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.ArtworkFlowRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
+import me.spica27.spicamusic.ui.theme.LayoutTokens
+import me.spica27.spicamusic.ui.theme.Spacing
 
 /** Row in the Add-ons list. Opens the Artwork flow settings. */
 @Composable
@@ -90,7 +108,7 @@ fun ArtworkFlowSettingsScreen() {
             modifier = Modifier.fillMaxSize(),
             onStatus = { status = it },
         )
-        AboutScaffold(title = stringResource(R.string.artworkflow_title)) {
+        ClearScaffold(title = stringResource(R.string.artworkflow_title)) {
             item(key = "switch") {
                 AboutSectionCard(
                     title = stringResource(R.string.artworkflow_title),
@@ -132,6 +150,67 @@ fun ArtworkFlowSettingsScreen() {
                     )
                 }
             }
+        }
+    }
+}
+
+/** Like AboutScaffold, but see-through so the effect behind it stays visible. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClearScaffold(
+    title: String,
+    content: LazyListScope.() -> Unit,
+) {
+    val backStack = LocalBackStack.current
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    IconButton(onClick = { backStack.removeLastOrNull() }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBackIos,
+                            contentDescription = stringResource(R.string.back),
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = title,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                colors =
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = Color.Transparent,
+                        scrolledContainerColor = Color.Transparent,
+                    ),
+            )
+        },
+    ) { paddingValues ->
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding =
+                    PaddingValues(
+                        start = LayoutTokens.MusicHeaderHorizontalPadding,
+                        end = LayoutTokens.MusicHeaderHorizontalPadding,
+                        top = Spacing.Small + paddingValues.calculateTopPadding(),
+                        bottom = addonBarBottom(Spacing.Huge) + paddingValues.calculateBottomPadding(),
+                    ),
+                verticalArrangement = Arrangement.spacedBy(Spacing.Large),
+                overscrollEffect =
+                    me.spica27.spicamusic.ui.widget.rememberIOSOverScrollEffect(
+                        orientation = Orientation.Vertical,
+                    ),
+                content = content,
+            )
         }
     }
 }
