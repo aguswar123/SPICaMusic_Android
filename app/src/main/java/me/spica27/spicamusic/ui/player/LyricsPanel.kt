@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.common.collect.ImmutableList
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.common.entity.LyricItem
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.navigation.LyricsSourceRoute
 import me.spica27.spicamusic.ui.widget.FloatingLyricsToolbar
@@ -57,6 +58,9 @@ fun LyricsPanel(
     displayMode: LyricsDisplayMode = LyricsDisplayMode.Fullscreen,
     displayOptions: LyricsDisplayOptions = LyricsDisplayOptions(),
     toolbarBottomInset: Dp = 0.dp,
+    // Add-on hooks: Coda draws its own buttons and may leave parts of the lines out.
+    toolbar: Boolean = true,
+    lines: (List<LyricItem>) -> List<LyricItem> = { it },
 ) {
     // Activity 作用域共享实例：与 mini 歌词同源，
     // 此处切换歌词源 / 调整偏移量会同步反映到 mini 歌词
@@ -119,7 +123,7 @@ fun LyricsPanel(
                 val displayed = uiState.displayed!!
                 // 面板每帧随 currentTime 重组，若在此每帧 copyOf 会全量拷贝整份歌词。
                 // 按 items 身份缓存：只有歌词本身变化才重建。
-                val lyricList = remember(displayed) { ImmutableList.copyOf(displayed.items) }
+                val lyricList = remember(displayed, lines) { ImmutableList.copyOf(lines(displayed.items)) }
                 // Add-on hook: AMLL lyrics show the file's song writers after the last line.
                 CompositionLocalProvider(LocalAmllSongwriters provides displayed.amllMetadata?.songwriters.orEmpty()) {
                     LyricsUI(
@@ -145,24 +149,26 @@ fun LyricsPanel(
             }
         }
 
-        // 浮动工具栏（右下角）：切换入口常驻，保证无内嵌/在线时仍可进入选择本地文件
-        FloatingLyricsToolbar(
-            offsetEnabled = !uiState.lyricsSuppressed,
-            offsetMs = uiState.lyricsOffsetMs,
-            onOffsetChange = { viewModel.updateOffset(it) },
-            onOpenLyricsSwitcher = {
-                viewModel.openPanel()
-                backStack.add(LyricsSourceRoute)
-            },
-            modifier =
-                Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(
-                        end = if (displayMode == LyricsDisplayMode.Compact) 12.dp else 16.dp,
-                        bottom =
-                            (if (displayMode == LyricsDisplayMode.Compact) 12.dp else 24.dp) +
-                                toolbarBottomInset,
-                    ),
-        )
+        if (toolbar) {
+            // 浮动工具栏（右下角）：切换入口常驻，保证无内嵌/在线时仍可进入选择本地文件
+            FloatingLyricsToolbar(
+                offsetEnabled = !uiState.lyricsSuppressed,
+                offsetMs = uiState.lyricsOffsetMs,
+                onOffsetChange = { viewModel.updateOffset(it) },
+                onOpenLyricsSwitcher = {
+                    viewModel.openPanel()
+                    backStack.add(LyricsSourceRoute)
+                },
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(
+                            end = if (displayMode == LyricsDisplayMode.Compact) 12.dp else 16.dp,
+                            bottom =
+                                (if (displayMode == LyricsDisplayMode.Compact) 12.dp else 24.dp) +
+                                    toolbarBottomInset,
+                        ),
+            )
+        }
     }
 }

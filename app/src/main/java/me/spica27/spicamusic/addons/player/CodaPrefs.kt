@@ -5,6 +5,7 @@ package me.spica27.spicamusic.addons.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import me.spica27.spicamusic.addons.core.collectWarm
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -12,6 +13,16 @@ import org.koin.compose.koinInject
 
 internal val CodaStyleKey = intPreferencesKey("player_style_coda")
 internal val CodaHidePlaylistKey = intPreferencesKey("coda_hide_playlist")
+internal val CodaNoTranslationKey = intPreferencesKey("coda_lyrics_no_translation")
+internal val CodaNoRomanKey = intPreferencesKey("coda_lyrics_no_roman")
+
+@Composable
+internal fun rememberCodaFlag(key: Preferences.Key<Int>): Boolean {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember(prefs, key) { prefs.getInt(key, 0) }
+    val value by flow.collectWarm(key.name, 0)
+    return value == 1
+}
 
 @Composable
 internal fun rememberCodaPlaylistHidden(): Boolean {

@@ -2,6 +2,17 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
+import org.koin.compose.viewmodel.koinActivityViewModel
+import me.spica27.spicamusic.ui.player.LyricsViewModel
+import me.spica27.spicamusic.common.entity.LyricItem
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material.icons.rounded.Abc
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Path
 import androidx.compose.foundation.shape.CircleShape
@@ -224,11 +235,28 @@ internal fun CodaScreen(
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 // Cover with Coda's gaps (28 above, 32 below) and the title; short screens shrink it.
                 val upper = minOf(maxWidth - 48.dp + 28.dp + 32.dp + 60.dp, maxHeight - 244.dp).coerceAtLeast(0.dp)
-                Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+                val lower = maxHeight - upper
+                var controls by remember { mutableStateOf(true) }
+                var held by remember { mutableStateOf(false) }
+                var touches by remember { mutableIntStateOf(0) }
+                LaunchedEffect(page, controls, held, touches) {
+                    if (page != CodaPage.Lyrics) {
+                        controls = true
+                    } else if (controls && !held) {
+                        delay(3000)
+                        controls = false
+                    }
+                }
+                val away by animateFloatAsState(
+                    if (page == CodaPage.Lyrics && !controls) 1f else 0f,
+                    if (page == CodaPage.Lyrics) tween(300) else snap(),
+                    label = "codaAway",
+                )
+                Box(Modifier.fillMaxSize()) {
             AnimatedContent(
                 targetState = page,
                 modifier =
-                    Modifier.height(upper).fillMaxWidth().onGloballyPositioned { box = it },
+                    Modifier.align(Alignment.TopCenter).height(upper + lower * away).fillMaxWidth().onGloballyPositioned { box = it },
                 // Coda: the cover page leaves upward, lyrics and queue grow from 90%.
                 transitionSpec = {
                     val change =
@@ -270,12 +298,31 @@ internal fun CodaScreen(
                             Spacer(Modifier.size(72.dp))
                             CodaTitleRow(Modifier.padding(start = 12.dp))
                         }
-                        CodaPanel(shown, Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) { page = CodaPage.Cover }
+                        CodaPanel(
+                            shown,
+                            Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp),
+                            buttons = controls,
+                            onTouch = { down, tapped ->
+                                held = down
+                                if (tapped) controls = !controls
+                                if (!down) touches++
+                            },
+                        ) { page = CodaPage.Cover }
                     }
                 }
             }
                     // Coda's gaps between the rows, stretched to fill the screen.
-                    Column(Modifier.weight(1f).widthIn(max = 484.dp).fillMaxWidth().padding(horizontal = 32.dp)) {
+                    Column(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .height(lower)
+                            .graphicsLayer {
+                                translationY = size.height * away
+                                alpha = 1f - away
+                            }.widthIn(max = 484.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = 32.dp),
+                    ) {
                         Spacer(Modifier.weight(1f))
                         CodaSeek()
                         Spacer(Modifier.weight(1.7f))
@@ -313,6 +360,8 @@ private fun CodaTitleRow(modifier: Modifier) {
     val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    val lyrics: LyricsViewModel = koinActivityViewModel()
+    val lyricsState by lyrics.uiState.collectAsStateWithLifecycle()
     val hidden = rememberCodaPlaylistHidden()
     val addToPlaylist: () -> Unit = {
         val id = item?.mediaId?.toLongOrNull()
@@ -364,9 +413,25 @@ private fun CodaTitleRow(modifier: Modifier) {
                     text = { Text(stringResource(R.string.coda_lyrics_source)) },
                     onClick = {
                         menu = false
+                        lyrics.openPanel()
                         backStack.add(LyricsSourceRoute)
                     },
                 )
+                if (!lyricsState.lyricsSuppressed) {
+                    val offset = lyricsState.lyricsOffsetMs
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.coda_offset_sooner)) },
+                        onClick = { lyrics.updateOffset(offset + 500) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.coda_offset_later)) },
+                        onClick = { lyrics.updateOffset(offset - 500) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.coda_offset_reset, "%.1f".format(offset / 1000f))) },
+                        onClick = { lyrics.updateOffset(0L) },
+                    )
+                }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.coda_use_stemfy)) },
                     onClick = {
@@ -384,13 +449,68 @@ private fun CodaTitleRow(modifier: Modifier) {
 private fun CodaPanel(
     page: CodaPage,
     modifier: Modifier,
+    buttons: Boolean,
+    onTouch: (down: Boolean, tapped: Boolean) -> Unit,
     onBack: () -> Unit,
 ) {
+    val lyrics: LyricsViewModel = koinActivityViewModel()
+    val state by lyrics.uiState.collectAsStateWithLifecycle()
+    val prefs = koinInject<PreferencesManager>()
+    val scope = rememberCoroutineScope()
+    val translated = !rememberCodaFlag(CodaNoTranslationKey)
+    val romanized = !rememberCodaFlag(CodaNoRomanKey)
+    val items = state.displayed?.items.orEmpty()
+    val hasTranslation = remember(items) { items.any { it.hasTranslation() } }
+    val hasRoman = remember(items) { items.any { it.hasRomanization() } }
+    val lines = remember(translated, romanized) { { all: List<LyricItem> -> all.codaVariants(translated, romanized) } }
+    val touch by rememberUpdatedState(onTouch)
     MaterialTheme(colorScheme = darkColorScheme(primary = Color.White, onPrimary = Color.Black)) {
         CompositionLocalProvider(LocalContentColor provides Color.White, LocalEmbeddedLyrics provides true) {
             Box(modifier) {
                 if (page == CodaPage.Lyrics) {
-                    LyricsPanel(modifier = Modifier.fillMaxSize(), displayMode = LyricsDisplayMode.Compact)
+                    LyricsPanel(
+                        // Watches the finger without taking the touch from the lyrics.
+                        modifier =
+                            Modifier.fillMaxSize().pointerInput(Unit) {
+                                awaitEachGesture {
+                                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                    touch(true, false)
+                                    var moved = false
+                                    var pressed = true
+                                    try {
+                                        while (pressed) {
+                                            val changes = awaitPointerEvent(PointerEventPass.Initial).changes
+                                            moved = moved ||
+                                                changes.any { (it.position - down.position).getDistance() > viewConfiguration.touchSlop }
+                                            pressed = changes.any { it.pressed }
+                                        }
+                                    } finally {
+                                        touch(false, !pressed && !moved)
+                                    }
+                                }
+                            },
+                        displayMode = LyricsDisplayMode.Compact,
+                        toolbar = false,
+                        lines = lines,
+                    )
+                    if (buttons) {
+                        Column(
+                            Modifier.align(Alignment.BottomEnd).padding(end = 24.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val plate = Modifier.background(Color.White.copy(alpha = 0.12f), CircleShape)
+                            if (hasRoman) {
+                                CodaIconButton(Icons.Rounded.Abc, stringResource(R.string.coda_romanization), plate, lit = romanized) {
+                                    scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
+                                }
+                            }
+                            if (hasTranslation) {
+                                CodaIconButton(Icons.Rounded.Translate, stringResource(R.string.coda_translation), plate, lit = translated) {
+                                    scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
+                                }
+                            }
+                        }
+                    }
                 } else {
                     CurrPlaylistPage(
                         onNavigateBack = onBack,
