@@ -148,6 +148,10 @@ private class SweptWord(
     // Set for the syllables of held words.
     var held: AmllHeld? = null
     var letters: List<Letter> = emptyList()
+
+    /** Text offset just after the word. */
+    var textEnd = 0
+    var letterStarts: List<Int> = emptyList()
 }
 
 /**
@@ -159,6 +163,9 @@ internal class AmllSweep private constructor(
     private val words: List<SweptWord>,
     /** Style of the word romanizations, or null when they are not shown. */
     private val roman: TextStyle?,
+    private val romanTop: Boolean,
+    /** 0 is the word's left edge, 0.5 its middle, 1 its right edge. */
+    private val romanAlign: Float,
 ) {
     /** [unsung] is the alpha of the part not reached yet. [edge] is the soft edge, relative to the line height. */
     fun DrawScope.mask(
@@ -268,7 +275,14 @@ internal class AmllSweep private constructor(
                         if (it.line == line) starts.add(Triple(it.at, index, letter))
                     }
                 } else if (word.segments.any { it.line == line }) {
-                    starts.add(Triple(maxOf(word.at, lineStart), index, -1))
+                    if (word.roman != null && roman != null) {
+                        // A spread word is placed letter by letter, so it sits exactly where the resting line has it.
+                        word.letterStarts.filter { it >= lineStart && it < lineEnd }.forEach {
+                            starts.add(Triple(it, index, -1))
+                        }
+                    } else {
+                        starts.add(Triple(maxOf(word.at, lineStart), index, -1))
+                    }
                 }
             }
             if (starts.isEmpty()) starts.add(Triple(lineStart, -1, -1))
@@ -303,10 +317,14 @@ internal class AmllSweep private constructor(
             val under = word.roman ?: return@mapIndexedNotNull null
             val line = word.segments.firstOrNull()?.line ?: return@mapIndexedNotNull null
             val measured = measurer.measure(under, style, softWrap = false, maxLines = 1)
+            // The room the word takes on this line, and where in it the romanization goes.
+            val left = layout.getBoundingBox(word.at).left
+            val last = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true)) - 1
+            val right = layout.getBoundingBox(maxOf(word.at, last)).right
             Piece(
                 text = measured,
-                x = layout.getBoundingBox(word.at).left,
-                y = layout.getLineBottom(line) - measured.size.height,
+                x = (left + (right - left - measured.size.width) * romanAlign).coerceAtLeast(0f),
+                y = if (romanTop) layout.getLineTop(line) else layout.getLineBottom(line) - measured.size.height,
                 word = index,
                 letter = -1,
             )
@@ -418,6 +436,8 @@ internal class AmllSweep private constructor(
             /** Held words finish swelling by this time, or null to let them run as long as AMLL does. */
             finishBy: Long?,
             roman: TextStyle?,
+            romanTop: Boolean,
+            romanAlign: Float,
         ): AmllSweep? {
             val text = layout.layoutInput.text.text
             if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
@@ -439,7 +459,14 @@ internal class AmllSweep private constructor(
                             Segment(line, layout.getBoundingBox(first).left, layout.getBoundingBox(after - 1).right)
                         }
                     }
-                swept.add(SweptWord(word.roman, at, word.start, word.end, segments))
+                val added = SweptWord(word.roman, at, word.start, word.end, segments)
+                added.textEnd = cursor
+                val letters = BreakIterator.getCharacterInstance().apply { setText(text) }
+                added.letterStarts =
+                    generateSequence(at) { from ->
+                        letters.following(from).takeIf { it != BreakIterator.DONE && it < cursor }
+                    }.toList()
+                swept.add(added)
             }
             if (swept.isEmpty()) return null
             swept.flatMap { it.segments }.groupBy { it.line }.values.forEach { row ->
@@ -450,7 +477,7 @@ internal class AmllSweep private constructor(
                 }
             }
             markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters, finishBy)
-            return AmllSweep(layout, swept, roman)
+            return AmllSweep(layout, swept, roman, romanTop, romanAlign)
         }
 
         /** AMLL's rule: joined syllables count as one word. Held long enough and short enough, it grows. */

@@ -347,7 +347,7 @@ private fun AmllLineText(
     val extraStyle = extraBase.resized(scale)
     // Word romanizations: more height under the text, and more room for short words.
     val under = if (settings.wordRoman && line.hasWordRoman()) romanStyle(mainStyle, settings.romanScale) else null
-    val textStyle = if (under == null) mainStyle else mainStyle.withRomanRoom(under)
+    val textStyle = if (under == null) mainStyle else mainStyle.withRomanRoom(under, settings.romanTop)
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val content =
@@ -355,10 +355,19 @@ private fun AmllLineText(
             if (under == null) AnnotatedString(line.text) else romanSpacedText(line, mainStyle, under, measurer, density)
         }
     val highlight =
-        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit, under) {
+        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit, under, settings.romanTop, settings.romanAlign) {
             layout?.takeIf { line.timed }?.let {
                 val finishBy = line.end.takeIf { settings.heldFit }
-                AmllSweep.of(it, line.words, settings.emphasisMs, settings.emphasisLetters.toInt(), finishBy, under)
+                AmllSweep.of(
+                    it,
+                    line.words,
+                    settings.emphasisMs,
+                    settings.emphasisLetters.toInt(),
+                    finishBy,
+                    under,
+                    settings.romanTop,
+                    settings.romanAlign,
+                )
             }
         }
     Text(

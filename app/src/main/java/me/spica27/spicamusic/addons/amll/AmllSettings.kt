@@ -77,6 +77,8 @@ internal data class AmllSettings(
     val credits: Boolean = true,
     val wordRoman: Boolean = true,
     val romanScale: Float = 0.5f,
+    val romanTop: Boolean = false,
+    val romanAlign: Float = 0.5f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -137,6 +139,8 @@ internal data class AmllSettings(
             "credits" to credits,
             "wordRoman" to wordRoman,
             "romanScale" to romanScale,
+            "romanTop" to romanTop,
+            "romanAlign" to romanAlign,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -216,6 +220,8 @@ internal data class AmllSettings(
                 credits = flag("credits", d.credits),
                 wordRoman = flag("wordRoman", d.wordRoman),
                 romanScale = float("romanScale", d.romanScale),
+                romanTop = flag("romanTop", d.romanTop),
+                romanAlign = float("romanAlign", d.romanAlign),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

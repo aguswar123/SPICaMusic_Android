@@ -94,7 +94,12 @@
   <string name="amll_credits_desc">Only if the lyric file names them</string>
   <string name="amll_written_by">Written by %1$s</string>
   <string name="amll_section_roman">Romanization</string>
-  <string name="amll_word_roman">Under each word</string>
+  <string name="amll_word_roman">With each word</string>
   <string name="amll_word_roman_desc">For lyric files that time the romanization</string>
   <string name="amll_roman_size">Size compared with the line</string>
+  <string name="amll_roman_above">Above</string>
+  <string name="amll_roman_below">Below</string>
+  <string name="amll_roman_left">Left</string>
+  <string name="amll_roman_middle">Middle</string>
+  <string name="amll_roman_right">Right</string>
 </resources>

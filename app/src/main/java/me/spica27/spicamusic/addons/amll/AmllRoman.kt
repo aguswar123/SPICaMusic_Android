@@ -28,13 +28,20 @@ internal fun romanStyle(
     return main.copy(fontSize = size, lineHeight = size * 1.2f, lineHeightStyle = null)
 }
 
-/** Adds room under every line of text for the romanizations. */
-internal fun TextStyle.withRomanRoom(roman: TextStyle): TextStyle {
+/** Adds room over or under every line of text for the romanizations. */
+internal fun TextStyle.withRomanRoom(
+    roman: TextStyle,
+    top: Boolean,
+): TextStyle {
     val own = if (lineHeight.isSpecified) lineHeight else fontSize * 1.3f
     return copy(
         lineHeight = (own.value + roman.lineHeight.value).sp,
-        // All the added height goes below the letters.
-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None),
+        // All the added height goes to one side: letters at the bottom leaves room above, and the reverse.
+        lineHeightStyle =
+            LineHeightStyle(
+                if (top) LineHeightStyle.Alignment.Bottom else LineHeightStyle.Alignment.Top,
+                LineHeightStyle.Trim.None,
+            ),
     )
 }
 

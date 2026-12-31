@@ -220,6 +220,28 @@ fun AmllSettingsScreen() {
             AboutSectionCard(title = stringResource(R.string.amll_section_roman)) {
                 SwitchRow(R.string.amll_word_roman, R.string.amll_word_roman_desc, s.wordRoman) { save(s.copy(wordRoman = it)) }
                 if (s.wordRoman) {
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(true to R.string.amll_roman_above, false to R.string.amll_roman_below).forEach { (top, label) ->
+                            FilterChip(
+                                selected = s.romanTop == top,
+                                onClick = { save(s.copy(romanTop = top)) },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(
+                            0f to R.string.amll_roman_left,
+                            0.5f to R.string.amll_roman_middle,
+                            1f to R.string.amll_roman_right,
+                        ).forEach { (align, label) ->
+                            FilterChip(
+                                selected = s.romanAlign == align,
+                                onClick = { save(s.copy(romanAlign = align)) },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
                     SettingSlider(R.string.amll_roman_size, s.romanScale, 0.3f..0.8f, { "${(it * 100).toInt()}%" }) {
                         save(s.copy(romanScale = it))
                     }
