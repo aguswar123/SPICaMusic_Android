@@ -30,6 +30,8 @@ internal fun StemfyBar(
     onChange: (Float) -> Unit,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Parts of the bar shown a little lighter, such as the choruses. */
+    marks: List<ClosedFloatingPointRange<Float>> = emptyList(),
 ) {
     val change by rememberUpdatedState(onChange)
     val finish by rememberUpdatedState(onFinished)
@@ -81,6 +83,13 @@ internal fun StemfyBar(
                 )
             }
         clipPath(track) {
+            marks.forEach {
+                drawRect(
+                    Color.White.copy(alpha = 0.28f),
+                    Offset(size.width * it.start, top),
+                    Size(size.width * (it.endInclusive - it.start), bar),
+                )
+            }
             drawRect(
                 Color.White.copy(alpha = if (held) 1f else 0.65f),
                 Offset(0f, top),

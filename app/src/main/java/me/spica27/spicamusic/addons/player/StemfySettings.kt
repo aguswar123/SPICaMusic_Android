@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -56,12 +57,35 @@ internal data class StemfyLook(
     val size: Int = 100,
     val lyricLine: Boolean = true,
     val hide: StemfyHide = StemfyHide.Off,
+    val volume: Boolean = true,
+    val quality: Boolean = true,
+    val chorus: Boolean = true,
+    val shuffle: Boolean = true,
+    val repeat: Boolean = true,
+    val tint: Boolean = false,
 )
 
 private val ShapeKey = intPreferencesKey("stemfy_cover_shape")
 private val SizeKey = intPreferencesKey("stemfy_cover_size")
 private val LyricLineKey = intPreferencesKey("stemfy_lyric_line")
 private val HideKey = intPreferencesKey("stemfy_hide_controls")
+private val VolumeKey = intPreferencesKey("stemfy_volume")
+private val QualityKey = intPreferencesKey("stemfy_quality")
+private val ChorusKey = intPreferencesKey("stemfy_chorus")
+private val ShuffleKey = intPreferencesKey("stemfy_shuffle")
+private val RepeatKey = intPreferencesKey("stemfy_repeat")
+private val TintKey = intPreferencesKey("stemfy_tint")
+
+@Composable
+private fun rememberSwitch(
+    prefs: PreferencesManager,
+    key: Preferences.Key<Int>,
+    default: Int,
+): Boolean {
+    val flow = remember(prefs, key) { prefs.getInt(key, default) }
+    val value by flow.collectWarm(key.name, default)
+    return value == 1
+}
 
 @Composable
 internal fun rememberStemfyLook(): StemfyLook {
@@ -79,6 +103,12 @@ internal fun rememberStemfyLook(): StemfyLook {
         size = size.coerceIn(70, 100),
         lyricLine = line == 1,
         hide = StemfyHide.entries.getOrElse(hide) { StemfyHide.Off },
+        volume = rememberSwitch(prefs, VolumeKey, 1),
+        quality = rememberSwitch(prefs, QualityKey, 1),
+        chorus = rememberSwitch(prefs, ChorusKey, 1),
+        shuffle = rememberSwitch(prefs, ShuffleKey, 1),
+        repeat = rememberSwitch(prefs, RepeatKey, 1),
+        tint = rememberSwitch(prefs, TintKey, 0),
     )
 }
 
@@ -133,6 +163,12 @@ internal fun StemfyCustomizeSheet(onDismiss: () -> Unit) {
                     onCheckedChange = { on -> scope.launch { prefs.setInt(LyricLineKey, if (on) 1 else 0) } },
                 )
             }
+            SettingSwitch(R.string.stemfy_volume_slider, look.volume) { on -> scope.launch { prefs.setInt(VolumeKey, if (on) 1 else 0) } }
+            SettingSwitch(R.string.stemfy_quality, look.quality) { on -> scope.launch { prefs.setInt(QualityKey, if (on) 1 else 0) } }
+            SettingSwitch(R.string.stemfy_chorus, look.chorus) { on -> scope.launch { prefs.setInt(ChorusKey, if (on) 1 else 0) } }
+            SettingSwitch(R.string.stemfy_shuffle, look.shuffle) { on -> scope.launch { prefs.setInt(ShuffleKey, if (on) 1 else 0) } }
+            SettingSwitch(R.string.stemfy_repeat, look.repeat) { on -> scope.launch { prefs.setInt(RepeatKey, if (on) 1 else 0) } }
+            SettingSwitch(R.string.stemfy_tint, look.tint) { on -> scope.launch { prefs.setInt(TintKey, if (on) 1 else 0) } }
             PlayerCornerSetting()
             Text(stringResource(R.string.stemfy_hide_controls), style = MaterialTheme.typography.titleSmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -145,5 +181,17 @@ internal fun StemfyCustomizeSheet(onDismiss: () -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SettingSwitch(
+    @StringRes label: Int,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

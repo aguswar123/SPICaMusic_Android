@@ -11,4 +11,10 @@
     <string name="stemfy_hide_off">Off</string>
     <string name="stemfy_hide_everything">Everything</string>
     <string name="stemfy_hide_keep_title">Keep the title</string>
+    <string name="stemfy_volume_slider">Volume slider</string>
+    <string name="stemfy_quality">Audio quality</string>
+    <string name="stemfy_chorus">Mark choruses on the progress bar</string>
+    <string name="stemfy_shuffle">Shuffle button</string>
+    <string name="stemfy_repeat">Repeat button</string>
+    <string name="stemfy_tint">Active buttons in the cover’s color</string>
 </resources>
