@@ -357,13 +357,12 @@ internal fun StemfyPlayerOverlay(
                     }
                 // A paused cover draws back, as in STEMFY.
                 val settle by animateFloatAsState(
-                    targetValue = if (playing || full) 1f else if (look.coda) 0.74f else 0.73f,
+                    targetValue = if (playing || full) 1f else 0.73f,
                     animationSpec =
                         if (LocalReducedMotion.current || !shown) snap() else spring(dampingRatio = 0.65f, stiffness = 260f),
                     label = "stemfyRest",
                 )
-                val pop by rememberCodaPop(playing, look.coda && state.expanded)
-                val rest = settle * pop
+                val rest = settle
                 // An album's video is drawn by StemfyVideoCover, in this same place.
                 SideEffect {
                     state.coverRect = coverRect.translate(origin)
@@ -397,7 +396,19 @@ internal fun StemfyPlayerOverlay(
                 // What leaves with the controls: the thumbnail and title too, unless the title is kept.
                 val rowGone = if (look.hide == StemfyHide.Everything) gone else 0f
                 SideEffect { state.coverFade = 1f - open }
-                if (!state.hasVideo) {
+                // Read here, so that every change reaches the shared cover.
+                val inHeader = lyrics || queue
+                val thumbAlpha = 1f - rowGone
+                SideEffect {
+                    state.codaHeader = inHeader
+                    state.codaThumb = thumb.translate(origin)
+                    state.codaThumbAlpha = thumbAlpha
+                    state.codaBack = {
+                        lyrics = false
+                        queue = false
+                    }
+                }
+                if (!look.coda && !state.hasVideo) {
                     // How far the cover is on its way. With lyrics up it is already small.
                     val coverAt = {
                         lerp(state.coverProgress(miniArt.bottom, coverRect.bottom, pill.top, p()), p().coerceIn(0f, 1f), open)
@@ -415,11 +426,6 @@ internal fun StemfyPlayerOverlay(
                                 // Laid out once at full size, then only moved and scaled. Full width
                                 // changes its proportions on the way, so it is still measured.
                                 .at { if (full) coverNow() else coverRect }
-                                .codaSwipe(
-                                    enabled = look.coda && state.expanded && !lyrics && !queue,
-                                    onPrevious = { player.skipToPrevious() },
-                                    onNext = { player.skipToNext() },
-                                )
                                 .graphicsLayer {
                                     val move = if (flies) open else 0f
                                     var fit = 1f
@@ -460,7 +466,7 @@ internal fun StemfyPlayerOverlay(
                                 },
                     )
                 }
-                if (!flies && open > 0f) {
+                if (!look.coda && !flies && open > 0f) {
                     StemfyArtImage(
                         cover,
                         modifier =

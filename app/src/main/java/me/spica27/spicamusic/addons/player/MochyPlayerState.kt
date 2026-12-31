@@ -60,6 +60,12 @@ internal class MochyPlayerState(
     var coverRest by mutableFloatStateOf(1f)
     var coverFull by mutableStateOf(false)
     var hasVideo by mutableStateOf(false)
+
+    // Coda style's one cover: the lyrics / queue header it can move to.
+    var codaHeader by mutableStateOf(false)
+    var codaThumb by mutableStateOf(Rect.Zero)
+    var codaThumbAlpha by mutableFloatStateOf(1f)
+    var codaBack: () -> Unit = {}
     var panelOpen by mutableStateOf(false)
 
     /** 1 with the cover in place, 0 while the lyrics have it. */
