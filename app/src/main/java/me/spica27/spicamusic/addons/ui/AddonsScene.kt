@@ -13,6 +13,7 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.amll.AmllEntryRow
 import me.spica27.spicamusic.addons.storage.StorageEntryRow
 import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorEntryRow
+import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowEntryRow
 import me.spica27.spicamusic.addons.colordodge.ColorDodgeEntryRow
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXEntryRow
 import me.spica27.spicamusic.addons.core.Addon
@@ -60,6 +61,8 @@ fun AddonsScreen() {
                 ColorDodgeEntryRow()
                 AboutItemDivider()
                 ColorfulXEntryRow()
+                AboutItemDivider()
+                ArtworkFlowEntryRow()
                 AboutItemDivider()
                 MaterialGlassEntryRow()
                 AboutItemDivider()

@@ -62,6 +62,16 @@ As a whole it is distributed under the GNU General Public License v3.0 only
   `app/src/main/java/me/spica27/spicamusic/addons/amll/`. These files stay AGPL-3.0-only.
   GPL version 3, section 13, allows combining them with the rest of this app.
 
+## Coda (Artwork flow add-on)
+
+- License: AGPL-3.0-or-later. The text is in `third_party/coda/LICENSE`.
+- Its artwork color picking (and, in later changes, its flowing artwork background), ported to
+  Kotlin and modified in 2026, is in
+  `app/src/main/java/me/spica27/spicamusic/addons/artworkflow/`. These files stay AGPL-3.0-or-later.
+  GPL version 3, section 13, allows combining them with the rest of this app.
+- Coda credits MeloX (https://github.com/youshen2/MeloX, GPL-3.0-only) for the layered cover
+  composition of that background.
+
 ## Other components
 
 - Oboe (Apache-2.0): https://github.com/google/oboe

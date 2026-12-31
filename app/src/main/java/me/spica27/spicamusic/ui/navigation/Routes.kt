@@ -152,6 +152,9 @@ data object ColorfulXRoute : ScreenRoute
 data object ColorfulXArtworkRoute : ScreenRoute
 
 @Serializable
+data object ArtworkFlowRoute : ScreenRoute
+
+@Serializable
 data object DebugHistoryRoute : ScreenRoute
 
 @Serializable

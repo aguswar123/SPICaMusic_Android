@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artworkflow_title">Artwork flow</string>
+    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it only shows colors in this preview.</string>
+    <string name="artworkflow_entry_on">Turned on</string>
+    <string name="artworkflow_entry_off">Turned off</string>
+    <string name="artworkflow_enable">Enable Artwork flow</string>
+    <string name="artworkflow_master_off">Add-ons are turned off in Settings</string>
+    <string name="artworkflow_section_preview">Preview</string>
+    <string name="artworkflow_preview_image">Preview image</string>
+    <string name="artworkflow_preview_image_none">None chosen. Showing the default colors</string>
+    <string name="artworkflow_preview_image_set">Image chosen. Tap to change</string>
+</resources>

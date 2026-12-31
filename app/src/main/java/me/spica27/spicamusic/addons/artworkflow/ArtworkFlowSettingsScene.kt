@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+package me.spica27.spicamusic.addons.artworkflow
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.core.rememberAddonManager
+import me.spica27.spicamusic.ui.about.AboutRow
+import me.spica27.spicamusic.ui.about.AboutScaffold
+import me.spica27.spicamusic.ui.about.AboutSectionCard
+import me.spica27.spicamusic.ui.navigation.ArtworkFlowRoute
+import me.spica27.spicamusic.ui.navigation.LocalBackStack
+
+/** Row in the Add-ons list. Opens the Artwork flow settings. */
+@Composable
+fun ArtworkFlowEntryRow() {
+    val manager = rememberAddonManager()
+    val backStack = LocalBackStack.current
+    val on by manager.addonSwitch(ArtworkFlowAddon).collectAsStateWithLifecycle(initialValue = false)
+    AboutRow(
+        title = stringResource(R.string.artworkflow_title),
+        subtitle = stringResource(if (on) R.string.artworkflow_entry_on else R.string.artworkflow_entry_off),
+        icon = Icons.Default.Palette,
+        onClick = { backStack.add(ArtworkFlowRoute) },
+    )
+}
+
+/** Artwork flow settings, with the preview drawn behind the list. */
+@Composable
+fun ArtworkFlowSettingsScreen() {
+    val context = LocalContext.current
+    val manager = rememberAddonManager()
+    val scope = rememberCoroutineScope()
+    val own by manager.addonSwitch(ArtworkFlowAddon).collectAsStateWithLifecycle(initialValue = false)
+    val master by manager.masterEnabled.collectAsStateWithLifecycle(initialValue = false)
+
+    // The preview picture is only for this screen and is not saved.
+    var imageUri by rememberSaveable { mutableStateOf<String?>(null) }
+    var colors by remember { mutableStateOf(ArtworkFlowColors.Fallback) }
+    LaunchedEffect(imageUri) {
+        val uri = imageUri ?: return@LaunchedEffect
+        val found =
+            withContext(Dispatchers.IO) {
+                decodePreview(context, Uri.parse(uri))?.let { ArtworkFlowColors.from(it) }
+            }
+        if (found != null) colors = found
+    }
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+            if (uri != null) imageUri = uri.toString()
+        }
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val opacity = if (dark) 0.73f else 0.98f
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .background(
+                    Brush.linearGradient(listOf(Color(colors.primary), Color(colors.secondary))),
+                    alpha = opacity,
+                ),
+        )
+        AboutScaffold(title = stringResource(R.string.artworkflow_title)) {
+            item(key = "switch") {
+                AboutSectionCard(
+                    title = stringResource(R.string.artworkflow_title),
+                    subtitle = stringResource(R.string.artworkflow_desc),
+                ) {
+                    AboutRow(
+                        title = stringResource(R.string.artworkflow_enable),
+                        subtitle = if (master) null else stringResource(R.string.artworkflow_master_off),
+                        icon = Icons.Default.Palette,
+                        onClick = { scope.launch { manager.setEnabled(ArtworkFlowAddon, !own) } },
+                        trailingContent = {
+                            Switch(
+                                checked = own,
+                                onCheckedChange = { scope.launch { manager.setEnabled(ArtworkFlowAddon, it) } },
+                            )
+                        },
+                    )
+                }
+            }
+            item(key = "preview") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_section_preview)) {
+                    AboutRow(
+                        title = stringResource(R.string.artworkflow_preview_image),
+                        subtitle =
+                            stringResource(
+                                if (imageUri == null) {
+                                    R.string.artworkflow_preview_image_none
+                                } else {
+                                    R.string.artworkflow_preview_image_set
+                                },
+                            ),
+                        icon = Icons.Default.Palette,
+                        onClick = { picker.launch("image/*") },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Loads a picture at a small size. */
+private fun decodePreview(
+    context: Context,
+    uri: Uri,
+): Bitmap? =
+    runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 320 && bounds.outHeight / (sample * 2) >= 320) sample *= 2
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+    }.getOrNull()
