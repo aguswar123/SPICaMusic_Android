@@ -1,0 +1,238 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index 5c6320e..8624b9e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -347,7 +347,7 @@ private fun AmllLineText(
+     val extraStyle = extraBase.resized(scale)
+     // Word romanizations: more height under the text, and more room for short words.
+     val under = if (settings.wordRoman && line.hasWordRoman()) romanStyle(mainStyle, settings.romanScale) else null
+-    val textStyle = if (under == null) mainStyle else mainStyle.withRomanRoom(under)
++    val textStyle = if (under == null) mainStyle else mainStyle.withRomanRoom(under, settings.romanTop)
+     val measurer = rememberTextMeasurer()
+     val density = LocalDensity.current
+     val content =
+@@ -355,10 +355,19 @@ private fun AmllLineText(
+             if (under == null) AnnotatedString(line.text) else romanSpacedText(line, mainStyle, under, measurer, density)
+         }
+     val highlight =
+-        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit, under) {
++        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit, under, settings.romanTop, settings.romanAlign) {
+             layout?.takeIf { line.timed }?.let {
+                 val finishBy = line.end.takeIf { settings.heldFit }
+-                AmllSweep.of(it, line.words, settings.emphasisMs, settings.emphasisLetters.toInt(), finishBy, under)
++                AmllSweep.of(
++                    it,
++                    line.words,
++                    settings.emphasisMs,
++                    settings.emphasisLetters.toInt(),
++                    finishBy,
++                    under,
++                    settings.romanTop,
++                    settings.romanAlign,
++                )
+             }
+         }
+     Text(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
+index 8a6e373..93729e0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
+@@ -28,13 +28,20 @@ internal fun romanStyle(
+     return main.copy(fontSize = size, lineHeight = size * 1.2f, lineHeightStyle = null)
+ }
+ 
+-/** Adds room under every line of text for the romanizations. */
+-internal fun TextStyle.withRomanRoom(roman: TextStyle): TextStyle {
++/** Adds room over or under every line of text for the romanizations. */
++internal fun TextStyle.withRomanRoom(
++    roman: TextStyle,
++    top: Boolean,
++): TextStyle {
+     val own = if (lineHeight.isSpecified) lineHeight else fontSize * 1.3f
+     return copy(
+         lineHeight = (own.value + roman.lineHeight.value).sp,
+-        // All the added height goes below the letters.
+-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Top, LineHeightStyle.Trim.None),
++        // All the added height goes to one side: letters at the bottom leaves room above, and the reverse.
++        lineHeightStyle =
++            LineHeightStyle(
++                if (top) LineHeightStyle.Alignment.Bottom else LineHeightStyle.Alignment.Top,
++                LineHeightStyle.Trim.None,
++            ),
+     )
+ }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+index bb43db8..1fba73e 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettings.kt
+@@ -77,6 +77,8 @@ internal data class AmllSettings(
+     val credits: Boolean = true,
+     val wordRoman: Boolean = true,
+     val romanScale: Float = 0.5f,
++    val romanTop: Boolean = false,
++    val romanAlign: Float = 0.5f,
+     val timing: AmllTimingOptions = AmllTimingOptions(),
+ ) {
+     fun encode(): String =
+@@ -137,6 +139,8 @@ internal data class AmllSettings(
+             "credits" to credits,
+             "wordRoman" to wordRoman,
+             "romanScale" to romanScale,
++            "romanTop" to romanTop,
++            "romanAlign" to romanAlign,
+             "spaces" to timing.normalizeSpaces,
+             "lineTimes" to timing.resetLineTimes,
+             "syncBg" to timing.syncBackground,
+@@ -216,6 +220,8 @@ internal data class AmllSettings(
+                 credits = flag("credits", d.credits),
+                 wordRoman = flag("wordRoman", d.wordRoman),
+                 romanScale = float("romanScale", d.romanScale),
++                romanTop = flag("romanTop", d.romanTop),
++                romanAlign = float("romanAlign", d.romanAlign),
+                 timing =
+                     AmllTimingOptions(
+                         normalizeSpaces = flag("spaces", true),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+index 845861b..dc7ac49 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSettingsScene.kt
+@@ -220,6 +220,28 @@ fun AmllSettingsScreen() {
+             AboutSectionCard(title = stringResource(R.string.amll_section_roman)) {
+                 SwitchRow(R.string.amll_word_roman, R.string.amll_word_roman_desc, s.wordRoman) { save(s.copy(wordRoman = it)) }
+                 if (s.wordRoman) {
++                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                        listOf(true to R.string.amll_roman_above, false to R.string.amll_roman_below).forEach { (top, label) ->
++                            FilterChip(
++                                selected = s.romanTop == top,
++                                onClick = { save(s.copy(romanTop = top)) },
++                                label = { Text(stringResource(label)) },
++                            )
++                        }
++                    }
++                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++                        listOf(
++                            0f to R.string.amll_roman_left,
++                            0.5f to R.string.amll_roman_middle,
++                            1f to R.string.amll_roman_right,
++                        ).forEach { (align, label) ->
++                            FilterChip(
++                                selected = s.romanAlign == align,
++                                onClick = { save(s.copy(romanAlign = align)) },
++                                label = { Text(stringResource(label)) },
++                            )
++                        }
++                    }
+                     SettingSlider(R.string.amll_roman_size, s.romanScale, 0.3f..0.8f, { "${(it * 100).toInt()}%" }) {
+                         save(s.copy(romanScale = it))
+                     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+index cd8d519..d138351 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+@@ -148,6 +148,10 @@ private class SweptWord(
+     // Set for the syllables of held words.
+     var held: AmllHeld? = null
+     var letters: List<Letter> = emptyList()
++
++    /** Text offset just after the word. */
++    var textEnd = 0
++    var letterStarts: List<Int> = emptyList()
+ }
+ 
+ /**
+@@ -159,6 +163,9 @@ internal class AmllSweep private constructor(
+     private val words: List<SweptWord>,
+     /** Style of the word romanizations, or null when they are not shown. */
+     private val roman: TextStyle?,
++    private val romanTop: Boolean,
++    /** 0 is the word's left edge, 0.5 its middle, 1 its right edge. */
++    private val romanAlign: Float,
+ ) {
+     /** [unsung] is the alpha of the part not reached yet. [edge] is the soft edge, relative to the line height. */
+     fun DrawScope.mask(
+@@ -268,7 +275,14 @@ internal class AmllSweep private constructor(
+                         if (it.line == line) starts.add(Triple(it.at, index, letter))
+                     }
+                 } else if (word.segments.any { it.line == line }) {
+-                    starts.add(Triple(maxOf(word.at, lineStart), index, -1))
++                    if (word.roman != null && roman != null) {
++                        // A spread word is placed letter by letter, so it sits exactly where the resting line has it.
++                        word.letterStarts.filter { it >= lineStart && it < lineEnd }.forEach {
++                            starts.add(Triple(it, index, -1))
++                        }
++                    } else {
++                        starts.add(Triple(maxOf(word.at, lineStart), index, -1))
++                    }
+                 }
+             }
+             if (starts.isEmpty()) starts.add(Triple(lineStart, -1, -1))
+@@ -303,10 +317,14 @@ internal class AmllSweep private constructor(
+             val under = word.roman ?: return@mapIndexedNotNull null
+             val line = word.segments.firstOrNull()?.line ?: return@mapIndexedNotNull null
+             val measured = measurer.measure(under, style, softWrap = false, maxLines = 1)
++            // The room the word takes on this line, and where in it the romanization goes.
++            val left = layout.getBoundingBox(word.at).left
++            val last = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true)) - 1
++            val right = layout.getBoundingBox(maxOf(word.at, last)).right
+             Piece(
+                 text = measured,
+-                x = layout.getBoundingBox(word.at).left,
+-                y = layout.getLineBottom(line) - measured.size.height,
++                x = (left + (right - left - measured.size.width) * romanAlign).coerceAtLeast(0f),
++                y = if (romanTop) layout.getLineTop(line) else layout.getLineBottom(line) - measured.size.height,
+                 word = index,
+                 letter = -1,
+             )
+@@ -418,6 +436,8 @@ internal class AmllSweep private constructor(
+             /** Held words finish swelling by this time, or null to let them run as long as AMLL does. */
+             finishBy: Long?,
+             roman: TextStyle?,
++            romanTop: Boolean,
++            romanAlign: Float,
+         ): AmllSweep? {
+             val text = layout.layoutInput.text.text
+             if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
+@@ -439,7 +459,14 @@ internal class AmllSweep private constructor(
+                             Segment(line, layout.getBoundingBox(first).left, layout.getBoundingBox(after - 1).right)
+                         }
+                     }
+-                swept.add(SweptWord(word.roman, at, word.start, word.end, segments))
++                val added = SweptWord(word.roman, at, word.start, word.end, segments)
++                added.textEnd = cursor
++                val letters = BreakIterator.getCharacterInstance().apply { setText(text) }
++                added.letterStarts =
++                    generateSequence(at) { from ->
++                        letters.following(from).takeIf { it != BreakIterator.DONE && it < cursor }
++                    }.toList()
++                swept.add(added)
+             }
+             if (swept.isEmpty()) return null
+             swept.flatMap { it.segments }.groupBy { it.line }.values.forEach { row ->
+@@ -450,7 +477,7 @@ internal class AmllSweep private constructor(
+                 }
+             }
+             markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters, finishBy)
+-            return AmllSweep(layout, swept, roman)
++            return AmllSweep(layout, swept, roman, romanTop, romanAlign)
+         }
+ 
+         /** AMLL's rule: joined syllables count as one word. Held long enough and short enough, it grows. */
+diff --git a/app/src/main/res/values/strings_amll.xml b/app/src/main/res/values/strings_amll.xml
+index b15d810..3a02432 100644
+--- a/app/src/main/res/values/strings_amll.xml
++++ b/app/src/main/res/values/strings_amll.xml
+@@ -94,7 +94,12 @@
+   <string name="amll_credits_desc">Only if the lyric file names them</string>
+   <string name="amll_written_by">Written by %1$s</string>
+   <string name="amll_section_roman">Romanization</string>
+-  <string name="amll_word_roman">Under each word</string>
++  <string name="amll_word_roman">With each word</string>
+   <string name="amll_word_roman_desc">For lyric files that time the romanization</string>
+   <string name="amll_roman_size">Size compared with the line</string>
++  <string name="amll_roman_above">Above</string>
++  <string name="amll_roman_below">Below</string>
++  <string name="amll_roman_left">Left</string>
++  <string name="amll_roman_middle">Middle</string>
++  <string name="amll_roman_right">Right</string>
+ </resources>
