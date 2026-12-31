@@ -1,9 +1,5 @@
 package me.spica27.spicamusic.addons.player
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -20,7 +16,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** Open amount of the player (0 = mini player, 1 = full) and where the mini player's parts are. */
@@ -106,18 +101,6 @@ internal class MochyPlayerState(
     private var dropping by mutableStateOf(false)
 
     /**
-     * The landing, 0 to 1 and back to 0: the cover arrives a little high and the bar a little low,
-     * and both glide to their places. One way only, never past them.
-     */
-    private val settle = Animatable(0f)
-
-    /** How far below its place the bar is, in px. */
-    fun barSettle(): Float = art.height * 0.1f * settle.value
-
-    /** How far above its place the cover is on screen, in px, as a negative number. */
-    fun coverSettle(): Float = -art.height * 0.25f * settle.value
-
-    /**
      * How far along its way the cover is when the card is [progress] up. With "Ride and drop" a
      * closing cover stays full size on the card until its foot meets the bar's, and only then
      * shrinks. [miniFoot] is the small cover's foot from the bar's top, [bigFoot] the big one's
@@ -134,21 +117,9 @@ internal class MochyPlayerState(
         val x = p / ((bigFoot - miniFoot) / travel).coerceIn(0.2f, 0.8f)
         // The corner of the curve is rounded off, so the shrinking does not start with a kink.
         return when {
-            x <= 0.8f -> x
-            x >= 1.2f -> 1f
-            else -> x - (x - 0.8f) * (x - 0.8f) / 0.8f
-        }
-    }
-
-    // Builds up over the last bit of the way down, so nothing jumps, then eases off.
-    private fun settleOnLanding(mine: Int) {
-        if (progress.value < 0.2f) return
-        scope.launch {
-            snapshotFlow { progress.value }.first { it < 0.12f }
-            if (mine == move) {
-                settle.animateTo(1f, tween(120, easing = FastOutSlowInEasing))
-                settle.animateTo(0f, tween(220, easing = LinearOutSlowInEasing))
-            }
+            x <= 0.92f -> x
+            x >= 1.08f -> 1f
+            else -> x - (x - 0.92f) * (x - 0.92f) / 0.32f
         }
     }
 
@@ -164,7 +135,6 @@ internal class MochyPlayerState(
         val mine = ++move
         val wasCovering = coversScreen
         if (progress.value >= 0.999f) dropping = ride
-        settleOnLanding(mine)
         touched = false
         expanded = false
         scope.launch {
@@ -217,8 +187,7 @@ internal class MochyPlayerState(
             }
         val target = if (open) 1f else 0f
         val v = -velocity / pill.top.coerceAtLeast(1f)
-        val mine = ++move
-        if (!open) settleOnLanding(mine)
+        move++
         touched = false
         expanded = open
         scope.launch { progress.glideTo(target, durationMs, v) }
