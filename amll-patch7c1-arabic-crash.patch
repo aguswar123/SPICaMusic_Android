@@ -1,0 +1,40 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
+index afb4d33..8504c44 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllRoman.kt
+@@ -21,7 +21,10 @@ internal fun AmllLine.hasWordRoman(): Boolean = timed && words.any { it.roman !=
+ 
+ internal fun AmllLine.hasRuby(): Boolean = timed && words.any { it.ruby.isNotEmpty() } && !hasRightToLeft()
+ 
+-private fun AmllLine.hasRightToLeft(): Boolean = text.any { it.code in 0x0590..0x08FF || it.code in 0xFB1D..0xFEFC }
++private fun AmllLine.hasRightToLeft(): Boolean = text.hasRightToLeft()
++
++/** Hebrew, Arabic and related scripts. */
++internal fun String.hasRightToLeft(): Boolean = any { it.code in 0x0590..0x08FF || it.code in 0xFB1D..0xFDFF || it.code in 0xFE70..0xFEFC }
+ 
+ /** The size of the word romanizations relative to the line. AMLL uses half. */
+ internal fun romanStyle(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+index 6993206..6c434a0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllSweep.kt
+@@ -152,7 +152,7 @@ private class SweptWord(
+     val end: Long,
+     val segments: List<Segment>,
+ ) {
+-    val width = segments.sumOf { (it.right - it.left).toDouble() }.toFloat()
++    val width = segments.sumOf { (it.right - it.left).toDouble() }.toFloat().coerceAtLeast(0f)
+ 
+     // Set for the syllables of held words.
+     var held: AmllHeld? = null
+@@ -536,7 +536,9 @@ internal class AmllSweep private constructor(
+             ruby: TextStyle?,
+         ): AmllSweep? {
+             val text = layout.layoutInput.text.text
+-            if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
++            // Any right-to-left letter, not only a right-to-left paragraph: the sweep and the separate
++            // pieces assume text runs left to right, and Arabic letters must stay joined.
++            if (text.isEmpty() || text.hasRightToLeft() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
+             var cursor = 0
+             val swept = mutableListOf<SweptWord>()
+             for (word in words) {
