@@ -181,7 +181,7 @@ internal fun StemfyPlayerOverlay(
             .fillMaxSize()
             .placedWhen { state.visible }
             .onGloballyPositioned { origin = it.positionInRoot() }
-            .graphicsLayer { translationY = state.bounce.value * density },
+            .graphicsLayer { translationY = state.barSettle() },
     ) {
         BoxWithConstraints(
             Modifier
@@ -390,7 +390,8 @@ internal fun StemfyPlayerOverlay(
                                         dy += now.center.y - coverRect.center.y
                                     }
                                     translationX = dx
-                                    translationY = dy
+                                    // The whole card is already down by the bar's part.
+                                    translationY = dy + state.coverSettle() - state.barSettle()
                                     val scale = fit * lerp(lerp(1f, rest, coverAt()), 1f, move)
                                     scaleX = scale
                                     scaleY = scale

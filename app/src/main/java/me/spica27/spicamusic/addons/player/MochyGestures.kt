@@ -48,7 +48,7 @@ internal fun Modifier.mochyMiniGestures(
         .reportBounds { state.pill = it }
         .graphicsLayer {
             translationX = offsetX
-            translationY = state.bounce.value * density
+            translationY = state.barSettle()
             scaleX = scale.value
             scaleY = scale.value
             // Gone as soon as the card is there, so there is never a second bar.

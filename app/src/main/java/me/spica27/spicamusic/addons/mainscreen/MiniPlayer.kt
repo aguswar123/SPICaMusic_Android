@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
@@ -177,6 +178,8 @@ internal fun AddonMiniPlayer(modifier: Modifier = Modifier) {
                 Modifier
                     .size(dp(MiniOpt.Art))
                     .reportBounds { mochy?.art = it }
+                    // Set against the bar, which is itself a little low while landing.
+                    .graphicsLayer { translationY = mochy?.run { coverSettle() - barSettle() } ?: 0f }
                     .clip(continuousShape(dp(MiniOpt.ArtRadius))),
         )
         Column(Modifier.weight(1f).padding(horizontal = 12.dp).miniCapture(titlePicture)) {

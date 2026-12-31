@@ -1,6 +1,8 @@
 package me.spica27.spicamusic.addons.player
 
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
@@ -103,8 +105,17 @@ internal class MochyPlayerState(
     // Chosen when a trip starts from one end, so the cover's path never changes on the way.
     private var dropping by mutableStateOf(false)
 
-    /** The little dip of the bar as the player lands in it, in dp. */
-    val bounce = Animatable(0f, visibilityThreshold = 0.1f)
+    /**
+     * The landing, 0 to 1 and back to 0: the cover arrives a little high and the bar a little low,
+     * and both glide to their places. One way only, never past them.
+     */
+    private val settle = Animatable(0f)
+
+    /** How far below its place the bar is, in px. */
+    fun barSettle(): Float = art.height * 0.1f * settle.value
+
+    /** How far above its place the cover is on screen, in px, as a negative number. */
+    fun coverSettle(): Float = -art.height * 0.25f * settle.value
 
     /**
      * How far along its way the cover is when the card is [progress] up. With "Ride and drop" a
@@ -129,13 +140,14 @@ internal class MochyPlayerState(
         }
     }
 
-    // Kicked just before the card is down, so the bar takes the landing and springs back.
-    private fun bounceOnLanding(mine: Int) {
+    // Builds up over the last bit of the way down, so nothing jumps, then eases off.
+    private fun settleOnLanding(mine: Int) {
         if (progress.value < 0.2f) return
         scope.launch {
-            snapshotFlow { progress.value }.first { it < 0.06f }
+            snapshotFlow { progress.value }.first { it < 0.12f }
             if (mine == move) {
-                bounce.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 300f), initialVelocity = 266f)
+                settle.animateTo(1f, tween(120, easing = FastOutSlowInEasing))
+                settle.animateTo(0f, tween(220, easing = LinearOutSlowInEasing))
             }
         }
     }
@@ -152,7 +164,7 @@ internal class MochyPlayerState(
         val mine = ++move
         val wasCovering = coversScreen
         if (progress.value >= 0.999f) dropping = ride
-        bounceOnLanding(mine)
+        settleOnLanding(mine)
         touched = false
         expanded = false
         scope.launch {
@@ -206,7 +218,7 @@ internal class MochyPlayerState(
         val target = if (open) 1f else 0f
         val v = -velocity / pill.top.coerceAtLeast(1f)
         val mine = ++move
-        if (!open) bounceOnLanding(mine)
+        if (!open) settleOnLanding(mine)
         touched = false
         expanded = open
         scope.launch { progress.glideTo(target, durationMs, v) }

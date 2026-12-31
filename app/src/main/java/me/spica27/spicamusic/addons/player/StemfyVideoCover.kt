@@ -101,7 +101,7 @@ internal fun StemfyVideoCover(
                     layout(w, h) { placeable.place(rect.left.roundToInt(), rect.top.roundToInt()) }
                 }.graphicsLayer {
                     val p = coverAt()
-                    translationY = state.bounce.value * density
+                    translationY = state.coverSettle()
                     val scale = lerp(1f, state.coverRest, p)
                     scaleX = scale
                     scaleY = scale
