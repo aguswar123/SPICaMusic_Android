@@ -79,6 +79,8 @@ internal data class AmllSettings(
     val romanScale: Float = 0.5f,
     val romanTop: Boolean = false,
     val romanAlign: Float = 0.5f,
+    val ruby: Boolean = true,
+    val rubyScale: Float = 0.5f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -141,6 +143,8 @@ internal data class AmllSettings(
             "romanScale" to romanScale,
             "romanTop" to romanTop,
             "romanAlign" to romanAlign,
+            "ruby" to ruby,
+            "rubyScale" to rubyScale,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -222,6 +226,8 @@ internal data class AmllSettings(
                 romanScale = float("romanScale", d.romanScale),
                 romanTop = flag("romanTop", d.romanTop),
                 romanAlign = float("romanAlign", d.romanAlign),
+                ruby = flag("ruby", d.ruby),
+                rubyScale = float("rubyScale", d.rubyScale),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

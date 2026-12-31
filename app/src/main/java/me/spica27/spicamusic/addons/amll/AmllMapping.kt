@@ -120,7 +120,17 @@ private fun amllLine(
                 val space = if (word.endsWithSpace && !word.content.endsWith(" ")) " " else ""
                 val roman = word.phonetic?.trim()?.takeIf { it.isNotEmpty() }
                 val hidden = options.obscureObscene && word.obscene
-                AmllWord(masked(word) + space, word.startTime, word.endTime, roman?.takeUnless { hidden || sameWords(it, word.content) })
+                val ruby =
+                    word.ruby
+                        .filter { !hidden && it.text.isNotBlank() }
+                        .map { AmllRuby(it.text.trim(), it.startTime, it.endTime) }
+                AmllWord(
+                    masked(word) + space,
+                    word.startTime,
+                    word.endTime,
+                    roman?.takeUnless { hidden || sameWords(it, word.content) },
+                    ruby,
+                )
             },
         text = text.trim(),
         timed = words.isNotEmpty(),

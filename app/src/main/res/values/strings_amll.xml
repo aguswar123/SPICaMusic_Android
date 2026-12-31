@@ -102,4 +102,8 @@
   <string name="amll_roman_left">Left</string>
   <string name="amll_roman_middle">Middle</string>
   <string name="amll_roman_right">Right</string>
+  <string name="amll_section_ruby">Ruby</string>
+  <string name="amll_ruby">Show ruby above words</string>
+  <string name="amll_ruby_desc">For lyric files that include readings</string>
+  <string name="amll_ruby_size">Size compared with the line</string>
 </resources>

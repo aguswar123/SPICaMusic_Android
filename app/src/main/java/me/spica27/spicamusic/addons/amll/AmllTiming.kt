@@ -10,6 +10,14 @@ internal data class AmllWord(
     val end: Long,
     /** Romanization of just this word. */
     val roman: String? = null,
+    /** Readings shown above the word, each with its own time. */
+    val ruby: List<AmllRuby> = emptyList(),
+)
+
+internal data class AmllRuby(
+    val text: String,
+    val start: Long,
+    val end: Long,
 )
 
 internal data class AmllLine(

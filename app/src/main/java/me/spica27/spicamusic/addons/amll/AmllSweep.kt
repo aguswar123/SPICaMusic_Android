@@ -136,6 +136,15 @@ internal class AmllMotion(
     val poses: Array<List<AmllHeld.Pose>?>,
 )
 
+/** The ruby of one word: where its row starts, how wide it is, and its parts with their widths. */
+private class Band(
+    val line: Int,
+    val x: Float,
+    val parts: List<Pair<AmllRuby, Float>>,
+) {
+    val width = parts.fold(0f) { sum, part -> sum + part.second }
+}
+
 private class SweptWord(
     val roman: String?,
     val at: Int,
@@ -151,6 +160,7 @@ private class SweptWord(
 
     /** Text offset just after the word. */
     var textEnd = 0
+    var ruby: List<AmllRuby> = emptyList()
 }
 
 /**
@@ -165,7 +175,43 @@ internal class AmllSweep private constructor(
     private val romanTop: Boolean,
     /** 0 is the word's left edge, 0.5 its middle, 1 its right edge. */
     private val romanAlign: Float,
+    /** Style of the ruby, or null when it is not shown. */
+    private val ruby: TextStyle?,
 ) {
+    private fun heightOf(style: TextStyle?): Float =
+        if (style == null) 0f else with(layout.layoutInput.density) { style.lineHeight.toPx() }
+
+    private val romanHeight = heightOf(roman)
+    private val rubyHeight = heightOf(ruby)
+
+    /** Room above the letters of every line, as TextStyle.withRoom lays it out. */
+    private val headroom: Float =
+        run {
+            val above = rubyHeight + if (romanTop) romanHeight else 0f
+            val below = if (romanTop) 0f else romanHeight
+            if (above > 0f && below > 0f) maxOf(above, below) else above
+        }
+
+    private fun rubyTop(line: Int): Float = layout.getLineTop(line) + headroom - rubyHeight
+
+    /** The width a word has on a line, the room for its ruby or romanization included. */
+    private fun room(
+        word: SweptWord,
+        line: Int,
+    ): Pair<Float, Float> {
+        val text = layout.layoutInput.text.text
+        var first = word.at
+        while (first > layout.getLineStart(line) && text[first - 1].isRomanPad()) first--
+        var after = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true))
+        while (after < text.length && text[after].isRomanPad()) after++
+        return layout.getBoundingBox(first).left to layout.getBoundingBox(maxOf(first, after - 1)).right
+    }
+
+    // The first and last lines also reach past the text, for accents and tails.
+    private fun top(line: Int): Float = layout.getLineTop(line) - if (line == 0) MARGIN else 0
+
+    private fun bottom(line: Int): Float = layout.getLineBottom(line) + if (line == layout.lineCount - 1) MARGIN else 0
+
     /** [unsung] is the alpha of the part not reached yet. [edge] is the soft edge, relative to the line height. */
     fun DrawScope.mask(
         time: Long,
@@ -207,18 +253,42 @@ internal class AmllSweep private constructor(
                 val last = index == word.segments.lastIndex
                 val here = if (last) reach else reach.coerceAtMost(length + fade)
                 val end = segment.left + here
-                val above = if (segment.line == 0) MARGIN.toFloat() else 0f
-                val below = if (segment.line == layout.lineCount - 1) MARGIN.toFloat() else 0f
-                drawRect(
-                    brush = Brush.horizontalGradient(listOf(bright, dim), startX = end - fade, endX = end),
-                    topLeft = Offset(segment.from, layout.getLineTop(segment.line) - rise - above),
-                    size =
-                        Size(
-                            (segment.to - segment.from).coerceAtLeast(0f),
-                            layout.getLineBottom(segment.line) - layout.getLineTop(segment.line) + above + below,
-                        ),
-                    blendMode = BlendMode.DstIn,
-                )
+                val top = top(segment.line) - rise
+                val bottom = bottom(segment.line) - rise
+
+                fun fill(
+                    edgeAt: Float,
+                    from: Float,
+                    to: Float,
+                ) {
+                    if (to <= from) return
+                    drawRect(
+                        brush = Brush.horizontalGradient(listOf(bright, dim), startX = edgeAt - fade, endX = edgeAt),
+                        topLeft = Offset(segment.from, from),
+                        size = Size((segment.to - segment.from).coerceAtLeast(0f), to - from),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+
+                val band = bands[wordIndex]?.takeIf { it.line == segment.line }
+                if (band == null) {
+                    fill(end, top, bottom)
+                } else {
+                    // The ruby row is swept by the ruby's own times.
+                    val rowTop = rubyTop(segment.line) - rise
+                    val rowBottom = rowTop + rubyHeight
+                    fill(end, top, rowTop)
+                    fill(end, rowBottom, bottom)
+                    var sung = 0f
+                    band.parts.forEach { (part, width) ->
+                        val from = if (part.end > part.start) part.start else word.start
+                        val until = if (part.end > part.start) part.end else word.end
+                        val progress = (time - from).toFloat() / (until - from).coerceAtLeast(1L)
+                        sung += width * progress.coerceIn(0f, 1f)
+                    }
+                    val share = if (band.width > 0f) sung / band.width else 1f
+                    fill(band.x + (band.width + fade) * share, rowTop, rowBottom)
+                }
                 reach = (reach - length).coerceAtLeast(0f)
             }
         }
@@ -311,26 +381,54 @@ internal class AmllSweep private constructor(
             val under = word.roman ?: return@mapIndexedNotNull null
             val line = word.segments.firstOrNull()?.line ?: return@mapIndexedNotNull null
             val measured = measurer.measure(under, style, softWrap = false, maxLines = 1)
-            // The room the word takes on this line, and where in it the romanization goes.
-            var first = word.at
-            while (first > layout.getLineStart(line) && input.text.text[first - 1].isRomanPad()) first--
-            var after = minOf(word.textEnd, layout.getLineEnd(line, visibleEnd = true))
-            while (after < input.text.text.length && input.text.text[after].isRomanPad()) after++
-            val left = layout.getBoundingBox(first).left
-            val right = layout.getBoundingBox(maxOf(first, after - 1)).right
+            val (left, right) = room(word, line)
             Piece(
                 text = measured,
                 x = (left + (right - left - measured.size.width) * romanAlign).coerceAtLeast(0f),
-                y = if (romanTop) layout.getLineTop(line) else layout.getLineBottom(line) - measured.size.height,
+                y = if (romanTop) rubyTop(line) - romanHeight else layout.getLineBottom(line) - measured.size.height,
                 word = index,
                 letter = -1,
             )
         }
     }
 
-    /** The romanizations where they rest, for when nothing is moving. */
-    fun DrawScope.restingRoman(color: Color) {
-        romanPieces.forEach { drawText(it.text, color = color, topLeft = Offset(it.x, it.y)) }
+    // Where each word's ruby sits: centred over the word.
+    private val bands: Map<Int, Band> by lazy {
+        val style = ruby ?: return@lazy emptyMap()
+        val input = layout.layoutInput
+        val measurer = TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection)
+        buildMap {
+            words.forEachIndexed { index, word ->
+                val line = word.segments.firstOrNull()?.line
+                if (word.ruby.isNotEmpty() && line != null) {
+                    val parts =
+                        word.ruby.map {
+                            it to measurer.measure(it.text, style, softWrap = false, maxLines = 1).size.width.toFloat()
+                        }
+                    val (left, right) = room(word, line)
+                    val width = parts.fold(0f) { sum, part -> sum + part.second }
+                    put(index, Band(line, (left + (right - left - width) / 2f).coerceAtLeast(0f), parts))
+                }
+            }
+        }
+    }
+
+    private val rubyPieces: List<Piece> by lazy {
+        val style = ruby ?: return@lazy emptyList()
+        val input = layout.layoutInput
+        val measurer = TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection)
+        bands.flatMap { (index, band) ->
+            var x = band.x
+            band.parts.map { (part, width) ->
+                val measured = measurer.measure(part.text, style, softWrap = false, maxLines = 1)
+                Piece(text = measured, x = x, y = rubyTop(band.line), word = index, letter = -1).also { x += width }
+            }
+        }
+    }
+
+    /** Romanizations and ruby where they rest, for when nothing is moving. */
+    fun DrawScope.restingExtras(color: Color) {
+        (romanPieces + rubyPieces).forEach { drawText(it.text, color = color, topLeft = Offset(it.x, it.y)) }
     }
 
     /** Draws the line piece by piece, each moved on its own. With no [picture], as live text. */
@@ -344,7 +442,7 @@ internal class AmllSweep private constructor(
         glow: Float,
         glowSize: Float,
     ) {
-        (pieces + romanPieces).forEach { piece ->
+        (pieces + romanPieces + rubyPieces).forEach { piece ->
             val poses = if (piece.word >= 0) motion.poses[piece.word] else null
             val pose = if (piece.letter >= 0) poses?.getOrNull(piece.letter) else null
             val lift =
@@ -435,6 +533,7 @@ internal class AmllSweep private constructor(
             roman: TextStyle?,
             romanTop: Boolean,
             romanAlign: Float,
+            ruby: TextStyle?,
         ): AmllSweep? {
             val text = layout.layoutInput.text.text
             if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
@@ -458,6 +557,7 @@ internal class AmllSweep private constructor(
                     }
                 val added = SweptWord(word.roman, at, word.start, word.end, segments)
                 added.textEnd = cursor
+                added.ruby = word.ruby
                 swept.add(added)
             }
             if (swept.isEmpty()) return null
@@ -469,7 +569,7 @@ internal class AmllSweep private constructor(
                 }
             }
             markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters, finishBy)
-            return AmllSweep(layout, swept, roman, romanTop, romanAlign)
+            return AmllSweep(layout, swept, roman, romanTop, romanAlign, ruby)
         }
 
         /** AMLL's rule: joined syllables count as one word. Held long enough and short enough, it grows. */

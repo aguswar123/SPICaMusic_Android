@@ -17,8 +17,11 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 
 /** Whether this line can show a romanization under each word. Right-to-left text keeps the line below. */
-internal fun AmllLine.hasWordRoman(): Boolean =
-    timed && words.any { it.roman != null } && text.none { it.code in 0x0590..0x08FF || it.code in 0xFB1D..0xFEFC }
+internal fun AmllLine.hasWordRoman(): Boolean = timed && words.any { it.roman != null } && !hasRightToLeft()
+
+internal fun AmllLine.hasRuby(): Boolean = timed && words.any { it.ruby.isNotEmpty() } && !hasRightToLeft()
+
+private fun AmllLine.hasRightToLeft(): Boolean = text.any { it.code in 0x0590..0x08FF || it.code in 0xFB1D..0xFEFC }
 
 /** The size of the word romanizations relative to the line. AMLL uses half. */
 internal fun romanStyle(
@@ -29,20 +32,26 @@ internal fun romanStyle(
     return main.copy(fontSize = size, lineHeight = size * 1.2f, lineHeightStyle = null)
 }
 
-/** Adds room over or under every line of text for the romanizations. */
-internal fun TextStyle.withRomanRoom(
-    roman: TextStyle,
-    top: Boolean,
+/**
+ * Adds [above] and [below] (in sp) to every line of text. Android can only centre the letters or push
+ * them to one end, so when both sides need room, each gets the larger of the two.
+ */
+internal fun TextStyle.withRoom(
+    above: Float,
+    below: Float,
 ): TextStyle {
+    if (above <= 0f && below <= 0f) return this
     val own = if (lineHeight.isSpecified) lineHeight else fontSize * 1.3f
+    val extra = if (above > 0f && below > 0f) 2f * maxOf(above, below) else above + below
+    val alignment =
+        when {
+            above > 0f && below > 0f -> LineHeightStyle.Alignment.Center
+            above > 0f -> LineHeightStyle.Alignment.Bottom
+            else -> LineHeightStyle.Alignment.Top
+        }
     return copy(
-        lineHeight = (own.value + roman.lineHeight.value).sp,
-        // All the added height goes to one side: letters at the bottom leaves room above, and the reverse.
-        lineHeightStyle =
-            LineHeightStyle(
-                if (top) LineHeightStyle.Alignment.Bottom else LineHeightStyle.Alignment.Top,
-                LineHeightStyle.Trim.None,
-            ),
+        lineHeight = (own.value + extra).sp,
+        lineHeightStyle = LineHeightStyle(alignment, LineHeightStyle.Trim.None),
     )
 }
 
@@ -62,7 +71,8 @@ internal fun Char.isRomanPad(): Boolean = this == PAD
 internal fun romanSpacedText(
     line: AmllLine,
     main: TextStyle,
-    roman: TextStyle,
+    roman: TextStyle?,
+    ruby: TextStyle?,
     measurer: TextMeasurer,
     density: Density,
 ): AnnotatedString =
@@ -74,7 +84,7 @@ internal fun romanSpacedText(
 
         val space = (width("x${PAD}x", main) - width("xx", main)).coerceAtLeast(1f)
         // AMLL also leaves 0.3 of the small size after each romanization.
-        val gap = with(density) { roman.fontSize.toPx() } * 0.3f
+        val gap = if (roman == null) 0f else with(density) { roman.fontSize.toPx() } * 0.3f
         var done = 0
         var cursor = 0
         for (word in line.words) {
@@ -83,8 +93,12 @@ internal fun romanSpacedText(
             val at = line.text.indexOf(bare, cursor)
             if (at < 0) continue
             cursor = at + bare.length
-            val under = word.roman ?: continue
-            val missing = width(under, roman) + gap - width(bare, main)
+            val under = word.roman?.takeIf { roman != null }
+            val over = word.ruby.takeIf { ruby != null }.orEmpty()
+            if (under == null && over.isEmpty()) continue
+            val underWidth = if (under != null && roman != null) width(under, roman) + gap else 0f
+            val overWidth = if (ruby != null) over.fold(0f) { sum, part -> sum + width(part.text, ruby) } else 0f
+            val missing = maxOf(underWidth, overWidth) - width(bare, main)
             if (missing <= 0f) continue
 
             fun pad() {

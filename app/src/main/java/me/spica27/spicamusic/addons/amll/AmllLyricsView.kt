@@ -351,15 +351,25 @@ private fun AmllLineText(
     val extraStyle = extraBase.resized(scale)
     // Word romanizations: more height under the text, and more room for short words.
     val under = if (settings.wordRoman && line.hasWordRoman()) romanStyle(mainStyle, settings.romanScale) else null
-    val textStyle = if (under == null) mainStyle else mainStyle.withRomanRoom(under, settings.romanTop)
+    val over = if (settings.ruby && line.hasRuby()) romanStyle(mainStyle, settings.rubyScale) else null
+    val romanRoom = under?.lineHeight?.value ?: 0f
+    val textStyle =
+        mainStyle.withRoom(
+            above = (over?.lineHeight?.value ?: 0f) + if (settings.romanTop) romanRoom else 0f,
+            below = if (settings.romanTop) 0f else romanRoom,
+        )
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val content =
-        remember(line, mainStyle, under, density) {
-            if (under == null) AnnotatedString(line.text) else romanSpacedText(line, mainStyle, under, measurer, density)
+        remember(line, mainStyle, under, over, density) {
+            if (under == null && over == null) {
+                AnnotatedString(line.text)
+            } else {
+                romanSpacedText(line, mainStyle, under, over, measurer, density)
+            }
         }
     val highlight =
-        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit, under, settings.romanTop, settings.romanAlign) {
+        remember(layout, line, settings.emphasisMs, settings.emphasisLetters, settings.heldFit, under, over, settings.romanTop, settings.romanAlign) {
             layout?.takeIf { line.timed }?.let {
                 val finishBy = line.end.takeIf { settings.heldFit }
                 AmllSweep.of(
@@ -371,6 +381,7 @@ private fun AmllLineText(
                     under,
                     settings.romanTop,
                     settings.romanAlign,
+                    over,
                 )
             }
         }
@@ -408,7 +419,7 @@ private fun AmllLineText(
                     if (moving == null) {
                         picture.clear()
                         drawContent()
-                        inset(pad) { with(highlight) { restingRoman(color) } }
+                        inset(pad) { with(highlight) { restingExtras(color) } }
                     } else {
                         val glow = if (settings.glow && !settings.appGlow) settings.glowStrength else 0f
                         inset(pad) {

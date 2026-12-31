@@ -248,6 +248,16 @@ fun AmllSettingsScreen() {
                 }
             }
         }
+        item(key = "ruby") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_ruby)) {
+                SwitchRow(R.string.amll_ruby, R.string.amll_ruby_desc, s.ruby) { save(s.copy(ruby = it)) }
+                if (s.ruby) {
+                    SettingSlider(R.string.amll_ruby_size, s.rubyScale, 0.3f..0.8f, { "${(it * 100).toInt()}%" }) {
+                        save(s.copy(rubyScale = it))
+                    }
+                }
+            }
+        }
         item(key = "depth") {
             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }
