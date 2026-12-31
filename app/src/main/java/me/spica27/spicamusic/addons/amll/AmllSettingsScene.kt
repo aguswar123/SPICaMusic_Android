@@ -113,6 +113,9 @@ fun AmllSettingsScreen() {
         }
         item(key = "text") {
             AboutSectionCard(title = stringResource(R.string.amll_section_text)) {
+                SettingSlider(R.string.amll_sub_opacity, s.subOpacity, 0.2f..1f, { "${(it * 100).toInt()}%" }) {
+                    save(s.copy(subOpacity = it))
+                }
                 SettingSlider(R.string.amll_side_padding, s.sidePadding, 8f..72f, { "${it.toInt()} dp" }) {
                     save(s.copy(sidePadding = it))
                 }

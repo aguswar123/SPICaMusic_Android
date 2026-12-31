@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
@@ -343,7 +345,7 @@ private fun AmllLineText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val picture = remember { AmllPicture() }
     val typography = MaterialTheme.typography
-    val color = MaterialTheme.colorScheme.onSurface
+    val color = amllInk()
     val base = if (fullscreen) typography.headlineMedium else typography.titleLarge
     val scale = settings.textScale * if (background) settings.bgTextScale else 1f
     val mainStyle = base.resized(scale)
@@ -460,7 +462,7 @@ private fun AmllLineText(
         Text(
             text = extra,
             style = extraStyle.copy(textMotion = TextMotion.Animated),
-            color = color.copy(alpha = color.alpha * 0.7f),
+            color = color.copy(alpha = color.alpha * settings.subOpacity),
             textAlign = align,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -502,7 +504,7 @@ private fun AmllDotRow(
     dots: AmllDots,
     settings: AmllSettings,
 ) {
-    val ink = MaterialTheme.colorScheme.onSurface
+    val ink = amllInk()
     val letter = MaterialTheme.typography.headlineMedium.fontSize
     val density = LocalDensity.current
     val em = with(density) { if (letter.isSpecified) letter.toPx() else 28.sp.toPx() }
@@ -529,8 +531,13 @@ private fun AmllCredits(
             Text(
                 text = stringResource(R.string.amll_written_by, writers.joinToString(", ")),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = amllInk(),
             )
         }
     }
 }
+
+/** The player's own text colour. STEMFY sets pure white, which its theme's onSurface is not. */
+@Composable
+private fun amllInk(): Color =
+    if (LocalEmbeddedLyrics.current) LocalContentColor.current else MaterialTheme.colorScheme.onSurface
