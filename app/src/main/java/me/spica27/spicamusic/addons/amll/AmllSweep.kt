@@ -27,6 +27,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import java.text.BreakIterator
 
 private const val TILT_DEGREES = 0.02f
@@ -160,6 +161,12 @@ private class SweptWord(
 
     /** Text offset just after the word. */
     var textEnd = 0
+
+    /** Reads right to left. */
+    var rtl = false
+
+    /** The word whose movement this one shares: itself, unless its letters are joined to the one before. */
+    var leader = 0
     var ruby: List<AmllRuby> = emptyList()
 }
 
@@ -252,7 +259,7 @@ internal class AmllSweep private constructor(
                 val length = segment.right - segment.left
                 val last = index == word.segments.lastIndex
                 val here = if (last) reach else reach.coerceAtMost(length + fade)
-                val end = segment.left + here
+                val end = if (word.rtl) segment.right - here else segment.left + here
                 val top = top(segment.line) - rise
                 val bottom = bottom(segment.line) - rise
 
@@ -262,8 +269,14 @@ internal class AmllSweep private constructor(
                     to: Float,
                 ) {
                     if (to <= from) return
+                    val brush =
+                        if (word.rtl) {
+                            Brush.horizontalGradient(listOf(dim, bright), startX = edgeAt, endX = edgeAt + fade)
+                        } else {
+                            Brush.horizontalGradient(listOf(bright, dim), startX = edgeAt - fade, endX = edgeAt)
+                        }
                     drawRect(
-                        brush = Brush.horizontalGradient(listOf(bright, dim), startX = edgeAt - fade, endX = edgeAt),
+                        brush = brush,
                         topLeft = Offset(segment.from, from),
                         size = Size((segment.to - segment.from).coerceAtLeast(0f), to - from),
                         blendMode = BlendMode.DstIn,
@@ -323,6 +336,7 @@ internal class AmllSweep private constructor(
                 lifts[index] = em * rise * EaseOut.transform(part)
             }
         }
+        for (i in words.indices) lifts[i] = lifts[words[i].leader]
         return AmllMotion(lifts, poses)
     }
 
@@ -343,7 +357,7 @@ internal class AmllSweep private constructor(
                     word.letters.forEachIndexed { letter, it ->
                         if (it.line == line) starts.add(Triple(it.at, index, letter))
                     }
-                } else if (word.segments.any { it.line == line }) {
+                } else if (word.leader == index && word.segments.any { it.line == line }) {
                     starts.add(Triple(maxOf(word.at, lineStart), index, -1))
                 }
             }
@@ -359,10 +373,18 @@ internal class AmllSweep private constructor(
                     null
                 } else {
                     val styled = input.text.subSequence(from, from + part.length)
-                    val measured = measurer.measure(styled, style, softWrap = false, maxLines = 1)
+                    val rightToLeft = words.getOrNull(word)?.rtl == true
+                    val direction = if (rightToLeft) TextDirection.Rtl else TextDirection.Ltr
+                    val measured =
+                        measurer.measure(styled, style.copy(textDirection = direction), softWrap = false, maxLines = 1)
                     Piece(
                         text = measured,
-                        x = layout.getBoundingBox(from).left,
+                        x =
+                            if (text.hasRightToLeft()) {
+                                (from until from + part.length).minOf { layout.getBoundingBox(it).left }
+                            } else {
+                                layout.getBoundingBox(from).left
+                            },
                         y = layout.getLineBaseline(line) - measured.firstBaseline,
                         word = word,
                         letter = letter,
@@ -536,9 +558,8 @@ internal class AmllSweep private constructor(
             ruby: TextStyle?,
         ): AmllSweep? {
             val text = layout.layoutInput.text.text
-            // Any right-to-left letter, not only a right-to-left paragraph: the sweep and the separate
-            // pieces assume text runs left to right, and Arabic letters must stay joined.
-            if (text.isEmpty() || text.hasRightToLeft() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
+            if (text.isEmpty()) return null
+            val rightToLeft = text.hasRightToLeft()
             var cursor = 0
             val swept = mutableListOf<SweptWord>()
             for (word in words) {
@@ -554,23 +575,35 @@ internal class AmllSweep private constructor(
                         if (after <= first) {
                             null
                         } else {
-                            Segment(line, layout.getBoundingBox(first).left, layout.getBoundingBox(after - 1).right)
+                            if (rightToLeft) {
+                                // Letters are not in left to right order, so look at all of them.
+                                val boxes = (first until after).map { layout.getBoundingBox(it) }
+                                Segment(line, boxes.minOf { it.left }, boxes.maxOf { it.right })
+                            } else {
+                                Segment(line, layout.getBoundingBox(first).left, layout.getBoundingBox(after - 1).right)
+                            }
                         }
                     }
                 val added = SweptWord(word.roman, at, word.start, word.end, segments)
                 added.textEnd = cursor
                 added.ruby = word.ruby
+                added.rtl = rightToLeft && layout.getBidiRunDirection(at) == ResolvedTextDirection.Rtl
+                // Syllables of one Arabic or Hebrew word must be drawn together to stay joined.
+                val joined = rightToLeft && at > 0 && !text[at - 1].isWhitespace() && swept.isNotEmpty()
+                added.leader = if (joined) swept.last().leader else swept.size
                 swept.add(added)
             }
             if (swept.isEmpty()) return null
-            swept.flatMap { it.segments }.groupBy { it.line }.values.forEach { row ->
+            swept.flatMap { it.segments }.groupBy { it.line }.values.forEach { unordered ->
+                // Strips are laid out as seen, which differs from reading order in right-to-left text.
+                val row = unordered.sortedBy { it.left }
                 row.forEachIndexed { index, segment ->
                     // Outer pieces reach past the text, so edge letters can grow without being cut.
                     segment.from = if (index == 0) -MARGIN.toFloat() else segment.left
                     segment.to = row.getOrNull(index + 1)?.left ?: (layout.size.width + MARGIN).toFloat()
                 }
             }
-            markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters, finishBy)
+            if (!rightToLeft) markHeld(layout, words.filter { it.text.isNotBlank() }, swept, heldMs, heldLetters, finishBy)
             return AmllSweep(layout, swept, roman, romanTop, romanAlign, ruby)
         }
 

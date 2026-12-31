@@ -58,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -264,7 +265,9 @@ internal fun AmllLyricsView(
                         scaleY = size
                         // Grow from the text's own edge, not the screen's, so it never slides sideways.
                         val edge = settings.sidePadding.dp.toPx() / placeable.width
-                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f - edge else edge, 0.5f)
+                        // A right-to-left line sits on the other side.
+                        val right = groups[index].alignEnd != groups[index].main.text.startsRightToLeft()
+                        transformOrigin = TransformOrigin(if (right) 1f - edge else edge, 0.5f)
                         val outside = y > height + extra || y + placeable.height < -extra
                         alpha = if (outside) 0f else depth.alpha(index) * background.alpha(index)
                         renderEffect = if (outside || alpha == 0f) null else depth.blurEffect(index, density)
@@ -295,7 +298,9 @@ internal fun AmllLyricsView(
                         scaleY = size
                         // Grow from the text's own edge, not the screen's, so it never slides sideways.
                         val edge = settings.sidePadding.dp.toPx() / placeable.width
-                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f - edge else edge, 0.5f)
+                        // A right-to-left line sits on the other side.
+                        val right = groups[index].alignEnd != groups[index].main.text.startsRightToLeft()
+                        transformOrigin = TransformOrigin(if (right) 1f - edge else edge, 0.5f)
                         val outside = y > height + extra || y + placeable.height < -extra
                         alpha = if (outside) 0f else depth.alpha(index)
                         renderEffect = if (outside) null else depth.blurEffect(index, density)
@@ -387,7 +392,8 @@ private fun AmllLineText(
             )
         }
     val textStyle =
-        wrapping.withRoom(
+        // Arabic and Hebrew lines read, and align, right to left.
+        wrapping.copy(textDirection = TextDirection.Content).withRoom(
             above = (over?.lineHeight?.value ?: 0f) + if (settings.romanTop) romanRoom else 0f,
             below = if (settings.romanTop) 0f else romanRoom,
         )

@@ -23,6 +23,9 @@ internal fun AmllLine.hasRuby(): Boolean = timed && words.any { it.ruby.isNotEmp
 
 private fun AmllLine.hasRightToLeft(): Boolean = text.hasRightToLeft()
 
+/** The first letter decides which way a line reads. */
+internal fun String.startsRightToLeft(): Boolean = firstOrNull { it.isLetter() }?.toString()?.hasRightToLeft() == true
+
 /** Hebrew, Arabic and related scripts. */
 internal fun String.hasRightToLeft(): Boolean = any { it.code in 0x0590..0x08FF || it.code in 0xFB1D..0xFDFF || it.code in 0xFE70..0xFEFC }
 
