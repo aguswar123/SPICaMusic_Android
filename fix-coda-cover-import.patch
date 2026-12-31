@@ -1,0 +1,12 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaCover.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaCover.kt
+index 0aa1308..8503615 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaCover.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaCover.kt
+@@ -46,6 +46,7 @@ import me.spica27.spicamusic.addons.artwork.artworkTarget
+ import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
+ import me.spica27.spicamusic.addons.mainscreen.continuousShape
+ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
++import me.spica27.spicamusic.ui.theme.LocalReducedMotion
+ 
+ /**
+  * Coda style's one cover, for the mini player, the full player and the lyrics / queue header. It is
