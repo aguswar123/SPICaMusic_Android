@@ -17,4 +17,23 @@
     <string name="artworkflow_status_moving">Effect is moving</string>
     <string name="artworkflow_status_still">Still picture, because animations are turned off on this phone</string>
     <string name="artworkflow_status_failed">Effect failed: %1$s</string>
+    <string name="artworkflow_section_motion">Motion</string>
+    <string name="artworkflow_speed">Flow speed</string>
+    <string name="artworkflow_percent">%1$d%%</string>
+    <string name="artworkflow_fade">Image change fade</string>
+    <string name="artworkflow_seconds">%1$.1f s</string>
+    <string name="artworkflow_reduced">Follow reduced motion</string>
+    <string name="artworkflow_reduced_desc">Hold still when animations are off on this phone</string>
+    <string name="artworkflow_section_performance">Performance</string>
+    <string name="artworkflow_resolution">Resolution</string>
+    <string name="artworkflow_resolution_low">Low</string>
+    <string name="artworkflow_resolution_normal">Normal</string>
+    <string name="artworkflow_resolution_high">High</string>
+    <string name="artworkflow_frame_rate">Frame rate</string>
+    <string name="artworkflow_fps">%1$d fps</string>
+    <string name="artworkflow_battery">Save power in Battery Saver</string>
+    <string name="artworkflow_battery_desc">Use low resolution while Battery Saver is on</string>
+    <string name="artworkflow_section_reset">Reset</string>
+    <string name="artworkflow_reset">Restore defaults</string>
+    <string name="artworkflow_reset_desc">Does not turn the add-on on or off</string>
 </resources>

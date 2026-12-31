@@ -55,10 +55,8 @@ internal sealed interface ArtworkFlowStatus {
     ) : ArtworkFlowStatus
 }
 
-private const val FRAME_GAP_NANOS = 1_000_000_000L / 32
-private const val FADE_NANOS = 600_000_000f
-private const val MAX_SIDE = 960f
-private const val MAX_SIDE_SAVING = 640f
+private const val MAX_SIDE_SAVING = 640
+private const val CODA_MAX_SIDE = 960
 
 /**
  * The artwork flow background. Draws the two-color gradient when there is no cover,
@@ -70,10 +68,11 @@ internal fun ArtworkFlowBackground(
     colors: ArtworkFlowColors,
     dark: Boolean,
     modifier: Modifier = Modifier,
+    settings: ArtworkFlowSettings = ArtworkFlowSettings(),
     onStatus: (ArtworkFlowStatus) -> Unit = {},
 ) {
     if (cover != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ShaderBackground(cover, colors, dark, modifier, onStatus)
+        ShaderBackground(cover, colors, dark, modifier, settings, onStatus)
     } else {
         val status = if (cover == null) ArtworkFlowStatus.NoImage else ArtworkFlowStatus.OldAndroid
         LaunchedEffect(status) { onStatus(status) }
@@ -132,9 +131,10 @@ private class FlowScene(
         target.setFloatUniform("prevSize", old.width, old.height)
     }
 
-    fun blend(): Float {
+    fun blend(fadeSeconds: Float): Float {
         if (previous == null) return 1f
-        val t = ((System.nanoTime() - fadeStart) / FADE_NANOS).coerceIn(0f, 1f)
+        val fadeNanos = fadeSeconds * 1_000_000_000f
+        val t = if (fadeNanos <= 0f) 1f else ((System.nanoTime() - fadeStart) / fadeNanos).coerceIn(0f, 1f)
         if (t >= 1f) previous = null
         return t * t * (3 - 2 * t)
     }
@@ -147,9 +147,12 @@ private fun ShaderBackground(
     colors: ArtworkFlowColors,
     dark: Boolean,
     modifier: Modifier,
+    settings: ArtworkFlowSettings,
     onStatus: (ArtworkFlowStatus) -> Unit,
 ) {
-    val reduceMotion = rememberAnimationsOff()
+    val animationsOff = rememberAnimationsOff()
+    val reduceMotion = animationsOff && settings.followReducedMotion
+    val latestSpeed by rememberUpdatedState(settings.speed)
     val powerSave = rememberPowerSave()
     val highContrast = rememberHighContrast()
     val latestDark by rememberUpdatedState(dark)
@@ -189,20 +192,22 @@ private fun ShaderBackground(
 
     // About 30 frames a second, only while the screen is visible.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, reduceMotion, ready) {
+    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate) {
         if (reduceMotion || !ready) return@LaunchedEffect
+        // A little under the frame time, so screen refresh jitter does not skip frames (32 for 30, as Coda).
+        val frameGap = 1_000_000_000L / (if (settings.frameRate == 60) 64 else 32)
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             var last = 0L
             while (true) {
                 withFrameNanos { now ->
                     if (last == 0L) {
                         last = now
-                    } else if (now - last >= FRAME_GAP_NANOS) {
+                    } else if (now - last >= frameGap) {
                         val delta = min((now - last) / 1_000_000_000.0, 0.1)
                         last = now
                         val target = if (latestDark) 1f else 0f
                         scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
-                        scene.motion.advance(delta, scene.silentLevels)
+                        scene.motion.advance(delta, scene.silentLevels, speed = latestSpeed.toDouble())
                         frame++
                     }
                 }
@@ -225,18 +230,21 @@ private fun ShaderBackground(
         return
     }
     val brush = remember(shader) { ShaderBrush(shader) }
-    val limit = if (powerSave) MAX_SIDE_SAVING else MAX_SIDE
+    val saving = powerSave && settings.batterySaver
+    val limit = if (saving) min(settings.maxSide, MAX_SIDE_SAVING) else settings.maxSide
     Box(
         modifier
-            // Like Coda: draw at most 960 px on the long side (one pixel per dp on phones), then stretch.
+            // Like Coda (Normal): at most one pixel per dp, capped on the long side, then stretched.
             .layout { measurable, constraints ->
                 val fullWidth = constraints.maxWidth
                 val fullHeight = constraints.maxHeight
-                val widthDp = fullWidth / density
-                val heightDp = fullHeight / density
-                val fit = min(1f, limit / max(widthDp, heightDp))
-                val width = max(1, (widthDp * fit).roundToInt())
-                val height = max(1, (heightDp * fit).roundToInt())
+                // High may use more than one pixel per dp; otherwise phones would look the same as Normal.
+                val perDp = if (limit > CODA_MAX_SIDE) 1f else density
+                val baseWidth = fullWidth / perDp
+                val baseHeight = fullHeight / perDp
+                val fit = min(1f, limit / max(baseWidth, baseHeight))
+                val width = max(1, (baseWidth * fit).roundToInt())
+                val height = max(1, (baseHeight * fit).roundToInt())
                 val placeable = measurable.measure(Constraints.fixed(width, height))
                 layout(fullWidth, fullHeight) {
                     placeable.placeWithLayer(0, 0) {
@@ -254,7 +262,7 @@ private fun ShaderBackground(
                 shader.setFloatUniform("size", size.width, size.height)
                 shader.setFloatUniform("time", motion.time.toFloat())
                 shader.setFloatUniform("darkness", scene.darkness)
-                shader.setFloatUniform("blend", scene.blend())
+                shader.setFloatUniform("blend", scene.blend(settings.fadeSeconds))
                 shader.setFloatUniform("contrast", if (highContrast) 1f else 0f)
                 shader.setFloatUniform("energy", motion.energy.toFloat())
                 shader.setFloatUniform("pulse", motion.pulse.toFloat())

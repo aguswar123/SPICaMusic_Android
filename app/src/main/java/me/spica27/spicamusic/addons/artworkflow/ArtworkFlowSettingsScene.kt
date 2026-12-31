@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,12 +49,14 @@ import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.core.rememberAddonManager
 import me.spica27.spicamusic.addons.icons.Icon
 import me.spica27.spicamusic.addons.mainscreen.addonBarBottom
+import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.about.AboutRow
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.ArtworkFlowRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import me.spica27.spicamusic.ui.theme.LayoutTokens
 import me.spica27.spicamusic.ui.theme.Spacing
+import org.koin.compose.koinInject
 
 /** Row in the Add-ons list. Opens the Artwork flow settings. */
 @Composable
@@ -98,6 +101,17 @@ fun ArtworkFlowSettingsScreen() {
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) imageUri = uri.toString()
         }
+    val preferences = koinInject<PreferencesManager>()
+    val store = remember(preferences) { ArtworkFlowStore(preferences) }
+    // What is shown now. Sliders change it while dragging and save when released.
+    var settings by remember { mutableStateOf(ArtworkFlowSettings()) }
+    LaunchedEffect(store) { store.flow.collect { settings = it } }
+
+    fun apply(new: ArtworkFlowSettings) {
+        settings = new
+        scope.launch { store.save(new) }
+    }
+
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
 
     Box(Modifier.fillMaxSize()) {
@@ -106,6 +120,7 @@ fun ArtworkFlowSettingsScreen() {
             colors = colors,
             dark = dark,
             modifier = Modifier.fillMaxSize(),
+            settings = settings,
             onStatus = { status = it },
         )
         ClearScaffold(title = stringResource(R.string.artworkflow_title)) {
@@ -150,8 +165,87 @@ fun ArtworkFlowSettingsScreen() {
                     )
                 }
             }
+            item(key = "motion") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_section_motion)) {
+                    FlowSliderRow(
+                        title = stringResource(R.string.artworkflow_speed),
+                        valueText = stringResource(R.string.artworkflow_percent, (settings.speed * 100).roundToInt()),
+                        value = settings.speed,
+                        range = ArtworkFlowSettings.SpeedRange,
+                        onChange = { settings = settings.copy(speed = (it * 20).roundToInt() / 20f) },
+                        onDone = { apply(settings) },
+                    )
+                    FlowSliderRow(
+                        title = stringResource(R.string.artworkflow_fade),
+                        valueText = stringResource(R.string.artworkflow_seconds, settings.fadeSeconds),
+                        value = settings.fadeSeconds,
+                        range = ArtworkFlowSettings.FadeRange,
+                        onChange = { settings = settings.copy(fadeSeconds = (it * 10).roundToInt() / 10f) },
+                        onDone = { apply(settings) },
+                    )
+                    FlowSwitchRow(
+                        title = stringResource(R.string.artworkflow_reduced),
+                        subtitle = stringResource(R.string.artworkflow_reduced_desc),
+                        checked = settings.followReducedMotion,
+                        onChange = { apply(settings.copy(followReducedMotion = it)) },
+                    )
+                }
+            }
+            item(key = "performance") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_section_performance)) {
+                    FlowChoiceRow(
+                        title = stringResource(R.string.artworkflow_resolution),
+                        choices =
+                            listOf(
+                                640 to stringResource(R.string.artworkflow_resolution_low),
+                                960 to stringResource(R.string.artworkflow_resolution_normal),
+                                1440 to stringResource(R.string.artworkflow_resolution_high),
+                            ),
+                        selected = settings.maxSide,
+                        onSelect = { apply(settings.copy(maxSide = it)) },
+                    )
+                    FlowChoiceRow(
+                        title = stringResource(R.string.artworkflow_frame_rate),
+                        choices = ArtworkFlowSettings.FrameRates.map { it to stringResource(R.string.artworkflow_fps, it) },
+                        selected = settings.frameRate,
+                        onSelect = { apply(settings.copy(frameRate = it)) },
+                    )
+                    FlowSwitchRow(
+                        title = stringResource(R.string.artworkflow_battery),
+                        subtitle = stringResource(R.string.artworkflow_battery_desc),
+                        checked = settings.batterySaver,
+                        onChange = { apply(settings.copy(batterySaver = it)) },
+                    )
+                }
+            }
+            item(key = "reset") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_section_reset)) {
+                    AboutRow(
+                        title = stringResource(R.string.artworkflow_reset),
+                        subtitle = stringResource(R.string.artworkflow_reset_desc),
+                        icon = Icons.Default.Palette,
+                        onClick = { apply(ArtworkFlowSettings()) },
+                    )
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun FlowSwitchRow(
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    AboutRow(
+        title = title,
+        subtitle = subtitle,
+        icon = Icons.Default.Palette,
+        onClick = { onChange(!checked) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = onChange) },
+    )
 }
 
 /** Like AboutScaffold, but see-through so the effect behind it stays visible. */

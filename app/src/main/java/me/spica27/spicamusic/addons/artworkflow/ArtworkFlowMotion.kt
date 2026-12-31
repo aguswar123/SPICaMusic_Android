@@ -40,6 +40,7 @@ internal class ArtworkFlowMotion {
         bassOnset: Double = 0.0,
         melodyOnset: Double = 0.0,
         flowing: Boolean = true,
+        speed: Double = 1.0,
     ) {
         if (!delta.isFinite()) return
         val dt = delta.coerceIn(0.0, 0.1)
@@ -59,7 +60,7 @@ internal class ArtworkFlowMotion {
         melody += (melodic - melody) * (1 - exp(-dt / (if (melodic > melody) 0.22 else 0.65)))
         val treble = (level(4) + level(5)) * 0.5
         detail += (treble - detail) * (1 - exp(-dt / (if (treble > detail) 0.18 else 0.40)))
-        if (flowing) time += dt * FLOW_RATE * (1 + energy * FLOW_BOOST + pulse * PULSE_BOOST)
+        if (flowing) time += dt * FLOW_RATE * speed * (1 + energy * FLOW_BOOST + pulse * PULSE_BOOST)
 
         var total = 0.0
         for (i in 0 until BAND_COUNT) {
