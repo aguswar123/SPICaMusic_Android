@@ -42,6 +42,7 @@ internal fun toAmllGroups(
                             item.transliterations
                                 .map { it.lang to it.content }
                                 .ifEmpty { listOfNotNull(item.phonetic?.let { "unknown" to it }) }
+                                .filterNot { sameWords(it.second, item.content) }
                                 .pick(options.transliterationMode, options.preferredTransliterationLanguage),
                         start = item.time,
                         end = end,
@@ -119,7 +120,7 @@ private fun amllLine(
                 val space = if (word.endsWithSpace && !word.content.endsWith(" ")) " " else ""
                 val roman = word.phonetic?.trim()?.takeIf { it.isNotEmpty() }
                 val hidden = options.obscureObscene && word.obscene
-                AmllWord(masked(word) + space, word.startTime, word.endTime, roman?.takeUnless { hidden })
+                AmllWord(masked(word) + space, word.startTime, word.endTime, roman?.takeUnless { hidden || sameWords(it, word.content) })
             },
         text = text.trim(),
         timed = words.isNotEmpty(),
@@ -131,6 +132,8 @@ private fun amllLine(
             transliterations
                 .map { it.lang to it.content }
                 .ifEmpty { listOfNotNull(phonetic?.let { "unknown" to it }) }
+                // Text already in Latin letters is often "romanized" as itself: don't show it twice.
+                .filterNot { sameWords(it.second, fullText) }
                 .pick(options.transliterationMode, options.preferredTransliterationLanguage),
         start = start,
         end = end,
@@ -148,4 +151,13 @@ private fun List<Pair<String, String>>.pick(
             .filter { it.isNotBlank() }
             .distinct()
     return if (mode == LyricsVariantDisplayMode.All) texts else texts.take(1)
+}
+
+/** Equal when only letters and numbers are compared, ignoring case. */
+private fun sameWords(
+    first: String,
+    second: String,
+): Boolean {
+    fun bare(text: String) = text.filter { it.isLetterOrDigit() }.lowercase()
+    return bare(first) == bare(second)
 }

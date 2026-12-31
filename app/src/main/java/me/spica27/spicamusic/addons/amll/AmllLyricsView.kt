@@ -249,7 +249,9 @@ internal fun AmllLyricsView(
                         val size = background.scale(index)
                         scaleX = size
                         scaleY = size
-                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f else 0f, 0.5f)
+                        // Grow from the text's own edge, not the screen's, so it never slides sideways.
+                        val edge = settings.sidePadding.dp.toPx() / placeable.width
+                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f - edge else edge, 0.5f)
                         val outside = y > height + extra || y + placeable.height < -extra
                         alpha = if (outside) 0f else depth.alpha(index) * background.alpha(index)
                         renderEffect = if (outside || alpha == 0f) null else depth.blurEffect(index, density)
@@ -278,7 +280,9 @@ internal fun AmllLyricsView(
                         val size = depth.scale(index)
                         scaleX = size
                         scaleY = size
-                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f else 0f, 0.5f)
+                        // Grow from the text's own edge, not the screen's, so it never slides sideways.
+                        val edge = settings.sidePadding.dp.toPx() / placeable.width
+                        transformOrigin = TransformOrigin(if (groups[index].alignEnd) 1f - edge else edge, 0.5f)
                         val outside = y > height + extra || y + placeable.height < -extra
                         alpha = if (outside) 0f else depth.alpha(index)
                         renderEffect = if (outside) null else depth.blurEffect(index, density)
