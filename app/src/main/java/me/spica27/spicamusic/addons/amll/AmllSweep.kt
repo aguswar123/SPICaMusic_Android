@@ -152,7 +152,7 @@ private class SweptWord(
     val end: Long,
     val segments: List<Segment>,
 ) {
-    val width = segments.sumOf { (it.right - it.left).toDouble() }.toFloat()
+    val width = segments.sumOf { (it.right - it.left).toDouble() }.toFloat().coerceAtLeast(0f)
 
     // Set for the syllables of held words.
     var held: AmllHeld? = null
@@ -536,7 +536,9 @@ internal class AmllSweep private constructor(
             ruby: TextStyle?,
         ): AmllSweep? {
             val text = layout.layoutInput.text.text
-            if (text.isEmpty() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
+            // Any right-to-left letter, not only a right-to-left paragraph: the sweep and the separate
+            // pieces assume text runs left to right, and Arabic letters must stay joined.
+            if (text.isEmpty() || text.hasRightToLeft() || layout.getParagraphDirection(0) == ResolvedTextDirection.Rtl) return null
             var cursor = 0
             val swept = mutableListOf<SweptWord>()
             for (word in words) {
