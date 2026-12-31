@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.ui.player
 
+import me.spica27.spicamusic.addons.amll.LocalAmllSongwriters
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -118,17 +120,20 @@ fun LyricsPanel(
                 // 面板每帧随 currentTime 重组，若在此每帧 copyOf 会全量拷贝整份歌词。
                 // 按 items 身份缓存：只有歌词本身变化才重建。
                 val lyricList = remember(displayed) { ImmutableList.copyOf(displayed.items) }
-                LyricsUI(
-                    modifier = Modifier.fillMaxSize(),
-                    lyric = lyricList,
-                    currentTimeProvider = currentTimeProvider,
-                    displayMode = displayMode,
-                    displayOptions = displayOptions,
-                    isSynced = displayed.isSynced,
-                    onSeekToTime = { posMs ->
-                        viewModel.seekTo(posMs - uiState.lyricsOffsetMs)
-                    },
-                )
+                // Add-on hook: AMLL lyrics show the file's song writers after the last line.
+                CompositionLocalProvider(LocalAmllSongwriters provides displayed.amllMetadata?.songwriters.orEmpty()) {
+                    LyricsUI(
+                        modifier = Modifier.fillMaxSize(),
+                        lyric = lyricList,
+                        currentTimeProvider = currentTimeProvider,
+                        displayMode = displayMode,
+                        displayOptions = displayOptions,
+                        isSynced = displayed.isSynced,
+                        onSeekToTime = { posMs ->
+                            viewModel.seekTo(posMs - uiState.lyricsOffsetMs)
+                        },
+                    )
+                }
             }
             else -> {
                 Text(

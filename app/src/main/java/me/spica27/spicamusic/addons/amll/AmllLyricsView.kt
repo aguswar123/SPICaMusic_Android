@@ -20,6 +20,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import me.spica27.spicamusic.R
+import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.Canvas
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
@@ -65,6 +71,9 @@ private data class AmllWords(
     val sinceEndMs: Float,
 )
 
+/** Song writers named in the lyric file, set by the lyrics panel. */
+internal val LocalAmllSongwriters = compositionLocalOf<List<String>> { emptyList() }
+
 /** Set by the STEMFY player, whose lyric area grows when its controls hide. */
 internal val LocalAmllRest = compositionLocalOf<(() -> AmllRest)?> { null }
 
@@ -88,13 +97,17 @@ internal fun AmllLyricsView(
     // New lyrics fly in from two screen heights below.
     val startY = LocalConfiguration.current.screenHeightDp * density * 2f
     val scroller = remember(groups) { AmllScroller(groups.size, startY) }
-    val timeline = remember(groups) { AmllTimeline(groups) }
+    val timeline = remember(groups, settings.interludeGap) { AmllTimeline(groups, (settings.interludeGap * 1000).toLong()) }
+    val dots = remember(groups) { AmllDots() }
+    val writers = LocalAmllSongwriters.current
     val depth = remember(groups) { AmllDepth(groups.size, groups.any { it.main.words.size > 1 }) }
 
     val background = remember(groups) { AmllBackground(groups.size) }
+    // The line the dots lead to; kept while they fade out.
+    val dotsAt = remember(groups) { mutableFloatStateOf(0f) }
     // Read only while drawing lit lines, so a new time redraws just those.
     val clock = remember(groups) { mutableLongStateOf(0L) }
-    LaunchedEffect(scroller) {
+    LaunchedEffect(scroller, timeline) {
         var last = 0L
         var heard = Long.MIN_VALUE
         var still = 0f
@@ -126,6 +139,8 @@ internal fun AmllLyricsView(
                     val held = if (liveSettings.emphasis) 1.7f else 1f
                     words.maxOfOrNull { maxOf(liveSettings.floatMs, maxOf(1000L, it.end - it.start) * held) } ?: 0f
                 }
+                frame.interludeNext?.let { dotsAt.floatValue = it.toFloat() }
+                dots.frame(frame, position, seconds)
                 background.frame(
                     frame,
                     seconds,
@@ -193,11 +208,17 @@ internal fun AmllLyricsView(
                         )
                     }
                 }
+                // After the lines: the interlude dots and the song writers.
+                AmllDotRow(dots, settings)
+                AmllCredits(if (settings.credits) writers else emptyList(), settings)
             },
         ) { measurables, constraints ->
             val width = constraints.maxWidth
             val height = constraints.maxHeight
-            val placeables = measurables.map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
+            val dotRow = measurables[measurables.size - 2].measure(Constraints())
+            val credits = measurables.last().measure(Constraints(minWidth = width, maxWidth = width))
+            val placeables =
+                measurables.dropLast(2).map { it.measure(Constraints(minWidth = width, maxWidth = width)) }
             val singers = groups.indices.filter { groups[it].bg != null }
             val backgrounds = placeables.take(singers.size)
             val mains = placeables.drop(singers.size)
@@ -210,6 +231,8 @@ internal fun AmllLyricsView(
                 bgAbove,
                 settings.lineGap.dp.roundToPx(),
                 height,
+                dots = dotRow.height,
+                bottom = if (settings.credits && writers.isNotEmpty()) credits.height else 0,
             )
             layout(width, height) {
                 val extra = settings.overscan * density
@@ -230,6 +253,21 @@ internal fun AmllLyricsView(
                         renderEffect = if (outside || alpha == 0f) null else depth.blurEffect(index, density)
                         compositingStrategy = CompositingStrategy.ModulateAlpha
                     }
+                }
+                dotRow.placeWithLayer(0, 0) {
+                    // On the side of the singer who comes next.
+                    val next = (dotsAt.floatValue).toInt()
+                    val side = settings.sidePadding.dp.toPx()
+                    translationX =
+                        if (groups.getOrNull(next)?.alignEnd == true) width - side - dotRow.width else side
+                    translationY = scroller.dotsY()
+                    scaleX = dots.scale
+                    scaleY = dots.scale
+                    alpha = if (settings.dots) dots.alpha else 0f
+                }
+                credits.placeWithLayer(0, 0) {
+                    translationY = scroller.bottomY()
+                    alpha = 0.2f
                 }
                 mains.forEachIndexed { index, placeable ->
                     placeable.placeWithLayer(0, 0) {
@@ -372,7 +410,6 @@ private fun AmllLineText(
                                     words.time,
                                     words.sinceEndMs,
                                     em,
-                                    picture,
                                     color,
                                     settings.glowStrength,
                                     settings.glowSize,
@@ -421,3 +458,42 @@ private fun Modifier.bleed(extra: Dp): Modifier =
         val placeable = measurable.measure(constraints.offset(side * 2, side * 2))
         layout(placeable.width - side * 2, placeable.height - side * 2) { placeable.place(-side, -side) }
     }
+
+/** Three dots, 0.6 of a dot apart, in a box as tall as the room they need. */
+@Composable
+private fun AmllDotRow(
+    dots: AmllDots,
+    settings: AmllSettings,
+) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val letter = MaterialTheme.typography.headlineMedium.fontSize
+    val density = LocalDensity.current
+    val em = with(density) { if (letter.isSpecified) letter.toPx() else 28.sp.toPx() }
+    val dot = em * settings.textScale * 0.3f * settings.dotSize
+    Canvas(Modifier.size(with(density) { (dot * 4.2f).toDp() }, with(density) { (dot * 4f).toDp() })) {
+        for (i in 0 until 3) {
+            drawCircle(
+                color = ink,
+                radius = dot / 2f,
+                center = Offset(dot / 2f + i * dot * 1.6f, size.height / 2f),
+                alpha = dots.light(i),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AmllCredits(
+    writers: List<String>,
+    settings: AmllSettings,
+) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = settings.sidePadding.dp, vertical = 12.dp)) {
+        if (writers.isNotEmpty()) {
+            Text(
+                text = stringResource(R.string.amll_written_by, writers.joinToString(", ")),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
+}

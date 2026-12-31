@@ -86,4 +86,11 @@
   <string name="amll_glow_app">App style</string>
   <string name="amll_glow_amll">AMLL style</string>
   <string name="amll_glow_size">Glow size</string>
+  <string name="amll_section_interlude">Breaks and song end</string>
+  <string name="amll_dots">Show dots during long breaks</string>
+  <string name="amll_gap">A break is at least</string>
+  <string name="amll_dot_size">Dot size</string>
+  <string name="amll_credits">Show song writers at the end</string>
+  <string name="amll_credits_desc">Only if the lyric file names them</string>
+  <string name="amll_written_by">Written by %1$s</string>
 </resources>

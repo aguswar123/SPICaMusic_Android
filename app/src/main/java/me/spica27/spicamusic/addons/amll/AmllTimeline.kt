@@ -11,6 +11,8 @@ internal data class AmllFrame(
     val jumps: Int = 0,
     /** Set during a long gap: the line that comes after it. */
     val interludeNext: Int? = null,
+    /** The gap itself, from the end of the last line to the start of the next. */
+    val interlude: LongRange? = null,
     val ended: Boolean = false,
     /** Start time of every line, for the spring speed. */
     val starts: List<Long> = emptyList(),
@@ -21,11 +23,11 @@ internal data class AmllFrame(
     fun isActive(index: Int): Boolean = index in highlighted || (index >= scrollTo && index < latest)
 }
 
-private const val MIN_INTERLUDE_GAP = 7000L
-
 /** AMLL's highlight rules: a line stays lit until the next one starts, except in long gaps. */
 internal class AmllTimeline(
     private val groups: List<AmllGroup>,
+    /** AMLL uses 7 seconds. */
+    private val minGap: Long = 7000L,
 ) {
     private val maxEnd = groups.maxOfOrNull { it.main.end } ?: 0L
     private val interludes: List<Pair<LongRange, Int>> = findInterludes()
@@ -50,7 +52,7 @@ internal class AmllTimeline(
             play(time)
         }
         if (idle && (playing.isEmpty() || time >= maxEnd)) highlighted.clear()
-        return AmllFrame(highlighted.toSet(), scrollTo, jumps, interlude?.second, ended, starts)
+        return AmllFrame(highlighted.toSet(), scrollTo, jumps, interlude?.second, interlude?.first, ended, starts)
     }
 
     private fun play(time: Long) {
@@ -98,7 +100,7 @@ internal class AmllTimeline(
         val found = mutableListOf<Pair<LongRange, Int>>()
         var end = 0L
         for ((index, group) in groups.withIndex()) {
-            if (group.main.start - end >= MIN_INTERLUDE_GAP) found.add((end until group.main.start) to index)
+            if (group.main.start - end >= minGap) found.add((end until group.main.start) to index)
             end = maxOf(end, group.main.end)
         }
         return found

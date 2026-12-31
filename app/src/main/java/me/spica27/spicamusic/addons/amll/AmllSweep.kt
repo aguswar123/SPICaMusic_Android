@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -338,15 +339,14 @@ internal class AmllSweep private constructor(
     }
 
     /**
-     * The app's own glow (from LyricUI): the whole held word lights and fades along a parabola over
-     * its time, drawn over the highlight so sung and unsung letters glow alike.
+     * The app's own glow, drawn as LyricUI draws it: one swell for the whole held word, syllables
+     * included, with a shadow whose size and opacity rise and fall together.
      */
     fun DrawScope.appGlow(
         motion: AmllMotion,
         time: Long,
         sinceEndMs: Float,
         em: Float,
-        picture: AmllPicture,
         color: Color,
         strength: Float,
         size: Float,
@@ -354,17 +354,15 @@ internal class AmllSweep private constructor(
         val ending = (1f - sinceEndMs / 250f).coerceIn(0f, 1f)
         pieces.forEach { piece ->
             val word = words.getOrNull(piece.word) ?: return@forEach
-            if (word.held == null || word.end <= word.start) return@forEach
-            val part = ((time - word.start).toFloat() / (word.end - word.start)).coerceIn(0f, 1f)
+            val held = word.held ?: return@forEach
+            val part = ((time - held.start).toFloat() / held.duration.coerceAtLeast(1L)).coerceIn(0f, 1f)
+            val swell = 4f * part * (1f - part) * ending
+            if (swell <= 0f) return@forEach
             // 0.3 and 16 px are the app's WORD_GLOW_ALPHA and WORD_GLOW_BLUR_RADIUS.
-            val alpha = (0.3f * strength * 4f * part * (1f - part) * ending).coerceIn(0f, 1f)
-            if (alpha <= 0.005f) return@forEach
+            val glow = color.copy(alpha = (0.3f * strength * swell).coerceIn(0f, 1f))
+            val shadow = Shadow(color = glow, blurRadius = (16f * size * swell).coerceAtLeast(0.1f))
             val pose = motion.poses[piece.word]?.getOrNull(piece.letter)
             val lift = if (pose != null) pose.y * em else motion.lifts[piece.word]
-            val image = picture.of(this, this@AmllSweep, piece.text, piece.margin, color)
-            val radius = 16f * size / 0.87f
-            val (halo, shift) = picture.glow(image, piece to radius, radius)
-            val corner = Offset(piece.x - piece.margin, piece.y - piece.margin)
             withTransform({
                 translate(left = (pose?.x ?: 0f) * em, top = -lift)
                 if (pose != null) {
@@ -373,8 +371,7 @@ internal class AmllSweep private constructor(
                 }
                 rotate(TILT_DEGREES, Offset.Zero)
             }) {
-                drawImage(halo, topLeft = corner + shift, alpha = alpha, colorFilter = ColorFilter.tint(color))
-                drawImage(image, topLeft = corner, alpha = alpha)
+                drawText(piece.text, color = glow, topLeft = Offset(piece.x, piece.y), shadow = shadow)
             }
         }
     }

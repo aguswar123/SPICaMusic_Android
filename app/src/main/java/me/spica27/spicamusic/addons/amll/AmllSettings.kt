@@ -71,6 +71,10 @@ internal data class AmllSettings(
     val glowStrength: Float = 1f,
     val appGlow: Boolean = true,
     val glowSize: Float = 1f,
+    val dots: Boolean = true,
+    val interludeGap: Float = 7f,
+    val dotSize: Float = 1f,
+    val credits: Boolean = true,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -125,6 +129,10 @@ internal data class AmllSettings(
             "glowStrength" to glowStrength,
             "appGlow" to appGlow,
             "glowSize" to glowSize,
+            "dots" to dots,
+            "interludeGap" to interludeGap,
+            "dotSize" to dotSize,
+            "credits" to credits,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -198,6 +206,10 @@ internal data class AmllSettings(
                 glowStrength = float("glowStrength", d.glowStrength),
                 appGlow = flag("appGlow", d.appGlow),
                 glowSize = float("glowSize", d.glowSize),
+                dots = flag("dots", d.dots),
+                interludeGap = float("interludeGap", d.interludeGap),
+                dotSize = float("dotSize", d.dotSize),
+                credits = flag("credits", d.credits),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),

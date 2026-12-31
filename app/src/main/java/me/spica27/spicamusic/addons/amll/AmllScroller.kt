@@ -46,6 +46,22 @@ internal class AmllScroller(
     private var anchor = 0f
     private var scroll = 0f
     private var focus = 0
+    private var kind = Focus.Line
+
+    // The interlude dots sit above this line, or -1.
+    private var dotsNext = -1
+    private var dotsSize = 0
+    private var bottomSize = 0
+    private val dotsSpring = AmllSpring(startY)
+    private val bottomSpring = AmllSpring(startY)
+    private val shownDots = mutableFloatStateOf(startY)
+    private val shownBottom = mutableFloatStateOf(startY)
+
+    fun dotsY(): Float = shownDots.floatValue
+
+    fun bottomY(): Float = shownBottom.floatValue
+
+    private enum class Focus { Line, Dots, Bottom }
     private var seenTarget = -1
     private var jumps = 0
     private var following = true
@@ -68,6 +84,8 @@ internal class AmllScroller(
 
     private fun publish() {
         for (i in 0 until count) shown[i].floatValue = springs[i].position + anchor
+        shownDots.floatValue = dotsSpring.position + anchor
+        shownBottom.floatValue = bottomSpring.position + anchor
     }
 
     fun height(index: Int): Int = heights[index]
@@ -112,7 +130,14 @@ internal class AmllScroller(
         bgAbove: BooleanArray,
         spacing: Int,
         height: Int,
+        dots: Int,
+        bottom: Int,
     ) {
+        if (dots != dotsSize || bottom != bottomSize) {
+            dotsSize = dots
+            bottomSize = bottom
+            resized = true
+        }
         if (height == viewport && spacing == gap && main.contentEquals(mainSizes) && background.contentEquals(bgSizes) && bgAbove.contentEquals(above)) return
         mainSizes = main
         bgSizes = background
@@ -159,6 +184,15 @@ internal class AmllScroller(
         if (viewport == 0 || count == 0) return
         settings = newSettings
         val reflow = updateHeights(frame, playing)
+        val dots = if (settings.dots) frame.interludeNext ?: -1 else -1
+        val dotsChanged = dots != dotsNext
+        dotsNext = dots
+        val wantedKind =
+            when {
+                dots >= 0 -> Focus.Dots
+                frame.ended && bottomSize > 0 -> Focus.Bottom
+                else -> Focus.Line
+            }
         val target =
             (frame.interludeNext ?: if (frame.ended) count - 1 else frame.scrollTo).coerceIn(0, count - 1)
         val jumped = frame.jumps != jumps
@@ -188,21 +222,31 @@ internal class AmllScroller(
             scroll = 0f
             resumed = true
         }
-        val focusChanged = following && focus != target
-        if (following) focus = target
+        val focusChanged = following && (focus != target || kind != wantedKind)
+        if (following) {
+            focus = target
+            kind = wantedKind
+        } else if (kind == Focus.Dots && dots < 0) {
+            // The gap ended while the list was held: stay with the line after it.
+            kind = Focus.Line
+        }
 
         anchor = (rest?.height ?: viewport.toFloat()) * settings.alignPosition - (rest?.shift ?: 0f)
 
         if (jumped || lineChanged || settings != seenSettings) updateParams(frame, jumped, target)
         val restyled = settings != seenSettings
         seenSettings = settings
-        val relayout = reflow || jumped || focusChanged || resumed || resized || restyled || refocus
+        val relayout = dotsChanged || reflow || jumped || focusChanged || resumed || resized || restyled || refocus
         if (relayout) layout(cascade = (focusChanged || resumed) && !jumped && !resized && !refocus, snap = false)
         movePushes(frame, playing, seconds, snap = resized)
         resized = false
         refocus = false
 
+        // New dots appear in place instead of flying there.
+        if (dotsChanged && dots >= 0) dotsSpring.snapTo(-focalTop() - anchorOffset() - scroll + tops[dots])
         springs.forEach { it.update(seconds) }
+        dotsSpring.update(seconds)
+        bottomSpring.update(seconds)
         publish()
     }
 
@@ -210,9 +254,10 @@ internal class AmllScroller(
     fun drag(delta: Float): Float {
         if (viewport == 0 || count == 0) return 0f
         following = false
-        val focalTop = tops[focus]
+        val focalTop = focalTop()
         val lowest = min(0f, -focalTop)
-        val highest = max(0f, anchor - anchorOffset() - focalTop + tops[count] - viewport / 2f)
+        val total = tops[count] + gapAt(count) + bottomSize
+        val highest = max(0f, anchor - anchorOffset() - focalTop + total - viewport / 2f)
         val before = scroll
         scroll = (scroll - delta).coerceIn(min(lowest, before), max(highest, before))
         releasedAt = android.os.SystemClock.elapsedRealtime()
@@ -226,29 +271,56 @@ internal class AmllScroller(
         return top + heights[index] > 0 && top < viewport
     }
 
-    private fun anchorOffset(): Float =
-        when (settings.alignAnchor) {
-            AmllAnchor.Top -> 0f
-            AmllAnchor.Center -> heights[focus] / 2f
-            AmllAnchor.Bottom -> heights[focus].toFloat()
+    /** Extra height above a line for the interlude dots. */
+    private fun gapAt(index: Int): Int = if (dotsNext >= 0 && index >= dotsNext) dotsSize else 0
+
+    private fun focalTop(): Float =
+        when (kind) {
+            Focus.Line -> tops[focus] + gapAt(focus)
+            Focus.Dots -> tops[focus]
+            Focus.Bottom -> tops[count] + gapAt(count)
         }
+
+    private fun anchorOffset(): Float {
+        val height =
+            when (kind) {
+                Focus.Line -> heights[focus]
+                Focus.Dots -> dotsSize
+                Focus.Bottom -> bottomSize
+            }
+        return when (settings.alignAnchor) {
+            AmllAnchor.Top -> 0f
+            AmllAnchor.Center -> height / 2f
+            AmllAnchor.Bottom -> height.toFloat()
+        }
+    }
 
     private fun layout(
         cascade: Boolean,
         snap: Boolean,
     ) {
-        val base = -tops[focus] - anchorOffset() - scroll
+        val base = -focalTop() - anchorOffset() - scroll
         var delay = 0f
         var step = if (cascade) settings.cascadeMs / 1000f else 0f
+
+        fun move(
+            spring: AmllSpring,
+            position: Float,
+        ) {
+            if (snap || !settings.spring) spring.snapTo(position) else spring.setTarget(position, delay)
+        }
+
         for (i in 0 until count) {
-            val position = base + tops[i]
+            val position = base + tops[i] + gapAt(i)
             delays[i] = delay
-            if (snap || !settings.spring) springs[i].snapTo(position) else springs[i].setTarget(position, delay)
+            move(springs[i], position)
+            if (i == dotsNext) move(dotsSpring, base + tops[i])
             if (position + anchor + heights[i] >= 0) {
                 delay += step
                 if (i >= focus) step /= 1.05f
             }
         }
+        move(bottomSpring, base + tops[count] + gapAt(count))
     }
 
     /** AMLL's getPosYSpringPolicy, or the fixed values from the settings. */

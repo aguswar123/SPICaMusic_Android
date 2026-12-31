@@ -204,6 +204,18 @@ fun AmllSettingsScreen() {
                 }
             }
         }
+        item(key = "interlude") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_interlude)) {
+                SwitchRow(R.string.amll_dots, null, s.dots) { save(s.copy(dots = it)) }
+                if (s.dots) {
+                    SettingSlider(R.string.amll_gap, s.interludeGap, 3f..20f, { "${decimal(it)} s" }) {
+                        save(s.copy(interludeGap = it))
+                    }
+                    SettingSlider(R.string.amll_dot_size, s.dotSize, 0.5f..2.5f, ::decimal) { save(s.copy(dotSize = it)) }
+                }
+                SwitchRow(R.string.amll_credits, R.string.amll_credits_desc, s.credits) { save(s.copy(credits = it)) }
+            }
+        }
         item(key = "depth") {
             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }

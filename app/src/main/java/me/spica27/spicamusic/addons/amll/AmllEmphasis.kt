@@ -23,7 +23,7 @@ internal fun String.isCjk(): Boolean = isNotEmpty() && all { it.isCjk() }
 /** A held word: syllables written together, which grow letter by letter. */
 internal class AmllHeld(
     val start: Long,
-    duration: Long,
+    val duration: Long,
     private val letters: Int,
     isLast: Boolean,
     finishBy: Long?,
