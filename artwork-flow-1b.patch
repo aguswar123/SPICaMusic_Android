@@ -1,0 +1,505 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+new file mode 100644
+index 0000000..a045372
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+@@ -0,0 +1,135 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++package me.spica27.spicamusic.addons.artworkflow
++
++import android.graphics.Bitmap
++import android.graphics.BitmapShader
++import android.graphics.RuntimeShader
++import android.graphics.Shader
++import android.os.Build
++import androidx.annotation.RequiresApi
++import androidx.compose.foundation.background
++import androidx.compose.foundation.layout.Box
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.produceState
++import androidx.compose.runtime.remember
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.drawBehind
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.ShaderBrush
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.withContext
++
++/** What the background is showing right now. */
++internal sealed interface ArtworkFlowStatus {
++    data object NoImage : ArtworkFlowStatus
++
++    data object OldAndroid : ArtworkFlowStatus
++
++    data object Preparing : ArtworkFlowStatus
++
++    data object Showing : ArtworkFlowStatus
++
++    data class Failed(
++        val message: String,
++    ) : ArtworkFlowStatus
++}
++
++/** The frame shown until movement is added. A later time than 0 spreads the layers apart. */
++private const val STILL_TIME = 12f
++
++/**
++ * The artwork flow background. Draws the two-color gradient when there is no cover,
++ * on Android 12 and older, or if the effect cannot be created.
++ */
++@Composable
++internal fun ArtworkFlowBackground(
++    cover: Bitmap?,
++    colors: ArtworkFlowColors,
++    dark: Boolean,
++    modifier: Modifier = Modifier,
++    onStatus: (ArtworkFlowStatus) -> Unit = {},
++) {
++    if (cover != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
++        ShaderBackground(cover, colors, dark, modifier, onStatus)
++    } else {
++        val status = if (cover == null) ArtworkFlowStatus.NoImage else ArtworkFlowStatus.OldAndroid
++        LaunchedEffect(status) { onStatus(status) }
++        GradientBackground(colors, dark, modifier)
++    }
++}
++
++@Composable
++private fun GradientBackground(
++    colors: ArtworkFlowColors,
++    dark: Boolean,
++    modifier: Modifier,
++) {
++    Box(
++        modifier
++            .background(Color.Black)
++            .background(
++                Brush.linearGradient(listOf(Color(colors.primary), Color(colors.secondary))),
++                alpha = if (dark) 0.73f else 0.98f,
++            ),
++    )
++}
++
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++@Composable
++private fun ShaderBackground(
++    cover: Bitmap,
++    colors: ArtworkFlowColors,
++    dark: Boolean,
++    modifier: Modifier,
++    onStatus: (ArtworkFlowStatus) -> Unit,
++) {
++    val prepared by produceState<Result<RuntimeShader>?>(initialValue = null, cover) {
++        value = null
++        value = withContext(Dispatchers.Default) { runCatching { createShader(cover) } }
++    }
++    val shader = prepared?.getOrNull()
++    val error = prepared?.exceptionOrNull()
++    val status =
++        when {
++            shader != null -> ArtworkFlowStatus.Showing
++            error != null -> ArtworkFlowStatus.Failed(error.message ?: error.javaClass.simpleName)
++            else -> ArtworkFlowStatus.Preparing
++        }
++    LaunchedEffect(status) { onStatus(status) }
++
++    if (shader == null) {
++        GradientBackground(colors, dark, modifier)
++        return
++    }
++    val brush = remember(shader) { ShaderBrush(shader) }
++    Box(
++        modifier.drawBehind {
++            shader.setFloatUniform("size", size.width, size.height)
++            shader.setFloatUniform("darkness", if (dark) 1f else 0f)
++            drawRect(brush)
++        },
++    )
++}
++
++@RequiresApi(Build.VERSION_CODES.TIRAMISU)
++private fun createShader(cover: Bitmap): RuntimeShader {
++    val soft = softenCover(cover)
++    val input = BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
++    input.filterMode = BitmapShader.FILTER_MODE_LINEAR
++    return RuntimeShader(ARTWORK_FLOW_SHADER).apply {
++        setInputShader("cover", input)
++        setFloatUniform("coverSize", soft.width.toFloat(), soft.height.toFloat())
++        setFloatUniform("time", STILL_TIME)
++        // No music yet (patch 3) and contrast follows the phone from patch 1C.
++        setFloatUniform("contrast", 0f)
++        setFloatUniform("energy", 0f)
++        setFloatUniform("pulse", 0f)
++        setFloatUniform("melodyPulse", 0f)
++        setFloatUniform("melody", 0f)
++        setFloatUniform("detail", 0f)
++        setFloatUniform("band", FloatArray(6))
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
+index d98654d..a1b01d1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
+@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
+ import android.net.Uri
+ import androidx.activity.compose.rememberLauncherForActivityResult
+ import androidx.activity.result.contract.ActivityResultContracts
+-import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.material.icons.Icons
+@@ -23,8 +22,6 @@ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.runtime.saveable.rememberSaveable
+ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Modifier
+-import androidx.compose.ui.graphics.Brush
+-import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.platform.LocalContext
+ import androidx.compose.ui.res.stringResource
+@@ -66,30 +63,32 @@ fun ArtworkFlowSettingsScreen() {
+     // The preview picture is only for this screen and is not saved.
+     var imageUri by rememberSaveable { mutableStateOf<String?>(null) }
+     var colors by remember { mutableStateOf(ArtworkFlowColors.Fallback) }
++    var cover by remember { mutableStateOf<Bitmap?>(null) }
++    var status by remember { mutableStateOf<ArtworkFlowStatus>(ArtworkFlowStatus.NoImage) }
+     LaunchedEffect(imageUri) {
+         val uri = imageUri ?: return@LaunchedEffect
+         val found =
+             withContext(Dispatchers.IO) {
+-                decodePreview(context, Uri.parse(uri))?.let { ArtworkFlowColors.from(it) }
++                decodePreview(context, Uri.parse(uri))?.let { it to ArtworkFlowColors.from(it) }
+             }
+-        if (found != null) colors = found
++        if (found != null) {
++            cover = found.first
++            colors = found.second
++        }
+     }
+     val picker =
+         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+             if (uri != null) imageUri = uri.toString()
+         }
+     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+-    val opacity = if (dark) 0.73f else 0.98f
+ 
+     Box(Modifier.fillMaxSize()) {
+-        Box(
+-            Modifier
+-                .fillMaxSize()
+-                .background(Color.Black)
+-                .background(
+-                    Brush.linearGradient(listOf(Color(colors.primary), Color(colors.secondary))),
+-                    alpha = opacity,
+-                ),
++        ArtworkFlowBackground(
++            cover = cover,
++            colors = colors,
++            dark = dark,
++            modifier = Modifier.fillMaxSize(),
++            onStatus = { status = it },
+         )
+         AboutScaffold(title = stringResource(R.string.artworkflow_title)) {
+             item(key = "switch") {
+@@ -126,12 +125,27 @@ fun ArtworkFlowSettingsScreen() {
+                         icon = Icons.Default.Palette,
+                         onClick = { picker.launch("image/*") },
+                     )
++                    AboutRow(
++                        title = stringResource(R.string.artworkflow_status),
++                        subtitle = statusText(status),
++                        icon = Icons.Default.Palette,
++                    )
+                 }
+             }
+         }
+     }
+ }
+ 
++@Composable
++private fun statusText(status: ArtworkFlowStatus): String =
++    when (status) {
++        ArtworkFlowStatus.NoImage -> stringResource(R.string.artworkflow_status_no_image)
++        ArtworkFlowStatus.OldAndroid -> stringResource(R.string.artworkflow_status_old_android)
++        ArtworkFlowStatus.Preparing -> stringResource(R.string.artworkflow_status_preparing)
++        ArtworkFlowStatus.Showing -> stringResource(R.string.artworkflow_status_showing)
++        is ArtworkFlowStatus.Failed -> stringResource(R.string.artworkflow_status_failed, status.message.take(300))
++    }
++
+ /** Loads a picture at a small size. */
+ private fun decodePreview(
+     context: Context,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowShader.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowShader.kt
+new file mode 100644
+index 0000000..4359184
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowShader.kt
+@@ -0,0 +1,144 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// Ported from Coda (NowPlayingFluidBackground.swift, Metal) to AGSL and modified in 2026.
++package me.spica27.spicamusic.addons.artworkflow
++
++/** AGSL version of Coda's artwork flow fragment shader. Needs Android 13. */
++internal const val ARTWORK_FLOW_SHADER = """
++uniform shader cover;
++uniform float2 coverSize;
++uniform float2 size;
++uniform float time;
++uniform float darkness;
++uniform float contrast;
++uniform float energy;
++uniform float pulse;
++uniform float melodyPulse;
++uniform float melody;
++uniform float detail;
++uniform float band[6];
++
++float2 homeOf(int i) {
++    if (i == 0) return float2(0.24, 0.82);
++    if (i == 1) return float2(0.78, 0.76);
++    if (i == 2) return float2(0.30, 0.48);
++    if (i == 3) return float2(0.72, 0.42);
++    if (i == 4) return float2(0.46, 0.20);
++    return float2(0.82, 0.14);
++}
++float radiusOf(int i) {
++    if (i == 0) return 0.60;
++    if (i == 1) return 0.54;
++    if (i == 2) return 0.46;
++    if (i == 3) return 0.42;
++    if (i == 4) return 0.37;
++    return 0.32;
++}
++float lensOf(int i) {
++    if (i == 0) return 0.413;
++    if (i == 1) return 0.387;
++    if (i == 2) return 0.333;
++    if (i == 3) return 0.320;
++    return 0.307;
++}
++float twistOf(int i) {
++    if (i == 0) return 0.336;
++    if (i == 1) return -0.304;
++    if (i == 2) return 0.288;
++    if (i == 3) return -0.288;
++    if (i == 4) return 0.304;
++    return -0.320;
++}
++float2 rotatePoint(float2 p, float a) {
++    float s = sin(a);
++    float c = cos(a);
++    return float2(c * p.x + s * p.y, c * p.y - s * p.x);
++}
++float3 art(float2 uv) {
++    return float3(cover.eval(uv * coverSize).rgb);
++}
++float swell() {
++    return band[0] * 0.6 + band[1] * 0.4;
++}
++
++// Three rotating copies of the cover.
++float3 layers(float2 uv) {
++    float2 pt = (uv - 0.5) * size;
++    float side = max(size.x, size.y);
++    float zoom = 1.0 + energy * 0.02 + swell() * 0.053 + pulse * 0.06 + melodyPulse * 0.03;
++    float3 col = art(rotatePoint(pt, time * 0.065) / (length(size) * zoom) + 0.5);
++    for (int i = 1; i < 3; i++) {
++        float a = i == 1 ? -time * 0.085 + 1.7 : time * 0.055 + 3.8;
++        float2 off = i == 1 ? float2(-0.36, -0.27) : float2(0.32, 0.30);
++        off += float2(sin(time * 0.09 + float(i)), cos(time * 0.07 + float(i))) * (0.12 + melody * 0.045);
++        float2 s = rotatePoint(pt / (side * zoom) - off, a) + 0.5;
++        float e = min(min(s.x, s.y), min(1.0 - s.x, 1.0 - s.y));
++        col = mix(col, art(s), smoothstep(0.0, 0.24, e) * 0.78);
++    }
++    return col;
++}
++
++// Six soft lenses, one per music band.
++float2 lensUV(float2 uv) {
++    float2 aspect = size / min(size.x, size.y);
++    float2 shift = float2(0.0);
++    float pull = 0.0;
++    for (int i = 0; i < 6; i++) {
++        float level = band[i];
++        if (level >= 0.001) {
++            float phase = float(i) * 1.7;
++            float2 c = homeOf(i)
++                + float2(sin(time * 0.07 + phase), cos(time * 0.06 + phase * 1.3)) * 0.07
++                + normalize(homeOf(i) - 0.5) * level * 0.12;
++            float2 d = (uv - c) * aspect;
++            float2 oval = rotatePoint(d, time * 0.05 + float(i) * 1.1)
++                * float2(1.0 / (1.0 + level * 0.6), 1.0 + level * 0.2);
++            float r = radiusOf(i) * (0.9 + level * 0.15);
++            float f = exp(-dot(oval, oval) / (r * r)) * level;
++            float w = f * lensOf(i);
++            shift += (rotatePoint(d, twistOf(i) * f) * (1.0 - w) - d) / aspect;
++            pull += w;
++        }
++    }
++    return uv + shift * min(1.0, 0.44 / max(pull, 0.001));
++}
++
++// The flow with the soft floating copy of the cover on top.
++float3 composition(float2 lensed, float2 folded) {
++    float3 flow = layers(folded);
++    float shortSide = min(size.x, size.y);
++    float2 motifSize = coverSize / max(coverSize.x, coverSize.y) * shortSide * 1.42;
++    float wide = smoothstep(1.0, 1.6, size.x / size.y);
++    float2 drift = float2(sin(time * 0.27) * 0.085, sin(time * 0.21) * 0.055) * shortSide;
++    float breathe = 1.0 + energy * 0.013 + swell() * 0.06 + pulse * 0.027;
++    float2 pt = (lensed - float2(mix(0.5, 0.65, wide), 0.48)) * size - drift;
++    float2 m = rotatePoint(pt, sin(time * 0.19) * 0.11) / (motifSize * breathe) + 0.5;
++    float2 edge = smoothstep(float2(0.0), float2(0.18), min(m, 1.0 - m));
++    return mix(flow, art(m), 0.54 * edge.x * edge.y);
++}
++
++half4 main(float2 coord) {
++    float2 screen = coord / size;
++    float2 lensed = lensUV(screen);
++    float2 uv = lensed;
++    float2 p = uv - 0.5;
++    float fold = 0.065 + energy * 0.02 + swell() * 0.08 + pulse * 0.06 + melody * 0.04 + melodyPulse * 0.028;
++    uv += float2(sin(p.y * 7.0 + time * 0.31), cos(p.x * 6.0 - time * 0.27)) * (detail * 0.008);
++    uv += float2(sin(p.y * 4.8 + time * 0.13), cos(p.x * 4.1 - time * 0.11)) * fold;
++    uv = rotatePoint(uv - 0.5, sin(time * 0.10) * 0.13 + pulse * 0.04) * 0.84 + 0.5;
++
++    float3 col = composition(lensed, uv);
++    float3 weights = float3(0.299, 0.587, 0.114);
++    float lum = dot(col, weights);
++    col = clamp(float3(lum) + (col - float3(lum)) * 1.65, 0.0, 1.0);
++    col *= mix(0.98, 0.73, darkness);
++    float peak = max(col.r, max(col.g, col.b));
++    float bright = dot(col, weights);
++    float high = mix(peak, bright, 0.65 * (1.0 - darkness) * (1.0 - contrast));
++    col *= min(1.0, (mix(0.80, 0.68, darkness) - contrast * 0.10) / max(high, 0.001));
++    float shade = mix(smoothstep(0.55, 1.0, screen.y) * 0.05, smoothstep(0.15, 1.0, screen.y) * 0.14, darkness);
++    col *= 1.0 - shade - smoothstep(0.28, 0.75, length(screen - 0.5)) * (0.10 * darkness) - contrast * 0.10;
++    float noise = fract(52.9829189 * fract(dot(coord, float2(0.06711056, 0.00583715)))) - 0.5;
++    col = max(col, float3(0.015)) + noise / 255.0;
++    return half4(half3(clamp(col, 0.0, 1.0)), 1.0);
++}
++"""
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSoften.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSoften.kt
+new file mode 100644
+index 0000000..45af278
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSoften.kt
+@@ -0,0 +1,91 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// Ported from Coda's cover softening and modified in 2026.
++package me.spica27.spicamusic.addons.artworkflow
++
++import android.graphics.Bitmap
++import android.graphics.ColorSpace
++import android.os.Build
++import android.util.Half
++import androidx.annotation.RequiresApi
++import java.nio.ShortBuffer
++import kotlin.math.exp
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.roundToInt
++
++private const val LONG_SIDE = 320
++private const val SIGMA = 14f
++
++/** Shrinks the cover to at most 320 px and blurs it, kept in half-float precision to avoid banding. */
++@RequiresApi(Build.VERSION_CODES.O)
++internal fun softenCover(source: Bitmap): Bitmap {
++    val fit = min(1f, LONG_SIDE.toFloat() / max(source.width, source.height))
++    val width = max(1, (source.width * fit).roundToInt())
++    val height = max(1, (source.height * fit).roundToInt())
++    val small = Bitmap.createScaledBitmap(source, width, height, true)
++    val pixels = IntArray(width * height)
++    small.getPixels(pixels, 0, width, 0, 0, width, height)
++
++    val input = FloatArray(width * height * 3)
++    for (i in pixels.indices) {
++        val pixel = pixels[i]
++        val alpha = (pixel ushr 24) / 255f
++        input[i * 3] = ((pixel shr 16) and 0xFF) / 255f * alpha
++        input[i * 3 + 1] = ((pixel shr 8) and 0xFF) / 255f * alpha
++        input[i * 3 + 2] = (pixel and 0xFF) / 255f * alpha
++    }
++
++    val radius = (SIGMA * 3).toInt()
++    val kernel = FloatArray(radius * 2 + 1) { exp(-((it - radius) * (it - radius)) / (2 * SIGMA * SIGMA)) }
++    val total = kernel.sum()
++    for (i in kernel.indices) kernel[i] /= total
++
++    val middle = FloatArray(input.size)
++    val output = FloatArray(input.size)
++    blurPass(input, middle, width, height, kernel, horizontal = true)
++    blurPass(middle, output, width, height, kernel, horizontal = false)
++
++    val halves = ShortArray(width * height * 4)
++    val one = Half.toHalf(1f)
++    for (i in 0 until width * height) {
++        for (channel in 0 until 3) halves[i * 4 + channel] = Half.toHalf(output[i * 3 + channel])
++        halves[i * 4 + 3] = one
++    }
++    val result =
++        Bitmap.createBitmap(width, height, Bitmap.Config.RGBA_F16, true, ColorSpace.get(ColorSpace.Named.SRGB))
++    result.copyPixelsFromBuffer(ShortBuffer.wrap(halves))
++    return result
++}
++
++/** One direction of a Gaussian blur; pixels outside the picture repeat the edge. */
++private fun blurPass(
++    from: FloatArray,
++    to: FloatArray,
++    width: Int,
++    height: Int,
++    kernel: FloatArray,
++    horizontal: Boolean,
++) {
++    val radius = kernel.size / 2
++    for (y in 0 until height) {
++        for (x in 0 until width) {
++            var r = 0f
++            var g = 0f
++            var b = 0f
++            for (k in kernel.indices) {
++                val offset = k - radius
++                val sx = if (horizontal) (x + offset).coerceIn(0, width - 1) else x
++                val sy = if (horizontal) y else (y + offset).coerceIn(0, height - 1)
++                val at = (sy * width + sx) * 3
++                val weight = kernel[k]
++                r += from[at] * weight
++                g += from[at + 1] * weight
++                b += from[at + 2] * weight
++            }
++            val at = (y * width + x) * 3
++            to[at] = r
++            to[at + 1] = g
++            to[at + 2] = b
++        }
++    }
++}
+diff --git a/app/src/main/res/values/strings_artworkflow.xml b/app/src/main/res/values/strings_artworkflow.xml
+index 079efce..1e1e701 100644
+--- a/app/src/main/res/values/strings_artworkflow.xml
++++ b/app/src/main/res/values/strings_artworkflow.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="artworkflow_title">Artwork flow</string>
+-    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it only shows colors in this preview.</string>
++    <string name="artworkflow_desc">A moving background made from the album cover. Early version: a still picture in this preview only.</string>
+     <string name="artworkflow_entry_on">Turned on</string>
+     <string name="artworkflow_entry_off">Turned off</string>
+     <string name="artworkflow_enable">Enable Artwork flow</string>
+@@ -10,4 +10,10 @@
+     <string name="artworkflow_preview_image">Preview image</string>
+     <string name="artworkflow_preview_image_none">None chosen. Showing the default colors</string>
+     <string name="artworkflow_preview_image_set">Image chosen. Tap to change</string>
++    <string name="artworkflow_status">Status</string>
++    <string name="artworkflow_status_no_image">Choose a preview image to see the effect</string>
++    <string name="artworkflow_status_old_android">Needs Android 13. Showing colors only</string>
++    <string name="artworkflow_status_preparing">Preparing the image…</string>
++    <string name="artworkflow_status_showing">Effect is showing (still picture)</string>
++    <string name="artworkflow_status_failed">Effect failed: %1$s</string>
+ </resources>
