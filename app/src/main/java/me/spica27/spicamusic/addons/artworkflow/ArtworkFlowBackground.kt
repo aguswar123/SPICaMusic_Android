@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
+// Frame timing and cover fading ported from Coda's FluidBackgroundNativeView, modified in 2026.
 package me.spica27.spicamusic.addons.artworkflow
 
 import android.graphics.Bitmap
@@ -12,15 +13,30 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 /** What the background is showing right now. */
 internal sealed interface ArtworkFlowStatus {
@@ -30,15 +46,19 @@ internal sealed interface ArtworkFlowStatus {
 
     data object Preparing : ArtworkFlowStatus
 
-    data object Showing : ArtworkFlowStatus
+    data object Moving : ArtworkFlowStatus
+
+    data object Still : ArtworkFlowStatus
 
     data class Failed(
         val message: String,
     ) : ArtworkFlowStatus
 }
 
-/** The frame shown until movement is added. A later time than 0 spreads the layers apart. */
-private const val STILL_TIME = 12f
+private const val FRAME_GAP_NANOS = 1_000_000_000L / 32
+private const val FADE_NANOS = 600_000_000f
+private const val MAX_SIDE = 960f
+private const val MAX_SIDE_SAVING = 640f
 
 /**
  * The artwork flow background. Draws the two-color gradient when there is no cover,
@@ -77,6 +97,49 @@ private fun GradientBackground(
     )
 }
 
+/** A softened cover, ready for the shader. */
+private class SoftCover(
+    val input: BitmapShader,
+    val width: Float,
+    val height: Float,
+)
+
+/** Everything that lives from one frame to the next. */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private class FlowScene(
+    var darkness: Float,
+) {
+    var shader: RuntimeShader? = null
+    var current: SoftCover? = null
+    var previous: SoftCover? = null
+    var fadeStart = 0L
+    val motion = ArtworkFlowMotion()
+    val silentLevels = DoubleArray(6)
+    val bands = FloatArray(6)
+
+    fun show(
+        next: SoftCover,
+        fade: Boolean,
+    ) {
+        val target = shader ?: return
+        previous = if (fade) current else null
+        current = next
+        fadeStart = System.nanoTime()
+        val old = previous ?: next
+        target.setInputShader("cover", next.input)
+        target.setFloatUniform("coverSize", next.width, next.height)
+        target.setInputShader("prevCover", old.input)
+        target.setFloatUniform("prevSize", old.width, old.height)
+    }
+
+    fun blend(): Float {
+        if (previous == null) return 1f
+        val t = ((System.nanoTime() - fadeStart) / FADE_NANOS).coerceIn(0f, 1f)
+        if (t >= 1f) previous = null
+        return t * t * (3 - 2 * t)
+    }
+}
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
 private fun ShaderBackground(
@@ -86,50 +149,128 @@ private fun ShaderBackground(
     modifier: Modifier,
     onStatus: (ArtworkFlowStatus) -> Unit,
 ) {
-    val prepared by produceState<Result<RuntimeShader>?>(initialValue = null, cover) {
-        value = null
-        value = withContext(Dispatchers.Default) { runCatching { createShader(cover) } }
+    val reduceMotion = rememberAnimationsOff()
+    val powerSave = rememberPowerSave()
+    val highContrast = rememberHighContrast()
+    val latestDark by rememberUpdatedState(dark)
+    val latestReduceMotion by rememberUpdatedState(reduceMotion)
+
+    val scene = remember { FlowScene(if (dark) 1f else 0f) }
+    var ready by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<String?>(null) }
+    var frame by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(cover) {
+        val result =
+            withContext(Dispatchers.Default) {
+                runCatching { (scene.shader ?: RuntimeShader(ARTWORK_FLOW_SHADER)) to softCover(cover) }
+            }
+        result
+            .onSuccess { (shader, soft) ->
+                scene.shader = shader
+                scene.show(soft, fade = !latestReduceMotion)
+                failure = null
+                ready = true
+                frame++
+            }.onFailure {
+                failure = it.message ?: it.javaClass.simpleName
+                ready = false
+            }
     }
-    val shader = prepared?.getOrNull()
-    val error = prepared?.exceptionOrNull()
+
+    LaunchedEffect(reduceMotion, dark) {
+        if (reduceMotion) {
+            scene.motion.silence()
+            scene.previous = null
+            scene.darkness = if (dark) 1f else 0f
+            frame++
+        }
+    }
+
+    // About 30 frames a second, only while the screen is visible.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle, reduceMotion, ready) {
+        if (reduceMotion || !ready) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            var last = 0L
+            while (true) {
+                withFrameNanos { now ->
+                    if (last == 0L) {
+                        last = now
+                    } else if (now - last >= FRAME_GAP_NANOS) {
+                        val delta = min((now - last) / 1_000_000_000.0, 0.1)
+                        last = now
+                        val target = if (latestDark) 1f else 0f
+                        scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
+                        scene.motion.advance(delta, scene.silentLevels)
+                        frame++
+                    }
+                }
+            }
+        }
+    }
+
     val status =
         when {
-            shader != null -> ArtworkFlowStatus.Showing
-            error != null -> ArtworkFlowStatus.Failed(error.message ?: error.javaClass.simpleName)
-            else -> ArtworkFlowStatus.Preparing
+            failure != null -> ArtworkFlowStatus.Failed(failure.orEmpty())
+            !ready -> ArtworkFlowStatus.Preparing
+            reduceMotion -> ArtworkFlowStatus.Still
+            else -> ArtworkFlowStatus.Moving
         }
     LaunchedEffect(status) { onStatus(status) }
 
-    if (shader == null) {
+    val shader = scene.shader
+    if (!ready || shader == null) {
         GradientBackground(colors, dark, modifier)
         return
     }
     val brush = remember(shader) { ShaderBrush(shader) }
+    val limit = if (powerSave) MAX_SIDE_SAVING else MAX_SIDE
     Box(
-        modifier.drawBehind {
-            shader.setFloatUniform("size", size.width, size.height)
-            shader.setFloatUniform("darkness", if (dark) 1f else 0f)
-            drawRect(brush)
-        },
+        modifier
+            // Like Coda: draw at most 960 px on the long side (one pixel per dp on phones), then stretch.
+            .layout { measurable, constraints ->
+                val fullWidth = constraints.maxWidth
+                val fullHeight = constraints.maxHeight
+                val widthDp = fullWidth / density
+                val heightDp = fullHeight / density
+                val fit = min(1f, limit / max(widthDp, heightDp))
+                val width = max(1, (widthDp * fit).roundToInt())
+                val height = max(1, (heightDp * fit).roundToInt())
+                val placeable = measurable.measure(Constraints.fixed(width, height))
+                layout(fullWidth, fullHeight) {
+                    placeable.placeWithLayer(0, 0) {
+                        transformOrigin = TransformOrigin(0f, 0f)
+                        scaleX = fullWidth.toFloat() / width
+                        scaleY = fullHeight.toFloat() / height
+                        compositingStrategy = CompositingStrategy.Offscreen
+                    }
+                }
+            }.drawBehind {
+                // Reading the frame number redraws this layer on every step.
+                if (frame < 0) return@drawBehind
+                val motion = scene.motion
+                for (i in scene.bands.indices) scene.bands[i] = motion.bands[i].toFloat()
+                shader.setFloatUniform("size", size.width, size.height)
+                shader.setFloatUniform("time", motion.time.toFloat())
+                shader.setFloatUniform("darkness", scene.darkness)
+                shader.setFloatUniform("blend", scene.blend())
+                shader.setFloatUniform("contrast", if (highContrast) 1f else 0f)
+                shader.setFloatUniform("energy", motion.energy.toFloat())
+                shader.setFloatUniform("pulse", motion.pulse.toFloat())
+                shader.setFloatUniform("melodyPulse", motion.melodyPulse.toFloat())
+                shader.setFloatUniform("melody", motion.melody.toFloat())
+                shader.setFloatUniform("detail", motion.detail.toFloat())
+                shader.setFloatUniform("band", scene.bands)
+                drawRect(brush)
+            },
     )
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-private fun createShader(cover: Bitmap): RuntimeShader {
+private fun softCover(cover: Bitmap): SoftCover {
     val soft = softenCover(cover)
     val input = BitmapShader(soft, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
     input.filterMode = BitmapShader.FILTER_MODE_LINEAR
-    return RuntimeShader(ARTWORK_FLOW_SHADER).apply {
-        setInputShader("cover", input)
-        setFloatUniform("coverSize", soft.width.toFloat(), soft.height.toFloat())
-        setFloatUniform("time", STILL_TIME)
-        // No music yet (patch 3) and contrast follows the phone from patch 1C.
-        setFloatUniform("contrast", 0f)
-        setFloatUniform("energy", 0f)
-        setFloatUniform("pulse", 0f)
-        setFloatUniform("melodyPulse", 0f)
-        setFloatUniform("melody", 0f)
-        setFloatUniform("detail", 0f)
-        setFloatUniform("band", FloatArray(6))
-    }
+    return SoftCover(input, soft.width.toFloat(), soft.height.toFloat())
 }

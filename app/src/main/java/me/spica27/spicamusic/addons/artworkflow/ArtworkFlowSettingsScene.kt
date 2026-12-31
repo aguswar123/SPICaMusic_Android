@@ -221,7 +221,8 @@ private fun statusText(status: ArtworkFlowStatus): String =
         ArtworkFlowStatus.NoImage -> stringResource(R.string.artworkflow_status_no_image)
         ArtworkFlowStatus.OldAndroid -> stringResource(R.string.artworkflow_status_old_android)
         ArtworkFlowStatus.Preparing -> stringResource(R.string.artworkflow_status_preparing)
-        ArtworkFlowStatus.Showing -> stringResource(R.string.artworkflow_status_showing)
+        ArtworkFlowStatus.Moving -> stringResource(R.string.artworkflow_status_moving)
+        ArtworkFlowStatus.Still -> stringResource(R.string.artworkflow_status_still)
         is ArtworkFlowStatus.Failed -> stringResource(R.string.artworkflow_status_failed, status.message.take(300))
     }
 

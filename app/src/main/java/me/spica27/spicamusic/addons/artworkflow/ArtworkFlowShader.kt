@@ -6,6 +6,9 @@ package me.spica27.spicamusic.addons.artworkflow
 internal const val ARTWORK_FLOW_SHADER = """
 uniform shader cover;
 uniform float2 coverSize;
+uniform shader prevCover;
+uniform float2 prevSize;
+uniform float blend;
 uniform float2 size;
 uniform float time;
 uniform float darkness;
@@ -53,28 +56,8 @@ float2 rotatePoint(float2 p, float a) {
     float c = cos(a);
     return float2(c * p.x + s * p.y, c * p.y - s * p.x);
 }
-float3 art(float2 uv) {
-    return float3(cover.eval(uv * coverSize).rgb);
-}
 float swell() {
     return band[0] * 0.6 + band[1] * 0.4;
-}
-
-// Three rotating copies of the cover.
-float3 layers(float2 uv) {
-    float2 pt = (uv - 0.5) * size;
-    float side = max(size.x, size.y);
-    float zoom = 1.0 + energy * 0.02 + swell() * 0.053 + pulse * 0.06 + melodyPulse * 0.03;
-    float3 col = art(rotatePoint(pt, time * 0.065) / (length(size) * zoom) + 0.5);
-    for (int i = 1; i < 3; i++) {
-        float a = i == 1 ? -time * 0.085 + 1.7 : time * 0.055 + 3.8;
-        float2 off = i == 1 ? float2(-0.36, -0.27) : float2(0.32, 0.30);
-        off += float2(sin(time * 0.09 + float(i)), cos(time * 0.07 + float(i))) * (0.12 + melody * 0.045);
-        float2 s = rotatePoint(pt / (side * zoom) - off, a) + 0.5;
-        float e = min(min(s.x, s.y), min(1.0 - s.x, 1.0 - s.y));
-        col = mix(col, art(s), smoothstep(0.0, 0.24, e) * 0.78);
-    }
-    return col;
 }
 
 // Six soft lenses, one per music band.
@@ -102,6 +85,27 @@ float2 lensUV(float2 uv) {
     return uv + shift * min(1.0, 0.44 / max(pull, 0.001));
 }
 
+float3 art(float2 uv) {
+    return float3(cover.eval(uv * coverSize).rgb);
+}
+
+// Three rotating copies of the cover.
+float3 layers(float2 uv) {
+    float2 pt = (uv - 0.5) * size;
+    float side = max(size.x, size.y);
+    float zoom = 1.0 + energy * 0.02 + swell() * 0.053 + pulse * 0.06 + melodyPulse * 0.03;
+    float3 col = art(rotatePoint(pt, time * 0.065) / (length(size) * zoom) + 0.5);
+    for (int i = 1; i < 3; i++) {
+        float a = i == 1 ? -time * 0.085 + 1.7 : time * 0.055 + 3.8;
+        float2 off = i == 1 ? float2(-0.36, -0.27) : float2(0.32, 0.30);
+        off += float2(sin(time * 0.09 + float(i)), cos(time * 0.07 + float(i))) * (0.12 + melody * 0.045);
+        float2 s = rotatePoint(pt / (side * zoom) - off, a) + 0.5;
+        float e = min(min(s.x, s.y), min(1.0 - s.x, 1.0 - s.y));
+        col = mix(col, art(s), smoothstep(0.0, 0.24, e) * 0.78);
+    }
+    return col;
+}
+
 // The flow with the soft floating copy of the cover on top.
 float3 composition(float2 lensed, float2 folded) {
     float3 flow = layers(folded);
@@ -116,6 +120,41 @@ float3 composition(float2 lensed, float2 folded) {
     return mix(flow, art(m), 0.54 * edge.x * edge.y);
 }
 
+float3 artPrev(float2 uv) {
+    return float3(prevCover.eval(uv * prevSize).rgb);
+}
+
+// Three rotating copies of the cover.
+float3 layersPrev(float2 uv) {
+    float2 pt = (uv - 0.5) * size;
+    float side = max(size.x, size.y);
+    float zoom = 1.0 + energy * 0.02 + swell() * 0.053 + pulse * 0.06 + melodyPulse * 0.03;
+    float3 col = artPrev(rotatePoint(pt, time * 0.065) / (length(size) * zoom) + 0.5);
+    for (int i = 1; i < 3; i++) {
+        float a = i == 1 ? -time * 0.085 + 1.7 : time * 0.055 + 3.8;
+        float2 off = i == 1 ? float2(-0.36, -0.27) : float2(0.32, 0.30);
+        off += float2(sin(time * 0.09 + float(i)), cos(time * 0.07 + float(i))) * (0.12 + melody * 0.045);
+        float2 s = rotatePoint(pt / (side * zoom) - off, a) + 0.5;
+        float e = min(min(s.x, s.y), min(1.0 - s.x, 1.0 - s.y));
+        col = mix(col, artPrev(s), smoothstep(0.0, 0.24, e) * 0.78);
+    }
+    return col;
+}
+
+// The flow with the soft floating copy of the cover on top.
+float3 compositionPrev(float2 lensed, float2 folded) {
+    float3 flow = layersPrev(folded);
+    float shortSide = min(size.x, size.y);
+    float2 motifSize = prevSize / max(prevSize.x, prevSize.y) * shortSide * 1.42;
+    float wide = smoothstep(1.0, 1.6, size.x / size.y);
+    float2 drift = float2(sin(time * 0.27) * 0.085, sin(time * 0.21) * 0.055) * shortSide;
+    float breathe = 1.0 + energy * 0.013 + swell() * 0.06 + pulse * 0.027;
+    float2 pt = (lensed - float2(mix(0.5, 0.65, wide), 0.48)) * size - drift;
+    float2 m = rotatePoint(pt, sin(time * 0.19) * 0.11) / (motifSize * breathe) + 0.5;
+    float2 edge = smoothstep(float2(0.0), float2(0.18), min(m, 1.0 - m));
+    return mix(flow, artPrev(m), 0.54 * edge.x * edge.y);
+}
+
 half4 main(float2 coord) {
     float2 screen = coord / size;
     float2 lensed = lensUV(screen);
@@ -126,7 +165,14 @@ half4 main(float2 coord) {
     uv += float2(sin(p.y * 4.8 + time * 0.13), cos(p.x * 4.1 - time * 0.11)) * fold;
     uv = rotatePoint(uv - 0.5, sin(time * 0.10) * 0.13 + pulse * 0.04) * 0.84 + 0.5;
 
-    float3 col = composition(lensed, uv);
+    float3 col;
+    if (blend >= 0.999) {
+        col = composition(lensed, uv);
+    } else if (blend <= 0.001) {
+        col = compositionPrev(lensed, uv);
+    } else {
+        col = mix(compositionPrev(lensed, uv), composition(lensed, uv), blend);
+    }
     float3 weights = float3(0.299, 0.587, 0.114);
     float lum = dot(col, weights);
     col = clamp(float3(lum) + (col - float3(lum)) * 1.65, 0.0, 1.0);
