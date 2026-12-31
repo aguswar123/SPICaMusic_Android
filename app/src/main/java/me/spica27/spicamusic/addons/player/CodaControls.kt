@@ -194,11 +194,12 @@ internal fun CodaSlider(
         val top = (size.height - bar) / 2f
         val radius = CornerRadius(bar / 2f)
         drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, bar), radius)
-        val path = Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(0f, top, size.width, top + bar, radius)) }
-        drawContext.canvas.save()
-        drawContext.canvas.clipPath(path)
-        drawRect(Color.White, Offset(0f, top), Size(size.width * value.coerceIn(0f, 1f), bar))
-        drawContext.canvas.restore()
+        // Coda draws the fill as its own capsule, so its moving end is round too.
+        val filled = size.width * value.coerceIn(0f, 1f)
+        if (filled > 0f) {
+            val end = CornerRadius(minOf(bar, filled) / 2f)
+            drawRoundRect(Color.White, Offset(0f, top), Size(filled, bar), end)
+        }
     }
 }
 

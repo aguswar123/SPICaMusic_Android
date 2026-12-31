@@ -2,11 +2,25 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -18,7 +32,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -104,7 +117,10 @@ private enum class CodaPage { Cover, Lyrics, Queue }
 
 /** Coda style's full player. The sheet it rides on is the app's, until it gets its own. */
 @Composable
-internal fun CodaScreen(state: MochyPlayerState) {
+internal fun CodaScreen(
+    state: MochyPlayerState,
+    stage: CodaStage,
+) {
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val duration = rememberPlayerDuration()
@@ -117,6 +133,23 @@ internal fun CodaScreen(state: MochyPlayerState) {
     if (!state.visible) return
 
     var page by remember { mutableStateOf(CodaPage.Cover) }
+    SideEffect {
+        stage.header = page != CodaPage.Cover
+        stage.back = { page = CodaPage.Cover }
+    }
+    DisposableEffect(stage) { onDispose { stage.header = false } }
+    var card by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var box by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Worked out while composing, so it follows whichever of the two is placed last.
+    val area = codaBounds(card, box)
+    val density = LocalDensity.current
+    with(density) {
+        val left = area.left + 24.dp.toPx()
+        val top = area.top + 20.dp.toPx()
+        val thumb = Rect(left, top, left + 72.dp.toPx(), top + 72.dp.toPx())
+        SideEffect { stage.thumb = thumb }
+    }
+    val slide = with(density) { 300.dp.roundToPx() }
     val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
     LaunchedEffect(arrived) { state.squared = arrived }
 
@@ -148,7 +181,8 @@ internal fun CodaScreen(state: MochyPlayerState) {
                 val corner = if (arrived) 0f else 28.dp.toPx()
                 shape = RoundedCornerShape(topStart = corner, topEnd = corner)
                 clip = true
-            }.background(Color(0xFF141416))
+            }.onGloballyPositioned { card = it }
+            .background(Color(0xFF141416))
             // Nothing behind the player gets touches.
             .pointerInput(Unit) { detectTapGestures {} }
             .pointerInput(state) {
@@ -181,23 +215,46 @@ internal fun CodaScreen(state: MochyPlayerState) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(Modifier.size(60.dp, 5.dp).background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
-            Crossfade(page, Modifier.weight(1f).fillMaxWidth(), tween(200), label = "codaPage") { shown ->
+            AnimatedContent(
+                targetState = page,
+                modifier =
+                    Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { box = it },
+                // Coda: the cover page leaves upward, lyrics and queue grow from 90%.
+                transitionSpec = {
+                    val change =
+                        if (initialState == CodaPage.Cover) {
+                            (fadeIn(tween(180)) + scaleIn(spring(1f, 350f), 0.9f)) togetherWith
+                                (slideOutVertically(tween(240)) { -slide } + fadeOut(tween(240)))
+                        } else if (targetState == CodaPage.Cover) {
+                            (slideInVertically(tween(220, 70)) { -slide } + fadeIn(tween(220, 70))) togetherWith
+                                (fadeOut(tween(180)) + scaleOut(spring(1f, 350f), 0.9f))
+                        } else {
+                            fadeIn(tween(180)) togetherWith fadeOut(tween(180))
+                        }
+                    change using SizeTransform(clip = false)
+                },
+                label = "codaPage",
+            ) { shown ->
                 if (shown == CodaPage.Cover) {
-                    Column {
+                    var column by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    var hole by remember { mutableStateOf<LayoutCoordinates?>(null) }
+                    // Measured inside its own page, so the page's slide does not move the target.
+                    val slot = codaBounds(column, hole)
+                    val corner = area.topLeft
+                    SideEffect {
+                        if (!slot.isEmpty) stage.big = slot.translate(corner)
+                    }
+                    Column(Modifier.fillMaxSize().onGloballyPositioned { column = it }) {
                         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                            AudioCover(artwork, Modifier.size(minOf(maxWidth, maxHeight)).aspectRatio(1f).clip(RoundedCornerShape(12.dp)))
+                            // Room only: CodaCover draws the picture here.
+                            Spacer(Modifier.size(minOf(maxWidth, maxHeight)).onGloballyPositioned { hole = it })
                         }
                         CodaTitleRow(Modifier.padding(horizontal = 32.dp))
                     }
                 } else {
                     Column {
                         Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-                            AudioCover(
-                                artwork,
-                                Modifier.size(72.dp).clip(RoundedCornerShape(12.dp)).pointerInput(Unit) {
-                                    detectTapGestures { page = CodaPage.Cover }
-                                },
-                            )
+                            Spacer(Modifier.size(72.dp))
                             CodaTitleRow(Modifier.padding(start = 12.dp))
                         }
                         CodaPanel(shown, Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) { page = CodaPage.Cover }
@@ -217,6 +274,17 @@ internal fun CodaScreen(state: MochyPlayerState) {
         }
     }
 }
+
+/** Where [child] lies within [parent]; empty until both are placed. */
+private fun codaBounds(
+    parent: LayoutCoordinates?,
+    child: LayoutCoordinates?,
+): Rect =
+    if (parent != null && child != null && parent.isAttached && child.isAttached) {
+        parent.localBoundingBoxOf(child, false)
+    } else {
+        Rect.Zero
+    }
 
 @Composable
 private fun CodaTitleRow(modifier: Modifier) {

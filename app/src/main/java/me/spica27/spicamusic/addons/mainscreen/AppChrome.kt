@@ -64,7 +64,9 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import me.spica27.spicamusic.addons.player.LocalMochyPlayer
 import me.spica27.spicamusic.addons.player.MochyPlayerState
 import me.spica27.spicamusic.addons.player.StemfyPlayerOverlay
+import me.spica27.spicamusic.addons.player.CodaCover
 import me.spica27.spicamusic.addons.player.CodaScreen
+import me.spica27.spicamusic.addons.player.CodaStage
 import me.spica27.spicamusic.addons.player.StemfyVideoCover
 import me.spica27.spicamusic.addons.player.rememberCodaStyle
 import me.spica27.spicamusic.addons.topbar.LocalTopBarHost
@@ -230,7 +232,9 @@ fun AddonAppChrome(
             CompositionLocalProvider(LocalMochyPlayer provides mochy) {
                 // The pages are only recorded for glass while the bars are on screen.
                 if (rememberCodaStyle()) {
-                    CodaScreen(mochy)
+                    val stage = remember { CodaStage() }
+                    CodaScreen(mochy, stage)
+                    CodaCover(mochy, stage, barsShown = shown)
                 } else {
                     StemfyPlayerOverlay(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
                     StemfyVideoCover(mochy, barsShown = shown)
