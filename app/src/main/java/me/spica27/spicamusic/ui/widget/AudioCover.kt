@@ -49,8 +49,11 @@ fun AudioCover(
     modifier: Modifier = Modifier,
     thumb: ThumbGroup? = null,
     placeHolder: @Composable () -> Unit = { DefaultMusicCover() },
+    // Add-on hook: a rounded, moving cover leaves the fill out, or it shows as a light rim.
+    backdrop: Boolean = true,
 ) {
-    Box(modifier = modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    val fill = if (backdrop) Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh) else Modifier
+    Box(modifier = modifier.then(fill)) {
         if (artwork == null || artwork.isEmpty) {
             placeHolder()
         } else {

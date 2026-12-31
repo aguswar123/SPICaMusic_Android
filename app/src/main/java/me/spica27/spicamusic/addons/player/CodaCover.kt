@@ -227,7 +227,7 @@ internal fun CodaCover(
                     }
                 },
         ) {
-            AudioCover(artwork, Modifier.fillMaxSize())
+            AudioCover(artwork, Modifier.fillMaxSize(), backdrop = false)
             if (video != null) {
                 LoopingVideo(
                     uri = video,
