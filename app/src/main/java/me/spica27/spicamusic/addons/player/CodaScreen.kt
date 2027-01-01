@@ -406,11 +406,11 @@ private fun CodaTitleRow(modifier: Modifier) {
     val liked by player.currentSongIsLike.collectAsStateWithLifecycle()
     val backStack = LocalBackStack.current
     val songs = koinInject<ISongRepository>()
-    val prefs = koinInject<PreferencesManager>()
     val scope = rememberCoroutineScope()
     var menu by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
+    if (settings) CodaSettingsSheet { settings = false }
     val lyrics: LyricsViewModel = koinActivityViewModel()
-    val lyricsState by lyrics.uiState.collectAsStateWithLifecycle()
     val hidden = rememberCodaPlaylistHidden()
     val addToPlaylist: () -> Unit = {
         val id = item?.mediaId?.toLongOrNull()
@@ -452,13 +452,6 @@ private fun CodaTitleRow(modifier: Modifier) {
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text(stringResource(if (hidden) R.string.coda_show_playlist else R.string.coda_hide_playlist)) },
-                    onClick = {
-                        menu = false
-                        scope.launch { prefs.setInt(CodaHidePlaylistKey, if (hidden) 0 else 1) }
-                    },
-                )
-                DropdownMenuItem(
                     text = { Text(stringResource(R.string.coda_lyrics_source)) },
                     onClick = {
                         menu = false
@@ -466,26 +459,11 @@ private fun CodaTitleRow(modifier: Modifier) {
                         backStack.add(LyricsSourceRoute)
                     },
                 )
-                if (!lyricsState.lyricsSuppressed) {
-                    val offset = lyricsState.lyricsOffsetMs
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.coda_offset_sooner)) },
-                        onClick = { lyrics.updateOffset(offset + 500) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.coda_offset_later)) },
-                        onClick = { lyrics.updateOffset(offset - 500) },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.coda_offset_reset, "%.1f".format(offset / 1000f))) },
-                        onClick = { lyrics.updateOffset(0L) },
-                    )
-                }
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.coda_use_stemfy)) },
+                    text = { Text(stringResource(R.string.coda_player_settings)) },
                     onClick = {
                         menu = false
-                        scope.launch { prefs.setInt(CodaStyleKey, 0) }
+                        settings = true
                     },
                 )
             }

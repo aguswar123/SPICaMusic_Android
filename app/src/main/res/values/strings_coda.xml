@@ -3,7 +3,6 @@
     <string name="coda_player_style">Player style</string>
     <string name="coda_style_stemfy" translatable="false">Stemfy</string>
     <string name="coda_style_coda" translatable="false">Coda</string>
-    <string name="coda_use_stemfy">Switch to Stemfy style</string>
     <string name="coda_add_to_playlist">Add to playlist</string>
     <string name="coda_play_mode">Play mode</string>
     <string name="coda_more">More</string>
@@ -13,14 +12,16 @@
     <string name="coda_position">Song position</string>
     <string name="coda_volume">Volume</string>
     <string name="coda_lyrics_source">Lyrics source</string>
-    <string name="coda_hide_playlist">Hide playlist button</string>
-    <string name="coda_show_playlist">Show playlist button</string>
     <string name="coda_hi_res">Hi-Res Lossless</string>
     <string name="coda_lossless">Lossless</string>
     <string name="coda_high_quality">High Quality</string>
     <string name="coda_translation">Translation</string>
     <string name="coda_romanization">Romanization</string>
-    <string name="coda_offset_sooner">Lyrics sooner (+0.5 s)</string>
-    <string name="coda_offset_later">Lyrics later (−0.5 s)</string>
-    <string name="coda_offset_reset">Reset lyrics offset (%1$s s)</string>
+    <string name="coda_player_settings">Player settings</string>
+    <string name="coda_setting_playlist">Playlist button beside the title</string>
+    <string name="coda_setting_lyrics">Lyrics</string>
+    <string name="coda_setting_timing">Timing of this song</string>
+    <string name="coda_setting_sooner">Sooner</string>
+    <string name="coda_setting_later">Later</string>
+    <string name="coda_setting_reset">Reset</string>
 </resources>
