@@ -5,6 +5,12 @@
 package me.spica27.spicamusic.addons.amll
 
 import android.os.SystemClock
+import kotlin.math.roundToInt
+import me.spica27.spicamusic.addons.fonts.RoleStyle
+import me.spica27.spicamusic.addons.fonts.LocalFontRoles
+import me.spica27.spicamusic.addons.fonts.FontRole
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.fadeIn
@@ -45,6 +51,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -213,6 +220,15 @@ internal fun AmllLyricsView(
                         val position = remember(groups) { groups.indexOf(group) }
                         AmllRow(
                             label = group.label.takeUnless { isBg },
+                            // Read without observing: this is asked during measuring, and scrolling must
+                            // not cause the text to be measured again.
+                            visible = {
+                                Snapshot.withoutReadObservation {
+                                    val y = scroller.y(position)
+                                    y + scroller.height(position) > 0f && y < scroller.viewportHeight
+                                }
+                            },
+                            morphing = { scroller.morphing += it },
                             line = if (isBg) group.bg!! else group.main,
                             alignEnd = group.alignEnd,
                             fullscreen = fullscreen,
@@ -323,6 +339,8 @@ internal fun AmllLyricsView(
 @Composable
 private fun AmllRow(
     label: String?,
+    visible: () -> Boolean,
+    morphing: (Int) -> Unit,
     line: AmllLine,
     alignEnd: Boolean,
     fullscreen: Boolean,
@@ -361,6 +379,8 @@ private fun AmllRow(
             sweep,
             state,
             clock,
+            visible,
+            morphing,
         )
     }
 }
@@ -375,15 +395,34 @@ private fun AmllLineText(
     sweep: () -> Float,
     state: () -> AmllWords?,
     clock: () -> Long,
+    visible: () -> Boolean,
+    morphing: (Int) -> Unit,
 ) {
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val picture = remember { AmllPicture() }
+    val morph = remember { AmllMorph() }
+    LaunchedEffect(morph.change) {
+        if (morph.change == 0) return@LaunchedEffect
+        morphing(1)
+        val mine = morph.change
+        try {
+            // accompanist's reveal spring: no bounce, stiffness 180.
+            animate(0f, 1f, animationSpec = spring(1f, 180f, 0.001f)) { value, _ -> morph.progress = value }
+        } finally {
+            // A newer change has its own animation running.
+            if (morph.change == mine) morph.progress = 1f
+            morphing(-1)
+        }
+    }
     val typography = MaterialTheme.typography
     val color = amllInk()
-    val base = if (fullscreen) typography.headlineMedium else typography.titleLarge
+    // The Fonts add-on's "AMLL lyrics" choice covers every text of the line.
+    val font = LocalFontRoles.current?.get(FontRole.Lyrics)
+    val themed = if (fullscreen) typography.headlineMedium else typography.titleLarge
+    val base = (if (font == null) themed else themed.withFace(font)).copy(fontWeight = font?.weight ?: FontWeight.ExtraBold)
     val scale = settings.textScale * if (background) settings.bgTextScale else 1f
     val mainStyle = base.resized(scale)
-    val extraBase = typography.bodyMedium
+    val extraBase = if (font == null) typography.bodyMedium else typography.bodyMedium.withFace(font)
     val extraStyle = extraBase.resized(scale)
     // Word romanizations: more height under the text, and more room for short words.
     val under = if (settings.wordRoman && line.hasWordRoman()) romanStyle(mainStyle, settings.romanScale) else null
@@ -418,7 +457,7 @@ private fun AmllLineText(
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val content =
-        remember(line, mainStyle, under, over, density) {
+        remember(line, mainStyle, under, over, density, font?.family) {
             if (under == null && over == null) {
                 AnnotatedString(line.text)
             } else {
@@ -446,13 +485,26 @@ private fun AmllLineText(
         text = content,
         // Animated text motion lets letters move between pixels instead of snapping to them.
         style = textStyle.copy(textMotion = TextMotion.Animated),
-        fontWeight = FontWeight.ExtraBold,
         color = color,
         textAlign = align,
-        onTextLayout = { layout = it },
+        onTextLayout = {
+            morph.onLayout(it, line, measurer, visible())
+            layout = it
+        },
         modifier =
             Modifier
                 .fillMaxWidth()
+                // While the words slide, the height moves from the old layout's to the new one's.
+                .layout { measurable, constraints ->
+                    val placeable = measurable.measure(constraints)
+                    val height =
+                        if (morph.running) {
+                            (morph.fromHeight + (placeable.height - morph.fromHeight) * morph.progress).roundToInt()
+                        } else {
+                            placeable.height
+                        }
+                    this.layout(placeable.width, height) { placeable.place(0, 0) }
+                }
                 // Extra room around the text in that buffer, so growing letters are not cut.
                 .bleed(BLEED)
                 // The mask needs its own buffer, but only while the highlight shows.
@@ -461,6 +513,10 @@ private fun AmllLineText(
                     compositingStrategy =
                         if (highlight != null && sweep() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 }.drawWithContent {
+                    if (morph.running) {
+                        inset(BLEED.roundToPx().toFloat()) { with(morph) { draw(color) } }
+                        return@drawWithContent
+                    }
                     if (highlight == null) {
                         drawContent()
                         return@drawWithContent
@@ -613,3 +669,13 @@ private fun AmllCredits(
 @Composable
 private fun amllInk(): Color =
     if (LocalEmbeddedLyrics.current) LocalContentColor.current else MaterialTheme.colorScheme.onSurface
+
+/** The picked family at the picked weight; the size stays the lyrics' own. */
+private fun TextStyle.withFace(font: RoleStyle): TextStyle =
+    copy(
+        fontFamily = font.family,
+        fontWeight = font.weight,
+        fontSynthesis = font.synthesis,
+        // A joined script must not be spaced out.
+        letterSpacing = if (font.script) 0.sp else letterSpacing,
+    )

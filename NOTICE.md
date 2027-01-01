@@ -72,6 +72,11 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - Coda credits MeloX (https://github.com/youshen2/MeloX, GPL-3.0-only) for the layered cover
   composition of that background.
 
+## accompanist-lyrics-ui (word slide in AMLL lyrics)
+
+- Source: https://github.com/6xingyv/accompanist-lyrics-ui
+- License: Apache-2.0. The idea and spring value are used in `addons/amll/AmllMorph.kt`, rewritten.
+
 ## Other components
 
 - Oboe (Apache-2.0): https://github.com/google/oboe

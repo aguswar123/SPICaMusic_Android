@@ -115,4 +115,8 @@
   <string name="amll_balance_desc">Evens out line lengths</string>
   <string name="amll_song_part">Song part label</string>
   <string name="amll_singer">Singer label</string>
+  <string name="amll_font_group">Lyrics</string>
+  <string name="amll_font_role">AMLL lyrics</string>
+  <string name="amll_font_role_for">AMLL lyrics, translation, ruby and romanization</string>
+  <string name="amll_font_sample">Sing it back to me</string>
 </resources>

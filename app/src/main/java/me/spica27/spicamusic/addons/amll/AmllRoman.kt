@@ -120,7 +120,7 @@ internal fun romanSpacedText(
         append(line.text.substring(done))
     }
 
-private fun List<AmllWord>.joinSyllables(): List<AmllWord> {
+internal fun List<AmllWord>.joinSyllables(): List<AmllWord> {
     val joined = mutableListOf<AmllWord>()
     for (word in this) {
         val before = joined.lastOrNull()

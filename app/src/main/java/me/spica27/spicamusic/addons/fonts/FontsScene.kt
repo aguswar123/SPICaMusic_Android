@@ -142,6 +142,7 @@ fun FontsScreen() {
             if (role == AudioRoles.first()) item(key = "group_audio") { FontGroupTitle(R.string.fonts_group_audio) }
             if (role == FontRole.Page) item(key = "group_app") { FontGroupTitle(R.string.fonts_group_app) }
             if (role == FontRole.AlbumTitle) item(key = "group_album") { FontGroupTitle(R.string.fonts_group_album) }
+            if (role == FontRole.Lyrics) item(key = "group_lyrics") { FontGroupTitle(R.string.amll_font_group) }
             item(key = "role_${role.id}") {
                 val cfg = s.roles.getValue(role)
                 val def = fonts.firstOrNull { it.id == cfg.fontId } ?: fonts.firstOrNull { it.id == role.defFont } ?: SystemFont
@@ -174,13 +175,15 @@ fun FontsScreen() {
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        FontSlider(
-                            label = stringResource(R.string.fonts_size),
-                            saved = cfg.size,
-                            min = 50f,
-                            max = 150f,
-                            unit = "%",
-                        ) { value -> scope.launch { prefs.setFloat(FontsKeys.size(role), value) } }
+                        if (role != FontRole.Lyrics) {
+                            FontSlider(
+                                label = stringResource(R.string.fonts_size),
+                                saved = cfg.size,
+                                min = 50f,
+                                max = 150f,
+                                unit = "%",
+                            ) { value -> scope.launch { prefs.setFloat(FontsKeys.size(role), value) } }
+                        }
                         s.looks[role]?.let { look -> LookSettings(role, look, s.looks, prefs, scope) }
                     }
                 }
@@ -400,6 +403,7 @@ private fun sampleBase(
         FontRole.SongDuration -> t.bodySmall
         FontRole.AlbumTitle -> t.headlineSmall
         FontRole.AlbumInfo -> t.bodyMedium
+        FontRole.Lyrics -> t.headlineMedium
     }
 
 @Composable

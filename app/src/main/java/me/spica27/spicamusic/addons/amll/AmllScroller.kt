@@ -74,6 +74,9 @@ internal class AmllScroller(
     /** One value per line, so only the lines that really move are redrawn. */
     private val shown = Array(count) { mutableFloatStateOf(startY) }
 
+    /** Lines whose height is animating; the springs then follow the sizes exactly. */
+    var morphing = 0
+
     var dragging = false
         set(value) {
             if (field && !value) releasedAt = android.os.SystemClock.elapsedRealtime()
@@ -89,6 +92,8 @@ internal class AmllScroller(
     }
 
     fun height(index: Int): Int = heights[index]
+
+    val viewportHeight: Int get() = viewport
 
     fun push(index: Int): Float = shownPush[index].floatValue
 
@@ -237,7 +242,9 @@ internal class AmllScroller(
         val restyled = settings != seenSettings
         seenSettings = settings
         val relayout = dotsChanged || reflow || jumped || focusChanged || resumed || resized || restyled || refocus
-        if (relayout) layout(cascade = (focusChanged || resumed) && !jumped && !resized && !refocus, snap = false)
+        if (relayout) {
+            layout(cascade = (focusChanged || resumed) && !jumped && !resized && !refocus, snap = resized && morphing > 0)
+        }
         movePushes(frame, playing, seconds, snap = resized)
         resized = false
         refocus = false

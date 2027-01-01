@@ -69,6 +69,8 @@ internal enum class FontRole(
     // Album page. Both follow the Body font until changed.
     AlbumTitle("album_title", R.string.fonts_role_album_title, R.string.fonts_role_album_title_for, R.string.fonts_sample_album_title, FontIds.Garamond, 700f),
     AlbumInfo("album_info", R.string.fonts_role_album_info, R.string.fonts_role_album_info_for, R.string.fonts_sample_album_info, FontIds.Garamond, 500f),
+    // AMLL lyrics, translation, ruby and romanization. Follows the Headings font until changed. No size of its own.
+    Lyrics("amll_lyrics", R.string.amll_font_role, R.string.amll_font_role_for, R.string.amll_font_sample, FontIds.Garamond, 800f),
 }
 
 internal object FontIds {
@@ -216,6 +218,8 @@ internal fun fontsSnapshotFlow(
                     combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Small)) { own, details -> own.ifEmpty { details } }
                 } else if (r == FontRole.AlbumTitle || r == FontRole.AlbumInfo) {
                     combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Body)) { own, body -> own.ifEmpty { body } }
+                } else if (r == FontRole.Lyrics) {
+                    combine(prefs.getString(FontsKeys.font(r), ""), fontOf(FontRole.Head)) { own, head -> own.ifEmpty { head } }
                 } else {
                     fontOf(r)
                 }
