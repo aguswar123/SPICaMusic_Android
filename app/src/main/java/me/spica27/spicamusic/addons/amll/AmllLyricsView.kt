@@ -5,6 +5,13 @@
 package me.spica27.spicamusic.addons.amll
 
 import android.os.SystemClock
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.rememberScrollableState
@@ -106,22 +113,25 @@ internal fun AmllLyricsView(
             settings.singerLabel,
         ) { optimizeAmll(toAmllGroups(lyric, options, settings), settings.timing) }
     val time by rememberUpdatedState(currentTimeProvider)
+    val liveGroups by rememberUpdatedState(groups)
+    // The same lines at the same times: switching translation or romanization must not rebuild the list.
+    val song = remember(groups) { groups.map { Triple(it.key, it.main.start, it.main.end) } }
     val rest by rememberUpdatedState(LocalAmllRest.current)
     val liveSettings by rememberUpdatedState(settings)
     val density = LocalDensity.current.density
     // New lyrics fly in from two screen heights below.
     val startY = LocalConfiguration.current.screenHeightDp * density * 2f
-    val scroller = remember(groups) { AmllScroller(groups.size, startY) }
-    val timeline = remember(groups, settings.interludeGap) { AmllTimeline(groups, (settings.interludeGap * 1000).toLong()) }
-    val dots = remember(groups) { AmllDots() }
+    val scroller = remember(song) { AmllScroller(groups.size, startY) }
+    val timeline = remember(song, settings.interludeGap) { AmllTimeline(groups, (settings.interludeGap * 1000).toLong()) }
+    val dots = remember(song) { AmllDots() }
     val writers = LocalAmllSongwriters.current
-    val depth = remember(groups) { AmllDepth(groups.size, groups.any { it.main.words.size > 1 }) }
+    val depth = remember(song) { AmllDepth(groups.size, groups.any { it.main.words.size > 1 }) }
 
-    val background = remember(groups) { AmllBackground(groups.size) }
+    val background = remember(song) { AmllBackground(groups.size) }
     // The line the dots lead to; kept while they fade out.
-    val dotsAt = remember(groups) { mutableFloatStateOf(0f) }
+    val dotsAt = remember(song) { mutableFloatStateOf(0f) }
     // Read only while drawing lit lines, so a new time redraws just those.
-    val clock = remember(groups) { mutableLongStateOf(0L) }
+    val clock = remember(song) { mutableLongStateOf(0L) }
     LaunchedEffect(scroller, timeline) {
         var last = 0L
         var heard = Long.MIN_VALUE
@@ -149,7 +159,7 @@ internal fun AmllLyricsView(
                     position,
                 ) { index ->
                     // As long as the slowest word needs to come back down.
-                    val words = groups[index].main.words + groups[index].bg?.words.orEmpty()
+                    val words = liveGroups[index].main.words + liveGroups[index].bg?.words.orEmpty()
                     // Held letters take up to 1.7 times their word's length.
                     val held = if (liveSettings.emphasis) 1.7f else 1f
                     words.maxOfOrNull { maxOf(liveSettings.floatMs, maxOf(1000L, it.end - it.start) * held) } ?: 0f
@@ -162,7 +172,7 @@ internal fun AmllLyricsView(
                     liveSettings,
                     playing,
                     scroller.springParams,
-                    above = { groups[it].bgFirst && !liveSettings.bgAlwaysBelow },
+                    above = { liveGroups[it].bgFirst && !liveSettings.bgAlwaysBelow },
                     delay = scroller::delay,
                 )
             }
@@ -395,6 +405,16 @@ private fun AmllLineText(
             above = (over?.lineHeight?.value ?: 0f) + if (settings.romanTop) romanRoom else 0f,
             below = if (settings.romanTop) 0f else romanRoom,
         )
+    // Fade the line in again when word romanizations appear or disappear, but not when it is first shown.
+    val fade = remember { Animatable(1f) }
+    var showedRoman by remember { mutableStateOf(under != null) }
+    LaunchedEffect(under != null) {
+        if (showedRoman != (under != null)) {
+            showedRoman = under != null
+            fade.snapTo(0f)
+            fade.animateTo(1f, tween(CHANGE_MS))
+        }
+    }
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     val content =
@@ -437,6 +457,7 @@ private fun AmllLineText(
                 .bleed(BLEED)
                 // The mask needs its own buffer, but only while the highlight shows.
                 .graphicsLayer {
+                    alpha = fade.value
                     compositingStrategy =
                         if (highlight != null && sweep() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
                 }.drawWithContent {
@@ -493,14 +514,27 @@ private fun AmllLineText(
                 }.padding(BLEED),
     )
     // The line under each word replaces the first romanization line.
-    (line.translations + line.romanizations.drop(if (under == null) 0 else 1)).forEach { extra ->
-        Text(
-            text = extra,
-            style = extraStyle.copy(textMotion = TextMotion.Animated),
-            color = color.copy(alpha = color.alpha * settings.subOpacity),
-            textAlign = align,
-            modifier = Modifier.fillMaxWidth(),
-        )
+    val extras = line.translations + line.romanizations.drop(if (under == null) 0 else 1)
+    AnimatedContent(
+        targetState = extras,
+        transitionSpec = {
+            fadeIn(tween(CHANGE_MS, delayMillis = CHANGE_MS / 3)) togetherWith fadeOut(tween(CHANGE_MS / 2)) using
+                SizeTransform(clip = false) { _, _ -> tween(CHANGE_MS) }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        label = "amllExtras",
+    ) { shown ->
+        Column(Modifier.fillMaxWidth()) {
+            shown.forEach { extra ->
+                Text(
+                    text = extra,
+                    style = extraStyle.copy(textMotion = TextMotion.Animated),
+                    color = color.copy(alpha = color.alpha * settings.subOpacity),
+                    textAlign = align,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
@@ -524,6 +558,9 @@ private fun Modifier.duetPadding(
     }
 
 private val BLEED = 16.dp
+
+/** How long a switched translation or romanization takes to change. */
+private const val CHANGE_MS = 300
 
 /** Makes the layers below larger on every side without moving or resizing anything around them. */
 private fun Modifier.bleed(extra: Dp): Modifier =
