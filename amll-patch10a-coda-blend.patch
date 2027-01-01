@@ -1,0 +1,95 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllBlend.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllBlend.kt
+index 9679ce1..b3c0b84 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllBlend.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllBlend.kt
+@@ -1,5 +1,7 @@
+ package me.spica27.spicamusic.addons.amll
+ 
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.staticCompositionLocalOf
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.geometry.toRect
+@@ -18,6 +20,16 @@ internal val AmllBlendModes =
+         BlendMode.ColorDodge,
+     )
+ 
++/** True where a host already blends the lyrics from outside its own layer. */
++internal val LocalAmllBlendedOutside = staticCompositionLocalOf { false }
++
++/**
++ * For the Coda player. Its lyrics are drawn in a separate transparent layer (for the bottom fade),
++ * so the blend has to wrap that layer. Off while the app's own lyrics are shown.
++ */
++@Composable
++internal fun rememberCodaAmllBlend(): Int = if (rememberAmllActive()) rememberAmllSettings().blend.toInt() else 0
++
+ /**
+  * Mixes the whole lyric area with what is behind it, so dim words take on the background's colour.
+  * It must stay outside any layer of the lyrics' own, or there would be nothing to mix with.
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+index fd95461..b55e5bf 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/amll/AmllLyricsView.kt
+@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.Canvas
+ import androidx.compose.ui.text.TextLayoutResult
+ import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.luminance
+ import androidx.compose.ui.draw.drawWithContent
+ import androidx.compose.ui.graphics.drawscope.inset
+ import androidx.compose.runtime.setValue
+@@ -208,12 +209,14 @@ internal fun AmllLyricsView(
+ 
+     val fullscreen = displayMode == LyricsDisplayMode.Fullscreen
+     val embedded = LocalEmbeddedLyrics.current
++    // Blending is made for light text: dark text (light theme) would fade into the background.
++    val blend = if (LocalAmllBlendedOutside.current || amllInk().luminance() < 0.5f) 0 else settings.blend.toInt()
+     CompositionLocalProvider(LocalViewConfiguration provides touch) {
+         Layout(
+             modifier =
+                 modifier
+                     .fillMaxSize()
+-                    .amllBlend(settings.blend.toInt())
++                    .amllBlend(blend)
+                     .clipToBounds()
+                     .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
+                     .scrollable(scrollState, Orientation.Vertical, flingBehavior = fling),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index 1463636..0a4d6a8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -112,6 +112,9 @@ import kotlin.math.roundToInt
+ import kotlinx.coroutines.delay
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.amll.LocalAmllBlendedOutside
++import me.spica27.spicamusic.addons.amll.amllBlend
++import me.spica27.spicamusic.addons.amll.rememberCodaAmllBlend
+ import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowPlayerSlot
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+@@ -590,8 +593,13 @@ private fun CodaPanel(
+     val touch by rememberUpdatedState(onTouch)
+     val away by animateFloatAsState(if (hidden) 1f else 0f, tween(240), label = "codaRoom")
+     val under by rememberUpdatedState(below)
++    val blend = rememberCodaAmllBlend()
+     MaterialTheme(colorScheme = darkColorScheme(primary = Color.White, onPrimary = Color.Black)) {
+-        CompositionLocalProvider(LocalContentColor provides Color.White, LocalEmbeddedLyrics provides true) {
++        CompositionLocalProvider(
++            LocalContentColor provides Color.White,
++            LocalEmbeddedLyrics provides true,
++            LocalAmllBlendedOutside provides true,
++        ) {
+             Box(modifier) {
+                 if (page == CodaPage.Lyrics) {
+                     LyricsPanel(
+@@ -599,6 +607,8 @@ private fun CodaPanel(
+                         modifier =
+                             Modifier
+                                 .fillMaxSize()
++                                // Before the layer below, so the blend sees the player's background.
++                                .amllBlend(blend)
+                                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                                 .drawWithContent {
+                                     drawContent()
