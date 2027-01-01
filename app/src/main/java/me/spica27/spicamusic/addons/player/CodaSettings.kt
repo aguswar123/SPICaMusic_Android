@@ -104,6 +104,13 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
             CodaSwitch(R.string.coda_romanization, !rememberCodaFlag(CodaNoRomanKey)) {
                 save(CodaNoRomanKey, if (it) 0 else 1)
             }
+            CodaSwitch(R.string.coda_auto_hide, !rememberCodaFlag(CodaNoAutoHideKey)) {
+                save(CodaNoAutoHideKey, if (it) 0 else 1)
+            }
+            CodaSlide(R.string.coda_lyrics_progress, CodaLyricsProgressMove) { save(CodaLyricsProgressMove.key, it) }
+            TextButton(onClick = { save(CodaLyricsProgressMove.key, CodaLyricsProgressMove.default) }) {
+                Text(stringResource(R.string.coda_layout_reset))
+            }
             if (!state.lyricsSuppressed) {
                 val offset = state.lyricsOffsetMs
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

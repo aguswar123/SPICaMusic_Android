@@ -2,6 +2,10 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -252,14 +256,23 @@ internal fun CodaScreen(
                         rememberCoda(CodaVolumeMove).dp,
                         titleHalf = maxOf(textHeight / 2 - 11.dp, 10.dp),
                         rowHeight = rowHeight,
+                        lyricsMove = rememberCoda(CodaLyricsProgressMove).dp,
                     )
+                val autoHide = !rememberCodaFlag(CodaNoAutoHideKey)
+                // 0 on the player page, 1 with the lyrics open.
+                val inLyrics by animateFloatAsState(
+                    if (page == CodaPage.Lyrics) 1f else 0f,
+                    tween(300),
+                    label = "codaInLyrics",
+                )
                 val lower = layout.below
+                val lyricsLower = layout.lyricsBelow
                 val fullWidth = maxWidth
                 var controls by remember { mutableStateOf(true) }
                 var held by remember { mutableStateOf(false) }
                 var touches by remember { mutableIntStateOf(0) }
-                LaunchedEffect(page, controls, held, touches) {
-                    if (page != CodaPage.Lyrics) {
+                LaunchedEffect(page, controls, held, touches, autoHide) {
+                    if (page != CodaPage.Lyrics || !autoHide) {
                         controls = true
                     } else if (controls && !held) {
                         delay(3000)
@@ -304,10 +317,10 @@ internal fun CodaScreen(
                                     CodaPage.Lyrics,
                                     Modifier.fillMaxSize(),
                                     hidden = hidden,
-                                    below = lower,
+                                    below = lyricsLower,
                                     onTouch = { down, tapped ->
                                         held = down
-                                        if (tapped) controls = !controls
+                                        if (tapped && autoHide) controls = !controls
                                         if (!down) touches++
                                     },
                                 ) { page = CodaPage.Cover }
@@ -357,19 +370,34 @@ internal fun CodaScreen(
                             Modifier
                                 .align(Alignment.BottomCenter)
                                 .fillMaxWidth()
-                                .height(lower)
+                                .height(if (page == CodaPage.Lyrics) lyricsLower else lower)
                                 .pointerInput(Unit) { detectTapGestures {} },
                         )
                     }
                     // The rows leave one a little after another.
                     Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = 32.dp)) {
                         Column(
-                            Modifier.offset(y = layout.progressTop).codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75),
+                            Modifier
+                                .offset(y = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics)
+                                .codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75),
                         ) { CodaSeek() }
-                        Box(Modifier.offset(y = layout.playTop).codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50)) {
+                        Box(
+                            Modifier
+                                .offset(y = layout.playTop + (layout.lyricsPlayTop - layout.playTop) * inLyrics)
+                                .codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50),
+                        ) {
                             CodaTransport()
                         }
-                        Box(Modifier.offset(y = layout.volumeTop).codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25)) {
+                        // The volume bar sinks and fades away for the lyrics.
+                        Box(
+                            Modifier
+                                .offset(y = layout.volumeTop)
+                                .graphicsLayer {
+                                    translationY = 60.dp.toPx() * inLyrics
+                                    translationX = if (inLyrics >= 0.999f) size.width * 3f else 0f
+                                    alpha = 1f - inLyrics
+                                }.codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25),
+                        ) {
                             CodaVolume(state)
                         }
                         Box(Modifier.offset(y = layout.iconsTop).codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)) {
@@ -507,13 +535,9 @@ private fun CodaPanel(
 ) {
     val lyrics: LyricsViewModel = koinActivityViewModel()
     val state by lyrics.uiState.collectAsStateWithLifecycle()
-    val prefs = koinInject<PreferencesManager>()
-    val scope = rememberCoroutineScope()
     val translated = !rememberCodaFlag(CodaNoTranslationKey)
     val romanized = !rememberCodaFlag(CodaNoRomanKey)
     val items = state.displayed?.items.orEmpty()
-    val hasTranslation = remember(items) { items.any { it.hasTranslation() } }
-    val hasRoman = remember(items) { items.any { it.hasRomanization() } }
     val lines = remember(translated, romanized) { { all: List<LyricItem> -> all.codaVariants(translated, romanized) } }
     val touch by rememberUpdatedState(onTouch)
     val away by animateFloatAsState(if (hidden) 1f else 0f, tween(240), label = "codaRoom")
@@ -563,27 +587,6 @@ private fun CodaPanel(
                         toolbar = false,
                         lines = lines,
                     )
-                    run {
-                        Column(
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 24.dp, bottom = below + 8.dp)
-                                .codaLeave(hidden, 64.dp, showDelay = 0, hideDelay = 100),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            val plate = Modifier.background(Color.White.copy(alpha = 0.12f), CircleShape)
-                            if (hasRoman) {
-                                CodaIconButton(Icons.Rounded.Abc, stringResource(R.string.coda_romanization), plate, lit = romanized) {
-                                    scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
-                                }
-                            }
-                            if (hasTranslation) {
-                                CodaIconButton(Icons.Rounded.Translate, stringResource(R.string.coda_translation), plate, lit = translated) {
-                                    scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
-                                }
-                            }
-                        }
-                    }
                 } else {
                     CurrPlaylistPage(
                         onNavigateBack = onBack,
@@ -765,9 +768,75 @@ private fun CodaBottomRow(
         CodaIconButton(Icons.Rounded.FormatQuote, stringResource(R.string.coda_lyrics), lit = page == CodaPage.Lyrics) {
             onPage(CodaPage.Lyrics)
         }
-        CodaIconButton(Icons.Filled.Schedule, stringResource(R.string.settings_sleep_timer)) { backStack.add(SleepTimerRoute) }
-        CodaIconButton(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.coda_queue), lit = page == CodaPage.Queue) {
-            onPage(CodaPage.Queue)
+        // With the lyrics open, sleep timer and queue pop into translation and romanization.
+        val inLyrics = page == CodaPage.Lyrics
+        val lyrics: LyricsViewModel = koinActivityViewModel()
+        val state by lyrics.uiState.collectAsStateWithLifecycle()
+        val items = state.displayed?.items.orEmpty()
+        val hasTranslation = remember(items) { items.any { it.hasTranslation() } }
+        val hasRoman = remember(items) { items.any { it.hasRomanization() } }
+        val translated = !rememberCodaFlag(CodaNoTranslationKey)
+        val romanized = !rememberCodaFlag(CodaNoRomanKey)
+        val prefs = koinInject<PreferencesManager>()
+        val scope = rememberCoroutineScope()
+        CodaPop(inLyrics) { lyricsIcons ->
+            if (lyricsIcons) {
+                CodaIconButton(
+                    Icons.Rounded.Translate,
+                    stringResource(R.string.coda_translation),
+                    Modifier.graphicsLayer { alpha = if (hasTranslation) 1f else 0.35f },
+                    lit = hasTranslation && translated,
+                ) {
+                    if (hasTranslation) scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
+                }
+            } else {
+                CodaIconButton(Icons.Filled.Schedule, stringResource(R.string.settings_sleep_timer)) {
+                    backStack.add(SleepTimerRoute)
+                }
+            }
         }
+        CodaPop(inLyrics) { lyricsIcons ->
+            if (lyricsIcons) {
+                CodaIconButton(
+                    Icons.Rounded.Abc,
+                    stringResource(R.string.coda_romanization),
+                    Modifier.graphicsLayer { alpha = if (hasRoman) 1f else 0.35f },
+                    lit = hasRoman && romanized,
+                ) {
+                    if (hasRoman) scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
+                }
+            } else {
+                CodaIconButton(
+                    Icons.AutoMirrored.Filled.PlaylistPlay,
+                    stringResource(R.string.coda_queue),
+                    lit = page == CodaPage.Queue,
+                ) {
+                    onPage(CodaPage.Queue)
+                }
+            }
+        }
+    }
+}
+
+/** The top bar's "Pop": the old icon shrinks away blurred while the new one grows sharp. */
+@Composable
+private fun CodaPop(
+    lyrics: Boolean,
+    content: @Composable (Boolean) -> Unit,
+) {
+    AnimatedContent(
+        targetState = lyrics,
+        contentAlignment = Alignment.Center,
+        transitionSpec = {
+            val time = tween<Float>(250)
+            (fadeIn(time) + scaleIn(time, initialScale = 0.4f)) togetherWith
+                (fadeOut(time) + scaleOut(time, targetScale = 0.4f)) using null
+        },
+        label = "codaPop",
+    ) { shown ->
+        val blur by transition.animateDp({ tween(250) }, label = "codaPopBlur") {
+            if (it == EnterExitState.Visible) 0.dp else 10.dp
+        }
+        Box(if (blur > 0.dp) Modifier.blur(blur) else Modifier) { content(shown) }
     }
 }

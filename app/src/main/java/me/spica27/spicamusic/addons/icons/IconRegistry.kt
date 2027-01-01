@@ -124,7 +124,9 @@ import androidx.compose.material.icons.filled.Pause as PagePause
 import androidx.compose.material.icons.filled.MoreHoriz as PlayerMoreHoriz
 import androidx.compose.material.icons.filled.SkipNext as PlayerSkipNext
 import androidx.compose.material.icons.filled.SkipPrevious as PlayerSkipPrevious
+import androidx.compose.material.icons.rounded.Abc as PlayerAbc
 import androidx.compose.material.icons.rounded.FormatQuote as PlayerFormatQuote
+import androidx.compose.material.icons.rounded.Translate as PlayerTranslate
 import androidx.compose.material.icons.filled.Shuffle as PageShuffle
 
 /** Groups of the icon list. Titles live in strings_icons.xml. */
@@ -180,6 +182,8 @@ internal val IconRegistry: List<IconEntry> by lazy {
         IconEntry("player.next", "Next", IconGroup.Player, vector = Icons.Filled.PlayerSkipNext),
         e(Icons.Filled.PlayerMoreHoriz, IconGroup.Player),
         e(Icons.Rounded.PlayerFormatQuote, IconGroup.Player),
+        e(Icons.Rounded.PlayerTranslate, IconGroup.Player),
+        e(Icons.Rounded.PlayerAbc, IconGroup.Player),
         // The buttons of the new album and artist pages only. The player's play and pause stay locked.
         IconEntry("page.play", "Play", IconGroup.PageButtons, vector = Icons.Filled.PagePlayArrow),
         IconEntry("page.pause", "Pause", IconGroup.PageButtons, vector = Icons.Filled.PagePause),

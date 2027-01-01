@@ -37,4 +37,6 @@
     <string name="coda_cover_radius">Cover corner radius</string>
     <string name="coda_header_move">Header position</string>
     <string name="coda_header_cover">Cover size</string>
+    <string name="coda_auto_hide">Hide controls in lyrics</string>
+    <string name="coda_lyrics_progress">Lyrics progress bar position</string>
 </resources>

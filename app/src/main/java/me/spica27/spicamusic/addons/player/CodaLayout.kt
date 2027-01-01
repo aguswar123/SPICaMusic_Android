@@ -18,6 +18,7 @@ internal class CodaLayout(
     /** Half of what is seen of the title and artist, and the height of their touch row. */
     private val titleHalf: Dp,
     rowHeight: Dp,
+    lyricsMove: Dp,
 ) {
     // Seen heights, halved where a row is placed by its centre.
     private val barsHeight = 39.dp
@@ -53,6 +54,15 @@ internal class CodaLayout(
     val playTop = (progress + 3.5.dp + volume) / 2 - 38.dp
     val volumeTop = volume - 16.dp
     val iconsTop = (volume + volumeHalf + floor) / 2 - 25.dp
+
+    // In lyrics there is no volume bar: the progress bar comes down to keep the same span above
+    // the icons that it has above the volume bar on the player page.
+    private val iconsSeenTop = iconsTop + 25.dp - iconsHalf
+    private val lyricsProgress =
+        within(iconsSeenTop - (volumeHome - progressHome) + lyricsMove, titleHome, iconsSeenTop - 120.dp)
+    val lyricsProgressTop = lyricsProgress - 10.5.dp
+    val lyricsPlayTop = (lyricsProgress + 3.5.dp + iconsSeenTop) / 2 - 38.dp
+    val lyricsBelow = (height - lyricsProgressTop + 8.dp).coerceAtLeast(0.dp)
 
     /** From the controls' top to the page's end, for the lyrics and the queue. */
     val below = (height - progressTop + 8.dp).coerceAtLeast(0.dp)
