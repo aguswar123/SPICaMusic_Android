@@ -189,7 +189,8 @@ internal fun CodaCover(
                     layout(room.maxWidth, room.maxHeight) { placeable.place(0, 0) }
                 }.graphicsLayer {
                     val now = rect()
-                    val side = size.width
+                    // This block can run before the layer has a size: never let it be zero.
+                    val side = size.width.coerceAtLeast(1f)
                     val fit = (now.height / side).coerceAtLeast(0.01f)
                     val p = state.progress.value.coerceIn(0f, 1f)
                     val fullness = if (tall) p * (1f - toHeader) else 0f
