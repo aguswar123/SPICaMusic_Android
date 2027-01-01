@@ -15,9 +15,11 @@ internal class CodaLayout(
     titleMove: Dp,
     progressMove: Dp,
     volumeMove: Dp,
+    /** Half of what is seen of the title and artist, and the height of their touch row. */
+    private val titleHalf: Dp,
+    rowHeight: Dp,
 ) {
     // Seen heights, halved where a row is placed by its centre.
-    private val titleHalf = 17.dp
     private val barsHeight = 39.dp
     private val playHeight = 37.dp
     private val volumeHalf = 8.dp
@@ -45,9 +47,10 @@ internal class CodaLayout(
     val coverTop = (titleCenter - titleHalf - coverSize) / 2
 
     /** Tops of the rows' touch boxes: title 60, progress 50, play 76, volume 32, icons 50. */
-    val titleTop = titleCenter - 30.dp
+    val titleTop = titleCenter - rowHeight / 2
     val progressTop = progress - 10.5.dp
-    val playTop = (progress + barsHeight + volume - volumeHalf) / 2 - 38.dp
+    // Halfway between the two bars' lines; the time and quality under the first do not count.
+    val playTop = (progress + 3.5.dp + volume) / 2 - 38.dp
     val volumeTop = volume - 16.dp
     val iconsTop = (volume + volumeHalf + floor) / 2 - 25.dp
 

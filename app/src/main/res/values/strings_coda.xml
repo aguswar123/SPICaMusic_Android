@@ -29,4 +29,12 @@
     <string name="coda_layout_progress">Progress bar position</string>
     <string name="coda_layout_volume">Volume bar position</string>
     <string name="coda_layout_reset">Reset layout</string>
+    <string name="coda_page_player">Player page</string>
+    <string name="coda_page_header">Lyrics and queue header</string>
+    <string name="coda_size_title">Title size</string>
+    <string name="coda_size_artist">Artist size</string>
+    <string name="coda_paused_cover">Cover size when paused (%)</string>
+    <string name="coda_cover_radius">Cover corner radius</string>
+    <string name="coda_header_move">Header position</string>
+    <string name="coda_header_cover">Cover size</string>
 </resources>

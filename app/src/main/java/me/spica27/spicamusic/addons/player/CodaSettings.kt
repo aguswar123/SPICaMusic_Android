@@ -71,13 +71,31 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                 save(CodaHidePlaylistKey, if (it) 0 else 1)
             }
 
-            Text(stringResource(R.string.coda_setting_layout), style = MaterialTheme.typography.titleSmall)
-            CodaMove(R.string.coda_layout_title, CodaTitleMoveKey, 0f..60f) { save(CodaTitleMoveKey, it) }
-            CodaMove(R.string.coda_layout_progress, CodaProgressMoveKey, -40f..40f) { save(CodaProgressMoveKey, it) }
-            CodaMove(R.string.coda_layout_volume, CodaVolumeMoveKey, -40f..40f) { save(CodaVolumeMoveKey, it) }
-            TextButton(
-                onClick = { listOf(CodaTitleMoveKey, CodaProgressMoveKey, CodaVolumeMoveKey).forEach { save(it, 0) } },
-            ) { Text(stringResource(R.string.coda_layout_reset)) }
+            val page =
+                listOf(
+                    R.string.coda_layout_title to CodaTitleMove,
+                    R.string.coda_layout_progress to CodaProgressMove,
+                    R.string.coda_layout_volume to CodaVolumeMove,
+                    R.string.coda_size_title to CodaTitleSize,
+                    R.string.coda_size_artist to CodaArtistSize,
+                    R.string.coda_paused_cover to CodaPausedCover,
+                    R.string.coda_cover_radius to CodaCoverRadius,
+                )
+            val head =
+                listOf(
+                    R.string.coda_header_move to CodaHeaderMove,
+                    R.string.coda_header_cover to CodaHeaderCover,
+                    R.string.coda_size_title to CodaHeaderTitleSize,
+                    R.string.coda_size_artist to CodaHeaderArtistSize,
+                    R.string.coda_cover_radius to CodaHeaderRadius,
+                )
+            listOf(R.string.coda_page_player to page, R.string.coda_page_header to head).forEach { (title, numbers) ->
+                Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
+                numbers.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
+                TextButton(onClick = { numbers.forEach { save(it.second.key, it.second.default) } }) {
+                    Text(stringResource(R.string.coda_layout_reset))
+                }
+            }
 
             Text(stringResource(R.string.coda_setting_lyrics), style = MaterialTheme.typography.titleSmall)
             CodaSwitch(R.string.coda_translation, !rememberCodaFlag(CodaNoTranslationKey)) {
@@ -107,15 +125,21 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
 }
 
 @Composable
-private fun CodaMove(
+private fun CodaSlide(
     label: Int,
-    key: Preferences.Key<Int>,
-    range: ClosedFloatingPointRange<Float>,
+    number: CodaNumber,
     onChange: (Int) -> Unit,
 ) {
-    val value = rememberCodaMove(key)
-    Text(stringResource(label))
-    Slider(value = value.toFloat(), onValueChange = { onChange(it.roundToInt()) }, valueRange = range)
+    val value = rememberCoda(number)
+    Row(Modifier.fillMaxWidth()) {
+        Text(stringResource(label), Modifier.weight(1f))
+        Text(value.toString())
+    }
+    Slider(
+        value = value.toFloat(),
+        onValueChange = { onChange(it.roundToInt()) },
+        valueRange = number.range.first.toFloat()..number.range.last.toFloat(),
+    )
 }
 
 @Composable

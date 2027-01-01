@@ -16,17 +16,35 @@ internal val CodaHidePlaylistKey = intPreferencesKey("coda_hide_playlist")
 internal val CodaNoTranslationKey = intPreferencesKey("coda_lyrics_no_translation")
 internal val CodaNoRomanKey = intPreferencesKey("coda_lyrics_no_roman")
 
-/** Layout moves, in dp; down is positive. */
-internal val CodaTitleMoveKey = intPreferencesKey("coda_title_move")
-internal val CodaProgressMoveKey = intPreferencesKey("coda_progress_move")
-internal val CodaVolumeMoveKey = intPreferencesKey("coda_volume_move")
+/** One adjustable number of the Coda player. */
+internal class CodaNumber(
+    name: String,
+    val default: Int,
+    val range: IntRange,
+) {
+    val key = intPreferencesKey(name)
+}
+
+// Moves are in dp and down is positive. Sizes of text are in sp.
+internal val CodaTitleMove = CodaNumber("coda_title_move", 0, 0..60)
+internal val CodaProgressMove = CodaNumber("coda_progress_move", 0, -40..40)
+internal val CodaVolumeMove = CodaNumber("coda_volume_move", 0, -40..40)
+internal val CodaTitleSize = CodaNumber("coda_title_size", 20, 14..30)
+internal val CodaArtistSize = CodaNumber("coda_artist_size", 20, 12..28)
+internal val CodaPausedCover = CodaNumber("coda_paused_cover", 74, 50..100)
+internal val CodaCoverRadius = CodaNumber("coda_cover_radius", 12, 0..40)
+internal val CodaHeaderMove = CodaNumber("coda_header_move", 0, -20..60)
+internal val CodaHeaderCover = CodaNumber("coda_header_cover", 72, 48..120)
+internal val CodaHeaderTitleSize = CodaNumber("coda_header_title_size", 20, 14..28)
+internal val CodaHeaderArtistSize = CodaNumber("coda_header_artist_size", 20, 12..26)
+internal val CodaHeaderRadius = CodaNumber("coda_header_radius", 12, 0..40)
 
 @Composable
-internal fun rememberCodaMove(key: Preferences.Key<Int>): Int {
+internal fun rememberCoda(number: CodaNumber): Int {
     val prefs = koinInject<PreferencesManager>()
-    val flow = remember(prefs, key) { prefs.getInt(key, 0) }
-    val value by flow.collectWarm(key.name, 0)
-    return value
+    val flow = remember(prefs, number) { prefs.getInt(number.key, number.default) }
+    val value by flow.collectWarm(number.key.name, number.default)
+    return value.coerceIn(number.range)
 }
 
 @Composable

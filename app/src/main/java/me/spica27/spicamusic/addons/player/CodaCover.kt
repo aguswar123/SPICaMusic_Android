@@ -106,15 +106,19 @@ internal fun CodaCover(
     val reduced = LocalReducedMotion.current
     val still = reduced || !state.expanded
 
-    // Coda: paused, it shrinks to 74% without a bounce. Playing, it grows back with a pop.
+    val pausedSize = rememberCoda(CodaPausedCover) / 100f
+    val bigRadius = rememberCoda(CodaCoverRadius)
+    val smallRadius = rememberCoda(CodaHeaderRadius)
+    // Coda: paused, it shrinks without a bounce. Playing, it grows back with a pop. At 100% it
+    // stays as it is both ways.
     val rest by animateFloatAsState(
-        if (playing || header) 1f else 0.74f,
+        if (playing || header) 1f else pausedSize,
         if (still) snap() else spring(dampingRatio = 1f, stiffness = 171f),
         label = "codaRest",
     )
     val pop = remember { Animatable(1f) }
-    LaunchedEffect(playing, inPlayer, reduced) {
-        if (playing && inPlayer && !reduced) {
+    LaunchedEffect(playing, inPlayer, reduced, pausedSize) {
+        if (playing && inPlayer && !reduced && pausedSize < 1f) {
             pop.animateTo(1.055f, tween(170, easing = LinearOutSlowInEasing))
             pop.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 224f))
         } else {
@@ -167,7 +171,8 @@ internal fun CodaCover(
                     translationX = if (seen) now.left + swipe.value * fit else -size.width * 4f
                     translationY = now.top
                     alpha = if (seen) 1f else 0f
-                    shape = RoundedCornerShape(lerp(state.artRadius, 12.dp.toPx(), p) / fit)
+                    val radius = lerp(bigRadius.dp.toPx(), smallRadius.dp.toPx(), toHeader)
+                    shape = RoundedCornerShape(lerp(state.artRadius, radius, p) / fit)
                     clip = true
                     shadowElevation = lerp(8.dp.toPx(), 24.dp.toPx(), lift) * p * (1f - toHeader)
                 }.pointerInput(state, header) {

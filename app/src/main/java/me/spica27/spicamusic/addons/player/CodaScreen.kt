@@ -159,13 +159,6 @@ internal fun CodaScreen(
     var box by remember { mutableStateOf<LayoutCoordinates?>(null) }
     // Worked out while composing, so it follows whichever of the two is placed last.
     val area = codaBounds(card, box)
-    val screenDensity = LocalDensity.current
-    with(screenDensity) {
-        val left = area.left + 24.dp.toPx()
-        val top = area.top + 20.dp.toPx()
-        val thumb = Rect(left, top, left + 72.dp.toPx(), top + 72.dp.toPx())
-        SideEffect { stage.thumb = thumb }
-    }
     val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
     LaunchedEffect(arrived) { state.squared = arrived }
 
@@ -232,13 +225,33 @@ internal fun CodaScreen(
         ) {
             Box(Modifier.size(60.dp, 5.dp).background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val titleSize = rememberCoda(CodaTitleSize)
+                val artistSize = rememberCoda(CodaArtistSize)
+                // Both lines at 1.4 of their size, never lower than the buttons beside them.
+                val textHeight = with(LocalDensity.current) { ((titleSize + artistSize) * 1.4f).sp.toDp() }
+                val rowHeight = maxOf(60.dp, textHeight)
+                val headerCover = rememberCoda(CodaHeaderCover).dp
+                val headerMove = rememberCoda(CodaHeaderMove).dp
+                val headerTitle = rememberCoda(CodaHeaderTitleSize)
+                val headerArtist = rememberCoda(CodaHeaderArtistSize)
+                val headerText = with(LocalDensity.current) { ((headerTitle + headerArtist) * 1.4f).sp.toDp() }
+                val headerHeight = maxOf(headerCover, headerText, 44.dp)
+                val corner0 = area.topLeft
+                with(LocalDensity.current) {
+                    val left = corner0.x + 24.dp.toPx()
+                    val top = corner0.y + (20.dp + headerMove + (headerHeight - headerCover) / 2).toPx()
+                    val thumb = Rect(left, top, left + headerCover.toPx(), top + headerCover.toPx())
+                    SideEffect { stage.thumb = thumb }
+                }
                 val layout =
                     CodaLayout(
                         maxWidth,
                         maxHeight,
-                        rememberCodaMove(CodaTitleMoveKey).dp,
-                        rememberCodaMove(CodaProgressMoveKey).dp,
-                        rememberCodaMove(CodaVolumeMoveKey).dp,
+                        rememberCoda(CodaTitleMove).dp,
+                        rememberCoda(CodaProgressMove).dp,
+                        rememberCoda(CodaVolumeMove).dp,
+                        titleHalf = maxOf(textHeight / 2 - 11.dp, 10.dp),
+                        rowHeight = rowHeight,
                     )
                 val lower = layout.below
                 val fullWidth = maxWidth
@@ -271,12 +284,13 @@ internal fun CodaScreen(
                     Column(Modifier.fillMaxSize()) {
                         Row(
                             Modifier
-                                .padding(start = 24.dp, end = 24.dp, top = 20.dp)
+                                .padding(start = 24.dp, end = 24.dp, top = 20.dp + headerMove)
+                                .height(headerHeight)
                                 .graphicsLayer { codaShow(header) },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Spacer(Modifier.size(72.dp))
-                            CodaTitleRow(Modifier.padding(start = 12.dp))
+                            Spacer(Modifier.size(headerCover))
+                            CodaTitleRow(headerTitle, headerArtist, Modifier.padding(start = 12.dp))
                         }
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
                             // Stemfy's motion. Closed, nothing of lyrics or queue exists or runs.
@@ -330,7 +344,11 @@ internal fun CodaScreen(
                             translationY = -300.dp.toPx() * (1f - cover)
                         },
                     ) {
-                        CodaTitleRow(Modifier.offset(y = layout.titleTop).height(60.dp).padding(horizontal = 32.dp))
+                        CodaTitleRow(
+                            titleSize,
+                            artistSize,
+                            Modifier.offset(y = layout.titleTop).height(rowHeight).padding(horizontal = 32.dp),
+                        )
                     }
 
                     // Shown, the controls keep touches from the lyrics behind them.
@@ -402,7 +420,11 @@ private fun codaBounds(
     }
 
 @Composable
-private fun CodaTitleRow(modifier: Modifier) {
+private fun CodaTitleRow(
+    titleSize: Int,
+    artistSize: Int,
+    modifier: Modifier,
+) {
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val liked by player.currentSongIsLike.collectAsStateWithLifecycle()
@@ -424,11 +446,11 @@ private fun CodaTitleRow(modifier: Modifier) {
         Column(Modifier.weight(1f)) {
             Text(
                 item?.mediaMetadata?.title?.toString().orEmpty(),
-                style = TextStyle(Color.White, 20.sp, FontWeight.SemiBold, lineHeight = 28.sp),
+                style = TextStyle(Color.White, titleSize.sp, FontWeight.SemiBold, lineHeight = (titleSize * 1.4f).sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), 20.sp, lineHeight = 28.sp))
+            CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
         }
         if (!hidden) {
             CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), onClick = addToPlaylist)
