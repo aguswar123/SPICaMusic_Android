@@ -278,6 +278,42 @@ fun ArtworkFlowSettingsScreen() {
                     )
                 }
             }
+            item(key = "music") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_section_music)) {
+                    FlowSwitchRow(
+                        title = stringResource(R.string.artworkflow_music),
+                        subtitle = stringResource(R.string.artworkflow_music_desc),
+                        checked = settings.music,
+                        onChange = { apply(settings.copy(music = it)) },
+                    )
+                    if (settings.music) {
+                        FlowSliderRow(
+                            title = stringResource(R.string.artworkflow_music_strength),
+                            valueText = stringResource(R.string.artworkflow_percent, (settings.musicStrength * 100).roundToInt()),
+                            value = settings.musicStrength,
+                            range = ArtworkFlowSettings.MusicRange,
+                            onChange = { settings = settings.copy(musicStrength = (it * 20).roundToInt() / 20f) },
+                            onDone = { apply(settings) },
+                        )
+                        FlowSliderRow(
+                            title = stringResource(R.string.artworkflow_kick),
+                            valueText = stringResource(R.string.artworkflow_percent, (settings.kickStrength * 100).roundToInt()),
+                            value = settings.kickStrength,
+                            range = ArtworkFlowSettings.MusicRange,
+                            onChange = { settings = settings.copy(kickStrength = (it * 20).roundToInt() / 20f) },
+                            onDone = { apply(settings) },
+                        )
+                        FlowSliderRow(
+                            title = stringResource(R.string.artworkflow_melody),
+                            valueText = stringResource(R.string.artworkflow_percent, (settings.melodyStrength * 100).roundToInt()),
+                            value = settings.melodyStrength,
+                            range = ArtworkFlowSettings.MusicRange,
+                            onChange = { settings = settings.copy(melodyStrength = (it * 20).roundToInt() / 20f) },
+                            onDone = { apply(settings) },
+                        )
+                    }
+                }
+            }
             item(key = "performance") {
                 AboutSectionCard(title = stringResource(R.string.artworkflow_section_performance)) {
                     FlowSliderRow(

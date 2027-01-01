@@ -58,6 +58,7 @@ internal sealed interface ArtworkFlowStatus {
 
 private const val MAX_SIDE_SAVING = 640
 private const val FRAME_SLACK_NANOS = 2_000_000L
+private const val FADE_FRAME_NANOS = 1_000_000_000L / 60
 private const val CODA_MAX_SIDE = 960
 
 /**
@@ -118,6 +119,7 @@ private class FlowScene(
     var fadeStart = 0L
     val motion = ArtworkFlowMotion()
     val silentLevels = DoubleArray(6)
+    val heardLevels = DoubleArray(6)
     val bands = FloatArray(6)
 
     fun show(
@@ -160,6 +162,7 @@ private fun ShaderBackground(
     val reduceMotion = animationsOff && settings.followReducedMotion
     val latestSpeed by rememberUpdatedState(settings.speed)
     val latestPlaying by rememberUpdatedState(playing)
+    val latestSettings by rememberUpdatedState(settings)
     val powerSave = rememberPowerSave()
     val highContrast = rememberHighContrast()
     val latestDark by rememberUpdatedState(dark)
@@ -199,37 +202,50 @@ private fun ShaderBackground(
 
     // About 30 frames a second, only while the screen is visible.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate, visible) {
+    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate, settings.music, visible) {
         if (reduceMotion || !ready || !visible) return@LaunchedEffect
         // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
         val interval = 1_000_000_000L / settings.frameRate
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Listens to the music only while this screen is drawing.
-            ArtworkFlowSpectrum.open().use { spectrum ->
+            (if (settings.music) ArtworkFlowSpectrum.open() else null).use { spectrum ->
                 var last = 0L
                 var due = 0L
                 while (true) {
                     withFrameNanos { now ->
+                        val target = if (latestDark) 1f else 0f
+                        // Cover fades and light/dark changes run at 60 fps, then the chosen rate returns.
+                        val changing = scene.previous != null || abs(target - scene.darkness) > 0.01f
+                        val step = if (changing) min(interval, FADE_FRAME_NANOS) else interval
+                        // A change must not wait for a slow frame that is already scheduled.
+                        val next = if (changing) min(due, last + step) else due
                         if (last == 0L) {
                             last = now
                             due = now + interval
-                        } else if (now >= due - FRAME_SLACK_NANOS) {
-                            due = max(due + interval, now)
+                        } else if (now >= next - FRAME_SLACK_NANOS) {
+                            due = max(next + step, now)
                             val delta = min((now - last) / 1_000_000_000.0, 0.1)
                             last = now
-                            val target = if (latestDark) 1f else 0f
                             scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
                             // Paused: the flow holds its place, and nothing is redrawn once fades are done.
                             val idle =
                                 !latestPlaying && scene.previous == null && abs(target - scene.darkness) < 0.001f &&
                                     scene.motion.isAtRest
                             // While paused the music is ignored, so the spots settle instead of snapping off.
-                            spectrum.update()
+                            spectrum?.update()
+                            val options = latestSettings
+                            // Null when the reaction is off; paused songs are ignored too.
+                            val heard = if (latestPlaying) spectrum else null
+                            if (heard != null) {
+                                for (i in scene.heardLevels.indices) {
+                                    scene.heardLevels[i] = heard.levels[i] * options.musicStrength
+                                }
+                            }
                             scene.motion.advance(
                                 delta,
-                                if (latestPlaying) spectrum.levels else scene.silentLevels,
-                                bassOnset = if (latestPlaying) spectrum.bass else 0.0,
-                                melodyOnset = if (latestPlaying) spectrum.melody else 0.0,
+                                if (heard != null) scene.heardLevels else scene.silentLevels,
+                                bassOnset = (heard?.bass ?: 0.0) * options.musicStrength * options.kickStrength,
+                                melodyOnset = (heard?.melody ?: 0.0) * options.musicStrength * options.melodyStrength,
                                 flowing = latestPlaying,
                                 speed = latestSpeed.toDouble(),
                             )

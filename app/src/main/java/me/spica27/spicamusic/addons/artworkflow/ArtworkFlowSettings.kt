@@ -17,9 +17,15 @@ internal data class ArtworkFlowSettings(
     val theme: Int = FOLLOW,
     val contrast: Int = FOLLOW,
     val applyPlayer: Boolean = false,
+    val music: Boolean = true,
+    // Multipliers: 1 reacts like Coda.
+    val musicStrength: Float = 1f,
+    val kickStrength: Float = 1f,
+    val melodyStrength: Float = 1f,
 ) {
     companion object {
         val SpeedRange = 0.25f..3f
+        val MusicRange = 0f..2f
         val FadeRange = 0f..3f
         val MaxSideRange = 320..1440
         val FrameRateRange = 10..60

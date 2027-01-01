@@ -31,6 +31,10 @@ internal class ArtworkFlowStore(
                 prefs.getInt(THEME, d.theme),
                 prefs.getInt(CONTRAST, d.contrast),
                 prefs.getBoolean(APPLY_PLAYER, d.applyPlayer),
+                prefs.getBoolean(MUSIC, d.music),
+                prefs.getFloat(MUSIC_STRENGTH, d.musicStrength),
+                prefs.getFloat(KICK, d.kickStrength),
+                prefs.getFloat(MELODY, d.melodyStrength),
             ),
         ) { v ->
             ArtworkFlowSettings(
@@ -47,6 +51,10 @@ internal class ArtworkFlowStore(
                 theme = v[10] as Int,
                 contrast = v[11] as Int,
                 applyPlayer = v[12] as Boolean,
+                music = v[13] as Boolean,
+                musicStrength = (v[14] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
+                kickStrength = (v[15] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
+                melodyStrength = (v[16] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
             )
         }.distinctUntilChanged()
 
@@ -64,6 +72,10 @@ internal class ArtworkFlowStore(
         prefs.setInt(THEME, settings.theme)
         prefs.setInt(CONTRAST, settings.contrast)
         prefs.setBoolean(APPLY_PLAYER, settings.applyPlayer)
+        prefs.setBoolean(MUSIC, settings.music)
+        prefs.setFloat(MUSIC_STRENGTH, settings.musicStrength)
+        prefs.setFloat(KICK, settings.kickStrength)
+        prefs.setFloat(MELODY, settings.melodyStrength)
     }
 
     private companion object {
@@ -80,5 +92,9 @@ internal class ArtworkFlowStore(
         val THEME = intPreferencesKey("artworkflow_theme")
         val CONTRAST = intPreferencesKey("artworkflow_contrast")
         val APPLY_PLAYER = booleanPreferencesKey("artworkflow_apply_player")
+        val MUSIC = booleanPreferencesKey("artworkflow_music")
+        val MUSIC_STRENGTH = stringPreferencesKey("artworkflow_music_strength")
+        val KICK = stringPreferencesKey("artworkflow_kick_strength")
+        val MELODY = stringPreferencesKey("artworkflow_melody_strength")
     }
 }

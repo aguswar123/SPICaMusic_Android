@@ -26,7 +26,7 @@
     <string name="artworkflow_reduced_desc">Hold still when animations are off on this phone</string>
     <string name="artworkflow_section_performance">Performance</string>
     <string name="artworkflow_resolution">Resolution</string>
-    <string name="artworkflow_frame_rate">Frame rate</string>
+    <string name="artworkflow_frame_rate">Frame rate (fades always use 60 fps)</string>
     <string name="artworkflow_fps">%1$d fps</string>
     <string name="artworkflow_battery">Save power in Battery Saver</string>
     <string name="artworkflow_battery_desc">Use low resolution while Battery Saver is on</string>
@@ -59,4 +59,10 @@
     <string name="artworkflow_apply_later">Coming later</string>
     <string name="artworkflow_colorfulx_off">ColorfulX was turned off for the player, because Artwork flow is now using it</string>
     <string name="artworkflow_flow_off">Artwork flow was turned off for the player, because ColorfulX is now using it</string>
+    <string name="artworkflow_section_music">Music</string>
+    <string name="artworkflow_music">React to music</string>
+    <string name="artworkflow_music_desc">Move with the beat of the playing song</string>
+    <string name="artworkflow_music_strength">Reaction strength</string>
+    <string name="artworkflow_kick">Kick hits</string>
+    <string name="artworkflow_melody">Melody hits</string>
 </resources>
