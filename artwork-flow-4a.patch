@@ -1,0 +1,321 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+index d875eb0..090998b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+@@ -74,10 +74,11 @@ internal fun ArtworkFlowBackground(
+     settings: ArtworkFlowSettings = ArtworkFlowSettings(),
+     playing: Boolean = true,
+     visible: Boolean = true,
++    lyrics: ArtworkFlowLyricsFeed? = null,
+     onStatus: (ArtworkFlowStatus) -> Unit = {},
+ ) {
+     if (cover != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+-        ShaderBackground(cover, colors, dark, modifier, settings, playing, visible, onStatus)
++        ShaderBackground(cover, colors, dark, modifier, settings, playing, visible, lyrics, onStatus)
+     } else {
+         val status = if (cover == null) ArtworkFlowStatus.NoImage else ArtworkFlowStatus.OldAndroid
+         LaunchedEffect(status) { onStatus(status) }
+@@ -118,7 +119,6 @@ private class FlowScene(
+     var previous: SoftCover? = null
+     var fadeStart = 0L
+     val motion = ArtworkFlowMotion()
+-    val silentLevels = DoubleArray(6)
+     val heardLevels = DoubleArray(6)
+     val bands = FloatArray(6)
+ 
+@@ -156,6 +156,7 @@ private fun ShaderBackground(
+     settings: ArtworkFlowSettings,
+     playing: Boolean,
+     visible: Boolean,
++    lyrics: ArtworkFlowLyricsFeed?,
+     onStatus: (ArtworkFlowStatus) -> Unit,
+ ) {
+     val animationsOff = rememberAnimationsOff()
+@@ -163,6 +164,7 @@ private fun ShaderBackground(
+     val latestSpeed by rememberUpdatedState(settings.speed)
+     val latestPlaying by rememberUpdatedState(playing)
+     val latestSettings by rememberUpdatedState(settings)
++    val latestLyrics by rememberUpdatedState(lyrics)
+     val powerSave = rememberPowerSave()
+     val highContrast = rememberHighContrast()
+     val latestDark by rememberUpdatedState(dark)
+@@ -202,13 +204,14 @@ private fun ShaderBackground(
+ 
+     // About 30 frames a second, only while the screen is visible.
+     val lifecycle = LocalLifecycleOwner.current.lifecycle
+-    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate, settings.music, visible) {
++    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate, settings.music, settings.reactTo, visible) {
+         if (reduceMotion || !ready || !visible) return@LaunchedEffect
+         // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
+         val interval = 1_000_000_000L / settings.frameRate
+         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+             // Listens to the music only while this screen is drawing.
+-            (if (settings.music) ArtworkFlowSpectrum.open() else null).use { spectrum ->
++            val useAudio = settings.music && settings.reactTo != ArtworkFlowSettings.REACT_LYRICS
++            (if (useAudio) ArtworkFlowSpectrum.open() else null).use { spectrum ->
+                 var last = 0L
+                 var due = 0L
+                 while (true) {
+@@ -234,18 +237,22 @@ private fun ShaderBackground(
+                             // While paused the music is ignored, so the spots settle instead of snapping off.
+                             spectrum?.update()
+                             val options = latestSettings
+-                            // Null when the reaction is off; paused songs are ignored too.
++                            val feed = latestLyrics
++                            feed?.update()
++                            // Null when that reaction is off; paused songs are ignored too.
+                             val heard = if (latestPlaying) spectrum else null
+-                            if (heard != null) {
+-                                for (i in scene.heardLevels.indices) {
+-                                    scene.heardLevels[i] = heard.levels[i] * options.musicStrength
+-                                }
++                            val sung = if (latestPlaying) feed else null
++                            for (i in scene.heardLevels.indices) {
++                                val level = max(heard?.levels?.get(i) ?: 0.0, sung?.levels?.get(i) ?: 0.0)
++                                scene.heardLevels[i] = level * options.musicStrength
+                             }
++                            val bass = max(heard?.bass ?: 0.0, sung?.bass ?: 0.0)
++                            val melody = max(heard?.melody ?: 0.0, sung?.melody ?: 0.0)
+                             scene.motion.advance(
+                                 delta,
+-                                if (heard != null) scene.heardLevels else scene.silentLevels,
+-                                bassOnset = (heard?.bass ?: 0.0) * options.musicStrength * options.kickStrength,
+-                                melodyOnset = (heard?.melody ?: 0.0) * options.musicStrength * options.melodyStrength,
++                                scene.heardLevels,
++                                bassOnset = bass * options.musicStrength * options.kickStrength,
++                                melodyOnset = melody * options.musicStrength * options.melodyStrength,
+                                 flowing = latestPlaying,
+                                 speed = latestSpeed.toDouble(),
+                             )
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowLyrics.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowLyrics.kt
+new file mode 100644
+index 0000000..314ddd5
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowLyrics.kt
+@@ -0,0 +1,114 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++package me.spica27.spicamusic.addons.artworkflow
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.remember
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import me.spica27.spicamusic.common.entity.LyricItem
++import me.spica27.spicamusic.ui.player.LyricsViewModel
++import org.koin.compose.viewmodel.koinActivityViewModel
++import kotlin.math.exp
++import kotlin.math.max
++import kotlin.math.min
++
++private const val HELD_MS = 800L
++private const val JUMP_MS = 1_000L
++private const val STALL_NANOS = 250_000_000L
++
++/** One sung word (or a whole line when the lyrics are only timed by line). */
++internal class LyricWord(
++    val start: Long,
++    val end: Long,
++    val firstOfLine: Boolean,
++)
++
++/** Turns the timing of the lyrics into the same kind of levels and hits the audio gives. */
++internal class ArtworkFlowLyricsFeed(
++    words: List<LyricWord>,
++    private val offsetMs: Long,
++    private val position: () -> Long,
++) {
++    private val sung = words.sortedBy { it.start }
++    private var next = 0
++    private var last = Long.MIN_VALUE
++    private var movedNanos = 0L
++    private var wordAt = Long.MIN_VALUE
++    private var heldStart = 0L
++    private var heldEnd = 0L
++
++    val levels = DoubleArray(6)
++    var bass = 0.0
++        private set
++    var melody = 0.0
++        private set
++
++    fun update() {
++        bass = 0.0
++        melody = 0.0
++        levels.fill(0.0)
++        val now = position() + offsetMs
++        val nanos = System.nanoTime()
++        // First call, seek or next song: continue from here without firing skipped words.
++        if (last == Long.MIN_VALUE || now < last || now - last > JUMP_MS) {
++            next = sung.indexOfFirst { it.start > now }.let { if (it < 0) sung.size else it }
++            wordAt = Long.MIN_VALUE
++            heldEnd = 0L
++            last = now
++            movedNanos = nanos
++            return
++        }
++        if (now != last) movedNanos = nanos
++        last = now
++        // Playback is standing still.
++        if (nanos - movedNanos > STALL_NANOS) return
++
++        while (next < sung.size && sung[next].start <= now) {
++            val word = sung[next++]
++            val held = word.end - word.start >= HELD_MS
++            melody = max(melody, if (held) 0.8 else 0.6)
++            if (word.firstOfLine) bass = max(bass, 0.35)
++            wordAt = word.start
++            if (held) {
++                heldStart = word.start
++                heldEnd = word.end
++            }
++        }
++        val bump = if (wordAt == Long.MIN_VALUE) 0.0 else exp(-(now - wordAt) / 250.0)
++        // A long word swells in and stays for as long as it is sung.
++        val swell = if (now >= heldStart && now < heldEnd) min(1.0, (now - heldStart) / 400.0) else 0.0
++        levels[0] = 0.35 * swell
++        levels[2] = max(0.55 * bump, 0.7 * swell)
++        levels[3] = max(0.7 * bump, 0.85 * swell)
++    }
++}
++
++private fun wordsOf(items: List<LyricItem>): List<LyricWord> =
++    items.flatMap { item ->
++        when (item) {
++            is LyricItem.WordsLyric ->
++                item.words
++                    .filter { it.content.isNotBlank() }
++                    .mapIndexed { index, word -> LyricWord(word.startTime, word.endTime, index == 0) }
++            // Only line timing: one gentle hit per line.
++            is LyricItem.NormalLyric ->
++                if (item.content.isBlank()) emptyList() else listOf(LyricWord(item.time, item.time, true))
++        }
++    }
++
++/** The lyrics of the playing song, or null when Artwork flow does not react to lyrics. */
++@Composable
++internal fun rememberArtworkFlowLyrics(settings: ArtworkFlowSettings): ArtworkFlowLyricsFeed? {
++    if (!settings.music || settings.reactTo == ArtworkFlowSettings.REACT_AUDIO) return null
++    val viewModel: LyricsViewModel = koinActivityViewModel()
++    val state by viewModel.uiState.collectAsStateWithLifecycle()
++    val shown = state.displayed
++    val offset = state.lyricsOffsetMs
++    return remember(shown, offset) {
++        if (shown == null || !shown.isSynced) {
++            null
++        } else {
++            ArtworkFlowLyricsFeed(wordsOf(shown.items), offset, viewModel::getCurrentPositionMs)
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowPlayer.kt
+index 5b71fa6..231cd6a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowPlayer.kt
+@@ -86,5 +86,6 @@ internal fun ArtworkFlowPlayerSlot(
+         settings = settings,
+         playing = playing,
+         visible = visible,
++        lyrics = rememberArtworkFlowLyrics(settings),
+     )
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
+index da4b49e..406cf93 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettings.kt
+@@ -18,6 +18,7 @@ internal data class ArtworkFlowSettings(
+     val contrast: Int = FOLLOW,
+     val applyPlayer: Boolean = false,
+     val music: Boolean = true,
++    val reactTo: Int = REACT_AUDIO,
+     // Multipliers: 1 reacts like Coda.
+     val musicStrength: Float = 1f,
+     val kickStrength: Float = 1f,
+@@ -35,6 +36,10 @@ internal data class ArtworkFlowSettings(
+         val FloatingCoverRange = 0f..1.5f
+ 
+         /** Theme and contrast choices. FOLLOW means "as the phone or app is set". */
++        const val REACT_AUDIO = 0
++        const val REACT_LYRICS = 1
++        const val REACT_BOTH = 2
++
+         const val FOLLOW = 0
+         const val ON = 1
+         const val OFF = 2
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
+index 8e1cbfa..469f2ae 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSettingsScene.kt
+@@ -132,6 +132,7 @@ fun ArtworkFlowSettingsScreen() {
+             dark = dark,
+             modifier = Modifier.fillMaxSize(),
+             settings = settings,
++            lyrics = rememberArtworkFlowLyrics(settings),
+             onStatus = { status = it },
+         )
+         ClearScaffold(
+@@ -287,6 +288,17 @@ fun ArtworkFlowSettingsScreen() {
+                         onChange = { apply(settings.copy(music = it)) },
+                     )
+                     if (settings.music) {
++                        FlowChoiceRow(
++                            title = stringResource(R.string.artworkflow_react_to),
++                            choices =
++                                listOf(
++                                    ArtworkFlowSettings.REACT_AUDIO to stringResource(R.string.artworkflow_react_audio),
++                                    ArtworkFlowSettings.REACT_LYRICS to stringResource(R.string.artworkflow_react_lyrics),
++                                    ArtworkFlowSettings.REACT_BOTH to stringResource(R.string.artworkflow_react_both),
++                                ),
++                            selected = settings.reactTo,
++                            onSelect = { apply(settings.copy(reactTo = it)) },
++                        )
+                         FlowSliderRow(
+                             title = stringResource(R.string.artworkflow_music_strength),
+                             valueText = stringResource(R.string.artworkflow_percent, (settings.musicStrength * 100).roundToInt()),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
+index eb7c4bd..91ceaef 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowStore.kt
+@@ -35,6 +35,7 @@ internal class ArtworkFlowStore(
+                 prefs.getFloat(MUSIC_STRENGTH, d.musicStrength),
+                 prefs.getFloat(KICK, d.kickStrength),
+                 prefs.getFloat(MELODY, d.melodyStrength),
++                prefs.getInt(REACT_TO, d.reactTo),
+             ),
+         ) { v ->
+             ArtworkFlowSettings(
+@@ -55,6 +56,7 @@ internal class ArtworkFlowStore(
+                 musicStrength = (v[14] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
+                 kickStrength = (v[15] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
+                 melodyStrength = (v[16] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
++                reactTo = v[17] as Int,
+             )
+         }.distinctUntilChanged()
+ 
+@@ -76,6 +78,7 @@ internal class ArtworkFlowStore(
+         prefs.setFloat(MUSIC_STRENGTH, settings.musicStrength)
+         prefs.setFloat(KICK, settings.kickStrength)
+         prefs.setFloat(MELODY, settings.melodyStrength)
++        prefs.setInt(REACT_TO, settings.reactTo)
+     }
+ 
+     private companion object {
+@@ -96,5 +99,6 @@ internal class ArtworkFlowStore(
+         val MUSIC_STRENGTH = stringPreferencesKey("artworkflow_music_strength")
+         val KICK = stringPreferencesKey("artworkflow_kick_strength")
+         val MELODY = stringPreferencesKey("artworkflow_melody_strength")
++        val REACT_TO = intPreferencesKey("artworkflow_react_to")
+     }
+ }
+diff --git a/app/src/main/res/values/strings_artworkflow.xml b/app/src/main/res/values/strings_artworkflow.xml
+index 760fb85..acebef7 100644
+--- a/app/src/main/res/values/strings_artworkflow.xml
++++ b/app/src/main/res/values/strings_artworkflow.xml
+@@ -65,4 +65,8 @@
+     <string name="artworkflow_music_strength">Reaction strength</string>
+     <string name="artworkflow_kick">Kick hits</string>
+     <string name="artworkflow_melody">Melody hits</string>
++    <string name="artworkflow_react_to">React to (lyrics need synced lyrics)</string>
++    <string name="artworkflow_react_audio">Audio</string>
++    <string name="artworkflow_react_lyrics">Lyrics</string>
++    <string name="artworkflow_react_both">Both</string>
+ </resources>
