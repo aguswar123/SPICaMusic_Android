@@ -24,6 +24,8 @@ class SpicaDspAudioSink(
     private var sampleRate = 0
     private var frameSize = 0
     private var outputFrameSize = 0
+    private var tapEncoding = C.ENCODING_INVALID
+    private var tapChannels = 0
     private var source: ByteBuffer? = null
     private var sourceStart = 0
     private var sourceChunkEnd = 0
@@ -65,6 +67,8 @@ class SpicaDspAudioSink(
         if (!floatOutput) super.configure(audioSinkConfig)
         if (configured) engine.useFloatOutput(floatOutput)
         outputFrameSize = if (floatOutput) format.channelCount * Float.SIZE_BYTES else frameSize
+        tapEncoding = if (floatOutput) C.ENCODING_PCM_FLOAT else format.pcmEncoding
+        tapChannels = format.channelCount
         if (configured) {
             output = ByteBuffer.allocateDirect(chunkFrames * outputFrameSize).order(ByteOrder.nativeOrder())
             output.limit(0)
@@ -140,10 +144,30 @@ class SpicaDspAudioSink(
             sourceChunkEnd = buffer.position() + size
             chunkTimestampUs = presentationTimeUs +
                 (buffer.position() - sourceStart).toLong() / frameSize * 1_000_000L / sampleRate
+            // A read-only copy of the view for listeners such as visual effects.
+            PcmTaps.tap?.let { tap ->
+                // A listener must never be able to stop playback.
+                runCatching {
+                    tap.onPcm(
+                        output.asReadOnlyBuffer().order(output.order()),
+                        tapEncoding,
+                        tapChannels,
+                        sampleRate,
+                        chunkTimestampUs,
+                    )
+                }
+            }
         }
     }
 
+    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+        val position = super.getCurrentPositionUs(sourceEnded)
+        PcmTaps.tap?.onPosition(position)
+        return position
+    }
+
     override fun flush() {
+        PcmTaps.tap?.onFlush()
         clearPending()
         engine.reset()
         super.flush()

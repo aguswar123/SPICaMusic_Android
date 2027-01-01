@@ -204,23 +204,37 @@ private fun ShaderBackground(
         // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
         val interval = 1_000_000_000L / settings.frameRate
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            var last = 0L
-            var due = 0L
-            while (true) {
-                withFrameNanos { now ->
-                    if (last == 0L) {
-                        last = now
-                        due = now + interval
-                    } else if (now >= due - FRAME_SLACK_NANOS) {
-                        due = max(due + interval, now)
-                        val delta = min((now - last) / 1_000_000_000.0, 0.1)
-                        last = now
-                        val target = if (latestDark) 1f else 0f
-                        scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
-                        // Paused: the flow holds its place, and nothing is redrawn once fades are done.
-                        val idle = !latestPlaying && scene.previous == null && abs(target - scene.darkness) < 0.001f
-                        scene.motion.advance(delta, scene.silentLevels, flowing = latestPlaying, speed = latestSpeed.toDouble())
-                        if (!idle) frame++
+            // Listens to the music only while this screen is drawing.
+            ArtworkFlowSpectrum.open().use { spectrum ->
+                var last = 0L
+                var due = 0L
+                while (true) {
+                    withFrameNanos { now ->
+                        if (last == 0L) {
+                            last = now
+                            due = now + interval
+                        } else if (now >= due - FRAME_SLACK_NANOS) {
+                            due = max(due + interval, now)
+                            val delta = min((now - last) / 1_000_000_000.0, 0.1)
+                            last = now
+                            val target = if (latestDark) 1f else 0f
+                            scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
+                            // Paused: the flow holds its place, and nothing is redrawn once fades are done.
+                            val idle =
+                                !latestPlaying && scene.previous == null && abs(target - scene.darkness) < 0.001f &&
+                                    scene.motion.isAtRest
+                            // While paused the music is ignored, so the spots settle instead of snapping off.
+                            spectrum.update()
+                            scene.motion.advance(
+                                delta,
+                                if (latestPlaying) spectrum.levels else scene.silentLevels,
+                                bassOnset = if (latestPlaying) spectrum.bass else 0.0,
+                                melodyOnset = if (latestPlaying) spectrum.melody else 0.0,
+                                flowing = latestPlaying,
+                                speed = latestSpeed.toDouble(),
+                            )
+                            if (!idle) frame++
+                        }
                     }
                 }
             }

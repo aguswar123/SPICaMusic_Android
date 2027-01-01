@@ -15,7 +15,7 @@ private const val PULSE_BOOST = 0.16
 private const val ACCENT_RISE = 0.05
 private const val FLOOR = 0.12
 
-/** How the flow moves over time. Music levels arrive in patch 3; until then they are zero. */
+/** How the flow moves over time. Music levels come from [ArtworkFlowSpectrum]. */
 internal class ArtworkFlowMotion {
     var time = 0.0
         private set
@@ -33,6 +33,12 @@ internal class ArtworkFlowMotion {
     private val envelopes = DoubleArray(BAND_COUNT)
     private var pulseTarget = 0.0
     private var melodyPulseTarget = 0.0
+
+    /** True once every spot has come to rest, so a paused player can stop drawing. */
+    val isAtRest: Boolean
+        get() =
+            energy < 0.001 && pulse < 0.001 && melodyPulse < 0.001 && melody < 0.001 && detail < 0.001 &&
+                bands.all { it < 0.001 }
 
     fun advance(
         delta: Double,

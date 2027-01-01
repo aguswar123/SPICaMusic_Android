@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="artworkflow_title">Artwork flow</string>
-    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it does not react to music yet.</string>
+    <string name="artworkflow_desc">A moving background made from the album cover. It flows and reacts to the music that is playing.</string>
     <string name="artworkflow_entry_on">Turned on</string>
     <string name="artworkflow_entry_off">Turned off</string>
     <string name="artworkflow_enable">Enable Artwork flow</string>
