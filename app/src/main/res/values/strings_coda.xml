@@ -49,4 +49,10 @@
     <string name="coda_menu_settings">Settings</string>
     <string name="coda_transliteration">Transliteration</string>
     <string name="coda_circle_opacity">Button circle opacity (%)</string>
+    <string name="coda_cover_mode">Cover mode</string>
+    <string name="coda_cover_normal">Normal</string>
+    <string name="coda_cover_full">Full</string>
+    <string name="coda_cover_animation">Cover animation</string>
+    <string name="coda_off">Off</string>
+    <string name="coda_on">On</string>
 </resources>

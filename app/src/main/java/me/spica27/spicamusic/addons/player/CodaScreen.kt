@@ -130,6 +130,32 @@ import org.koin.compose.koinInject
 
 private enum class CodaPage { Cover, Lyrics, Queue }
 
+/** The player's card behind the cover: colour and moving artwork. */
+@Composable
+internal fun CodaBackground(state: MochyPlayerState) {
+    if (!state.visible) return
+    val player = LocalPlayerViewModel.current
+    val item by player.currentMediaItem.collectAsStateWithLifecycle()
+    val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
+    val artwork = item?.mediaMetadata?.artwork()
+    Box(
+        Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                translationY = state.anchors().pill.top * (1f - state.progress.value.coerceIn(0f, 1f))
+                alpha = (state.progress.value * 4f).coerceIn(0f, 1f)
+                val corner = if (arrived) 0f else 28.dp.toPx()
+                shape = RoundedCornerShape(topStart = corner, topEnd = corner)
+                clip = true
+            }.background(Color(0xFF141416)),
+    ) {
+        ArtworkFlowPlayerSlot(player = player, visible = true, darkByDefault = true, modifier = Modifier.fillMaxSize()) {
+            AudioCover(artwork, Modifier.fillMaxSize().blur(64.dp))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+        }
+    }
+}
+
 /** Coda style's full player. The sheet it rides on is the app's, until it gets its own. */
 @Composable
 internal fun CodaScreen(
@@ -178,7 +204,6 @@ internal fun CodaScreen(
         onDispose { if (covering && before != null) controller?.isAppearanceLightStatusBars = before }
     }
 
-    val artwork = item?.mediaMetadata?.artwork()
     Box(
         Modifier
             .fillMaxSize()
@@ -189,7 +214,6 @@ internal fun CodaScreen(
                 shape = RoundedCornerShape(topStart = corner, topEnd = corner)
                 clip = true
             }.onGloballyPositioned { card = it }
-            .background(Color(0xFF141416))
             // Nothing behind the player gets touches.
             .pointerInput(Unit) { detectTapGestures {} }
             .pointerInput(state) {
@@ -213,10 +237,6 @@ internal fun CodaScreen(
                 }
             },
     ) {
-        ArtworkFlowPlayerSlot(player = player, visible = true, darkByDefault = true, modifier = Modifier.fillMaxSize()) {
-            AudioCover(artwork, Modifier.fillMaxSize().blur(64.dp))
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
-        }
         Column(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -360,7 +380,14 @@ internal fun CodaScreen(
                             val top = layout.coverTop.toPx()
                             Rect(left, top, left + size, top + size)
                         }
-                    SideEffect { stage.big = place.translate(corner) }
+                    // The tall cover starts at the very top of the screen, above the status bar.
+                    val tall = rememberCoda(CodaCoverMode) == 1
+                    val wide = with(LocalDensity.current) { fullWidth.toPx() }
+                    val titleEdge = with(LocalDensity.current) { layout.titleTop.toPx() }
+                    SideEffect {
+                        stage.big = if (tall) Rect(0f, 0f, wide, wide * 4f / 3f) else place.translate(corner)
+                        stage.touchBottom = corner.y + titleEdge
+                    }
                     Box(
                         Modifier.fillMaxSize().graphicsLayer {
                             codaShow(cover)

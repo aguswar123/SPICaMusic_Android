@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.player.CodaCoverTouch
+import me.spica27.spicamusic.addons.player.CodaBackground
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import me.spica27.spicamusic.addons.player.playerSmooth
@@ -233,8 +235,11 @@ fun AddonAppChrome(
                 // The pages are only recorded for glass while the bars are on screen.
                 if (rememberCodaStyle()) {
                     val stage = remember { CodaStage() }
-                    CodaScreen(mochy, stage)
+                    // Back to front: background, cover, controls, the cover's touches.
+                    CodaBackground(mochy)
                     CodaCover(mochy, stage, barsShown = shown)
+                    CodaScreen(mochy, stage)
+                    CodaCoverTouch(mochy, stage, barsShown = shown)
                 } else {
                     StemfyPlayerOverlay(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
                     StemfyVideoCover(mochy, barsShown = shown)

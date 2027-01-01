@@ -71,6 +71,12 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                 save(CodaHidePlaylistKey, if (it) 0 else 1)
             }
 
+            CodaChoice(R.string.coda_cover_mode, CodaCoverMode, listOf(R.string.coda_cover_normal, R.string.coda_cover_full)) {
+                save(CodaCoverMode.key, it)
+            }
+            CodaChoice(R.string.coda_cover_animation, CodaCoverAnimation, listOf(R.string.coda_off, R.string.coda_on)) {
+                save(CodaCoverAnimation.key, it)
+            }
             val page =
                 listOf(
                     R.string.coda_layout_title to CodaTitleMove,
