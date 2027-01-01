@@ -1,0 +1,387 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
+index bc73f49..2b65dbd 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/icons/IconRegistry.kt
+@@ -124,9 +124,7 @@ import androidx.compose.material.icons.filled.Pause as PagePause
+ import androidx.compose.material.icons.filled.MoreHoriz as PlayerMoreHoriz
+ import androidx.compose.material.icons.filled.SkipNext as PlayerSkipNext
+ import androidx.compose.material.icons.filled.SkipPrevious as PlayerSkipPrevious
+-import androidx.compose.material.icons.rounded.Abc as PlayerAbc
+ import androidx.compose.material.icons.rounded.FormatQuote as PlayerFormatQuote
+-import androidx.compose.material.icons.rounded.Translate as PlayerTranslate
+ import androidx.compose.material.icons.filled.Shuffle as PageShuffle
+ 
+ /** Groups of the icon list. Titles live in strings_icons.xml. */
+@@ -182,8 +180,6 @@ internal val IconRegistry: List<IconEntry> by lazy {
+         IconEntry("player.next", "Next", IconGroup.Player, vector = Icons.Filled.PlayerSkipNext),
+         e(Icons.Filled.PlayerMoreHoriz, IconGroup.Player),
+         e(Icons.Rounded.PlayerFormatQuote, IconGroup.Player),
+-        e(Icons.Rounded.PlayerTranslate, IconGroup.Player),
+-        e(Icons.Rounded.PlayerAbc, IconGroup.Player),
+         // The buttons of the new album and artist pages only. The player's play and pause stay locked.
+         IconEntry("page.play", "Play", IconGroup.PageButtons, vector = Icons.Filled.PagePlayArrow),
+         IconEntry("page.pause", "Pause", IconGroup.PageButtons, vector = Icons.Filled.PagePause),
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
+index 34f4921..1d2be14 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
+@@ -234,7 +234,9 @@ internal fun CodaArtistLine(
+             room -= widths[i]
+         }
+         val placed = widths.indices.map { measurables[it].measure(Constraints(maxWidth = widths[it])) }
+-        layout(constraints.maxWidth, placed.maxOf { it.height }) {
++        // Only as wide as the names, so the line can be centred or set to the right.
++        val used = placed.sumOf { it.width } + slashes.sumOf { it.width }
++        layout(used.coerceIn(constraints.minWidth, constraints.maxWidth), placed.maxOf { it.height }) {
+             var x = 0
+             placed.forEachIndexed { i, text ->
+                 text.place(x, 0)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt
+index 44965ac..a922858 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt
+@@ -19,6 +19,7 @@ internal class CodaLayout(
+     private val titleHalf: Dp,
+     rowHeight: Dp,
+     lyricsMove: Dp,
++    playFromTag: Boolean,
+ ) {
+     // Seen heights, halved where a row is placed by its centre.
+     private val barsHeight = 39.dp
+@@ -55,13 +56,15 @@ internal class CodaLayout(
+     val volumeTop = volume - 16.dp
+     val iconsTop = (volume + volumeHalf + floor) / 2 - 25.dp
+ 
+-    // In lyrics there is no volume bar: the progress bar comes down to keep the same span above
+-    // the icons that it has above the volume bar on the player page.
+-    private val iconsSeenTop = iconsTop + 25.dp - iconsHalf
++    // In lyrics there is no volume bar and no icons: the progress bar comes down, keeping the
++    // same span above the navigation bar that it has above the volume bar on the player page.
+     private val lyricsProgress =
+-        within(iconsSeenTop - (volumeHome - progressHome) + lyricsMove, titleHome, iconsSeenTop - 120.dp)
++        within(floor - (volumeHome - progressHome) + lyricsMove, titleHome, floor - 120.dp)
++
++    // The upper edge of play/pause's room: the bar's line, or the bottom of the quality tag.
++    private val lyricsPlayFrom = lyricsProgress + if (playFromTag) barsHeight else 3.5.dp
+     val lyricsProgressTop = lyricsProgress - 10.5.dp
+-    val lyricsPlayTop = (lyricsProgress + 3.5.dp + iconsSeenTop) / 2 - 38.dp
++    val lyricsPlayTop = (lyricsPlayFrom + floor) / 2 - 38.dp
+     val lyricsBelow = (height - lyricsProgressTop + 8.dp).coerceAtLeast(0.dp)
+ 
+     /** From the controls' top to the page's end, for the lyrics and the queue. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+index 0ad914c..6d459ad 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+@@ -31,6 +31,8 @@ internal val CodaTitleMove = CodaNumber("coda_title_move", 0, 0..60)
+ internal val CodaProgressMove = CodaNumber("coda_progress_move", 0, -40..40)
+ internal val CodaVolumeMove = CodaNumber("coda_volume_move", 0, -40..40)
+ internal val CodaLyricsProgressMove = CodaNumber("coda_lyrics_progress_move", 0, -40..40)
++internal val CodaHeaderAlign = CodaNumber("coda_header_align", 0, 0..2)
++internal val CodaPlayFromTag = CodaNumber("coda_play_from_tag", 0, 0..1)
+ internal val CodaTitleSize = CodaNumber("coda_title_size", 20, 14..30)
+ internal val CodaArtistSize = CodaNumber("coda_artist_size", 20, 12..28)
+ internal val CodaPausedCover = CodaNumber("coda_paused_cover", 74, 50..100)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index 0656d7b..969ce87 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -2,10 +2,6 @@
+ // Layout and behaviour follow Coda, written in Compose.
+ package me.spica27.spicamusic.addons.player
+ 
+-import androidx.compose.animation.core.animateDp
+-import androidx.compose.animation.togetherWith
+-import androidx.compose.animation.EnterExitState
+-import androidx.compose.animation.AnimatedContent
+ import androidx.compose.foundation.layout.offset
+ import androidx.compose.animation.scaleOut
+ import androidx.compose.animation.scaleIn
+@@ -257,6 +253,7 @@ internal fun CodaScreen(
+                         titleHalf = maxOf(textHeight / 2 - 11.dp, 10.dp),
+                         rowHeight = rowHeight,
+                         lyricsMove = rememberCoda(CodaLyricsProgressMove).dp,
++                        playFromTag = rememberCoda(CodaPlayFromTag) == 1,
+                     )
+                 val autoHide = !rememberCodaFlag(CodaNoAutoHideKey)
+                 // 0 on the player page, 1 with the lyrics open.
+@@ -294,6 +291,9 @@ internal fun CodaScreen(
+                 )
+ 
+                 Box(Modifier.fillMaxSize().onGloballyPositioned { box = it }) {
++                    // The header keeps its last look while it fades out.
++                    var lyricsHeader by remember { mutableStateOf(true) }
++                    SideEffect { if (page != CodaPage.Cover) lyricsHeader = page == CodaPage.Lyrics }
+                     Column(Modifier.fillMaxSize()) {
+                         Row(
+                             Modifier
+@@ -303,7 +303,18 @@ internal fun CodaScreen(
+                             verticalAlignment = Alignment.CenterVertically,
+                         ) {
+                             Spacer(Modifier.size(headerCover))
+-                            CodaTitleRow(headerTitle, headerArtist, Modifier.padding(start = 12.dp))
++                            CodaTitleRow(
++                                headerTitle,
++                                headerArtist,
++                                Modifier.padding(start = 12.dp),
++                                heartOnly = lyricsHeader,
++                                align =
++                                    when (if (lyricsHeader) rememberCoda(CodaHeaderAlign) else 0) {
++                                        1 -> Alignment.CenterHorizontally
++                                        2 -> Alignment.End
++                                        else -> Alignment.Start
++                                    },
++                            )
+                         }
+                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
+                             // Stemfy's motion. Closed, nothing of lyrics or queue exists or runs.
+@@ -388,7 +399,7 @@ internal fun CodaScreen(
+                         ) {
+                             CodaTransport()
+                         }
+-                        // The volume bar sinks and fades away for the lyrics.
++                        // Volume and icons sink and fade away for the lyrics.
+                         Box(
+                             Modifier
+                                 .offset(y = layout.volumeTop)
+@@ -400,7 +411,15 @@ internal fun CodaScreen(
+                         ) {
+                             CodaVolume(state)
+                         }
+-                        Box(Modifier.offset(y = layout.iconsTop).codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)) {
++                        Box(
++                            Modifier
++                                .offset(y = layout.iconsTop)
++                                .graphicsLayer {
++                                    translationY = 60.dp.toPx() * inLyrics
++                                    translationX = if (inLyrics >= 0.999f) size.width * 3f else 0f
++                                    alpha = 1f - inLyrics
++                                }.codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0),
++                        ) {
+                             CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
+                         }
+                     }
+@@ -452,6 +471,8 @@ private fun CodaTitleRow(
+     titleSize: Int,
+     artistSize: Int,
+     modifier: Modifier,
++    heartOnly: Boolean = false,
++    align: Alignment.Horizontal = Alignment.Start,
+ ) {
+     val player = LocalPlayerViewModel.current
+     val item by player.currentMediaItem.collectAsStateWithLifecycle()
+@@ -471,7 +492,7 @@ private fun CodaTitleRow(
+         }
+     }
+     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+-        Column(Modifier.weight(1f)) {
++        Column(Modifier.weight(1f), horizontalAlignment = align) {
+             Text(
+                 item?.mediaMetadata?.title?.toString().orEmpty(),
+                 style = TextStyle(Color.White, titleSize.sp, FontWeight.SemiBold, lineHeight = (titleSize * 1.4f).sp),
+@@ -480,7 +501,7 @@ private fun CodaTitleRow(
+             )
+             CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
+         }
+-        if (!hidden) {
++        if (!hidden && !heartOnly) {
+             CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), onClick = addToPlaylist)
+             Spacer(Modifier.width(8.dp))
+         }
+@@ -490,34 +511,36 @@ private fun CodaTitleRow(
+             tint = if (liked) Color(0xFFFF3B30) else Color.White,
+             onClick = { player.toggleLikeCurrentSong() },
+         )
+-        Spacer(Modifier.width(8.dp))
+-        Box {
+-            CodaIconButton(Icons.Filled.MoreHoriz, stringResource(R.string.coda_more)) { menu = true }
+-            DropdownMenu(menu, { menu = false }) {
+-                if (hidden) {
++        if (!heartOnly) {
++            Spacer(Modifier.width(8.dp))
++            Box {
++                CodaIconButton(Icons.Filled.MoreHoriz, stringResource(R.string.coda_more)) { menu = true }
++                DropdownMenu(menu, { menu = false }) {
++                    if (hidden) {
++                        DropdownMenuItem(
++                            text = { Text(stringResource(R.string.coda_add_to_playlist)) },
++                            onClick = {
++                                menu = false
++                                addToPlaylist()
++                            },
++                        )
++                    }
+                     DropdownMenuItem(
+-                        text = { Text(stringResource(R.string.coda_add_to_playlist)) },
++                        text = { Text(stringResource(R.string.coda_lyrics_source)) },
+                         onClick = {
+                             menu = false
+-                            addToPlaylist()
++                            lyrics.openPanel()
++                            backStack.add(LyricsSourceRoute)
++                        },
++                    )
++                    DropdownMenuItem(
++                        text = { Text(stringResource(R.string.coda_player_settings)) },
++                        onClick = {
++                            menu = false
++                            settings = true
+                         },
+                     )
+                 }
+-                DropdownMenuItem(
+-                    text = { Text(stringResource(R.string.coda_lyrics_source)) },
+-                    onClick = {
+-                        menu = false
+-                        lyrics.openPanel()
+-                        backStack.add(LyricsSourceRoute)
+-                    },
+-                )
+-                DropdownMenuItem(
+-                    text = { Text(stringResource(R.string.coda_player_settings)) },
+-                    onClick = {
+-                        menu = false
+-                        settings = true
+-                    },
+-                )
+             }
+         }
+     }
+@@ -768,75 +791,9 @@ private fun CodaBottomRow(
+         CodaIconButton(Icons.Rounded.FormatQuote, stringResource(R.string.coda_lyrics), lit = page == CodaPage.Lyrics) {
+             onPage(CodaPage.Lyrics)
+         }
+-        // With the lyrics open, sleep timer and queue pop into translation and romanization.
+-        val inLyrics = page == CodaPage.Lyrics
+-        val lyrics: LyricsViewModel = koinActivityViewModel()
+-        val state by lyrics.uiState.collectAsStateWithLifecycle()
+-        val items = state.displayed?.items.orEmpty()
+-        val hasTranslation = remember(items) { items.any { it.hasTranslation() } }
+-        val hasRoman = remember(items) { items.any { it.hasRomanization() } }
+-        val translated = !rememberCodaFlag(CodaNoTranslationKey)
+-        val romanized = !rememberCodaFlag(CodaNoRomanKey)
+-        val prefs = koinInject<PreferencesManager>()
+-        val scope = rememberCoroutineScope()
+-        CodaPop(inLyrics) { lyricsIcons ->
+-            if (lyricsIcons) {
+-                CodaIconButton(
+-                    Icons.Rounded.Translate,
+-                    stringResource(R.string.coda_translation),
+-                    Modifier.graphicsLayer { alpha = if (hasTranslation) 1f else 0.35f },
+-                    lit = hasTranslation && translated,
+-                ) {
+-                    if (hasTranslation) scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
+-                }
+-            } else {
+-                CodaIconButton(Icons.Filled.Schedule, stringResource(R.string.settings_sleep_timer)) {
+-                    backStack.add(SleepTimerRoute)
+-                }
+-            }
+-        }
+-        CodaPop(inLyrics) { lyricsIcons ->
+-            if (lyricsIcons) {
+-                CodaIconButton(
+-                    Icons.Rounded.Abc,
+-                    stringResource(R.string.coda_romanization),
+-                    Modifier.graphicsLayer { alpha = if (hasRoman) 1f else 0.35f },
+-                    lit = hasRoman && romanized,
+-                ) {
+-                    if (hasRoman) scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
+-                }
+-            } else {
+-                CodaIconButton(
+-                    Icons.AutoMirrored.Filled.PlaylistPlay,
+-                    stringResource(R.string.coda_queue),
+-                    lit = page == CodaPage.Queue,
+-                ) {
+-                    onPage(CodaPage.Queue)
+-                }
+-            }
+-        }
+-    }
+-}
+-
+-/** The top bar's "Pop": the old icon shrinks away blurred while the new one grows sharp. */
+-@Composable
+-private fun CodaPop(
+-    lyrics: Boolean,
+-    content: @Composable (Boolean) -> Unit,
+-) {
+-    AnimatedContent(
+-        targetState = lyrics,
+-        contentAlignment = Alignment.Center,
+-        transitionSpec = {
+-            val time = tween<Float>(250)
+-            (fadeIn(time) + scaleIn(time, initialScale = 0.4f)) togetherWith
+-                (fadeOut(time) + scaleOut(time, targetScale = 0.4f)) using null
+-        },
+-        label = "codaPop",
+-    ) { shown ->
+-        val blur by transition.animateDp({ tween(250) }, label = "codaPopBlur") {
+-            if (it == EnterExitState.Visible) 0.dp else 10.dp
++        CodaIconButton(Icons.Filled.Schedule, stringResource(R.string.settings_sleep_timer)) { backStack.add(SleepTimerRoute) }
++        CodaIconButton(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.coda_queue), lit = page == CodaPage.Queue) {
++            onPage(CodaPage.Queue)
+         }
+-        Box(if (blur > 0.dp) Modifier.blur(blur) else Modifier) { content(shown) }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+index fbee61a..2d9d64f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+@@ -111,6 +111,14 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+             TextButton(onClick = { save(CodaLyricsProgressMove.key, CodaLyricsProgressMove.default) }) {
+                 Text(stringResource(R.string.coda_layout_reset))
+             }
++            CodaChoice(
++                R.string.coda_header_align,
++                CodaHeaderAlign,
++                listOf(R.string.coda_align_left, R.string.coda_align_center, R.string.coda_align_right),
++            ) { save(CodaHeaderAlign.key, it) }
++            CodaChoice(R.string.coda_play_from, CodaPlayFromTag, listOf(R.string.coda_from_bar, R.string.coda_from_tag)) {
++                save(CodaPlayFromTag.key, it)
++            }
+             if (!state.lyricsSuppressed) {
+                 val offset = state.lyricsOffsetMs
+                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+@@ -149,6 +157,23 @@ private fun CodaSlide(
+     )
+ }
+ 
++/** One of a few named values, numbered from 0. */
++@Composable
++private fun CodaChoice(
++    label: Int,
++    number: CodaNumber,
++    names: List<Int>,
++    onChange: (Int) -> Unit,
++) {
++    val value = rememberCoda(number)
++    Text(stringResource(label))
++    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
++        names.forEachIndexed { i, name ->
++            FilterChip(selected = value == i, onClick = { onChange(i) }, label = { Text(stringResource(name)) })
++        }
++    }
++}
++
+ @Composable
+ private fun CodaSwitch(
+     label: Int,
+diff --git a/app/src/main/res/values/strings_coda.xml b/app/src/main/res/values/strings_coda.xml
+index bea3678..22733c9 100644
+--- a/app/src/main/res/values/strings_coda.xml
++++ b/app/src/main/res/values/strings_coda.xml
+@@ -39,4 +39,11 @@
+     <string name="coda_header_cover">Cover size</string>
+     <string name="coda_auto_hide">Hide controls in lyrics</string>
+     <string name="coda_lyrics_progress">Lyrics progress bar position</string>
++    <string name="coda_header_align">Title and artist</string>
++    <string name="coda_align_left">Left</string>
++    <string name="coda_align_center">Center</string>
++    <string name="coda_align_right">Right</string>
++    <string name="coda_play_from">Space play/pause from</string>
++    <string name="coda_from_bar">Progress bar</string>
++    <string name="coda_from_tag">Quality tag</string>
+ </resources>
