@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 package me.spica27.spicamusic.addons.player
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
@@ -84,6 +85,7 @@ internal fun CodaFlowingMore(
     val x = from.first + (to.first - from.first) * t
     val y = from.second + (to.second - from.second) * t
     val size = 44.dp - 8.dp * t
+    val ink = LocalPlayerInk.current
     Box(Modifier.fillMaxSize()) {
         if (t > 0.01f && t < 0.99f) {
             Canvas(Modifier.fillMaxSize()) {
@@ -99,7 +101,7 @@ internal fun CodaFlowingMore(
                         circle(from.first.toPx(), from.second.toPx(), 22.dp.toPx() * (1f - t), stretch),
                         circle(x.toPx(), y.toPx(), size.toPx() / 2f, stretch),
                     )
-                drawPath(traceOutline(shapes, 2.dp.toPx()), Color.White.copy(alpha = 0.22f * alpha))
+                drawPath(traceOutline(shapes, 2.dp.toPx()), ink.copy(alpha = 0.22f * alpha))
             }
         }
         CodaMoreButton(
@@ -141,11 +143,11 @@ internal fun CodaMoreButton(
             .size(size)
             .graphicsLayer { this.alpha = alpha }
             .clip(CircleShape)
-            .background(Color.White.copy(alpha = if (circle) opacity else 0f))
+            .background(LocalPlayerInk.current.copy(alpha = if (circle) opacity else 0f))
             .clickable(onClickLabel = description) { open = true },
         contentAlignment = Alignment.Center,
     ) {
-        me.spica27.spicamusic.addons.icons.Icon(Icons.Filled.MoreHoriz, description, Modifier.size(24.dp), Color.White)
+        me.spica27.spicamusic.addons.icons.Icon(Icons.Filled.MoreHoriz, description, Modifier.size(24.dp), LocalPlayerInk.current)
         if (open || shown > 0.01f) {
             val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
             var above by remember { mutableStateOf(true) }

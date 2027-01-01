@@ -2,6 +2,9 @@ package me.spica27.spicamusic.addons.player
 
 // Layout of STEMFY's redesigned player (GPL-3.0); the open and close motion is from the Mochy style player. See NOTICE.md.
 
+import androidx.compose.ui.graphics.ImageBitmap
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerSlot
+import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import android.app.Activity
 import android.content.Context
 import android.media.AudioManager
@@ -294,7 +297,6 @@ internal fun StemfyPlayerOverlay(
                     ),
             ) {
                 // A soft gradient from the cover behind everything.
-                // ColorfulX (ColorfulXPlayerBackground) is off here until the animation is fixed.
                 val flowOnScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
                 ArtworkFlowPlayerSlot(
                     player = player,
@@ -307,13 +309,14 @@ internal fun StemfyPlayerOverlay(
                             compositingStrategy = CompositingStrategy.ModulateAlpha
                         },
                 ) {
-                    PlayerCoverGradient(
-                        cover,
+                    val gradient =
                         Modifier.fillMaxSize().graphicsLayer {
                             alpha = playerGradientAlpha(p())
                             compositingStrategy = CompositingStrategy.ModulateAlpha
-                        },
-                    )
+                        }
+                    ColorfulXPlayerSlot(player = player, onScreen = flowOnScreen, modifier = gradient) {
+                        PlayerCoverGradient(cover, gradient)
+                    }
                 }
 
                 // As STEMFY does: the glyph changes on the tap, and the player's word is waited for.
@@ -521,7 +524,7 @@ internal fun StemfyPlayerOverlay(
                             lyricsOpen = lyrics,
                             queueOpen = queue,
                             look = look,
-                            accent = if (look.tint) rememberStemfyAccent(cover.bitmap) else Color.White,
+                            accent = stemfyInkAccent(look.tint, cover.bitmap),
                             // The small line fades with the move, back only as the lyrics are nearly gone.
                             lyricLine = look.lyricLine && open < 0.4f && !queue,
                             lyricAlpha = ((0.4f - open) / 0.4f).coerceIn(0f, 1f),
@@ -555,7 +558,7 @@ internal fun StemfyPlayerOverlay(
 
                         Text(
                             text = title,
-                            color = Color.White,
+                            color = LocalPlayerInk.current,
                             style = lineStyle(FontWeight.SemiBold).withRowFont(FontRole.SongTitle, baseStyle.fontFamily),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -569,7 +572,7 @@ internal fun StemfyPlayerOverlay(
                         )
                         Text(
                             text = artist,
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = LocalPlayerInk.current.copy(alpha = 0.65f),
                             style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -582,11 +585,11 @@ internal fun StemfyPlayerOverlay(
                                 metrics = metrics,
                                 shuffle = look.shuffle,
                                 repeat = look.repeat,
-                                accent = if (look.tint) rememberStemfyAccent(cover.bitmap) else Color.White,
+                                accent = stemfyInkAccent(look.tint, cover.bitmap),
                             )
                             StemfyTransportButton(
                                 glyph = StemfyGlyph.Previous,
-                                color = Color.White,
+                                color = LocalPlayerInk.current,
                                 description = stringResource(R.string.stemfy_previous),
                                 onClick = { player.skipToPrevious() },
                                 point = { 32f * d },
@@ -594,7 +597,7 @@ internal fun StemfyPlayerOverlay(
                             )
                             StemfyTransportButton(
                                 glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
-                                color = Color.White,
+                                color = LocalPlayerInk.current,
                                 description = stringResource(R.string.mini_play),
                                 onClick = {
                                     tapped = !playing
@@ -605,7 +608,7 @@ internal fun StemfyPlayerOverlay(
                             )
                             StemfyTransportButton(
                                 glyph = StemfyGlyph.Next,
-                                color = Color.White,
+                                color = LocalPlayerInk.current,
                                 description = stringResource(R.string.mini_skip),
                                 onClick = { player.skipToNext() },
                                 point = { 32f * d },
@@ -668,6 +671,20 @@ internal fun StemfyPlayerOverlay(
     }
 }
 
+/** The tint of the lit buttons: ColorfulX's color when it has the player, else the cover's. */
+@Composable
+private fun stemfyInkAccent(
+    tint: Boolean,
+    cover: ImageBitmap?,
+): Color {
+    val ink = LocalPlayerInk.current
+    return when {
+        ink != Color.White -> ink
+        tint -> rememberStemfyAccent(cover)
+        else -> Color.White
+    }
+}
+
 /** The app's own queue, with all it can do, in the lyrics' place. */
 @Composable
 private fun StemfyQueue(
@@ -675,13 +692,14 @@ private fun StemfyQueue(
     modifier: Modifier,
 ) {
     val haze = rememberHazeState()
+    val ink = LocalPlayerInk.current
     Box(modifier.clipToBounds()) {
         MaterialTheme(
-            colorScheme = darkColorScheme(primary = Color.White, onPrimary = Color.Black),
+            colorScheme = darkColorScheme(primary = ink, onPrimary = Color.Black, onSurface = ink),
             typography = MaterialTheme.typography,
             shapes = MaterialTheme.shapes,
         ) {
-            CompositionLocalProvider(LocalContentColor provides Color.White) {
+            CompositionLocalProvider(LocalContentColor provides ink) {
                 CurrPlaylistPage(
                     onNavigateBack = onClose,
                     navigationIcon = Icons.Rounded.KeyboardArrowDown,
@@ -726,7 +744,7 @@ private fun StemfyModes(
             me.spica27.spicamusic.addons.icons.Icon(
                 imageVector = icon,
                 contentDescription = label,
-                tint = if (on) accent else Color.White.copy(alpha = 0.4f),
+                tint = if (on) accent else LocalPlayerInk.current.copy(alpha = 0.4f),
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -880,7 +898,7 @@ private fun StemfyControls(
         icon: StemfyIconKind,
         description: String,
         size: Int = 24,
-        tint: Color = Color.White,
+        tint: Color = LocalPlayerInk.current,
         onClick: () -> Unit,
     ) {
         Box(
@@ -900,7 +918,7 @@ private fun StemfyControls(
         Box(
             Modifier
                 .at { Rect(width / 2f - 30f * d, metrics.grabberTop, width / 2f + 30f * d, metrics.grabberTop + 4f * d) }
-                .background(Color.White.copy(alpha = 0.4f), CircleShape),
+                .background(LocalPlayerInk.current.copy(alpha = 0.4f), CircleShape),
         )
 
         // Favorite and menu, at the end of the title row.
@@ -909,7 +927,7 @@ private fun StemfyControls(
             centerY = titleY,
             icon = if (liked) StemfyIconKind.Added else StemfyIconKind.Add,
             description = stringResource(R.string.favorite),
-            tint = if (liked) accent else Color.White,
+            tint = if (liked) accent else LocalPlayerInk.current,
             onClick = { player.toggleLikeCurrentSong() },
         )
         GlyphButton(
@@ -957,7 +975,7 @@ private fun StemfyControls(
 
         if (look.volume) {
             // Volume.
-            val faint = Color.White.copy(alpha = 0.6f)
+            val faint = LocalPlayerInk.current.copy(alpha = 0.6f)
             StemfyIcon(
                 StemfyIconKind.VolumeLow,
                 null,
@@ -991,7 +1009,7 @@ private fun StemfyControls(
             Box(
                 Modifier
                     .at { row(lit - 22f * d, lit + 22f * d, metrics.footerCenter, 44f) }
-                    .background(Color.White.copy(alpha = 0.18f), CircleShape),
+                    .background(LocalPlayerInk.current.copy(alpha = 0.18f), CircleShape),
             )
         }
         GlyphButton(width * 0.2f, metrics.footerCenter, StemfyIconKind.Lyrics, stringResource(R.string.stemfy_lyrics), onClick = onLyrics)
@@ -1023,13 +1041,14 @@ private fun StemfyLyrics(
                 }
             }
         }
+    val ink = LocalPlayerInk.current
     Box(modifier.clipToBounds().nestedScroll(watch)) {
         MaterialTheme(
-            colorScheme = darkColorScheme(primary = Color.White),
+            colorScheme = darkColorScheme(primary = ink, onSurface = ink),
             typography = MaterialTheme.typography,
             shapes = MaterialTheme.shapes,
         ) {
-            CompositionLocalProvider(LocalContentColor provides Color.White, LocalEmbeddedLyrics provides true) {
+            CompositionLocalProvider(LocalContentColor provides ink, LocalEmbeddedLyrics provides true) {
                 LyricsPanel(modifier = Modifier.fillMaxSize(), displayMode = LyricsDisplayMode.Compact)
             }
         }
@@ -1041,7 +1060,7 @@ private fun StemfyLyricLine(modifier: Modifier) {
     Text(
         text = rememberActiveLyric(),
         fontSize = 15.sp,
-        color = Color.White.copy(alpha = 0.8f),
+        color = LocalPlayerInk.current.copy(alpha = 0.8f),
         textAlign = TextAlign.Center,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -1106,7 +1125,8 @@ private fun StemfySeek(
             },
     )
 
-    val faint = Color.White.copy(alpha = 0.6f)
+    val ink = LocalPlayerInk.current
+    val faint = ink.copy(alpha = 0.6f)
     Box(Modifier.at { row(side, right, metrics.timeCenter, 22f) }) {
         Text(time(shown.toLong()), fontSize = 12.sp, color = faint, modifier = Modifier.align(Alignment.CenterStart))
         val info = songInfo(item)
@@ -1119,7 +1139,7 @@ private fun StemfySeek(
                 modifier =
                     Modifier
                         .align(Alignment.Center)
-                        .background(Color.White.copy(alpha = 0.12f), continuousShape(5.dp))
+                        .background(ink.copy(alpha = 0.12f), continuousShape(5.dp))
                         .padding(horizontal = 6.dp),
             )
         }

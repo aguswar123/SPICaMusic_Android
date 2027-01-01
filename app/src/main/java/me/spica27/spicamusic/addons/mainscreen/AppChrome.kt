@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.mainscreen
 
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerInk
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXCoverPages
 import me.spica27.spicamusic.addons.player.CodaCoverTouch
 import me.spica27.spicamusic.addons.player.CodaBackground
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -232,16 +234,19 @@ fun AddonAppChrome(
         }
         if (active) {
             CompositionLocalProvider(LocalMochyPlayer provides mochy) {
+                ColorfulXCoverPages(mochy)
                 // The pages are only recorded for glass while the bars are on screen.
                 if (rememberCodaStyle()) {
                     val stage = remember { CodaStage() }
                     // Back to front: background, cover, controls, the cover's touches.
                     CodaBackground(mochy)
                     CodaCover(mochy, stage, barsShown = shown)
-                    CodaScreen(mochy, stage)
+                    ColorfulXPlayerInk { CodaScreen(mochy, stage) }
                     CodaCoverTouch(mochy, stage, barsShown = shown)
                 } else {
-                    StemfyPlayerOverlay(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
+                    ColorfulXPlayerInk {
+                        StemfyPlayerOverlay(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
+                    }
                     StemfyVideoCover(mochy, barsShown = shown)
                 }
             }

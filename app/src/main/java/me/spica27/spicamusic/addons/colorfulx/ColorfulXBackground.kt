@@ -44,6 +44,8 @@ fun ColorfulXBackground(
     repeats: Boolean = true,
     enabled: Boolean = true,
     engine: ColorfulXEngine = remember { ColorfulXEngine() },
+    /** While not [enabled]: frames still run until a color change is done. */
+    finishFade: Boolean = false,
 ) {
     val gpu =
         remember {
@@ -72,10 +74,10 @@ fun ColorfulXBackground(
 
     // One tick per screen frame. Stops when the app is in the background.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(engine, enabled, lifecycle) {
-        if (!enabled) return@LaunchedEffect
+    LaunchedEffect(engine, enabled, finishFade, shown, lifecycle) {
+        if (!enabled && !finishFade) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (true) {
+            while (enabled || !engine.isColorTransitionCompleted) {
                 withFrameNanos {
                     if (engine.shouldRenderNextFrame()) {
                         engine.update()

@@ -2,6 +2,8 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
+import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerSlot
+import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -152,9 +154,12 @@ internal fun CodaBackground(state: MochyPlayerState) {
                 clip = true
             }.background(Color(0xFF141416)),
     ) {
+        val onScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
         ArtworkFlowPlayerSlot(player = player, visible = true, darkByDefault = true, modifier = Modifier.fillMaxSize()) {
-            AudioCover(artwork, Modifier.fillMaxSize().blur(64.dp))
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+            ColorfulXPlayerSlot(player = player, onScreen = onScreen, modifier = Modifier.fillMaxSize()) {
+                AudioCover(artwork, Modifier.fillMaxSize().blur(64.dp))
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+            }
         }
     }
 }
@@ -244,7 +249,7 @@ internal fun CodaScreen(
             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(60.dp, 5.dp).background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
+            Box(Modifier.size(60.dp, 5.dp).background(LocalPlayerInk.current.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val titleSize = rememberCoda(CodaTitleSize)
                 val artistSize = rememberCoda(CodaArtistSize)
@@ -538,7 +543,7 @@ private fun CodaTitleRow(
         }
     }
     val plate =
-        if (circles) Modifier.background(Color.White.copy(alpha = rememberCoda(CodaCircle) / 100f), CircleShape) else Modifier
+        if (circles) Modifier.background(LocalPlayerInk.current.copy(alpha = rememberCoda(CodaCircle) / 100f), CircleShape) else Modifier
     val centred = align == Alignment.CenterHorizontally && heartOnly
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
@@ -550,11 +555,11 @@ private fun CodaTitleRow(
         ) {
             Text(
                 item?.mediaMetadata?.title?.toString().orEmpty(),
-                style = TextStyle(Color.White, titleSize.sp, FontWeight.SemiBold, lineHeight = (titleSize * 1.4f).sp),
+                style = TextStyle(LocalPlayerInk.current, titleSize.sp, FontWeight.SemiBold, lineHeight = (titleSize * 1.4f).sp),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
+            CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(LocalPlayerInk.current.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
         }
         if (!hidden && !heartOnly) {
             CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), plate, onClick = addToPlaylist)
@@ -564,7 +569,7 @@ private fun CodaTitleRow(
             if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             stringResource(R.string.favorite),
             plate,
-            tint = if (liked) Color(0xFFFF3B30) else Color.White,
+            tint = if (liked) Color(0xFFFF3B30) else LocalPlayerInk.current,
             onClick = { player.toggleLikeCurrentSong() },
         )
         if (!heartOnly) {
@@ -594,9 +599,10 @@ private fun CodaPanel(
     val away by animateFloatAsState(if (hidden) 1f else 0f, tween(240), label = "codaRoom")
     val under by rememberUpdatedState(below)
     val blend = rememberCodaAmllBlend()
-    MaterialTheme(colorScheme = darkColorScheme(primary = Color.White, onPrimary = Color.Black)) {
+    val ink = LocalPlayerInk.current
+    MaterialTheme(colorScheme = darkColorScheme(primary = ink, onPrimary = Color.Black, onSurface = ink)) {
         CompositionLocalProvider(
-            LocalContentColor provides Color.White,
+            LocalContentColor provides ink,
             LocalEmbeddedLyrics provides true,
             LocalAmllBlendedOutside provides true,
         ) {
@@ -694,7 +700,8 @@ private fun CodaSeek() {
         },
         modifier = Modifier.fillMaxWidth().height(28.dp),
     )
-    val faint = TextStyle(Color.White.copy(alpha = 0.6f), 12.sp)
+    val ink = LocalPlayerInk.current
+    val faint = TextStyle(ink.copy(alpha = 0.6f), 12.sp)
     val extras = item?.mediaMetadata?.extras
     val format =
         when (val type = extras?.getString("mimeType").orEmpty().substringAfter('/').removePrefix("x-").uppercase()) {
@@ -724,8 +731,8 @@ private fun CodaSeek() {
                     .align(Alignment.Center)
                     .height(21.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.06f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+                    .background(ink.copy(alpha = 0.06f))
+                    .border(1.dp, ink.copy(alpha = 0.22f), CircleShape)
                     .clickable { showDetail = !showDetail }
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -738,7 +745,7 @@ private fun CodaSeek() {
                             val wave = Path()
                             wave.moveTo(x, size.height * 0.45f)
                             wave.cubicTo(x + size.width * 0.2f, -size.height * 0.3f, x + size.width * 0.3f, size.height * 1.3f, x + size.width * 0.55f, size.height * 0.6f)
-                            drawPath(wave, Color.White.copy(alpha = 0.7f), style = Stroke(1.dp.toPx()))
+                            drawPath(wave, ink.copy(alpha = 0.7f), style = Stroke(1.dp.toPx()))
                         }
                     }
                 }
@@ -777,7 +784,7 @@ private fun CodaVolume(state: MochyPlayerState) {
             delay(300)
         } while (state.expanded)
     }
-    val faint = Color.White.copy(alpha = 0.6f)
+    val faint = LocalPlayerInk.current.copy(alpha = 0.6f)
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         me.spica27.spicamusic.addons.icons.Icon(Icons.AutoMirrored.Filled.VolumeDown, null, Modifier.size(18.dp), faint)
         CodaSlider(

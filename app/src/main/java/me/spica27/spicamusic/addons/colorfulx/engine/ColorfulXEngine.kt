@@ -118,7 +118,7 @@ class ColorfulXEngine(
 
     // ---- frame control ----
 
-    private val isColorTransitionCompleted: Boolean
+    internal val isColorTransitionCompleted: Boolean
         get() = speckles.filter { it.enabled }.all { it.isTransitionCompleted }
 
     /** True when enough time passed since the last drawn frame (the original frame limiter). */

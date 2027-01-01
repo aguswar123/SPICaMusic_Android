@@ -2,6 +2,7 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -62,14 +63,14 @@ internal fun CodaIconButton(
     icon: ImageVector,
     description: String,
     modifier: Modifier = Modifier,
-    tint: Color = Color.White,
+    tint: Color = LocalPlayerInk.current,
     lit: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
             .size(44.dp)
-            .background(Color.White.copy(alpha = if (lit) 0.16f else 0f), CircleShape)
+            .background(LocalPlayerInk.current.copy(alpha = if (lit) 0.16f else 0f), CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -90,10 +91,11 @@ internal fun CodaTransportButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(if (pressed) 1f else 0f, tween(if (pressed) 80 else 220), label = "codaPress")
+    val ink = LocalPlayerInk.current
     Box(
         Modifier
             .size(76.dp)
-            .drawBehind { drawCircle(Color.White.copy(alpha = 0.1f * press)) }
+            .drawBehind { drawCircle(ink.copy(alpha = 0.1f * press)) }
             .graphicsLayer {
                 scaleX = 1f - 0.1f * press
                 scaleY = 1f - 0.1f * press
@@ -112,9 +114,9 @@ internal fun CodaTransportButton(
             val custom = customIconPainter("player." + shown.name.lowercase())
             Box(Modifier.size(76.dp), contentAlignment = Alignment.Center) {
                 if (custom != null) {
-                    Icon(custom, null, Modifier.size(point), if (IconsState.tint) Color.White else Color.Unspecified)
+                    Icon(custom, null, Modifier.size(point), if (IconsState.tint) ink else Color.Unspecified)
                 } else {
-                    Canvas(Modifier.fillMaxSize()) { drawCodaGlyph(shown, point.toPx()) }
+                    Canvas(Modifier.fillMaxSize()) { drawCodaGlyph(shown, point.toPx(), ink) }
                 }
             }
         }
@@ -124,6 +126,7 @@ internal fun CodaTransportButton(
 private fun DrawScope.drawCodaGlyph(
     glyph: CodaGlyph,
     s: Float,
+    ink: Color,
 ) {
     fun shape(points: List<Offset>) {
         val path = Path()
@@ -133,8 +136,8 @@ private fun DrawScope.drawCodaGlyph(
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
-        drawPath(path, Color.White)
-        drawPath(path, Color.White, style = Stroke(width = 0.1f * s, join = StrokeJoin.Round))
+        drawPath(path, ink)
+        drawPath(path, ink, style = Stroke(width = 0.1f * s, join = StrokeJoin.Round))
     }
     when (glyph) {
         CodaGlyph.Play -> shape(listOf(Offset(-0.30f, -0.37f), Offset(0.34f, 0f), Offset(-0.30f, 0.37f)))
@@ -162,6 +165,7 @@ internal fun CodaSlider(
 ) {
     val change by rememberUpdatedState(onChange)
     val finish by rememberUpdatedState(onFinished)
+    val ink = LocalPlayerInk.current
     Canvas(
         modifier
             .semantics {
@@ -193,12 +197,12 @@ internal fun CodaSlider(
         val bar = 7.dp.toPx()
         val top = (size.height - bar) / 2f
         val radius = CornerRadius(bar / 2f)
-        drawRoundRect(Color.White.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, bar), radius)
+        drawRoundRect(ink.copy(alpha = 0.25f), Offset(0f, top), Size(size.width, bar), radius)
         // Coda draws the fill as its own capsule, so its moving end is round too.
         val filled = size.width * value.coerceIn(0f, 1f)
         if (filled > 0f) {
             val end = CornerRadius(minOf(bar, filled) / 2f)
-            drawRoundRect(Color.White, Offset(0f, top), Size(filled, bar), end)
+            drawRoundRect(ink, Offset(0f, top), Size(filled, bar), end)
         }
     }
 }

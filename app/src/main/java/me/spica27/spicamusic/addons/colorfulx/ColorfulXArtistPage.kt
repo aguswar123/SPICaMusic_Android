@@ -417,6 +417,7 @@ internal fun ColorfulXArtistGradient(modifier: Modifier = Modifier) {
         frameLimit = s.effectiveFrameLimit(context),
         renderScale = s.renderScale,
         repeats = s.repeats,
+        enabled = !colorfulXPagesCovered(),
     )
 }
 

@@ -389,6 +389,7 @@ internal fun HomeGradient(
         renderScale = s.renderScale,
         repeats = s.repeats,
         engine = SharedEngine,
+        enabled = !colorfulXPagesCovered(),
     )
 }
 

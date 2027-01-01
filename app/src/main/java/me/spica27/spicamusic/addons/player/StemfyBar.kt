@@ -2,6 +2,7 @@ package me.spica27.spicamusic.addons.player
 
 // The progress bar look of STEMFY's redesigned player (GPL-3.0). See NOTICE.md.
 
+import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -37,6 +38,7 @@ internal fun StemfyBar(
     val finish by rememberUpdatedState(onFinished)
     var held by remember { mutableStateOf(false) }
     val height by animateFloatAsState(if (held) 12f else 7f, label = "stemfyBar")
+    val ink = LocalPlayerInk.current
     Canvas(
         modifier
             .semantics {
@@ -75,7 +77,7 @@ internal fun StemfyBar(
         val bar = height.dp.toPx()
         val top = (size.height - bar) / 2f
         val radius = CornerRadius(bar / 2f)
-        drawRoundRect(Color.White.copy(alpha = 0.24f), Offset(0f, top), Size(size.width, bar), radius)
+        drawRoundRect(ink.copy(alpha = 0.24f), Offset(0f, top), Size(size.width, bar), radius)
         val track =
             Path().apply {
                 addRoundRect(
@@ -85,13 +87,13 @@ internal fun StemfyBar(
         clipPath(track) {
             marks.forEach {
                 drawRect(
-                    Color.White.copy(alpha = 0.28f),
+                    ink.copy(alpha = 0.28f),
                     Offset(size.width * it.start, top),
                     Size(size.width * (it.endInclusive - it.start), bar),
                 )
             }
             drawRect(
-                Color.White.copy(alpha = if (held) 1f else 0.65f),
+                ink.copy(alpha = if (held) 1f else 0.65f),
                 Offset(0f, top),
                 Size(size.width * value.coerceIn(0f, 1f), bar),
             )

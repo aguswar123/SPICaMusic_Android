@@ -210,7 +210,7 @@ internal fun AmllLyricsView(
     val fullscreen = displayMode == LyricsDisplayMode.Fullscreen
     val embedded = LocalEmbeddedLyrics.current
     // Blending is made for light text: dark text (light theme) would fade into the background.
-    val blend = if (LocalAmllBlendedOutside.current || amllInk().luminance() < 0.5f) 0 else settings.blend.toInt()
+    val blend = if (LocalAmllBlendedOutside.current || (!embedded && amllInk().luminance() < 0.5f)) 0 else settings.blend.toInt()
     CompositionLocalProvider(LocalViewConfiguration provides touch) {
         Layout(
             modifier =
