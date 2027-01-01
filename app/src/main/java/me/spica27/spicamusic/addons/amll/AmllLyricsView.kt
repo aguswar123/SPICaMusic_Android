@@ -107,9 +107,11 @@ internal fun AmllLyricsView(
     displayMode: LyricsDisplayMode,
     options: LyricsDisplayOptions,
     onSeekToTime: (Long) -> Unit,
+    showTranslation: Boolean = true,
+    showRomanization: Boolean = true,
 ) {
     val settings = rememberAmllSettings()
-    val groups =
+    val all =
         remember(
             lyric,
             options,
@@ -119,6 +121,10 @@ internal fun AmllLyricsView(
             settings.songPartLabel,
             settings.singerLabel,
         ) { optimizeAmll(toAmllGroups(lyric, options, settings), settings.timing) }
+    val groups =
+        remember(all, showTranslation, showRomanization) {
+            if (showTranslation && showRomanization) all else all.map { it.showing(showTranslation, showRomanization) }
+        }
     val time by rememberUpdatedState(currentTimeProvider)
     val liveGroups by rememberUpdatedState(groups)
     // The same lines at the same times: switching translation or romanization must not rebuild the list.
@@ -679,3 +685,17 @@ private fun TextStyle.withFace(font: RoleStyle): TextStyle =
         // A joined script must not be spaced out.
         letterSpacing = if (font.script) 0.sp else letterSpacing,
     )
+
+/** The same group without the texts that are switched off. */
+private fun AmllGroup.showing(
+    translation: Boolean,
+    romanization: Boolean,
+): AmllGroup {
+    fun AmllLine.filtered() =
+        copy(
+            translations = if (translation) translations else emptyList(),
+            romanizations = if (romanization) romanizations else emptyList(),
+            words = if (romanization) words else words.map { it.copy(roman = null) },
+        )
+    return copy(main = main.filtered(), bg = bg?.filtered())
+}
