@@ -73,8 +73,6 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Shuffle
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -308,6 +306,7 @@ internal fun CodaScreen(
                                 headerArtist,
                                 Modifier.padding(start = 12.dp),
                                 heartOnly = lyricsHeader,
+                                lead = headerCover + 12.dp,
                                 align =
                                     when (if (lyricsHeader) rememberCoda(CodaHeaderAlign) else 0) {
                                         1 -> Alignment.CenterHorizontally
@@ -372,6 +371,8 @@ internal fun CodaScreen(
                             titleSize,
                             artistSize,
                             Modifier.offset(y = layout.titleTop).height(rowHeight).padding(horizontal = 32.dp),
+                            floatingMore = true,
+                            circles = true,
                         )
                     }
 
@@ -423,6 +424,20 @@ internal fun CodaScreen(
                             CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
                         }
                     }
+
+                    // From the title row to just above the right end of the progress bar: as far
+                    // from the bar as the time under it.
+                    val barTop = layout.lyricsProgressTop + 10.5.dp
+                    val moreShown by animateFloatAsState(if (page == CodaPage.Queue) 0f else 1f, tween(180), label = "codaMore")
+                    if (moreShown > 0.01f) {
+                        CodaFlowingMore(
+                            from = (fullWidth - 54.dp) to layout.titleCenter,
+                            to = (fullWidth - 50.dp) to (barTop - 16.dp - 18.dp),
+                            progress = inLyrics,
+                            alpha = moreShown,
+                            modifier = Modifier.codaLeave(hidden, 196.dp, showDelay = 0, hideDelay = 100),
+                        )
+                    }
                 }
             }
         }
@@ -472,6 +487,11 @@ private fun CodaTitleRow(
     artistSize: Int,
     modifier: Modifier,
     heartOnly: Boolean = false,
+    // The menu button floats here: only its room is kept.
+    floatingMore: Boolean = false,
+    // What the cover takes to the left, so a centred title sits in the screen's middle.
+    lead: Dp = 0.dp,
+    circles: Boolean = false,
     align: Alignment.Horizontal = Alignment.Start,
 ) {
     val player = LocalPlayerViewModel.current
@@ -480,10 +500,6 @@ private fun CodaTitleRow(
     val backStack = LocalBackStack.current
     val songs = koinInject<ISongRepository>()
     val scope = rememberCoroutineScope()
-    var menu by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
-    if (settings) CodaSettingsSheet { settings = false }
-    val lyrics: LyricsViewModel = koinActivityViewModel()
     val hidden = rememberCodaPlaylistHidden()
     val addToPlaylist: () -> Unit = {
         val id = item?.mediaId?.toLongOrNull()
@@ -491,8 +507,17 @@ private fun CodaTitleRow(
             scope.launch { songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) } }
         }
     }
+    val plate =
+        if (circles) Modifier.background(Color.White.copy(alpha = rememberCoda(CodaCircle) / 100f), CircleShape) else Modifier
+    val centred = align == Alignment.CenterHorizontally && heartOnly
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), horizontalAlignment = align) {
+        Column(
+            Modifier.weight(1f).padding(
+                start = if (centred) (44.dp - lead).coerceAtLeast(0.dp) else 0.dp,
+                end = if (centred) (lead - 44.dp).coerceAtLeast(0.dp) else 0.dp,
+            ),
+            horizontalAlignment = align,
+        ) {
             Text(
                 item?.mediaMetadata?.title?.toString().orEmpty(),
                 style = TextStyle(Color.White, titleSize.sp, FontWeight.SemiBold, lineHeight = (titleSize * 1.4f).sp),
@@ -502,46 +527,19 @@ private fun CodaTitleRow(
             CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
         }
         if (!hidden && !heartOnly) {
-            CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), onClick = addToPlaylist)
+            CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), plate, onClick = addToPlaylist)
             Spacer(Modifier.width(8.dp))
         }
         CodaIconButton(
             if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             stringResource(R.string.favorite),
+            plate,
             tint = if (liked) Color(0xFFFF3B30) else Color.White,
             onClick = { player.toggleLikeCurrentSong() },
         )
         if (!heartOnly) {
             Spacer(Modifier.width(8.dp))
-            Box {
-                CodaIconButton(Icons.Filled.MoreHoriz, stringResource(R.string.coda_more)) { menu = true }
-                DropdownMenu(menu, { menu = false }) {
-                    if (hidden) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.coda_add_to_playlist)) },
-                            onClick = {
-                                menu = false
-                                addToPlaylist()
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.coda_lyrics_source)) },
-                        onClick = {
-                            menu = false
-                            lyrics.openPanel()
-                            backStack.add(LyricsSourceRoute)
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.coda_player_settings)) },
-                        onClick = {
-                            menu = false
-                            settings = true
-                        },
-                    )
-                }
-            }
+            if (floatingMore) Spacer(Modifier.size(44.dp)) else CodaMoreButton()
         }
     }
 }

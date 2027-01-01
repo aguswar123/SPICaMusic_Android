@@ -80,6 +80,7 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                     R.string.coda_size_artist to CodaArtistSize,
                     R.string.coda_paused_cover to CodaPausedCover,
                     R.string.coda_cover_radius to CodaCoverRadius,
+                    R.string.coda_circle_opacity to CodaCircle,
                 )
             val head =
                 listOf(
