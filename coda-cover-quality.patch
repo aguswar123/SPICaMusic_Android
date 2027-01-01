@@ -1,0 +1,43 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaCover.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaCover.kt
+index 5aee145..2b68c11 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaCover.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaCover.kt
+@@ -51,6 +51,7 @@ import kotlinx.coroutines.withContext
+ import me.spica27.spicamusic.addons.artwork.LoopingVideo
+ import me.spica27.spicamusic.addons.artwork.artworkTarget
+ import me.spica27.spicamusic.addons.artwork.rememberArtistVideo
++import me.spica27.spicamusic.addons.thumbnails.ThumbGroup
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.common.entity.Album
+ import me.spica27.spicamusic.storage.api.IAlbumRepository
+@@ -132,7 +133,6 @@ internal fun CodaCover(
+     val scope = rememberCoroutineScope()
+     val seen = state.visible || (barsShown && state.minis > 0)
+     var origin by remember { mutableStateOf(Offset.Zero) }
+-    val side = if (stage.big.isEmpty) state.art.width else stage.big.width
+     val rect = {
+         val p = state.progress.value.coerceIn(0f, 1f)
+         val mini = state.art.translate(-origin)
+@@ -150,8 +150,10 @@ internal fun CodaCover(
+     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
+         Box(
+             Modifier
+-                .layout { measurable, _ ->
+-                    val px = side.roundToInt().coerceAtLeast(1)
++                .layout { measurable, room ->
++                    // Full size from the very first frame, even in the mini player: a picture is
++                    // read at the size it is first laid out at, and would stay that coarse.
++                    val px = (minOf(room.maxWidth, room.maxHeight) - 48.dp.roundToPx()).coerceAtLeast(1)
+                     val placeable = measurable.measure(Constraints.fixed(px, px))
+                     layout(px, px) { placeable.place(0, 0) }
+                 }.graphicsLayer {
+@@ -227,7 +229,8 @@ internal fun CodaCover(
+                     }
+                 },
+         ) {
+-            AudioCover(artwork, Modifier.fillMaxSize(), backdrop = false)
++            // Add-ons ▸ Thumbnails ▸ Cover Album chooses a saved size, as for the other player.
++            AudioCover(artwork, Modifier.fillMaxSize(), thumb = ThumbGroup.CoverAlbum, backdrop = false)
+             if (video != null) {
+                 LoopingVideo(
+                     uri = video,
