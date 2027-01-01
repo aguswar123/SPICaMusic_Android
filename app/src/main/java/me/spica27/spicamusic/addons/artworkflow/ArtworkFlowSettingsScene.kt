@@ -132,6 +132,7 @@ fun ArtworkFlowSettingsScreen() {
             dark = dark,
             modifier = Modifier.fillMaxSize(),
             settings = settings,
+            lyrics = rememberArtworkFlowLyrics(settings),
             onStatus = { status = it },
         )
         ClearScaffold(
@@ -287,6 +288,17 @@ fun ArtworkFlowSettingsScreen() {
                         onChange = { apply(settings.copy(music = it)) },
                     )
                     if (settings.music) {
+                        FlowChoiceRow(
+                            title = stringResource(R.string.artworkflow_react_to),
+                            choices =
+                                listOf(
+                                    ArtworkFlowSettings.REACT_AUDIO to stringResource(R.string.artworkflow_react_audio),
+                                    ArtworkFlowSettings.REACT_LYRICS to stringResource(R.string.artworkflow_react_lyrics),
+                                    ArtworkFlowSettings.REACT_BOTH to stringResource(R.string.artworkflow_react_both),
+                                ),
+                            selected = settings.reactTo,
+                            onSelect = { apply(settings.copy(reactTo = it)) },
+                        )
                         FlowSliderRow(
                             title = stringResource(R.string.artworkflow_music_strength),
                             valueText = stringResource(R.string.artworkflow_percent, (settings.musicStrength * 100).roundToInt()),

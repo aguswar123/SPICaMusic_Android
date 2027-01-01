@@ -35,6 +35,7 @@ internal class ArtworkFlowStore(
                 prefs.getFloat(MUSIC_STRENGTH, d.musicStrength),
                 prefs.getFloat(KICK, d.kickStrength),
                 prefs.getFloat(MELODY, d.melodyStrength),
+                prefs.getInt(REACT_TO, d.reactTo),
             ),
         ) { v ->
             ArtworkFlowSettings(
@@ -55,6 +56,7 @@ internal class ArtworkFlowStore(
                 musicStrength = (v[14] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
                 kickStrength = (v[15] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
                 melodyStrength = (v[16] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
+                reactTo = v[17] as Int,
             )
         }.distinctUntilChanged()
 
@@ -76,6 +78,7 @@ internal class ArtworkFlowStore(
         prefs.setFloat(MUSIC_STRENGTH, settings.musicStrength)
         prefs.setFloat(KICK, settings.kickStrength)
         prefs.setFloat(MELODY, settings.melodyStrength)
+        prefs.setInt(REACT_TO, settings.reactTo)
     }
 
     private companion object {
@@ -96,5 +99,6 @@ internal class ArtworkFlowStore(
         val MUSIC_STRENGTH = stringPreferencesKey("artworkflow_music_strength")
         val KICK = stringPreferencesKey("artworkflow_kick_strength")
         val MELODY = stringPreferencesKey("artworkflow_melody_strength")
+        val REACT_TO = intPreferencesKey("artworkflow_react_to")
     }
 }

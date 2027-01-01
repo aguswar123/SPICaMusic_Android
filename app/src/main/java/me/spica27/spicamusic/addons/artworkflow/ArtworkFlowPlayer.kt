@@ -86,5 +86,6 @@ internal fun ArtworkFlowPlayerSlot(
         settings = settings,
         playing = playing,
         visible = visible,
+        lyrics = rememberArtworkFlowLyrics(settings),
     )
 }

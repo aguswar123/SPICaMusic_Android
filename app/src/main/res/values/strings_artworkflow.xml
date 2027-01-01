@@ -65,4 +65,8 @@
     <string name="artworkflow_music_strength">Reaction strength</string>
     <string name="artworkflow_kick">Kick hits</string>
     <string name="artworkflow_melody">Melody hits</string>
+    <string name="artworkflow_react_to">React to (lyrics need synced lyrics)</string>
+    <string name="artworkflow_react_audio">Audio</string>
+    <string name="artworkflow_react_lyrics">Lyrics</string>
+    <string name="artworkflow_react_both">Both</string>
 </resources>

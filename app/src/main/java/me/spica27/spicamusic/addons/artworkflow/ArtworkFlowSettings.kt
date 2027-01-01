@@ -18,6 +18,7 @@ internal data class ArtworkFlowSettings(
     val contrast: Int = FOLLOW,
     val applyPlayer: Boolean = false,
     val music: Boolean = true,
+    val reactTo: Int = REACT_AUDIO,
     // Multipliers: 1 reacts like Coda.
     val musicStrength: Float = 1f,
     val kickStrength: Float = 1f,
@@ -35,6 +36,10 @@ internal data class ArtworkFlowSettings(
         val FloatingCoverRange = 0f..1.5f
 
         /** Theme and contrast choices. FOLLOW means "as the phone or app is set". */
+        const val REACT_AUDIO = 0
+        const val REACT_LYRICS = 1
+        const val REACT_BOTH = 2
+
         const val FOLLOW = 0
         const val ON = 1
         const val OFF = 2

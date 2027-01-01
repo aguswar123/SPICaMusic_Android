@@ -74,10 +74,11 @@ internal fun ArtworkFlowBackground(
     settings: ArtworkFlowSettings = ArtworkFlowSettings(),
     playing: Boolean = true,
     visible: Boolean = true,
+    lyrics: ArtworkFlowLyricsFeed? = null,
     onStatus: (ArtworkFlowStatus) -> Unit = {},
 ) {
     if (cover != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        ShaderBackground(cover, colors, dark, modifier, settings, playing, visible, onStatus)
+        ShaderBackground(cover, colors, dark, modifier, settings, playing, visible, lyrics, onStatus)
     } else {
         val status = if (cover == null) ArtworkFlowStatus.NoImage else ArtworkFlowStatus.OldAndroid
         LaunchedEffect(status) { onStatus(status) }
@@ -118,7 +119,6 @@ private class FlowScene(
     var previous: SoftCover? = null
     var fadeStart = 0L
     val motion = ArtworkFlowMotion()
-    val silentLevels = DoubleArray(6)
     val heardLevels = DoubleArray(6)
     val bands = FloatArray(6)
 
@@ -156,6 +156,7 @@ private fun ShaderBackground(
     settings: ArtworkFlowSettings,
     playing: Boolean,
     visible: Boolean,
+    lyrics: ArtworkFlowLyricsFeed?,
     onStatus: (ArtworkFlowStatus) -> Unit,
 ) {
     val animationsOff = rememberAnimationsOff()
@@ -163,6 +164,7 @@ private fun ShaderBackground(
     val latestSpeed by rememberUpdatedState(settings.speed)
     val latestPlaying by rememberUpdatedState(playing)
     val latestSettings by rememberUpdatedState(settings)
+    val latestLyrics by rememberUpdatedState(lyrics)
     val powerSave = rememberPowerSave()
     val highContrast = rememberHighContrast()
     val latestDark by rememberUpdatedState(dark)
@@ -202,13 +204,14 @@ private fun ShaderBackground(
 
     // About 30 frames a second, only while the screen is visible.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate, settings.music, visible) {
+    LaunchedEffect(lifecycle, reduceMotion, ready, settings.frameRate, settings.music, settings.reactTo, visible) {
         if (reduceMotion || !ready || !visible) return@LaunchedEffect
         // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
         val interval = 1_000_000_000L / settings.frameRate
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             // Listens to the music only while this screen is drawing.
-            (if (settings.music) ArtworkFlowSpectrum.open() else null).use { spectrum ->
+            val useAudio = settings.music && settings.reactTo != ArtworkFlowSettings.REACT_LYRICS
+            (if (useAudio) ArtworkFlowSpectrum.open() else null).use { spectrum ->
                 var last = 0L
                 var due = 0L
                 while (true) {
@@ -234,18 +237,22 @@ private fun ShaderBackground(
                             // While paused the music is ignored, so the spots settle instead of snapping off.
                             spectrum?.update()
                             val options = latestSettings
-                            // Null when the reaction is off; paused songs are ignored too.
+                            val feed = latestLyrics
+                            feed?.update()
+                            // Null when that reaction is off; paused songs are ignored too.
                             val heard = if (latestPlaying) spectrum else null
-                            if (heard != null) {
-                                for (i in scene.heardLevels.indices) {
-                                    scene.heardLevels[i] = heard.levels[i] * options.musicStrength
-                                }
+                            val sung = if (latestPlaying) feed else null
+                            for (i in scene.heardLevels.indices) {
+                                val level = max(heard?.levels?.get(i) ?: 0.0, sung?.levels?.get(i) ?: 0.0)
+                                scene.heardLevels[i] = level * options.musicStrength
                             }
+                            val bass = max(heard?.bass ?: 0.0, sung?.bass ?: 0.0)
+                            val melody = max(heard?.melody ?: 0.0, sung?.melody ?: 0.0)
                             scene.motion.advance(
                                 delta,
-                                if (heard != null) scene.heardLevels else scene.silentLevels,
-                                bassOnset = (heard?.bass ?: 0.0) * options.musicStrength * options.kickStrength,
-                                melodyOnset = (heard?.melody ?: 0.0) * options.musicStrength * options.melodyStrength,
+                                scene.heardLevels,
+                                bassOnset = bass * options.musicStrength * options.kickStrength,
+                                melodyOnset = melody * options.musicStrength * options.melodyStrength,
                                 flowing = latestPlaying,
                                 speed = latestSpeed.toDouble(),
                             )
