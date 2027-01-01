@@ -39,4 +39,11 @@
     <string name="coda_header_cover">Cover size</string>
     <string name="coda_auto_hide">Hide controls in lyrics</string>
     <string name="coda_lyrics_progress">Lyrics progress bar position</string>
+    <string name="coda_header_align">Title and artist</string>
+    <string name="coda_align_left">Left</string>
+    <string name="coda_align_center">Center</string>
+    <string name="coda_align_right">Right</string>
+    <string name="coda_play_from">Space play/pause from</string>
+    <string name="coda_from_bar">Progress bar</string>
+    <string name="coda_from_tag">Quality tag</string>
 </resources>

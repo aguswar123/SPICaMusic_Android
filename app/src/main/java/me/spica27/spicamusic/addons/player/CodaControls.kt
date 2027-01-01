@@ -234,7 +234,9 @@ internal fun CodaArtistLine(
             room -= widths[i]
         }
         val placed = widths.indices.map { measurables[it].measure(Constraints(maxWidth = widths[it])) }
-        layout(constraints.maxWidth, placed.maxOf { it.height }) {
+        // Only as wide as the names, so the line can be centred or set to the right.
+        val used = placed.sumOf { it.width } + slashes.sumOf { it.width }
+        layout(used.coerceIn(constraints.minWidth, constraints.maxWidth), placed.maxOf { it.height }) {
             var x = 0
             placed.forEachIndexed { i, text ->
                 text.place(x, 0)

@@ -111,6 +111,14 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
             TextButton(onClick = { save(CodaLyricsProgressMove.key, CodaLyricsProgressMove.default) }) {
                 Text(stringResource(R.string.coda_layout_reset))
             }
+            CodaChoice(
+                R.string.coda_header_align,
+                CodaHeaderAlign,
+                listOf(R.string.coda_align_left, R.string.coda_align_center, R.string.coda_align_right),
+            ) { save(CodaHeaderAlign.key, it) }
+            CodaChoice(R.string.coda_play_from, CodaPlayFromTag, listOf(R.string.coda_from_bar, R.string.coda_from_tag)) {
+                save(CodaPlayFromTag.key, it)
+            }
             if (!state.lyricsSuppressed) {
                 val offset = state.lyricsOffsetMs
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -147,6 +155,23 @@ private fun CodaSlide(
         onValueChange = { onChange(it.roundToInt()) },
         valueRange = number.range.first.toFloat()..number.range.last.toFloat(),
     )
+}
+
+/** One of a few named values, numbered from 0. */
+@Composable
+private fun CodaChoice(
+    label: Int,
+    number: CodaNumber,
+    names: List<Int>,
+    onChange: (Int) -> Unit,
+) {
+    val value = rememberCoda(number)
+    Text(stringResource(label))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        names.forEachIndexed { i, name ->
+            FilterChip(selected = value == i, onClick = { onChange(i) }, label = { Text(stringResource(name)) })
+        }
+    }
 }
 
 @Composable

@@ -19,6 +19,7 @@ internal class CodaLayout(
     private val titleHalf: Dp,
     rowHeight: Dp,
     lyricsMove: Dp,
+    playFromTag: Boolean,
 ) {
     // Seen heights, halved where a row is placed by its centre.
     private val barsHeight = 39.dp
@@ -55,13 +56,15 @@ internal class CodaLayout(
     val volumeTop = volume - 16.dp
     val iconsTop = (volume + volumeHalf + floor) / 2 - 25.dp
 
-    // In lyrics there is no volume bar: the progress bar comes down to keep the same span above
-    // the icons that it has above the volume bar on the player page.
-    private val iconsSeenTop = iconsTop + 25.dp - iconsHalf
+    // In lyrics there is no volume bar and no icons: the progress bar comes down, keeping the
+    // same span above the navigation bar that it has above the volume bar on the player page.
     private val lyricsProgress =
-        within(iconsSeenTop - (volumeHome - progressHome) + lyricsMove, titleHome, iconsSeenTop - 120.dp)
+        within(floor - (volumeHome - progressHome) + lyricsMove, titleHome, floor - 120.dp)
+
+    // The upper edge of play/pause's room: the bar's line, or the bottom of the quality tag.
+    private val lyricsPlayFrom = lyricsProgress + if (playFromTag) barsHeight else 3.5.dp
     val lyricsProgressTop = lyricsProgress - 10.5.dp
-    val lyricsPlayTop = (lyricsProgress + 3.5.dp + iconsSeenTop) / 2 - 38.dp
+    val lyricsPlayTop = (lyricsPlayFrom + floor) / 2 - 38.dp
     val lyricsBelow = (height - lyricsProgressTop + 8.dp).coerceAtLeast(0.dp)
 
     /** From the controls' top to the page's end, for the lyrics and the queue. */

@@ -2,10 +2,6 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
-import androidx.compose.animation.core.animateDp
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -257,6 +253,7 @@ internal fun CodaScreen(
                         titleHalf = maxOf(textHeight / 2 - 11.dp, 10.dp),
                         rowHeight = rowHeight,
                         lyricsMove = rememberCoda(CodaLyricsProgressMove).dp,
+                        playFromTag = rememberCoda(CodaPlayFromTag) == 1,
                     )
                 val autoHide = !rememberCodaFlag(CodaNoAutoHideKey)
                 // 0 on the player page, 1 with the lyrics open.
@@ -294,6 +291,9 @@ internal fun CodaScreen(
                 )
 
                 Box(Modifier.fillMaxSize().onGloballyPositioned { box = it }) {
+                    // The header keeps its last look while it fades out.
+                    var lyricsHeader by remember { mutableStateOf(true) }
+                    SideEffect { if (page != CodaPage.Cover) lyricsHeader = page == CodaPage.Lyrics }
                     Column(Modifier.fillMaxSize()) {
                         Row(
                             Modifier
@@ -303,7 +303,18 @@ internal fun CodaScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Spacer(Modifier.size(headerCover))
-                            CodaTitleRow(headerTitle, headerArtist, Modifier.padding(start = 12.dp))
+                            CodaTitleRow(
+                                headerTitle,
+                                headerArtist,
+                                Modifier.padding(start = 12.dp),
+                                heartOnly = lyricsHeader,
+                                align =
+                                    when (if (lyricsHeader) rememberCoda(CodaHeaderAlign) else 0) {
+                                        1 -> Alignment.CenterHorizontally
+                                        2 -> Alignment.End
+                                        else -> Alignment.Start
+                                    },
+                            )
                         }
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
                             // Stemfy's motion. Closed, nothing of lyrics or queue exists or runs.
@@ -388,7 +399,7 @@ internal fun CodaScreen(
                         ) {
                             CodaTransport()
                         }
-                        // The volume bar sinks and fades away for the lyrics.
+                        // Volume and icons sink and fade away for the lyrics.
                         Box(
                             Modifier
                                 .offset(y = layout.volumeTop)
@@ -400,7 +411,15 @@ internal fun CodaScreen(
                         ) {
                             CodaVolume(state)
                         }
-                        Box(Modifier.offset(y = layout.iconsTop).codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)) {
+                        Box(
+                            Modifier
+                                .offset(y = layout.iconsTop)
+                                .graphicsLayer {
+                                    translationY = 60.dp.toPx() * inLyrics
+                                    translationX = if (inLyrics >= 0.999f) size.width * 3f else 0f
+                                    alpha = 1f - inLyrics
+                                }.codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0),
+                        ) {
                             CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
                         }
                     }
@@ -452,6 +471,8 @@ private fun CodaTitleRow(
     titleSize: Int,
     artistSize: Int,
     modifier: Modifier,
+    heartOnly: Boolean = false,
+    align: Alignment.Horizontal = Alignment.Start,
 ) {
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
@@ -471,7 +492,7 @@ private fun CodaTitleRow(
         }
     }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f), horizontalAlignment = align) {
             Text(
                 item?.mediaMetadata?.title?.toString().orEmpty(),
                 style = TextStyle(Color.White, titleSize.sp, FontWeight.SemiBold, lineHeight = (titleSize * 1.4f).sp),
@@ -480,7 +501,7 @@ private fun CodaTitleRow(
             )
             CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
         }
-        if (!hidden) {
+        if (!hidden && !heartOnly) {
             CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), onClick = addToPlaylist)
             Spacer(Modifier.width(8.dp))
         }
@@ -490,34 +511,36 @@ private fun CodaTitleRow(
             tint = if (liked) Color(0xFFFF3B30) else Color.White,
             onClick = { player.toggleLikeCurrentSong() },
         )
-        Spacer(Modifier.width(8.dp))
-        Box {
-            CodaIconButton(Icons.Filled.MoreHoriz, stringResource(R.string.coda_more)) { menu = true }
-            DropdownMenu(menu, { menu = false }) {
-                if (hidden) {
+        if (!heartOnly) {
+            Spacer(Modifier.width(8.dp))
+            Box {
+                CodaIconButton(Icons.Filled.MoreHoriz, stringResource(R.string.coda_more)) { menu = true }
+                DropdownMenu(menu, { menu = false }) {
+                    if (hidden) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.coda_add_to_playlist)) },
+                            onClick = {
+                                menu = false
+                                addToPlaylist()
+                            },
+                        )
+                    }
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.coda_add_to_playlist)) },
+                        text = { Text(stringResource(R.string.coda_lyrics_source)) },
                         onClick = {
                             menu = false
-                            addToPlaylist()
+                            lyrics.openPanel()
+                            backStack.add(LyricsSourceRoute)
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.coda_player_settings)) },
+                        onClick = {
+                            menu = false
+                            settings = true
                         },
                     )
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.coda_lyrics_source)) },
-                    onClick = {
-                        menu = false
-                        lyrics.openPanel()
-                        backStack.add(LyricsSourceRoute)
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.coda_player_settings)) },
-                    onClick = {
-                        menu = false
-                        settings = true
-                    },
-                )
             }
         }
     }
@@ -768,75 +791,9 @@ private fun CodaBottomRow(
         CodaIconButton(Icons.Rounded.FormatQuote, stringResource(R.string.coda_lyrics), lit = page == CodaPage.Lyrics) {
             onPage(CodaPage.Lyrics)
         }
-        // With the lyrics open, sleep timer and queue pop into translation and romanization.
-        val inLyrics = page == CodaPage.Lyrics
-        val lyrics: LyricsViewModel = koinActivityViewModel()
-        val state by lyrics.uiState.collectAsStateWithLifecycle()
-        val items = state.displayed?.items.orEmpty()
-        val hasTranslation = remember(items) { items.any { it.hasTranslation() } }
-        val hasRoman = remember(items) { items.any { it.hasRomanization() } }
-        val translated = !rememberCodaFlag(CodaNoTranslationKey)
-        val romanized = !rememberCodaFlag(CodaNoRomanKey)
-        val prefs = koinInject<PreferencesManager>()
-        val scope = rememberCoroutineScope()
-        CodaPop(inLyrics) { lyricsIcons ->
-            if (lyricsIcons) {
-                CodaIconButton(
-                    Icons.Rounded.Translate,
-                    stringResource(R.string.coda_translation),
-                    Modifier.graphicsLayer { alpha = if (hasTranslation) 1f else 0.35f },
-                    lit = hasTranslation && translated,
-                ) {
-                    if (hasTranslation) scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
-                }
-            } else {
-                CodaIconButton(Icons.Filled.Schedule, stringResource(R.string.settings_sleep_timer)) {
-                    backStack.add(SleepTimerRoute)
-                }
-            }
+        CodaIconButton(Icons.Filled.Schedule, stringResource(R.string.settings_sleep_timer)) { backStack.add(SleepTimerRoute) }
+        CodaIconButton(Icons.AutoMirrored.Filled.PlaylistPlay, stringResource(R.string.coda_queue), lit = page == CodaPage.Queue) {
+            onPage(CodaPage.Queue)
         }
-        CodaPop(inLyrics) { lyricsIcons ->
-            if (lyricsIcons) {
-                CodaIconButton(
-                    Icons.Rounded.Abc,
-                    stringResource(R.string.coda_romanization),
-                    Modifier.graphicsLayer { alpha = if (hasRoman) 1f else 0.35f },
-                    lit = hasRoman && romanized,
-                ) {
-                    if (hasRoman) scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
-                }
-            } else {
-                CodaIconButton(
-                    Icons.AutoMirrored.Filled.PlaylistPlay,
-                    stringResource(R.string.coda_queue),
-                    lit = page == CodaPage.Queue,
-                ) {
-                    onPage(CodaPage.Queue)
-                }
-            }
-        }
-    }
-}
-
-/** The top bar's "Pop": the old icon shrinks away blurred while the new one grows sharp. */
-@Composable
-private fun CodaPop(
-    lyrics: Boolean,
-    content: @Composable (Boolean) -> Unit,
-) {
-    AnimatedContent(
-        targetState = lyrics,
-        contentAlignment = Alignment.Center,
-        transitionSpec = {
-            val time = tween<Float>(250)
-            (fadeIn(time) + scaleIn(time, initialScale = 0.4f)) togetherWith
-                (fadeOut(time) + scaleOut(time, targetScale = 0.4f)) using null
-        },
-        label = "codaPop",
-    ) { shown ->
-        val blur by transition.animateDp({ tween(250) }, label = "codaPopBlur") {
-            if (it == EnterExitState.Visible) 0.dp else 10.dp
-        }
-        Box(if (blur > 0.dp) Modifier.blur(blur) else Modifier) { content(shown) }
     }
 }
