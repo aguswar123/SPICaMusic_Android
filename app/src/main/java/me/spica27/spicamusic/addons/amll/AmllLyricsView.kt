@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.runtime.setValue
@@ -208,12 +209,14 @@ internal fun AmllLyricsView(
 
     val fullscreen = displayMode == LyricsDisplayMode.Fullscreen
     val embedded = LocalEmbeddedLyrics.current
+    // Blending is made for light text: dark text (light theme) would fade into the background.
+    val blend = if (LocalAmllBlendedOutside.current || amllInk().luminance() < 0.5f) 0 else settings.blend.toInt()
     CompositionLocalProvider(LocalViewConfiguration provides touch) {
         Layout(
             modifier =
                 modifier
                     .fillMaxSize()
-                    .amllBlend(settings.blend.toInt())
+                    .amllBlend(blend)
                     .clipToBounds()
                     .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
                     .scrollable(scrollState, Orientation.Vertical, flingBehavior = fling),

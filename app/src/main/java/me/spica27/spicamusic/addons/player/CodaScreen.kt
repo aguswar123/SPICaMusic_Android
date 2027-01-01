@@ -112,6 +112,9 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.amll.LocalAmllBlendedOutside
+import me.spica27.spicamusic.addons.amll.amllBlend
+import me.spica27.spicamusic.addons.amll.rememberCodaAmllBlend
 import me.spica27.spicamusic.addons.artworkflow.ArtworkFlowPlayerSlot
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.core.preferences.PreferencesManager
@@ -590,8 +593,13 @@ private fun CodaPanel(
     val touch by rememberUpdatedState(onTouch)
     val away by animateFloatAsState(if (hidden) 1f else 0f, tween(240), label = "codaRoom")
     val under by rememberUpdatedState(below)
+    val blend = rememberCodaAmllBlend()
     MaterialTheme(colorScheme = darkColorScheme(primary = Color.White, onPrimary = Color.Black)) {
-        CompositionLocalProvider(LocalContentColor provides Color.White, LocalEmbeddedLyrics provides true) {
+        CompositionLocalProvider(
+            LocalContentColor provides Color.White,
+            LocalEmbeddedLyrics provides true,
+            LocalAmllBlendedOutside provides true,
+        ) {
             Box(modifier) {
                 if (page == CodaPage.Lyrics) {
                     LyricsPanel(
@@ -599,6 +607,8 @@ private fun CodaPanel(
                         modifier =
                             Modifier
                                 .fillMaxSize()
+                                // Before the layer below, so the blend sees the player's background.
+                                .amllBlend(blend)
                                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                 .drawWithContent {
                                     drawContent()

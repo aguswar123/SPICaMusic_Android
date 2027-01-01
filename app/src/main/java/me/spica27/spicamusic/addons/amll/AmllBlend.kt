@@ -1,5 +1,7 @@
 package me.spica27.spicamusic.addons.amll
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.toRect
@@ -17,6 +19,16 @@ internal val AmllBlendModes =
         BlendMode.Softlight,
         BlendMode.ColorDodge,
     )
+
+/** True where a host already blends the lyrics from outside its own layer. */
+internal val LocalAmllBlendedOutside = staticCompositionLocalOf { false }
+
+/**
+ * For the Coda player. Its lyrics are drawn in a separate transparent layer (for the bottom fade),
+ * so the blend has to wrap that layer. Off while the app's own lyrics are shown.
+ */
+@Composable
+internal fun rememberCodaAmllBlend(): Int = if (rememberAmllActive()) rememberAmllSettings().blend.toInt() else 0
 
 /**
  * Mixes the whole lyric area with what is behind it, so dim words take on the background's colour.
