@@ -24,4 +24,9 @@
     <string name="coda_setting_sooner">Sooner</string>
     <string name="coda_setting_later">Later</string>
     <string name="coda_setting_reset">Reset</string>
+    <string name="coda_setting_layout">Layout</string>
+    <string name="coda_layout_title">Title position (lower)</string>
+    <string name="coda_layout_progress">Progress bar position</string>
+    <string name="coda_layout_volume">Volume bar position</string>
+    <string name="coda_layout_reset">Reset layout</string>
 </resources>

@@ -16,6 +16,19 @@ internal val CodaHidePlaylistKey = intPreferencesKey("coda_hide_playlist")
 internal val CodaNoTranslationKey = intPreferencesKey("coda_lyrics_no_translation")
 internal val CodaNoRomanKey = intPreferencesKey("coda_lyrics_no_roman")
 
+/** Layout moves, in dp; down is positive. */
+internal val CodaTitleMoveKey = intPreferencesKey("coda_title_move")
+internal val CodaProgressMoveKey = intPreferencesKey("coda_progress_move")
+internal val CodaVolumeMoveKey = intPreferencesKey("coda_volume_move")
+
+@Composable
+internal fun rememberCodaMove(key: Preferences.Key<Int>): Int {
+    val prefs = koinInject<PreferencesManager>()
+    val flow = remember(prefs, key) { prefs.getInt(key, 0) }
+    val value by flow.collectWarm(key.name, 0)
+    return value
+}
+
 @Composable
 internal fun rememberCodaFlag(key: Preferences.Key<Int>): Boolean {
     val prefs = koinInject<PreferencesManager>()

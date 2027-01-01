@@ -2,6 +2,7 @@
 // Layout and behaviour follow Coda, written in Compose.
 package me.spica27.spicamusic.addons.player
 
+import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.fadeOut
@@ -231,9 +232,16 @@ internal fun CodaScreen(
         ) {
             Box(Modifier.size(60.dp, 5.dp).background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
-                // Cover with Coda's gaps (28 above, 32 below) and the title; short screens shrink it.
-                val upper = minOf(maxWidth - 48.dp + 28.dp + 32.dp + 60.dp, maxHeight - 244.dp).coerceAtLeast(0.dp)
-                val lower = maxHeight - upper
+                val layout =
+                    CodaLayout(
+                        maxWidth,
+                        maxHeight,
+                        rememberCodaMove(CodaTitleMoveKey).dp,
+                        rememberCodaMove(CodaProgressMoveKey).dp,
+                        rememberCodaMove(CodaVolumeMoveKey).dp,
+                    )
+                val lower = layout.below
+                val fullWidth = maxWidth
                 var controls by remember { mutableStateOf(true) }
                 var held by remember { mutableStateOf(false) }
                 var touches by remember { mutableIntStateOf(0) }
@@ -306,55 +314,49 @@ internal fun CodaScreen(
                         }
                     }
 
-                    var column by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                    var hole by remember { mutableStateOf<LayoutCoordinates?>(null) }
-                    // Measured inside its own page, so the page's slide does not move the target.
-                    val slot = codaBounds(column, hole)
+                    // CodaCover draws the picture; it only has to be told where.
                     val corner = area.topLeft
-                    SideEffect {
-                        if (!slot.isEmpty) stage.big = slot.translate(corner)
-                    }
-                    Column(
-                        Modifier
-                            .height(upper)
-                            .fillMaxWidth()
-                            .graphicsLayer {
-                                codaShow(cover)
-                                translationY = -300.dp.toPx() * (1f - cover)
-                            }.onGloballyPositioned { column = it },
-                    ) {
-                        BoxWithConstraints(
-                            Modifier.weight(1f).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 32.dp),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            // Room only: CodaCover draws the picture here.
-                            Spacer(Modifier.size(minOf(maxWidth, maxHeight)).onGloballyPositioned { hole = it })
+                    val place =
+                        with(LocalDensity.current) {
+                            val size = layout.coverSize.toPx()
+                            val left = (fullWidth.toPx() - size) / 2f
+                            val top = layout.coverTop.toPx()
+                            Rect(left, top, left + size, top + size)
                         }
-                        CodaTitleRow(Modifier.height(60.dp).padding(horizontal = 32.dp))
+                    SideEffect { stage.big = place.translate(corner) }
+                    Box(
+                        Modifier.fillMaxSize().graphicsLayer {
+                            codaShow(cover)
+                            translationY = -300.dp.toPx() * (1f - cover)
+                        },
+                    ) {
+                        CodaTitleRow(Modifier.offset(y = layout.titleTop).height(60.dp).padding(horizontal = 32.dp))
                     }
 
-                    // Coda's gaps between the rows. The rows leave one a little after another.
-                    Column(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .height(lower)
-                            .widthIn(max = 484.dp)
-                            .fillMaxWidth()
-                            // Shown, they keep touches from the lyrics behind.
-                            .then(if (hidden) Modifier else Modifier.pointerInput(Unit) { detectTapGestures {} })
-                            .padding(horizontal = 32.dp),
-                    ) {
-                        Spacer(Modifier.weight(1f))
-                        Column(Modifier.codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75)) { CodaSeek() }
-                        Spacer(Modifier.weight(1.7f))
-                        Box(Modifier.codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50)) { CodaTransport() }
-                        Spacer(Modifier.weight(2.2f))
-                        Box(Modifier.codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25)) { CodaVolume(state) }
-                        Spacer(Modifier.weight(0.3f))
-                        Box(Modifier.codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)) {
+                    // Shown, the controls keep touches from the lyrics behind them.
+                    if (!hidden) {
+                        Box(
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .height(lower)
+                                .pointerInput(Unit) { detectTapGestures {} },
+                        )
+                    }
+                    // The rows leave one a little after another.
+                    Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = 32.dp)) {
+                        Column(
+                            Modifier.offset(y = layout.progressTop).codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75),
+                        ) { CodaSeek() }
+                        Box(Modifier.offset(y = layout.playTop).codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50)) {
+                            CodaTransport()
+                        }
+                        Box(Modifier.offset(y = layout.volumeTop).codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25)) {
+                            CodaVolume(state)
+                        }
+                        Box(Modifier.offset(y = layout.iconsTop).codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)) {
                             CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
                         }
-                        Spacer(Modifier.weight(0.5f))
                     }
                 }
             }
