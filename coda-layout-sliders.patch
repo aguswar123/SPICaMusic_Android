@@ -1,0 +1,300 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt
+new file mode 100644
+index 0000000..1bd27e1
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt
+@@ -0,0 +1,62 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++package me.spica27.spicamusic.addons.player
++
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++
++/**
++ * Where things stand on the player page, from its top (under the grabber). Title, progress bar and
++ * volume bar can be moved; whatever lies between two of them centres itself in that space, judged
++ * by what is seen rather than by touch boxes.
++ */
++internal class CodaLayout(
++    width: Dp,
++    height: Dp,
++    titleMove: Dp,
++    progressMove: Dp,
++    volumeMove: Dp,
++) {
++    // Seen heights, halved where a row is placed by its centre.
++    private val titleHalf = 17.dp
++    private val barsHeight = 39.dp
++    private val playHeight = 37.dp
++    private val volumeHalf = 8.dp
++    private val iconsHalf = 10.dp
++
++    /** The top of the navigation bar: the page ends 8 above it. */
++    private val floor = height + 8.dp
++
++    // The highest the title goes, which leaves room for a tall cover.
++    private val titleHome = within(width + 42.dp, 120.dp, height - 274.dp)
++    private val gap = ((floor - titleHome - titleHalf - barsHeight - playHeight - 36.dp) / 5).coerceAtLeast(8.dp)
++    private val progressHome = titleHome + titleHalf + gap
++    private val volumeHome = progressHome + barsHeight + gap + playHeight + gap + volumeHalf
++    private val lowestVolume = floor - iconsHalf * 2 - volumeHalf - 16.dp
++
++    /** The seen top of the progress bar. */
++    private val progress =
++        within(progressHome + progressMove, titleHome + titleHalf + 8.dp, lowestVolume - volumeHalf - playHeight - 16.dp - barsHeight)
++    private val volume =
++        within(volumeHome + volumeMove, progress + barsHeight + playHeight + 16.dp + volumeHalf, lowestVolume)
++
++    val titleCenter = within(titleHome + titleMove, titleHome, progress - titleHalf - 8.dp)
++
++    val coverSize = minOf(width - 48.dp, titleCenter - titleHalf - 32.dp).coerceAtLeast(0.dp)
++    val coverTop = (titleCenter - titleHalf - coverSize) / 2
++
++    /** Tops of the rows' touch boxes: title 60, progress 50, play 76, volume 32, icons 50. */
++    val titleTop = titleCenter - 30.dp
++    val progressTop = progress - 10.5.dp
++    val playTop = (progress + barsHeight + volume - volumeHalf) / 2 - 38.dp
++    val volumeTop = volume - 16.dp
++    val iconsTop = (volume + volumeHalf + floor) / 2 - 25.dp
++
++    /** From the controls' top to the page's end, for the lyrics and the queue. */
++    val below = (height - progressTop + 8.dp).coerceAtLeast(0.dp)
++
++    private fun within(
++        value: Dp,
++        low: Dp,
++        high: Dp,
++    ): Dp = maxOf(low, minOf(value, high))
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+index 27f308e..f28a2e5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+@@ -16,6 +16,19 @@ internal val CodaHidePlaylistKey = intPreferencesKey("coda_hide_playlist")
+ internal val CodaNoTranslationKey = intPreferencesKey("coda_lyrics_no_translation")
+ internal val CodaNoRomanKey = intPreferencesKey("coda_lyrics_no_roman")
+ 
++/** Layout moves, in dp; down is positive. */
++internal val CodaTitleMoveKey = intPreferencesKey("coda_title_move")
++internal val CodaProgressMoveKey = intPreferencesKey("coda_progress_move")
++internal val CodaVolumeMoveKey = intPreferencesKey("coda_volume_move")
++
++@Composable
++internal fun rememberCodaMove(key: Preferences.Key<Int>): Int {
++    val prefs = koinInject<PreferencesManager>()
++    val flow = remember(prefs, key) { prefs.getInt(key, 0) }
++    val value by flow.collectWarm(key.name, 0)
++    return value
++}
++
+ @Composable
+ internal fun rememberCodaFlag(key: Preferences.Key<Int>): Boolean {
+     val prefs = koinInject<PreferencesManager>()
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index f9169f6..74de21c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -2,6 +2,7 @@
+ // Layout and behaviour follow Coda, written in Compose.
+ package me.spica27.spicamusic.addons.player
+ 
++import androidx.compose.foundation.layout.offset
+ import androidx.compose.animation.scaleOut
+ import androidx.compose.animation.scaleIn
+ import androidx.compose.animation.fadeOut
+@@ -231,9 +232,16 @@ internal fun CodaScreen(
+         ) {
+             Box(Modifier.size(60.dp, 5.dp).background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
+             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+-                // Cover with Coda's gaps (28 above, 32 below) and the title; short screens shrink it.
+-                val upper = minOf(maxWidth - 48.dp + 28.dp + 32.dp + 60.dp, maxHeight - 244.dp).coerceAtLeast(0.dp)
+-                val lower = maxHeight - upper
++                val layout =
++                    CodaLayout(
++                        maxWidth,
++                        maxHeight,
++                        rememberCodaMove(CodaTitleMoveKey).dp,
++                        rememberCodaMove(CodaProgressMoveKey).dp,
++                        rememberCodaMove(CodaVolumeMoveKey).dp,
++                    )
++                val lower = layout.below
++                val fullWidth = maxWidth
+                 var controls by remember { mutableStateOf(true) }
+                 var held by remember { mutableStateOf(false) }
+                 var touches by remember { mutableIntStateOf(0) }
+@@ -306,55 +314,49 @@ internal fun CodaScreen(
+                         }
+                     }
+ 
+-                    var column by remember { mutableStateOf<LayoutCoordinates?>(null) }
+-                    var hole by remember { mutableStateOf<LayoutCoordinates?>(null) }
+-                    // Measured inside its own page, so the page's slide does not move the target.
+-                    val slot = codaBounds(column, hole)
++                    // CodaCover draws the picture; it only has to be told where.
+                     val corner = area.topLeft
+-                    SideEffect {
+-                        if (!slot.isEmpty) stage.big = slot.translate(corner)
+-                    }
+-                    Column(
+-                        Modifier
+-                            .height(upper)
+-                            .fillMaxWidth()
+-                            .graphicsLayer {
+-                                codaShow(cover)
+-                                translationY = -300.dp.toPx() * (1f - cover)
+-                            }.onGloballyPositioned { column = it },
+-                    ) {
+-                        BoxWithConstraints(
+-                            Modifier.weight(1f).fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 28.dp, bottom = 32.dp),
+-                            contentAlignment = Alignment.TopCenter,
+-                        ) {
+-                            // Room only: CodaCover draws the picture here.
+-                            Spacer(Modifier.size(minOf(maxWidth, maxHeight)).onGloballyPositioned { hole = it })
++                    val place =
++                        with(LocalDensity.current) {
++                            val size = layout.coverSize.toPx()
++                            val left = (fullWidth.toPx() - size) / 2f
++                            val top = layout.coverTop.toPx()
++                            Rect(left, top, left + size, top + size)
+                         }
+-                        CodaTitleRow(Modifier.height(60.dp).padding(horizontal = 32.dp))
++                    SideEffect { stage.big = place.translate(corner) }
++                    Box(
++                        Modifier.fillMaxSize().graphicsLayer {
++                            codaShow(cover)
++                            translationY = -300.dp.toPx() * (1f - cover)
++                        },
++                    ) {
++                        CodaTitleRow(Modifier.offset(y = layout.titleTop).height(60.dp).padding(horizontal = 32.dp))
+                     }
+ 
+-                    // Coda's gaps between the rows. The rows leave one a little after another.
+-                    Column(
+-                        Modifier
+-                            .align(Alignment.BottomCenter)
+-                            .height(lower)
+-                            .widthIn(max = 484.dp)
+-                            .fillMaxWidth()
+-                            // Shown, they keep touches from the lyrics behind.
+-                            .then(if (hidden) Modifier else Modifier.pointerInput(Unit) { detectTapGestures {} })
+-                            .padding(horizontal = 32.dp),
+-                    ) {
+-                        Spacer(Modifier.weight(1f))
+-                        Column(Modifier.codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75)) { CodaSeek() }
+-                        Spacer(Modifier.weight(1.7f))
+-                        Box(Modifier.codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50)) { CodaTransport() }
+-                        Spacer(Modifier.weight(2.2f))
+-                        Box(Modifier.codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25)) { CodaVolume(state) }
+-                        Spacer(Modifier.weight(0.3f))
+-                        Box(Modifier.codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)) {
++                    // Shown, the controls keep touches from the lyrics behind them.
++                    if (!hidden) {
++                        Box(
++                            Modifier
++                                .align(Alignment.BottomCenter)
++                                .fillMaxWidth()
++                                .height(lower)
++                                .pointerInput(Unit) { detectTapGestures {} },
++                        )
++                    }
++                    // The rows leave one a little after another.
++                    Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = 32.dp)) {
++                        Column(
++                            Modifier.offset(y = layout.progressTop).codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75),
++                        ) { CodaSeek() }
++                        Box(Modifier.offset(y = layout.playTop).codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50)) {
++                            CodaTransport()
++                        }
++                        Box(Modifier.offset(y = layout.volumeTop).codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25)) {
++                            CodaVolume(state)
++                        }
++                        Box(Modifier.offset(y = layout.iconsTop).codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)) {
+                             CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
+                         }
+-                        Spacer(Modifier.weight(0.5f))
+                     }
+                 }
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+index 8183c69..a8538c6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+@@ -12,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
+ import androidx.compose.material3.FilterChip
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.material3.ModalBottomSheet
++import androidx.compose.material3.Slider
+ import androidx.compose.material3.Switch
+ import androidx.compose.material3.Text
+ import androidx.compose.material3.TextButton
+@@ -20,10 +21,12 @@ import androidx.compose.runtime.getValue
+ import androidx.compose.runtime.rememberCoroutineScope
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
++import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.res.stringResource
+ import androidx.compose.ui.unit.dp
+ import androidx.datastore.preferences.core.Preferences
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlin.math.roundToInt
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+@@ -47,7 +50,8 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+         scope.launch { prefs.setInt(key, value) }
+     }
+ 
+-    ModalBottomSheet(onDismissRequest = onDismiss) {
++    // No shade, so a layout change can be seen behind the sheet.
++    ModalBottomSheet(onDismissRequest = onDismiss, scrimColor = Color.Transparent) {
+         Column(
+             Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+             verticalArrangement = Arrangement.spacedBy(8.dp),
+@@ -67,6 +71,14 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+                 save(CodaHidePlaylistKey, if (it) 0 else 1)
+             }
+ 
++            Text(stringResource(R.string.coda_setting_layout), style = MaterialTheme.typography.titleSmall)
++            CodaMove(R.string.coda_layout_title, CodaTitleMoveKey, 0f..60f) { save(CodaTitleMoveKey, it) }
++            CodaMove(R.string.coda_layout_progress, CodaProgressMoveKey, -40f..40f) { save(CodaProgressMoveKey, it) }
++            CodaMove(R.string.coda_layout_volume, CodaVolumeMoveKey, -40f..40f) { save(CodaVolumeMoveKey, it) }
++            TextButton(
++                onClick = { listOf(CodaTitleMoveKey, CodaProgressMoveKey, CodaVolumeMoveKey).forEach { save(it, 0) } },
++            ) { Text(stringResource(R.string.coda_layout_reset)) }
++
+             Text(stringResource(R.string.coda_setting_lyrics), style = MaterialTheme.typography.titleSmall)
+             CodaSwitch(R.string.coda_translation, !rememberCodaFlag(CodaNoTranslationKey)) {
+                 save(CodaNoTranslationKey, if (it) 0 else 1)
+@@ -94,6 +106,18 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+     }
+ }
+ 
++@Composable
++private fun CodaMove(
++    label: Int,
++    key: Preferences.Key<Int>,
++    range: ClosedFloatingPointRange<Float>,
++    onChange: (Int) -> Unit,
++) {
++    val value = rememberCodaMove(key)
++    Text(stringResource(label))
++    Slider(value = value.toFloat(), onValueChange = { onChange(it.roundToInt()) }, valueRange = range)
++}
++
+ @Composable
+ private fun CodaSwitch(
+     label: Int,
+diff --git a/app/src/main/res/values/strings_coda.xml b/app/src/main/res/values/strings_coda.xml
+index 80031a8..75d6e33 100644
+--- a/app/src/main/res/values/strings_coda.xml
++++ b/app/src/main/res/values/strings_coda.xml
+@@ -24,4 +24,9 @@
+     <string name="coda_setting_sooner">Sooner</string>
+     <string name="coda_setting_later">Later</string>
+     <string name="coda_setting_reset">Reset</string>
++    <string name="coda_setting_layout">Layout</string>
++    <string name="coda_layout_title">Title position (lower)</string>
++    <string name="coda_layout_progress">Progress bar position</string>
++    <string name="coda_layout_volume">Volume bar position</string>
++    <string name="coda_layout_reset">Reset layout</string>
+ </resources>
