@@ -1,0 +1,554 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+index 12a8291..e8648d3 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowBackground.kt
+@@ -204,23 +204,37 @@ private fun ShaderBackground(
+         // Frames are scheduled by due time, so rates like 25 or 45 average out on any screen.
+         val interval = 1_000_000_000L / settings.frameRate
+         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+-            var last = 0L
+-            var due = 0L
+-            while (true) {
+-                withFrameNanos { now ->
+-                    if (last == 0L) {
+-                        last = now
+-                        due = now + interval
+-                    } else if (now >= due - FRAME_SLACK_NANOS) {
+-                        due = max(due + interval, now)
+-                        val delta = min((now - last) / 1_000_000_000.0, 0.1)
+-                        last = now
+-                        val target = if (latestDark) 1f else 0f
+-                        scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
+-                        // Paused: the flow holds its place, and nothing is redrawn once fades are done.
+-                        val idle = !latestPlaying && scene.previous == null && abs(target - scene.darkness) < 0.001f
+-                        scene.motion.advance(delta, scene.silentLevels, flowing = latestPlaying, speed = latestSpeed.toDouble())
+-                        if (!idle) frame++
++            // Listens to the music only while this screen is drawing.
++            ArtworkFlowSpectrum.open().use { spectrum ->
++                var last = 0L
++                var due = 0L
++                while (true) {
++                    withFrameNanos { now ->
++                        if (last == 0L) {
++                            last = now
++                            due = now + interval
++                        } else if (now >= due - FRAME_SLACK_NANOS) {
++                            due = max(due + interval, now)
++                            val delta = min((now - last) / 1_000_000_000.0, 0.1)
++                            last = now
++                            val target = if (latestDark) 1f else 0f
++                            scene.darkness += (target - scene.darkness) * (1 - exp(-delta / 0.25)).toFloat()
++                            // Paused: the flow holds its place, and nothing is redrawn once fades are done.
++                            val idle =
++                                !latestPlaying && scene.previous == null && abs(target - scene.darkness) < 0.001f &&
++                                    scene.motion.isAtRest
++                            // While paused the music is ignored, so the spots settle instead of snapping off.
++                            spectrum.update()
++                            scene.motion.advance(
++                                delta,
++                                if (latestPlaying) spectrum.levels else scene.silentLevels,
++                                bassOnset = if (latestPlaying) spectrum.bass else 0.0,
++                                melodyOnset = if (latestPlaying) spectrum.melody else 0.0,
++                                flowing = latestPlaying,
++                                speed = latestSpeed.toDouble(),
++                            )
++                            if (!idle) frame++
++                        }
+                     }
+                 }
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowMotion.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowMotion.kt
+index 6727cb8..e9c1bb9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowMotion.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowMotion.kt
+@@ -15,7 +15,7 @@ private const val PULSE_BOOST = 0.16
+ private const val ACCENT_RISE = 0.05
+ private const val FLOOR = 0.12
+ 
+-/** How the flow moves over time. Music levels arrive in patch 3; until then they are zero. */
++/** How the flow moves over time. Music levels come from [ArtworkFlowSpectrum]. */
+ internal class ArtworkFlowMotion {
+     var time = 0.0
+         private set
+@@ -34,6 +34,12 @@ internal class ArtworkFlowMotion {
+     private var pulseTarget = 0.0
+     private var melodyPulseTarget = 0.0
+ 
++    /** True once every spot has come to rest, so a paused player can stop drawing. */
++    val isAtRest: Boolean
++        get() =
++            energy < 0.001 && pulse < 0.001 && melodyPulse < 0.001 && melody < 0.001 && detail < 0.001 &&
++                bands.all { it < 0.001 }
++
+     fun advance(
+         delta: Double,
+         levels: DoubleArray,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSpectrum.kt b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSpectrum.kt
+new file mode 100644
+index 0000000..88bd8d1
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/artworkflow/ArtworkFlowSpectrum.kt
+@@ -0,0 +1,362 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// Band analysis and onset detection ported from Coda (AudioSpectrum.swift) and modified in 2026.
++package me.spica27.spicamusic.addons.artworkflow
++
++import androidx.media3.common.C
++import me.spica27.spicamusic.dsp.PcmTap
++import me.spica27.spicamusic.dsp.PcmTaps
++import java.io.Closeable
++import java.nio.ByteBuffer
++import kotlin.math.PI
++import kotlin.math.abs
++import kotlin.math.cos
++import kotlin.math.exp
++import kotlin.math.ln
++import kotlin.math.ln1p
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.roundToInt
++import kotlin.math.sin
++import kotlin.math.sqrt
++
++private const val SIZE = 1024
++private const val HOP = SIZE / 2
++private const val BINS = SIZE / 2
++private const val BARS = 4
++private const val BANDS = 6
++private const val TOTAL = BARS + BANDS
++
++/** Low Hz, high Hz, floor dB, ceiling dB. Four bar bands (for onsets), then six background bands. */
++private val EDGES =
++    arrayOf(
++        floatArrayOf(60f, 250f, -44f, -20f),
++        floatArrayOf(250f, 800f, -46f, -26f),
++        floatArrayOf(800f, 2500f, -62f, -36f),
++        floatArrayOf(2500f, 8000f, -72f, -50f),
++        floatArrayOf(40f, 120f, -44f, -18f),
++        floatArrayOf(120f, 300f, -44f, -20f),
++        floatArrayOf(300f, 800f, -46f, -26f),
++        floatArrayOf(800f, 2000f, -60f, -34f),
++        floatArrayOf(2000f, 5000f, -68f, -44f),
++        floatArrayOf(5000f, 12000f, -76f, -54f),
++    )
++
++private class SpectrumFrame(
++    val timeUs: Long,
++    val levels: FloatArray,
++    val bass: Float,
++    val melody: Float,
++)
++
++private class Onset {
++    private var average = 0f
++    private var deviation = 0f
++    private var cooldown = 0f
++    private var primed = false
++
++    fun advance(
++        flux: Float,
++        audible: Boolean,
++        delta: Float,
++    ): Float {
++        cooldown = max(0f, cooldown - delta)
++        if (!primed) {
++            primed = true
++            average = flux
++            return 0f
++        }
++        val threshold = max(0.012f, average + deviation * 1.5f)
++        val onset =
++            if (audible && cooldown == 0f && flux > threshold) {
++                min(1f, (flux - threshold) / max(0.05f, threshold * 2))
++            } else {
++                0f
++            }
++        val coefficient = 1 - exp(-delta / 0.45f)
++        deviation += (abs(flux - average) - deviation) * coefficient
++        average += (flux - average) * coefficient
++        if (onset > 0) cooldown = 0.08f
++        return onset
++    }
++}
++
++/** The analyzer. Audio comes in on the playback thread; screens read through [open]. */
++internal object ArtworkFlowSpectrum : PcmTap {
++    private const val KEEP = 600
++
++    private val frames = ArrayDeque<SpectrumFrame>()
++    private var readers = 0
++
++    @Volatile private var positionUs = Long.MIN_VALUE
++
++    @Volatile private var positionNanos = 0L
++
++    @Volatile private var resetPending = true
++
++    // Playback thread only.
++    private val ring = FloatArray(SIZE)
++    private var fill = 0
++    private var hops = 0
++    private var rate = 0
++    private val window = FloatArray(SIZE) { (0.8165 * (1 - cos(2 * PI * it / SIZE))).toFloat() }
++    private val real = FloatArray(SIZE)
++    private val imaginary = FloatArray(SIZE)
++    private val magnitudes = FloatArray(BINS)
++    private val compressed = FloatArray(BINS)
++    private val previous = FloatArray(BINS)
++    private val levels = FloatArray(TOTAL)
++    private val high = FloatArray(TOTAL)
++    private val low = FloatArray(TOTAL)
++    private val detectors = Array(BARS) { Onset() }
++
++    /** One screen's view of the music. Close it when the screen stops drawing. */
++    class Reader : Closeable {
++        private var lastUs = Long.MIN_VALUE
++        private var heardNanos = 0L
++        private val current = FloatArray(BANDS)
++        val levels = DoubleArray(BANDS)
++        var bass = 0.0
++            private set
++        var melody = 0.0
++            private set
++
++        /** Takes everything that has become audible since the last call. */
++        fun update() {
++            bass = 0.0
++            melody = 0.0
++            val now = System.nanoTime()
++            val position = positionUs
++            if (position != Long.MIN_VALUE) {
++                val estimate = position + ((now - positionNanos) / 1000).coerceIn(0L, 100_000L)
++                synchronized(frames) {
++                    for (frame in frames) {
++                        if (frame.timeUs > estimate) break
++                        if (frame.timeUs <= lastUs) continue
++                        lastUs = frame.timeUs
++                        heardNanos = now
++                        frame.levels.copyInto(current)
++                        // Old peaks are dropped, as Coda does after 150 ms.
++                        if (estimate - frame.timeUs <= 150_000) {
++                            bass = max(bass, frame.bass.toDouble())
++                            melody = max(melody, frame.melody.toDouble())
++                        }
++                    }
++                }
++            }
++            val live = now - heardNanos < 200_000_000L
++            for (i in levels.indices) levels[i] = if (live) current[i].toDouble() else 0.0
++        }
++
++        override fun close() {
++            synchronized(frames) {
++                readers--
++                if (readers <= 0) {
++                    readers = 0
++                    PcmTaps.tap = null
++                    frames.clear()
++                    positionUs = Long.MIN_VALUE
++                }
++            }
++        }
++    }
++
++    fun open(): Reader {
++        synchronized(frames) {
++            if (readers++ == 0) {
++                resetPending = true
++                PcmTaps.tap = this
++            }
++        }
++        return Reader()
++    }
++
++    override fun onPosition(positionUs: Long) {
++        // The sink reports a huge negative number until it knows where it is.
++        if (positionUs == Long.MIN_VALUE) return
++        this.positionUs = positionUs
++        positionNanos = System.nanoTime()
++    }
++
++    override fun onFlush() {
++        synchronized(frames) { frames.clear() }
++        positionUs = Long.MIN_VALUE
++        resetPending = true
++    }
++
++    override fun onPcm(
++        data: ByteBuffer,
++        encoding: Int,
++        channels: Int,
++        sampleRate: Int,
++        timeUs: Long,
++    ) {
++        val width =
++            when (encoding) {
++                C.ENCODING_PCM_8BIT -> 1
++                C.ENCODING_PCM_16BIT -> 2
++                C.ENCODING_PCM_24BIT -> 3
++                C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 4
++                else -> return
++            }
++        if (channels <= 0 || sampleRate <= 0) return
++        if (resetPending || sampleRate != rate) reset(sampleRate)
++        val step = width * channels
++        var at = data.position()
++        var index = 0
++        while (at + step <= data.limit()) {
++            var sample = sampleAt(data, at, encoding)
++            // Stereo (and the first two of more channels) are averaged.
++            if (channels > 1) sample = (sample + sampleAt(data, at + width, encoding)) * 0.5f
++            ring[fill++] = if (sample.isFinite()) sample else 0f
++            at += step
++            index++
++            if (fill == SIZE) {
++                val multiplier = if (rate > 60_000) max(1, (rate / 48_000f).roundToInt()) else 1
++                if (++hops >= multiplier) {
++                    analyze(HOP * hops, timeUs + index * 1_000_000L / rate)
++                    hops = 0
++                }
++                ring.copyInto(ring, 0, HOP, SIZE)
++                fill = HOP
++            }
++        }
++    }
++
++    private fun sampleAt(
++        data: ByteBuffer,
++        at: Int,
++        encoding: Int,
++    ): Float =
++        when (encoding) {
++            C.ENCODING_PCM_FLOAT -> data.getFloat(at)
++            C.ENCODING_PCM_16BIT -> data.getShort(at) / 32768f
++            C.ENCODING_PCM_32BIT -> data.getInt(at) / 2147483648f
++            C.ENCODING_PCM_24BIT ->
++                (
++                    (data.get(at).toInt() and 0xFF) or
++                        ((data.get(at + 1).toInt() and 0xFF) shl 8) or
++                        (data.get(at + 2).toInt() shl 16)
++                ) / 8388608f
++            else -> ((data.get(at).toInt() and 0xFF) - 128) / 128f
++        }
++
++    private fun reset(sampleRate: Int) {
++        resetPending = false
++        rate = sampleRate
++        fill = 0
++        hops = 0
++        previous.fill(0f)
++        levels.fill(0f)
++        for (i in 0 until BARS) detectors[i] = Onset()
++        for (i in 0 until TOTAL) {
++            low[i] = EDGES[i][2]
++            high[i] = EDGES[i][3]
++        }
++    }
++
++    private fun analyze(
++        blockFrames: Int,
++        timeUs: Long,
++    ) {
++        for (i in 0 until SIZE) {
++            real[i] = ring[i] * window[i]
++            imaginary[i] = 0f
++        }
++        transform()
++        for (i in 0 until BINS) {
++            magnitudes[i] = sqrt(real[i] * real[i] + imaginary[i] * imaginary[i]) / SIZE
++            compressed[i] = ln1p(magnitudes[i] * 1000f)
++        }
++        val dt = blockFrames.toFloat() / rate
++        val attack = 1 - exp(-dt / 0.03f)
++        val release = 1 - exp(-dt / 0.16f)
++        val rise = 1 - exp(-dt / 0.15f)
++        val fall = 1 - exp(-dt / 0.5f)
++        val binWidth = rate.toFloat() / SIZE
++        var bass = 0f
++        var melody = 0f
++        for (i in 0 until TOTAL) {
++            val first = max(1, (EDGES[i][0] / binWidth).toInt())
++            val last = min(BINS - 1, (EDGES[i][1] / binWidth).toInt())
++            if (last < first) continue
++            val count = last - first + 1
++            var sum = 0f
++            for (bin in first..last) sum += magnitudes[bin]
++            val db = 20 * (ln(max(sum / count, 1e-9f)) / ln(10f))
++
++            if (i < BARS) {
++                var flux = 0f
++                for (bin in first..last) flux += max(0f, compressed[bin] - previous[bin])
++                val onset = detectors[i].advance(flux / count, db > -70f, dt)
++                if (i == 0) bass = max(bass, onset)
++                if (i == 1 || i == 2) melody = max(melody, onset)
++            }
++
++            // The dB window follows what this band is really doing.
++            var top = high[i]
++            var bottom = low[i]
++            if (db > -95f) {
++                if (db > top) top += (db - top) * rise else top -= dt
++                if (db < bottom) bottom += (db - bottom) * fall else bottom += dt
++                if (top - bottom > 42f) bottom = top - 42f
++                if (top - bottom < 6f) {
++                    val middle = (top + bottom) * 0.5f
++                    top = middle + 3f
++                    bottom = middle - 3f
++                }
++            }
++            high[i] = top
++            low[i] = bottom
++            val target = if (top > -70f) ((db - bottom) / (top - bottom)).coerceIn(0f, 1f) else 0f
++            levels[i] += (target - levels[i]) * (if (target > levels[i]) attack else release)
++        }
++        compressed.copyInto(previous)
++        synchronized(frames) {
++            frames.addLast(SpectrumFrame(timeUs, levels.copyOfRange(BARS, TOTAL), bass, melody))
++            while (frames.size > KEEP) frames.removeFirst()
++        }
++    }
++
++    /** In-place radix-2 FFT of [real] and [imaginary]. */
++    private fun transform() {
++        var j = 0
++        for (i in 1 until SIZE) {
++            var bit = SIZE shr 1
++            while (j and bit != 0) {
++                j = j xor bit
++                bit = bit shr 1
++            }
++            j = j xor bit
++            if (i < j) {
++                real[i] = real[j].also { real[j] = real[i] }
++                imaginary[i] = imaginary[j].also { imaginary[j] = imaginary[i] }
++            }
++        }
++        var length = 2
++        while (length <= SIZE) {
++            val angle = -2 * PI / length
++            val stepReal = cos(angle).toFloat()
++            val stepImaginary = sin(angle).toFloat()
++            var start = 0
++            while (start < SIZE) {
++                var wr = 1f
++                var wi = 0f
++                for (k in 0 until length / 2) {
++                    val a = start + k
++                    val b = a + length / 2
++                    val tr = real[b] * wr - imaginary[b] * wi
++                    val ti = real[b] * wi + imaginary[b] * wr
++                    real[b] = real[a] - tr
++                    imaginary[b] = imaginary[a] - ti
++                    real[a] += tr
++                    imaginary[a] += ti
++                    val next = wr * stepReal - wi * stepImaginary
++                    wi = wr * stepImaginary + wi * stepReal
++                    wr = next
++                }
++                start += length
++            }
++            length = length shl 1
++        }
++    }
++}
+diff --git a/app/src/main/res/values/strings_artworkflow.xml b/app/src/main/res/values/strings_artworkflow.xml
+index 8890eed..74c0204 100644
+--- a/app/src/main/res/values/strings_artworkflow.xml
++++ b/app/src/main/res/values/strings_artworkflow.xml
+@@ -1,7 +1,7 @@
+ <?xml version="1.0" encoding="utf-8"?>
+ <resources>
+     <string name="artworkflow_title">Artwork flow</string>
+-    <string name="artworkflow_desc">A moving background made from the album cover. Early version: it does not react to music yet.</string>
++    <string name="artworkflow_desc">A moving background made from the album cover. It flows and reacts to the music that is playing.</string>
+     <string name="artworkflow_entry_on">Turned on</string>
+     <string name="artworkflow_entry_off">Turned off</string>
+     <string name="artworkflow_enable">Enable Artwork flow</string>
+diff --git a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/PcmTap.kt b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/PcmTap.kt
+new file mode 100644
+index 0000000..3109cfb
+--- /dev/null
++++ b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/PcmTap.kt
+@@ -0,0 +1,29 @@
++package me.spica27.spicamusic.dsp
++
++import java.nio.ByteBuffer
++
++/**
++ * A read-only listener on the PCM that [SpicaDspAudioSink] is about to play.
++ * All calls come from the playback thread. Nothing is called while no tap is set.
++ */
++interface PcmTap {
++    /** [data] holds one processed chunk that starts at [timeUs] on the player's clock. */
++    fun onPcm(
++        data: ByteBuffer,
++        encoding: Int,
++        channels: Int,
++        sampleRate: Int,
++        timeUs: Long,
++    )
++
++    /** Where playback is now, on the same clock as [onPcm]. */
++    fun onPosition(positionUs: Long)
++
++    /** Buffered audio was thrown away (seek, stop). */
++    fun onFlush()
++}
++
++object PcmTaps {
++    @Volatile
++    var tap: PcmTap? = null
++}
+diff --git a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
+index 8e5ef36..c0de30f 100644
+--- a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
++++ b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
+@@ -24,6 +24,8 @@ class SpicaDspAudioSink(
+     private var sampleRate = 0
+     private var frameSize = 0
+     private var outputFrameSize = 0
++    private var tapEncoding = C.ENCODING_INVALID
++    private var tapChannels = 0
+     private var source: ByteBuffer? = null
+     private var sourceStart = 0
+     private var sourceChunkEnd = 0
+@@ -65,6 +67,8 @@ class SpicaDspAudioSink(
+         if (!floatOutput) super.configure(audioSinkConfig)
+         if (configured) engine.useFloatOutput(floatOutput)
+         outputFrameSize = if (floatOutput) format.channelCount * Float.SIZE_BYTES else frameSize
++        tapEncoding = if (floatOutput) C.ENCODING_PCM_FLOAT else format.pcmEncoding
++        tapChannels = format.channelCount
+         if (configured) {
+             output = ByteBuffer.allocateDirect(chunkFrames * outputFrameSize).order(ByteOrder.nativeOrder())
+             output.limit(0)
+@@ -140,10 +144,30 @@ class SpicaDspAudioSink(
+             sourceChunkEnd = buffer.position() + size
+             chunkTimestampUs = presentationTimeUs +
+                 (buffer.position() - sourceStart).toLong() / frameSize * 1_000_000L / sampleRate
++            // A read-only copy of the view for listeners such as visual effects.
++            PcmTaps.tap?.let { tap ->
++                // A listener must never be able to stop playback.
++                runCatching {
++                    tap.onPcm(
++                        output.asReadOnlyBuffer().order(output.order()),
++                        tapEncoding,
++                        tapChannels,
++                        sampleRate,
++                        chunkTimestampUs,
++                    )
++                }
++            }
+         }
+     }
+ 
++    override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
++        val position = super.getCurrentPositionUs(sourceEnded)
++        PcmTaps.tap?.onPosition(position)
++        return position
++    }
++
+     override fun flush() {
++        PcmTaps.tap?.onFlush()
+         clearPending()
+         engine.reset()
+         super.flush()
