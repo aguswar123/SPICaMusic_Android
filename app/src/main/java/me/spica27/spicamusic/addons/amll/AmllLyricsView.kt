@@ -213,6 +213,7 @@ internal fun AmllLyricsView(
             modifier =
                 modifier
                     .fillMaxSize()
+                    .amllBlend(settings.blend.toInt())
                     .clipToBounds()
                     .then(if (embedded) Modifier.stemfyEdgeFade() else Modifier)
                     .scrollable(scrollState, Orientation.Vertical, flingBehavior = fling),

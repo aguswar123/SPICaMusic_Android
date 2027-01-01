@@ -281,6 +281,25 @@ fun AmllSettingsScreen() {
                 SwitchRow(R.string.amll_singer, null, s.singerLabel) { save(s.copy(singerLabel = it)) }
             }
         }
+        item(key = "blend") {
+            AboutSectionCard(title = stringResource(R.string.amll_section_blend), subtitle = stringResource(R.string.amll_blend_hint)) {
+                listOf(
+                    listOf(R.string.amll_blend_off, R.string.amll_blend_plus, R.string.amll_blend_screen),
+                    listOf(R.string.amll_blend_overlay, R.string.amll_blend_soft, R.string.amll_blend_dodge),
+                ).forEachIndexed { row, labels ->
+                    Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        labels.forEachIndexed { column, label ->
+                            val choice = row * 3 + column
+                            FilterChip(
+                                selected = s.blend.toInt() == choice,
+                                onClick = { save(s.copy(blend = choice.toFloat())) },
+                                label = { Text(stringResource(label)) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
         item(key = "depth") {
             AboutSectionCard(title = stringResource(R.string.amll_section_depth)) {
                 SwitchRow(R.string.amll_scale, R.string.amll_scale_desc, s.scale) { save(s.copy(scale = it)) }

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="amll_section_blend">Blend with background</string>
+  <string name="amll_blend_hint">Dim words take on the background colour</string>
+  <string name="amll_blend_off">Off</string>
+  <string name="amll_blend_plus">Plus (AMLL)</string>
+  <string name="amll_blend_screen">Screen</string>
+  <string name="amll_blend_overlay">Overlay</string>
+  <string name="amll_blend_soft">Soft light</string>
+  <string name="amll_blend_dodge">Color dodge</string>
+</resources>

@@ -87,6 +87,7 @@ internal data class AmllSettings(
     val balance: Boolean = true,
     val songPartLabel: Boolean = false,
     val singerLabel: Boolean = false,
+    val blend: Float = 0f,
     val timing: AmllTimingOptions = AmllTimingOptions(),
 ) {
     fun encode(): String =
@@ -157,6 +158,7 @@ internal data class AmllSettings(
             "balance" to balance,
             "songPartLabel" to songPartLabel,
             "singerLabel" to singerLabel,
+            "blend" to blend,
             "spaces" to timing.normalizeSpaces,
             "lineTimes" to timing.resetLineTimes,
             "syncBg" to timing.syncBackground,
@@ -246,6 +248,7 @@ internal data class AmllSettings(
                 balance = flag("balance", d.balance),
                 songPartLabel = flag("songPartLabel", d.songPartLabel),
                 singerLabel = flag("singerLabel", d.singerLabel),
+                blend = float("blend", d.blend),
                 timing =
                     AmllTimingOptions(
                         normalizeSpaces = flag("spaces", true),
