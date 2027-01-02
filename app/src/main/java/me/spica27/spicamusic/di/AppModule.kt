@@ -5,6 +5,8 @@ import me.spica27.spicamusic.addons.amlldb.AmllDbAddon
 import me.spica27.spicamusic.addons.amlldb.AmllDbSource
 import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsAddon
 import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsSource
+import me.spica27.spicamusic.addons.lyricsplus.LyricsPlusAddon
+import me.spica27.spicamusic.addons.lyricsplus.LyricsPlusSource
 import me.spica27.spicamusic.addons.core.AddonManager
 import me.spica27.spicamusic.core.preferences.AddonPreferences
 import com.linc.amplituda.Amplituda
@@ -126,6 +128,13 @@ object AppModule {
                             androidApplication(),
                             AddonManager(AddonPreferences(get<PreferencesManager>())).isActive(AmllDbAddon),
                         ),
+                    lyricsPlus =
+                        LyricsPlusSource(
+                            androidApplication(),
+                            AddonManager(AddonPreferences(get<PreferencesManager>())).isActive(LyricsPlusAddon),
+                        ) { id ->
+                            songs.getSongByMediaStoreId(id)?.album
+                        },
                     betterLyrics =
                         BetterLyricsSource(
                             androidApplication(),

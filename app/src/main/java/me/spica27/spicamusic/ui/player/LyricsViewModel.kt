@@ -23,6 +23,7 @@ import me.spica27.spicamusic.addons.amlldb.AmllDbState
 import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsSource
 import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsState
 import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsTrack
+import me.spica27.spicamusic.addons.lyricsplus.LyricsPlusSource
 import me.spcia.lyric_core.parser.YrcParser
 import me.spica27.spicamusic.common.entity.LyricItem
 import me.spica27.spicamusic.common.entity.LyricSource
@@ -49,6 +50,7 @@ class LyricsViewModel(
     private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val amllDb: AmllDbSource? = null,
     private val betterLyrics: BetterLyricsSource? = null,
+    private val lyricsPlus: LyricsPlusSource? = null,
 ) : ViewModel() {
     /** 解析后的歌词；[isSynced] 为 false 时静态显示。 */
     data class ParsedLyrics(
@@ -80,6 +82,7 @@ class LyricsViewModel(
         val onlineLoading: Boolean = false,
         val amll: AmllDbState = AmllDbState(),
         val better: BetterLyricsState = BetterLyricsState(),
+        val plus: BetterLyricsState = BetterLyricsState(),
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -205,6 +208,8 @@ class LyricsViewModel(
             if (!isCurrent(id, version)) return
             if (loadBetterLyrics(id, version)) return // add-on hook
             if (!isCurrent(id, version)) return
+            if (loadLyricsPlus(id, version)) return // add-on hook
+            if (!isCurrent(id, version)) return
             val results = withContext(ioDispatcher) { lyricsUseCases.searchAllLyrics(title, artist.orEmpty()) }
             if (!isCurrent(id, version)) return
             if (results.isEmpty()) {
@@ -278,6 +283,26 @@ class LyricsViewModel(
         return applyAddonLyrics(id, version, pick)
     }
 
+    /** LyricsPlus add-on. False = continue with the normal search. */
+    private suspend fun loadLyricsPlus(
+        id: Long,
+        version: Long,
+    ): Boolean {
+        val result = lyricsPlus?.search(betterTrack) ?: return false
+        if (!isCurrent(id, version) || !result.enabled) return false
+        _uiState.update { it.copy(plus = result) }
+        val pick = result.source ?: return false
+        return applyAddonLyrics(id, version, pick)
+    }
+
+    /** LyricsPlus add-on: fills its section of the source dialog. */
+    private suspend fun loadPlusCandidate(epoch: Long) {
+        val source = lyricsPlus ?: return
+        _uiState.update { it.copy(plus = it.plus.copy(loading = true)) }
+        val result = source.search(betterTrack)
+        if (epoch == songGeneration) _uiState.update { it.copy(plus = result) }
+    }
+
     /** Shows and saves lyrics chosen automatically by an add-on. */
     private suspend fun applyAddonLyrics(
         id: Long,
@@ -349,6 +374,7 @@ class LyricsViewModel(
             viewModelScope.launch {
                 launch { loadAmllCandidates(state, epoch) } // add-on hook
                 launch { loadBetterCandidate(epoch) } // add-on hook
+                launch { loadPlusCandidate(epoch) } // add-on hook
                 try {
                     if (state.embeddedSource == null && id > 0L) {
                         val embedded = withContext(ioDispatcher) { lyricsUseCases.getEmbeddedLyrics(id) }

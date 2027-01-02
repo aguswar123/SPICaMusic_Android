@@ -71,10 +71,11 @@ fun LyricsSourceDialogContent() {
     val viewModel: LyricsViewModel = koinActivityViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val onlineSources =
-        remember(uiState.cachedOnlineSource, uiState.onlineSources, uiState.amll.sources, uiState.better.source) {
+        remember(uiState.cachedOnlineSource, uiState.onlineSources, uiState.amll.sources, uiState.better.source, uiState.plus.source) {
             (listOfNotNull(uiState.cachedOnlineSource) + uiState.onlineSources)
                 .filterNot { source -> uiState.amll.sources.any { it.rawLyrics == source.rawLyrics } }
                 .filterNot { it.rawLyrics == uiState.better.source?.rawLyrics }
+                .filterNot { it.rawLyrics == uiState.plus.source?.rawLyrics }
                 .groupBy { it.rawLyrics }
                 .values
                 .map { sources ->
@@ -92,6 +93,7 @@ fun LyricsSourceDialogContent() {
         onlineLoading = uiState.onlineLoading,
         amll = uiState.amll,
         better = uiState.better,
+        plus = uiState.plus,
         currentSourceType = uiState.currentSourceType,
         currentRawText = uiState.displayedRawText,
         lyricsSuppressed = uiState.lyricsSuppressed,
@@ -116,6 +118,7 @@ private fun LyricsSourceDialogContentInternal(
     onlineLoading: Boolean,
     amll: AmllDbState,
     better: BetterLyricsState,
+    plus: BetterLyricsState,
     currentSourceType: LyricSourceType,
     currentRawText: String?,
     lyricsSuppressed: Boolean,
@@ -232,6 +235,14 @@ private fun LyricsSourceDialogContentInternal(
                 // add-on hook
                 amllDbSection(amll, currentRawText.takeUnless { lyricsSuppressed }, onSelect)
                 betterLyricsSection(better, currentRawText.takeUnless { lyricsSuppressed }, onSelect)
+                betterLyricsSection(
+                    plus,
+                    currentRawText.takeUnless { lyricsSuppressed },
+                    onSelect,
+                    titleRes = R.string.lyrics_plus_title,
+                    emptyRes = R.string.lyrics_plus_empty,
+                    failedRes = R.string.lyrics_plus_failed,
+                )
 
                 // ── 在线区 ──
                 item {

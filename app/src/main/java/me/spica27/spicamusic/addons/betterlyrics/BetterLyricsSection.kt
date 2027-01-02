@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.addons.betterlyrics
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -18,15 +19,18 @@ import me.spica27.spicamusic.ui.widget.EmptyHint
 import me.spica27.spicamusic.ui.widget.SectionHeader
 import me.spica27.spicamusic.ui.widget.SourceRow
 
-/** The "Better Lyrics" part of the lyrics source dialog. */
+/** A one-result part of the lyrics source dialog (Better Lyrics, LyricsPlus). */
 internal fun LazyListScope.betterLyricsSection(
     state: BetterLyricsState,
     selectedRawText: String?,
     onSelect: (LyricSource) -> Unit,
+    @StringRes titleRes: Int = R.string.better_lyrics_title,
+    @StringRes emptyRes: Int = R.string.better_lyrics_empty,
+    @StringRes failedRes: Int = R.string.better_lyrics_failed,
 ) {
     if (!state.enabled) return
-    item(key = "better_lyrics_header") { SectionHeader(stringResource(R.string.better_lyrics_title)) }
-    item(key = "better_lyrics_body") {
+    item(key = "header_$titleRes") { SectionHeader(stringResource(titleRes)) }
+    item(key = "body_$titleRes") {
         val source = state.source
         when {
             source != null ->
@@ -41,8 +45,8 @@ internal fun LazyListScope.betterLyricsSection(
                 Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(Modifier.size(28.dp))
                 }
-            state.failed -> EmptyHint(stringResource(R.string.better_lyrics_failed))
-            else -> EmptyHint(stringResource(R.string.better_lyrics_empty))
+            state.failed -> EmptyHint(stringResource(failedRes))
+            else -> EmptyHint(stringResource(emptyRes))
         }
     }
 }

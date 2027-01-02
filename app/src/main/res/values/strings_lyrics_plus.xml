@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="lyrics_plus_title">LyricsPlus</string>
+  <string name="lyrics_plus_desc">Online word-by-word lyrics from LyricsPlus (YouLy+), saved for offline use</string>
+  <string name="lyrics_plus_empty">Not found in LyricsPlus</string>
+  <string name="lyrics_plus_failed">Couldn\'t reach LyricsPlus. Open this again later.</string>
+</resources>
