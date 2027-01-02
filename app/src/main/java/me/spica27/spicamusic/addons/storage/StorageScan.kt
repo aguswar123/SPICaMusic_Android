@@ -102,6 +102,11 @@ internal suspend fun scanStorage(
         val top = parts.getOrNull(0)
         val second = parts.getOrNull(1).orEmpty()
         when {
+            // add-on hook: saved AutoMix analysis, one file per song named "<mediaStoreId>_...".
+            top == "files" && second == "automix_analysis" -> {
+                val song = songNames[file.name.substringBefore('_').toLongOrNull() ?: 0L]
+                add("a_analysis", file, song ?: file.name, unused = song == null)
+            }
             top == "files" && second == "artist_video" -> addOwned(file, "v_artist", "v_album", "Video")
             top == "files" && second == "artist_art" -> addOwned(file, "p_artist", "p_album", "Photo")
             top == "files" && second == "artist_logo" -> addOwned(file, "p_artist", "p_album", "Logo")
@@ -152,5 +157,7 @@ internal suspend fun scanStorage(
             0xFFE9A32F,
             listOf(sub("o_preview", "Video previews"), sub("o_image", "Image cache"), sub("o_data", "Other data"), sub("o_app", "The app itself")),
         ),
+        // Last, so the other groups keep their colors.
+        StorageGroup("AutoMix", 0xFFE0567A, listOf(sub("a_analysis", "Song analysis"))),
     )
 }
