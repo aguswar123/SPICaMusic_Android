@@ -25,7 +25,15 @@ As a whole it is distributed under the GNU General Public License v3.0 only
   The weights (`app/src/main/assets/automix/beatnet_weights.bin`) are unchanged; the
   network around them was rewritten in C++.
 
+## Beat This! (optional download)
+
+- Beat tracking model by CPJKU (Foscarin, Schlüter, Widmer), https://github.com/CPJKU/beat_this
+- Code and weights: MIT. The app downloads the int8 ONNX file published by BitChord
+  (GPL-3.0, https://github.com/TeamBitChord/BitChord).
+- Runs with ONNX Runtime (MIT).
+
 ## LastWave
+
 
 
 - Source: https://github.com/Clash-Projects/LastWave-Native

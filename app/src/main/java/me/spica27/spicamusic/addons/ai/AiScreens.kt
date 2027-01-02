@@ -86,6 +86,7 @@ fun AutoMixScreen() {
             }
         }
         if (on) {
+            item(key = "model") { AutoMixModelCard() }
             item(key = "test") {
                 AboutSectionCard(title = stringResource(R.string.automix_test_title)) {
                     AboutRow(

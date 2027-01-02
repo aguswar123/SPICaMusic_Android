@@ -150,6 +150,8 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.compose)
 
   implementation libs.timber
+  // AutoMix: runs the downloaded Beat This! model.
+  implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.28.0'
   implementation(libs.accompanist.permissions)
   implementation(libs.androidx.paging.compose)
 

@@ -66,9 +66,21 @@
     <string name="automix_test_analysis_title">Song analysis</string>
     <string name="automix_test_analysis_pick">Pick songs to analyze them.</string>
     <string name="automix_test_analysis_running">%1$s: analyzing… %2$d%%</string>
-    <string name="automix_test_analysis_done">%1$s: %2$s BPM, confidence %3$d%%, took %4$s s</string>
+    <string name="automix_test_beatnet">BeatNet: %1$s BPM, confidence %2$d%%, %3$s s</string>
+    <string name="automix_test_beatthis">Beat This!: %1$s BPM, %2$d beats, %3$d%% regular, %4$s s</string>
+    <string name="automix_test_beatthis_missing">Beat This!: download it on the AutoMix page.</string>
+    <string name="automix_test_decode_time">Decoding: %1$s s</string>
     <string name="automix_test_analysis_failed">%1$s: failed: %2$s</string>
-    <string name="automix_test_analysis_note">BPM can show as half or double the real tempo. Mixing does not use it yet.</string>
+    <string name="automix_test_analysis_note">BPM can show as half or double the real tempo. Mixing does not use these yet.</string>
     <string name="automix_test_bass_ran">Bass swap: ran on both songs.</string>
     <string name="automix_test_bass_not_run">Bass swap: did not run.</string>
+    <string name="automix_model_section">Beat model</string>
+    <string name="automix_model_title">Beat This! (CPJKU, MIT)</string>
+    <string name="automix_model_missing">Optional 23 MB download from BitChord’s GitHub release. Wi-Fi recommended.</string>
+    <string name="automix_model_downloading">Downloading… %1$d%%</string>
+    <string name="automix_model_ready">Downloaded, 23 MB.</string>
+    <string name="automix_model_failed">Failed: %1$s</string>
+    <string name="automix_model_download">Download</string>
+    <string name="automix_model_cancel">Cancel</string>
+    <string name="automix_model_delete">Delete</string>
 </resources>

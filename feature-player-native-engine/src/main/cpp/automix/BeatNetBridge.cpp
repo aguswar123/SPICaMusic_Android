@@ -5,6 +5,18 @@
 #include <vector>
 
 #include "BeatNet.h"
+#include "MelFront.h"
+
+namespace {
+
+jfloatArray toArray(JNIEnv* env, const std::vector<float>& values) {
+    if (values.empty()) return nullptr;
+    jfloatArray result = env->NewFloatArray(static_cast<jsize>(values.size()));
+    if (result != nullptr) env->SetFloatArrayRegion(result, 0, static_cast<jsize>(values.size()), values.data());
+    return result;
+}
+
+}  // namespace
 
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_me_spica27_spicamusic_engine_BeatNet_nativeAnalyze(
@@ -31,6 +43,32 @@ Java_me_spica27_spicamusic_engine_BeatNet_nativeAnalyze(
         return result;
     } catch (...) {
         // Out of memory must not crash the app.
+        return nullptr;
+    }
+}
+
+// At most 32 seconds per call.
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_me_spica27_spicamusic_engine_BeatNet_nativeResample(
+    JNIEnv* env, jobject, jfloatArray samples, jint count, jint sampleRate) {
+    if (samples == nullptr || count <= 0 || count > env->GetArrayLength(samples) || sampleRate <= 0) return nullptr;
+    try {
+        std::vector<float> input(count);
+        env->GetFloatArrayRegion(samples, 0, count, input.data());
+        return toArray(env, automix::resample(input.data(), count, sampleRate));
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+extern "C" JNIEXPORT jfloatArray JNICALL
+Java_me_spica27_spicamusic_engine_BeatNet_nativeMel(JNIEnv* env, jobject, jfloatArray samples, jint count) {
+    if (samples == nullptr || count <= 0 || count > env->GetArrayLength(samples)) return nullptr;
+    try {
+        std::vector<float> input(count);
+        env->GetFloatArrayRegion(samples, 0, count, input.data());
+        return toArray(env, automix::melSpectrogram(input.data(), count));
+    } catch (...) {
         return nullptr;
     }
 }

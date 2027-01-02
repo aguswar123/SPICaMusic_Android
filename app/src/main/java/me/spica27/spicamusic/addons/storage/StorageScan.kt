@@ -107,6 +107,8 @@ internal suspend fun scanStorage(
                 val song = songNames[file.name.substringBefore('_').toLongOrNull() ?: 0L]
                 add("a_analysis", file, song ?: file.name, unused = song == null)
             }
+            // add-on hook: the downloaded AutoMix beat model.
+            top == "files" && second == "automix_models" -> add("a_model", file, file.name)
             top == "files" && second == "artist_video" -> addOwned(file, "v_artist", "v_album", "Video")
             top == "files" && second == "artist_art" -> addOwned(file, "p_artist", "p_album", "Photo")
             top == "files" && second == "artist_logo" -> addOwned(file, "p_artist", "p_album", "Logo")
@@ -158,6 +160,6 @@ internal suspend fun scanStorage(
             listOf(sub("o_preview", "Video previews"), sub("o_image", "Image cache"), sub("o_data", "Other data"), sub("o_app", "The app itself")),
         ),
         // Last, so the other groups keep their colors.
-        StorageGroup("AutoMix", 0xFFE0567A, listOf(sub("a_analysis", "Song analysis"))),
+        StorageGroup("AutoMix", 0xFFE0567A, listOf(sub("a_analysis", "Song analysis"), sub("a_model", "Beat model"))),
     )
 }

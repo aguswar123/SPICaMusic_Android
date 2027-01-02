@@ -36,3 +36,6 @@
     <methods>;
 }
 
+
+# AutoMix: ONNX Runtime is called from its native code by name.
+-keep class ai.onnxruntime.** { *; }

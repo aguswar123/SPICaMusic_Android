@@ -22,16 +22,28 @@ import java.nio.ByteOrder
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.CoroutineContext
 
-/** The tempo of a whole song, and how long it took to find it. */
+/** BeatNet's tempo of a whole song. */
 internal data class SongBeat(
     val bpm: Double,
     val confidence: Double,
+)
+
+/** One model's answer and the time it needed. */
+internal data class Timed<T>(
+    val result: Result<T>,
     val tookMs: Long,
 )
 
+/** [beatThis] is null while its model is not downloaded. */
+internal data class SongAnalysis(
+    val decodeMs: Long,
+    val beatNet: Timed<SongBeat>,
+    val beatThis: Timed<BeatGrid>?,
+)
+
 /**
- * Decodes a song and runs BeatNet on each 32 second window, like Coda. One song at a time.
- * Results are kept until the app closes; saving them on the phone comes later.
+ * Decodes a song once and gives the audio to BeatNet (32 second windows, like Coda) and, when
+ * downloaded, to Beat This!. One song at a time. Results are kept until the app closes.
  */
 internal object AutoMixAnalyzer {
     private const val WINDOW_SECONDS = 32
@@ -39,28 +51,93 @@ internal object AutoMixAnalyzer {
     private const val STALL_MS = 10_000L
     private const val WAIT_US = 10_000L
 
-    private val cache = ConcurrentHashMap<Long, SongBeat>()
+    // Beat This! needs the whole song in memory.
+    private const val MAX_SECONDS = 12 * 60
+
+    private val cache = ConcurrentHashMap<Pair<Long, Boolean>, SongAnalysis>()
     private val mutex = Mutex()
 
     suspend fun analyze(
         context: Context,
         song: Song,
         onProgress: (Int) -> Unit,
-    ): SongBeat =
-        cache[song.mediaStoreId] ?: mutex.withLock {
-            cache[song.mediaStoreId] ?: withContext(Dispatchers.Default) {
-                decode(context, song, coroutineContext, onProgress).also { cache[song.mediaStoreId] = it }
+    ): SongAnalysis =
+        mutex.withLock {
+            val key = song.mediaStoreId to AutoMixModel.isReady(context)
+            cache[key] ?: withContext(Dispatchers.Default) {
+                val job = coroutineContext
+                run(context, song, key.second, job, onProgress).also {
+                    // A failure is tried again next time.
+                    if (it.beatNet.result.isSuccess && it.beatThis?.result?.isFailure != true) cache[key] = it
+                }
             }
         }
 
+    private fun run(
+        context: Context,
+        song: Song,
+        useBeatThis: Boolean,
+        job: CoroutineContext,
+        onProgress: (Int) -> Unit,
+    ): SongAnalysis {
+        val startedAt = SystemClock.elapsedRealtime()
+        val beatNet = Windows(context.assets.open(WEIGHTS).use { it.readBytes() })
+        val audio = ArrayList<FloatArray>()
+        var beatNetMs = 0L
+        var beatThisMs = 0L
+        var beatNetError: Throwable? = null
+        var beatThisError: Throwable? = null
+
+        decode(context, song, job, onProgress) { samples, count, rate ->
+            var from = SystemClock.elapsedRealtime()
+            if (beatNetError == null) {
+                runCatching { beatNet.add(samples, count, rate) }.onFailure { beatNetError = it }
+                beatNetMs += SystemClock.elapsedRealtime() - from
+            }
+            if (useBeatThis && beatThisError == null) {
+                from = SystemClock.elapsedRealtime()
+                runCatching {
+                    check(audio.size * WINDOW_SECONDS < MAX_SECONDS) { "The song is too long." }
+                    audio.add(BeatNet.resample(samples, count, rate) ?: error("Could not convert the audio."))
+                }.onFailure { beatThisError = it }
+                beatThisMs += SystemClock.elapsedRealtime() - from
+            }
+        }
+        val decodeMs = SystemClock.elapsedRealtime() - startedAt - beatNetMs - beatThisMs
+
+        val first = Timed(beatNetError?.let { Result.failure<SongBeat>(it) } ?: runCatching { beatNet.finish() }, beatNetMs)
+        job.ensureActive()
+        var second: Timed<BeatGrid>? = null
+        if (useBeatThis) {
+            val from = SystemClock.elapsedRealtime()
+            val result =
+                beatThisError?.let { Result.failure<BeatGrid>(it) }
+                    ?: runCatching {
+                        val whole = FloatArray(audio.sumOf { it.size })
+                        var at = 0
+                        for (piece in audio) {
+                            piece.copyInto(whole, at)
+                            at += piece.size
+                        }
+                        audio.clear()
+                        BeatThis.track(AutoMixModel.file(context).absolutePath, whole) { job.ensureActive() }
+                    }
+            job.ensureActive()
+            second = Timed(result, beatThisMs + SystemClock.elapsedRealtime() - from)
+        }
+        return SongAnalysis(decodeMs, first, second)
+    }
+
+    /** Calls [onWindow] with mono samples, their count and rate, at most 32 seconds each time. */
     private fun decode(
         context: Context,
         song: Song,
         job: CoroutineContext,
         onProgress: (Int) -> Unit,
-    ): SongBeat {
+        onWindow: (FloatArray, Int, Int) -> Unit,
+    ) {
         val startedAt = SystemClock.elapsedRealtime()
-        val windows = Windows(context.assets.open(WEIGHTS).use { it.readBytes() })
+        val collector = Collector(onWindow)
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         try {
@@ -89,20 +166,20 @@ internal object AutoMixAnalyzer {
             var percent = 0
             while (true) {
                 job.ensureActive()
-                if (!inputDone) {
-                    val index = decoder.dequeueInputBuffer(WAIT_US)
-                    if (index >= 0) {
-                        val buffer = checkNotNull(decoder.getInputBuffer(index))
-                        val size = extractor.readSampleData(buffer, 0)
-                        if (size < 0) {
-                            decoder.queueInputBuffer(index, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
-                        } else {
-                            decoder.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
-                            extractor.advance()
-                        }
-                        movedAt = SystemClock.elapsedRealtime()
+                // Give the decoder everything it can take before waiting for its output.
+                while (!inputDone) {
+                    val index = decoder.dequeueInputBuffer(0)
+                    if (index < 0) break
+                    val buffer = checkNotNull(decoder.getInputBuffer(index))
+                    val size = extractor.readSampleData(buffer, 0)
+                    if (size < 0) {
+                        decoder.queueInputBuffer(index, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                        inputDone = true
+                    } else {
+                        decoder.queueInputBuffer(index, 0, size, extractor.sampleTime, 0)
+                        extractor.advance()
                     }
+                    movedAt = SystemClock.elapsedRealtime()
                 }
                 val index = decoder.dequeueOutputBuffer(info, WAIT_US)
                 if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -119,7 +196,7 @@ internal object AutoMixAnalyzer {
                     if (info.size > 0) {
                         val buffer = checkNotNull(decoder.getOutputBuffer(index))
                         buffer.limit(info.offset + info.size).position(info.offset)
-                        windows.add(buffer.slice().order(ByteOrder.nativeOrder()), encoding, channels, rate)
+                        collector.add(buffer.slice().order(ByteOrder.nativeOrder()), encoding, channels, rate)
                     }
                     decoder.releaseOutputBuffer(index, false)
                     movedAt = SystemClock.elapsedRealtime()
@@ -134,8 +211,7 @@ internal object AutoMixAnalyzer {
                 }
                 if (SystemClock.elapsedRealtime() - movedAt > STALL_MS) error("The decoder stopped responding.")
             }
-            val (bpm, confidence) = windows.finish()
-            return SongBeat(bpm, confidence, SystemClock.elapsedRealtime() - startedAt)
+            collector.finish()
         } finally {
             runCatching { codec?.stop() }
             codec?.release()
@@ -143,17 +219,14 @@ internal object AutoMixAnalyzer {
         }
     }
 
-    /** Collects mono samples and analyzes every full window. */
-    private class Windows(
-        private val weights: ByteArray,
+    /** Turns decoder output into mono windows. */
+    private class Collector(
+        private val onWindow: (FloatArray, Int, Int) -> Unit,
     ) {
         private var samples = FloatArray(0)
         private var filled = 0
         private var rate = 0
-        private var bpmSum = 0.0
-        private var bpmWeight = 0.0
-        private var confidenceSum = 0.0
-        private var seconds = 0.0
+        private var total = 0L
 
         fun add(
             pcm: ByteBuffer,
@@ -170,7 +243,7 @@ internal object AutoMixAnalyzer {
                 }
             check(channels > 0 && sampleRate > 0) { "The decoder gave no audio format." }
             if (sampleRate != rate) {
-                if (filled > 0) run()
+                if (filled > 0) flush()
                 rate = sampleRate
                 samples = FloatArray(sampleRate * WINDOW_SECONDS)
             }
@@ -193,29 +266,49 @@ internal object AutoMixAnalyzer {
                     at += width
                 }
                 samples[filled++] = sum / channels
-                if (filled == samples.size) run()
+                if (filled == samples.size) flush()
             }
         }
 
-        private fun run() {
-            val result =
-                BeatNet.analyze(weights, samples, filled, rate)
-                    ?: error("The beat model could not run.")
-            val covered = filled.toDouble() / rate
+        private fun flush() {
+            total += filled
+            onWindow(samples, filled, rate)
+            filled = 0
+        }
+
+        fun finish() {
+            if (filled > 0) flush()
+            check(total > 0) { "The song decoded to no audio." }
+        }
+    }
+
+    /** BeatNet on each window, merged as Coda does. */
+    private class Windows(
+        private val weights: ByteArray,
+    ) {
+        private var bpmSum = 0.0
+        private var bpmWeight = 0.0
+        private var confidenceSum = 0.0
+        private var seconds = 0.0
+
+        fun add(
+            samples: FloatArray,
+            count: Int,
+            rate: Int,
+        ) {
+            val result = BeatNet.analyze(weights, samples, count, rate) ?: error("The beat model could not run.")
+            val covered = count.toDouble() / rate
             val confidence = result[1].toDouble().coerceIn(0.0, 1.0)
             val weight = covered * (0.25 + confidence * 0.75)
             bpmSum += result[0] * weight
             bpmWeight += weight
             confidenceSum += confidence * covered
             seconds += covered
-            filled = 0
         }
 
-        /** BPM and confidence of the whole song. */
-        fun finish(): Pair<Double, Double> {
-            if (filled > 0) run()
+        fun finish(): SongBeat {
             check(seconds > 0) { "The song decoded to no audio." }
-            return bpmSum / bpmWeight to confidenceSum / seconds
+            return SongBeat(bpmSum / bpmWeight, confidenceSum / seconds)
         }
     }
 }
