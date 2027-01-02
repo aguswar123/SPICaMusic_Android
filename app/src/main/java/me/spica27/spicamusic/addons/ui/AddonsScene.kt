@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.ai.AiEntryRow
 import me.spica27.spicamusic.addons.amll.AmllEntryRow
 import me.spica27.spicamusic.addons.storage.StorageEntryRow
 import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorEntryRow
@@ -73,6 +74,8 @@ fun AddonsScreen() {
                 StorageEntryRow()
                 AboutItemDivider()
                 AmllEntryRow()
+                AboutItemDivider()
+                AiEntryRow()
                 addons.forEach { addon ->
                     AboutItemDivider()
                     AddonRow(addon = addon, manager = manager)

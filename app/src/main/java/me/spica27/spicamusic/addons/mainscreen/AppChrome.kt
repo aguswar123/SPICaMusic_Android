@@ -28,6 +28,8 @@ import me.spica27.spicamusic.ui.navigation.IconsRoute
 import me.spica27.spicamusic.ui.navigation.MainScreenUiRoute
 import me.spica27.spicamusic.ui.navigation.AudioFeaturesRoute
 import me.spica27.spicamusic.ui.navigation.AddonsRoute
+import me.spica27.spicamusic.ui.navigation.AiRoute
+import me.spica27.spicamusic.ui.navigation.AutoMixRoute
 import me.spica27.spicamusic.ui.navigation.AppStorageRoute
 import me.spica27.spicamusic.ui.navigation.ExternalStorageRoute
 import me.spica27.spicamusic.ui.navigation.StorageRoute
@@ -114,6 +116,8 @@ private fun showsBars(route: ScreenRoute?) =
         route is AboutRoute ||
         route is AddonsRoute ||
         route is StorageRoute ||
+        route is AiRoute ||
+        route is AutoMixRoute ||
         route is AppStorageRoute ||
         route is ExternalStorageRoute ||
         route is AudioFeaturesRoute ||

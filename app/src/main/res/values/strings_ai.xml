@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ai_title">AI</string>
+    <string name="ai_desc">Smart playback features</string>
+    <string name="automix_title">AutoMix</string>
+    <string name="automix_desc">Smooth transitions between songs</string>
+    <string name="automix_switch_desc">Saves your choice. Mixing is added in a later update.</string>
+</resources>

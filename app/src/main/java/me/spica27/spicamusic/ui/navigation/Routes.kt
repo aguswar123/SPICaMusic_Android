@@ -80,6 +80,12 @@ data object AddonsRoute : ScreenRoute
 data object StorageRoute : ScreenRoute
 
 @Serializable
+data object AiRoute : ScreenRoute
+
+@Serializable
+data object AutoMixRoute : ScreenRoute
+
+@Serializable
 data object AppStorageRoute : ScreenRoute
 
 @Serializable
