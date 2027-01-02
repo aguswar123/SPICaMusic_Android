@@ -63,7 +63,12 @@
     <string name="automix_test_smart_fallback">Smart mix: using the “If analysis fails” choice.</string>
     <string name="automix_test_start_delay">Next song started after: %1$d ms</string>
     <string name="automix_test_no_restart">First song kept playing without a restart.</string>
-    <string name="automix_test_analysis">Song analysis: not available yet.</string>
+    <string name="automix_test_analysis_title">Song analysis</string>
+    <string name="automix_test_analysis_pick">Pick songs to analyze them.</string>
+    <string name="automix_test_analysis_running">%1$s: analyzing… %2$d%%</string>
+    <string name="automix_test_analysis_done">%1$s: %2$s BPM, confidence %3$d%%, took %4$s s</string>
+    <string name="automix_test_analysis_failed">%1$s: failed: %2$s</string>
+    <string name="automix_test_analysis_note">BPM can show as half or double the real tempo. Mixing does not use it yet.</string>
     <string name="automix_test_bass_ran">Bass swap: ran on both songs.</string>
     <string name="automix_test_bass_not_run">Bass swap: did not run.</string>
 </resources>

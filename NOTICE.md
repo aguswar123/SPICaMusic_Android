@@ -17,7 +17,16 @@ As a whole it is distributed under the GNU General Public License v3.0 only
 - The player layout and progress bar look, rewritten in Compose
   (`addons/player/Stemfy*.kt`).
 
+## AutoMix (Coda, MeloX, BeatNet)
+
+- AutoMix is ported from Coda, whose engine is adapted from MeloX. License: GPL-3.0-only.
+- Beat model: BeatNet by Mojtaba Heydari, Core ML conversion by MeloX.
+  License: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+  The weights (`app/src/main/assets/automix/beatnet_weights.bin`) are unchanged; the
+  network around them was rewritten in C++.
+
 ## LastWave
+
 
 - Source: https://github.com/Clash-Projects/LastWave-Native
 - Copyright (C) 2026 LastWave Authors

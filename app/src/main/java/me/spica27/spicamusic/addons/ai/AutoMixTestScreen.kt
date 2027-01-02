@@ -67,6 +67,9 @@ fun AutoMixTestScreen() {
         }
     }
     DisposableEffect(music) { onDispose { AutoMixTestSession.close(music) } }
+    // Here and not inside the list, so scrolling a card away does not stop the analysis.
+    val firstAnalysis = rememberAnalysis(first)
+    val secondAnalysis = rememberAnalysis(second)
 
     AboutScaffold(title = stringResource(R.string.automix_test_title)) {
         item(key = "songs") {
@@ -103,6 +106,21 @@ fun AutoMixTestScreen() {
                         modifier = Modifier.fillMaxWidth(),
                     ) { Text(stringResource(R.string.automix_test_stop)) }
                 }
+            }
+        }
+        item(key = "analysis") {
+            AboutSectionCard(title = stringResource(R.string.automix_test_analysis_title)) {
+                first?.let { Line(analysisText(it, firstAnalysis)) }
+                second?.let { Line(analysisText(it, secondAnalysis)) }
+                Line(
+                    stringResource(
+                        if (first == null && second == null) {
+                            R.string.automix_test_analysis_pick
+                        } else {
+                            R.string.automix_test_analysis_note
+                        },
+                    ),
+                )
             }
         }
         item(key = "report") {
@@ -177,7 +195,6 @@ private fun ReportLines(
     report?.bassSwap?.let {
         Line(stringResource(if (it) R.string.automix_test_bass_ran else R.string.automix_test_bass_not_run))
     }
-    Line(stringResource(R.string.automix_test_analysis))
 }
 
 @Composable

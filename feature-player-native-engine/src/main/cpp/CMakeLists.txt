@@ -41,9 +41,12 @@ endif()
 add_library(spica_engine SHARED
     EngineInfo.cpp
     SpicaDspBridge.cpp
+    automix/BeatNetBridge.cpp
     lastwave/DspProcessor.cpp
     lastwave/ParametricEq.cpp
     lastwave/ParametricEqBridge.cpp)
 target_compile_options(spica_engine PRIVATE $<$<CONFIG:Debug>:-O2>)
+# AutoMix's beat analysis is a small neural network; optimize it fully.
+set_source_files_properties(automix/BeatNetBridge.cpp PROPERTIES COMPILE_OPTIONS "-O3")
 target_include_directories(spica_engine PRIVATE "${soxr_source_SOURCE_DIR}/src")
 target_link_libraries(spica_engine PRIVATE oboe::oboe soxr android log)
