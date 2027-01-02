@@ -50,3 +50,24 @@ internal fun autoMixGains(
     val angle = smooth * (PI.toFloat() / 2f)
     return cos(angle) to sin(angle)
 }
+
+/** Low, mid and high gain in dB of one song during the bass swap. */
+internal data class AutoMixBands(
+    val low: Float,
+    val mid: Float,
+    val high: Float,
+)
+
+/** Coda's equalizer envelope: the gains of the outgoing and the incoming song at [progress] 0..1. */
+internal fun autoMixBands(progress: Float): Pair<AutoMixBands, AutoMixBands> {
+    fun smooth(v: Float): Float {
+        val x = v.coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
+    }
+    val p = progress.coerceIn(0f, 1f)
+    val bassSwap = smooth((p - 0.24f) / 0.52f)
+    val exit = smooth((p - 0.5f) / 0.5f)
+    val entry = smooth(p / 0.48f)
+    return AutoMixBands(-12f * bassSwap, -3.5f * exit, -1.5f * exit) to
+        AutoMixBands(-12f * (1f - bassSwap), -2.5f * (1f - entry), -1f * (1f - entry))
+}

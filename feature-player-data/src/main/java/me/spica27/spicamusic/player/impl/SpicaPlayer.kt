@@ -29,6 +29,7 @@ import me.spica27.spicamusic.common.entity.AudioSourceFormat
 import me.spica27.spicamusic.common.entity.PlayHistory
 import me.spica27.spicamusic.dsp.PcmTaps
 import me.spica27.spicamusic.dsp.SpicaDspAudioSink
+import me.spica27.spicamusic.dsp.HandoverEq
 import me.spica27.spicamusic.dsp.NativeDspEngine
 import me.spica27.spicamusic.engine.CppDsp
 import me.spica27.spicamusic.player.api.IFFTProcessor
@@ -83,14 +84,15 @@ class SpicaPlayer(
     private val _secondCppDsp = CppDsp(_secondDspEngine)
     private val dsps = listOf(_cppDsp, _secondCppDsp)
     @Volatile private var activeDeck = 0
+    private val handoverEqs = List(2) { HandoverEq() }
     private val _nativeFftProcessor = NativeFftProcessor(listOf(_nativeDspEngine, _secondDspEngine))
     override val fftProcessor: IFFTProcessor = _nativeFftProcessor
 
     override fun wrapAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
-        SpicaDspAudioSink(audioSink, _cppDsp) { activeDeck == 0 }
+        SpicaDspAudioSink(audioSink, _cppDsp, handoverEqs[0]) { activeDeck == 0 }
 
     override fun wrapSecondAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
-        SpicaDspAudioSink(audioSink, _secondCppDsp) { activeDeck == 1 }
+        SpicaDspAudioSink(audioSink, _secondCppDsp, handoverEqs[1]) { activeDeck == 1 }
 
     override fun setActiveDeck(deck: Int) {
         if (deck == activeDeck) return
@@ -99,6 +101,17 @@ class SpicaPlayer(
         activeDeck = deck
         _nativeFftProcessor.setActive(deck)
     }
+
+    override fun setDeckHandoverEq(
+        deck: Int,
+        low: Float,
+        mid: Float,
+        high: Float,
+    ) {
+        handoverEqs[deck].setGains(low, mid, high)
+    }
+
+    override fun handoverFrames(deck: Int): Long = handoverEqs[deck].filteredFrames
 
     override fun setDeckAlbum(
         deck: Int,

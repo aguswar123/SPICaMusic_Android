@@ -19,6 +19,8 @@ import java.nio.ByteOrder
 class SpicaDspAudioSink(
     sink: AudioSink,
     private val engine: PcmDspProcessor,
+    // AutoMix's bass swap, applied after the DSP.
+    private val handover: HandoverEq? = null,
     // With AutoMix's two players, visual effects only hear the active one.
     private val isTapped: () -> Boolean = { true },
 ) : ForwardingAudioSink(sink) {
@@ -143,6 +145,7 @@ class SpicaDspAudioSink(
                     while (output.hasRemaining()) output.put(0)
                 }
             }
+            handover?.process(output, outputSize, tapEncoding, tapChannels, sampleRate)
             output.position(0).limit(outputSize)
             chunkPending = true
             sourceChunkEnd = buffer.position() + size
@@ -172,6 +175,7 @@ class SpicaDspAudioSink(
 
     override fun flush() {
         tap?.onFlush()
+        handover?.reset()
         clearPending()
         engine.reset()
         super.flush()

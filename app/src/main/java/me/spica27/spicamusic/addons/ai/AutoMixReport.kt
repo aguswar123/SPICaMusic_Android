@@ -10,6 +10,7 @@ internal data class AutoMixReport(
     val plan: AutoMixPlan? = null,
     val startDelayMs: Long? = null,
     val error: String? = null,
+    val bassSwap: Boolean? = null,
 ) {
     enum class State { IDLE, PREPARING, MIXING, DONE, FAILED, CANCELLED }
 

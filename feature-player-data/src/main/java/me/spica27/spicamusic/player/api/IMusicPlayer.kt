@@ -85,6 +85,17 @@ interface IMusicPlayer {
     /** Which player is heard as the main one: 0 ([wrapAudioSink]) or 1 ([wrapSecondAudioSink]). */
     fun setActiveDeck(deck: Int)
 
+    /** AutoMix's bass swap: low, mid and high gain in dB on [deck]. All 0 turns the filter off. */
+    fun setDeckHandoverEq(
+        deck: Int,
+        low: Float,
+        mid: Float,
+        high: Float,
+    )
+
+    /** Frames the bass swap filter of [deck] has processed. */
+    fun handoverFrames(deck: Int): Long
+
     /** The album of the next song on [deck], for album loudness. */
     fun setDeckAlbum(
         deck: Int,

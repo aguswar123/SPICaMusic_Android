@@ -174,6 +174,9 @@ private fun ReportLines(
         Line(stringResource(R.string.automix_test_start_delay, it.toInt()))
         Line(stringResource(R.string.automix_test_no_restart))
     }
+    report?.bassSwap?.let {
+        Line(stringResource(if (it) R.string.automix_test_bass_ran else R.string.automix_test_bass_not_run))
+    }
     Line(stringResource(R.string.automix_test_analysis))
 }
 

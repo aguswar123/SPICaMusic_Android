@@ -64,4 +64,6 @@
     <string name="automix_test_start_delay">Next song started after: %1$d ms</string>
     <string name="automix_test_no_restart">First song kept playing without a restart.</string>
     <string name="automix_test_analysis">Song analysis: not available yet.</string>
+    <string name="automix_test_bass_ran">Bass swap: ran on both songs.</string>
+    <string name="automix_test_bass_not_run">Bass swap: did not run.</string>
 </resources>

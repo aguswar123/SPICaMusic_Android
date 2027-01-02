@@ -175,6 +175,10 @@ class AutoMixController(
     ): Boolean {
         val volume = active.volume
         var swapped = false
+        val incomingDeck = 1 - activeDeck
+        val outgoingDeck = activeDeck
+        val incomingFrames = music.handoverFrames(incomingDeck)
+        val outgoingFrames = music.handoverFrames(outgoingDeck)
         AutoMixReport.latest.value =
             AutoMixReport(AutoMixReport.State.PREPARING, outgoing.mediaId, incoming.mediaId, plan)
         fun queueChanged() =
@@ -185,6 +189,8 @@ class AutoMixController(
             val repeat = active.repeatMode
             val shuffle = active.shuffleModeEnabled
             music.setDeckAlbum(1 - activeDeck, incoming.mediaMetadata.albumTitle?.toString())
+            // Set before loading, so the first buffered audio of the next song already has low bass.
+            equalize(1 - activeDeck, autoMixBands(0f).second)
             prepareStandby(nextIndex)
 
             while (active.currentPosition < plan.startMs) {
@@ -224,7 +230,11 @@ class AutoMixController(
                     report { it.copy(state = AutoMixReport.State.FAILED, error = what) }
                     break
                 }
-                val (out, into) = autoMixGains(active.currentPosition.toFloat() / plan.lengthMs, curve)
+                val progress = active.currentPosition.toFloat() / plan.lengthMs
+                val (out, into) = autoMixGains(progress, curve)
+                val (outBands, inBands) = autoMixBands(progress)
+                equalize(outgoingDeck, outBands)
+                equalize(incomingDeck, inBands)
                 standby.volume = volume * out
                 active.volume = volume * into
                 // The old song pauses and resumes with the new one. Never restart it at its end:
@@ -237,7 +247,10 @@ class AutoMixController(
                 delay(20)
             }
             if (AutoMixReport.latest.value.state == AutoMixReport.State.MIXING) {
-                report { it.copy(state = AutoMixReport.State.DONE) }
+                val bass =
+                    music.handoverFrames(incomingDeck) > incomingFrames &&
+                        music.handoverFrames(outgoingDeck) > outgoingFrames
+                report { it.copy(state = AutoMixReport.State.DONE, bassSwap = bass) }
             }
             return true
         } finally {
@@ -252,7 +265,18 @@ class AutoMixController(
             if (swapped) active.volume = volume
             // Not while the service is shutting down and both players are released.
             if (!released) idle(standby)
+            // Back to the normal sound on both players.
+            val flat = AutoMixBands(0f, 0f, 0f)
+            equalize(incomingDeck, flat)
+            equalize(outgoingDeck, flat)
         }
+    }
+
+    private fun equalize(
+        deck: Int,
+        bands: AutoMixBands,
+    ) {
+        music.setDeckHandoverEq(deck, bands.low, bands.mid, bands.high)
     }
 
     private fun report(change: (AutoMixReport) -> AutoMixReport) {
