@@ -1,5 +1,9 @@
 package me.spica27.spicamusic.di
 
+import me.spica27.spicamusic.addons.amlldb.AmllDbAddon
+import me.spica27.spicamusic.addons.amlldb.AmllDbSource
+import me.spica27.spicamusic.addons.core.AddonManager
+import me.spica27.spicamusic.core.preferences.AddonPreferences
 import com.linc.amplituda.Amplituda
 import com.skydoves.sandwich.retrofit.adapters.ApiResponseCallAdapterFactory
 import com.squareup.moshi.Moshi
@@ -112,6 +116,12 @@ object AppModule {
                 LyricsViewModel(
                     player = get<PlayerUseCases>(),
                     lyricsUseCases = get<LyricsUseCases>(),
+                    // add-on hook
+                    amllDb =
+                        AmllDbSource(
+                            androidApplication(),
+                            AddonManager(AddonPreferences(get<PreferencesManager>())).isActive(AmllDbAddon),
+                        ),
                 )
             }
 

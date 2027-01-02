@@ -18,6 +18,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import me.spcia.lyric_core.entity.SongLyrics
+import me.spica27.spicamusic.addons.amlldb.AmllDbSource
+import me.spica27.spicamusic.addons.amlldb.AmllDbState
 import me.spcia.lyric_core.parser.YrcParser
 import me.spica27.spicamusic.common.entity.LyricItem
 import me.spica27.spicamusic.common.entity.LyricSource
@@ -42,6 +44,7 @@ class LyricsViewModel(
     private val lyricsUseCases: LyricsUseCases,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val amllDb: AmllDbSource? = null,
 ) : ViewModel() {
     /** 解析后的歌词；[isSynced] 为 false 时静态显示。 */
     data class ParsedLyrics(
@@ -71,6 +74,7 @@ class LyricsViewModel(
         val onlineSources: List<LyricSource.Online> = emptyList(),
         val cachedOnlineSource: LyricSource.Online? = null,
         val onlineLoading: Boolean = false,
+        val amll: AmllDbState = AmllDbState(),
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -182,6 +186,8 @@ class LyricsViewModel(
                 _uiState.update { it.copy(isLoading = false, errorMessage = "歌曲信息缺失") }
                 return
             }
+            if (loadAmllLyrics(id, version, title, artist.orEmpty())) return // add-on hook
+            if (!isCurrent(id, version)) return
             val results = withContext(ioDispatcher) { lyricsUseCases.searchAllLyrics(title, artist.orEmpty()) }
             if (!isCurrent(id, version)) return
             if (results.isEmpty()) {
@@ -228,6 +234,65 @@ class LyricsViewModel(
         }
     }
 
+    /** AMLL add-on: uses an exact title + artist match. False = continue with the normal search. */
+    private suspend fun loadAmllLyrics(
+        id: Long,
+        version: Long,
+        title: String,
+        artist: String,
+    ): Boolean {
+        val search = amllDb?.search(title, artist) ?: return false
+        if (!isCurrent(id, version) || !search.enabled) return false
+        val amll = AmllDbState(enabled = true, failed = search.failed, sources = search.results.map { it.source })
+        _uiState.update { it.copy(amll = amll) }
+        val pick = search.results.firstOrNull { it.autoPick }?.source ?: return false
+        val parsed = parseOffMain(pick.rawLyrics)
+        if (parsed.items.isEmpty() || !isCurrent(id, version)) return false
+        writeMutex.withLock {
+            currentCoroutineContext().ensureActive()
+            if (!isCurrent(id, version)) return@withLock
+            if (id > 0L) {
+                withContext(ioDispatcher) {
+                    lyricsUseCases.saveLyricsSource(
+                        mediaStoreId = id,
+                        lyrics = pick.rawLyrics,
+                        sourceName = pick.title,
+                        delayMs = 0L,
+                        sourceType = LyricSourceType.ONLINE.name,
+                        isManual = false,
+                    )
+                }
+            }
+            if (!isCurrent(id, version)) return@withLock
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    displayed = parsed,
+                    displayedRawText = pick.rawLyrics,
+                    currentSourceType = LyricSourceType.ONLINE,
+                )
+            }
+        }
+        return true
+    }
+
+    /** AMLL add-on: fills its section of the source dialog. */
+    private suspend fun loadAmllCandidates(
+        state: UiState,
+        epoch: Long,
+    ) {
+        val db = amllDb ?: return
+        val title = state.currentTitle?.takeUnless { it.isBlank() } ?: return
+        _uiState.update { it.copy(amll = it.amll.copy(loading = true)) }
+        val search = db.search(title, state.currentArtist.orEmpty())
+        if (epoch != songGeneration) return
+        _uiState.update {
+            it.copy(
+                amll = AmllDbState(enabled = search.enabled, failed = search.failed, sources = search.results.map { r -> r.source }),
+            )
+        }
+    }
+
     /** 仅加载候选，不改变当前歌词选择。 */
     fun openPanel() {
         val state = _uiState.value
@@ -236,6 +301,7 @@ class LyricsViewModel(
         panelJob?.cancel()
         panelJob =
             viewModelScope.launch {
+                launch { loadAmllCandidates(state, epoch) } // add-on hook
                 try {
                     if (state.embeddedSource == null && id > 0L) {
                         val embedded = withContext(ioDispatcher) { lyricsUseCases.getEmbeddedLyrics(id) }

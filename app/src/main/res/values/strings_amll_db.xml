@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="amll_db_title">AMLL TTML database</string>
+  <string name="amll_db_desc">Online word-by-word lyrics from amll-ttml-db, saved for offline use</string>
+  <string name="amll_db_section">AMLL TTML DB</string>
+  <string name="amll_db_section_count">AMLL TTML DB (%1$d)</string>
+  <string name="amll_db_empty">No matching lyrics in AMLL</string>
+  <string name="amll_db_failed">Couldn\'t download from AMLL. Check your connection and open this again.</string>
+</resources>

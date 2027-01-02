@@ -50,6 +50,8 @@ import com.skydoves.landscapist.components.rememberImageComponent
 import com.skydoves.landscapist.crossfade.CrossfadePlugin
 import com.skydoves.landscapist.image.LandscapistImage
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.amlldb.AmllDbState
+import me.spica27.spicamusic.addons.amlldb.amllDbSection
 import me.spica27.spicamusic.common.entity.LyricSource
 import me.spica27.spicamusic.common.entity.LyricSourceType
 import me.spica27.spicamusic.ui.component.DialogContainer
@@ -67,8 +69,9 @@ fun LyricsSourceDialogContent() {
     val viewModel: LyricsViewModel = koinActivityViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val onlineSources =
-        remember(uiState.cachedOnlineSource, uiState.onlineSources) {
+        remember(uiState.cachedOnlineSource, uiState.onlineSources, uiState.amll.sources) {
             (listOfNotNull(uiState.cachedOnlineSource) + uiState.onlineSources)
+                .filterNot { source -> uiState.amll.sources.any { it.rawLyrics == source.rawLyrics } }
                 .groupBy { it.rawLyrics }
                 .values
                 .map { sources ->
@@ -84,6 +87,7 @@ fun LyricsSourceDialogContent() {
         local = uiState.localSource,
         online = onlineSources,
         onlineLoading = uiState.onlineLoading,
+        amll = uiState.amll,
         currentSourceType = uiState.currentSourceType,
         currentRawText = uiState.displayedRawText,
         lyricsSuppressed = uiState.lyricsSuppressed,
@@ -106,6 +110,7 @@ private fun LyricsSourceDialogContentInternal(
     local: LyricSource.LocalFile?,
     online: List<LyricSource.Online>,
     onlineLoading: Boolean,
+    amll: AmllDbState,
     currentSourceType: LyricSourceType,
     currentRawText: String?,
     lyricsSuppressed: Boolean,
@@ -219,6 +224,9 @@ private fun LyricsSourceDialogContentInternal(
                     )
                 }
 
+                // add-on hook
+                amllDbSection(amll, currentRawText.takeUnless { lyricsSuppressed }, onSelect)
+
                 // ── 在线区 ──
                 item {
                     SectionHeader(
@@ -274,7 +282,7 @@ private fun LyricsSourceDialogContentInternal(
 }
 
 @Composable
-private fun SectionHeader(text: String) {
+internal fun SectionHeader(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -286,7 +294,7 @@ private fun SectionHeader(text: String) {
 }
 
 @Composable
-private fun EmptyHint(text: String) {
+internal fun EmptyHint(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
@@ -296,7 +304,7 @@ private fun EmptyHint(text: String) {
 }
 
 @Composable
-private fun SourceRow(
+internal fun SourceRow(
     icon: ImageVector,
     title: String,
     subtitle: String?,
