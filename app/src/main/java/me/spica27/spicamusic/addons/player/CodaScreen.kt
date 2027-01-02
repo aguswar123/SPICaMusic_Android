@@ -90,6 +90,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -348,12 +349,31 @@ internal fun CodaScreen(
                 val headerArtist = rememberCoda(CodaHeaderArtistSize)
                 val headerText = with(LocalDensity.current) { ((headerTitle + headerArtist) * 1.4f).sp.toDp() }
                 val headerHeight = maxOf(headerCover, headerText, 44.dp)
+                // The header keeps its last look while it fades out.
+                var lyricsHeader by remember { mutableStateOf(true) }
+                SideEffect { if (page != CodaPage.Cover) lyricsHeader = page == CodaPage.Lyrics }
+                val singerHeader = rememberCodaFlag(CodaSingersKey) && lyricsHeader
+                val singers = if (singerHeader) rememberCodaSingers() else emptyList()
+                // One menu button for both headers, so its open sheet survives the switch.
+                val headerMore =
+                    remember {
+                        movableContentOf { size: Dp, iconSize: Dp -> CodaMoreButton(size = size, iconSize = iconSize) }
+                    }
+                val singerTop = 12.dp + headerMove
+                val fullCard = maxWidth
                 val corner0 = area.topLeft
                 with(LocalDensity.current) {
                     val left = corner0.x + 24.dp.toPx()
                     val top = corner0.y + (20.dp + headerMove + (headerHeight - headerCover) / 2).toPx()
                     val thumb = Rect(left, top, left + headerCover.toPx(), top + headerCover.toPx())
-                    SideEffect { stage.thumb = thumb }
+                    val side = CodaSingerCover.toPx()
+                    val middle = corner0.x + (fullCard.toPx() - side) / 2f
+                    val down = corner0.y + (singerTop + codaSingerTop(singers.size) - CodaSingerCover / 2).toPx()
+                    val round = Rect(middle, down, middle + side, down + side)
+                    SideEffect {
+                        stage.thumb = if (singerHeader) round else thumb
+                        stage.circle = singerHeader
+                    }
                 }
                 val layout =
                     CodaLayout(
@@ -406,32 +426,41 @@ internal fun CodaScreen(
                 )
 
                 Box(Modifier.fillMaxSize().onGloballyPositioned { box = it }) {
-                    // The header keeps its last look while it fades out.
-                    var lyricsHeader by remember { mutableStateOf(true) }
-                    SideEffect { if (page != CodaPage.Cover) lyricsHeader = page == CodaPage.Lyrics }
                     Column(Modifier.fillMaxSize()) {
-                        Row(
-                            Modifier
-                                .padding(start = 24.dp, end = sidePadding, top = 20.dp + headerMove)
-                                .height(headerHeight)
-                                .graphicsLayer { codaShow(header) },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Spacer(Modifier.size(headerCover))
-                            CodaTitleRow(
-                                headerTitle,
-                                headerArtist,
-                                Modifier.padding(start = 12.dp),
-                                heartOnly = lyricsHeader,
-                                lead = 24.dp + headerCover + 12.dp,
-                                trail = sidePadding,
-                                align =
-                                    when (if (lyricsHeader) rememberCoda(CodaHeaderAlign) else 0) {
-                                        1 -> Alignment.CenterHorizontally
-                                        2 -> Alignment.End
-                                        else -> Alignment.Start
-                                    },
+                        if (singerHeader) {
+                            CodaSingerHeader(
+                                singers,
+                                buttonSize = rememberCoda(CodaButtonSize).dp,
+                                iconSize = rememberCoda(CodaIconSize).dp,
+                                circleOpacity = rememberCoda(CodaCircle) / 100f,
+                                more = headerMore,
+                                modifier = Modifier.padding(top = singerTop).graphicsLayer { codaShow(header) },
                             )
+                        } else {
+                            Row(
+                                Modifier
+                                    .padding(start = 24.dp, end = sidePadding, top = 20.dp + headerMove)
+                                    .height(headerHeight)
+                                    .graphicsLayer { codaShow(header) },
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(Modifier.size(headerCover))
+                                CodaTitleRow(
+                                    headerTitle,
+                                    headerArtist,
+                                    Modifier.padding(start = 12.dp),
+                                    heartOnly = lyricsHeader,
+                                    more = headerMore,
+                                    lead = 24.dp + headerCover + 12.dp,
+                                    trail = sidePadding,
+                                    align =
+                                        when (if (lyricsHeader) rememberCoda(CodaHeaderAlign) else 0) {
+                                            1 -> Alignment.CenterHorizontally
+                                            2 -> Alignment.End
+                                            else -> Alignment.Start
+                                        },
+                                )
+                            }
                         }
                         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 12.dp)) {
                             // Stemfy's motion. Closed, nothing of lyrics or queue exists or runs.
@@ -619,6 +648,7 @@ private fun CodaTitleRow(
     lead: Dp = 0.dp,
     trail: Dp = 0.dp,
     align: Alignment.Horizontal = Alignment.Start,
+    more: (@Composable (Dp, Dp) -> Unit)? = null,
 ) {
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
@@ -681,7 +711,7 @@ private fun CodaTitleRow(
                 onClick = { player.toggleLikeCurrentSong() },
             )
             Spacer(Modifier.width(gap))
-            CodaMoreButton(size = buttonSize, iconSize = iconSize)
+            if (more != null) more(buttonSize, iconSize) else CodaMoreButton(size = buttonSize, iconSize = iconSize)
         }
     }
 }

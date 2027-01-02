@@ -124,6 +124,9 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
             CodaSwitch(R.string.coda_auto_hide, !rememberCodaFlag(CodaNoAutoHideKey)) {
                 save(CodaNoAutoHideKey, if (it) 0 else 1)
             }
+            CodaSwitch(R.string.coda_singer_header, rememberCodaFlag(CodaSingersKey)) {
+                save(CodaSingersKey, if (it) 1 else 0)
+            }
             CodaSlide(R.string.coda_lyrics_progress, CodaLyricsProgressMove) { save(CodaLyricsProgressMove.key, it) }
             TextButton(onClick = { save(CodaLyricsProgressMove.key, CodaLyricsProgressMove.default) }) {
                 Text(stringResource(R.string.coda_layout_reset))

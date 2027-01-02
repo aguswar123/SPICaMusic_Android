@@ -81,6 +81,9 @@ internal class CodaStage {
     var big by mutableStateOf(Rect.Zero)
     var thumb by mutableStateOf(Rect.Zero)
     var header by mutableStateOf(false)
+
+    /** The singer header shows the small cover as a circle. */
+    var circle by mutableStateOf(false)
     var back: () -> Unit = {}
 
     /** Full mode: where the title row starts, below which the cover takes no touches. */
@@ -209,7 +212,8 @@ internal fun CodaCover(
                     translationX = if (seen) now.center.x - side * fit / 2f + swipe.value else -side * 4f
                     translationY = now.top
                     alpha = if (seen) 1f else 0f
-                    val radius = lerp(lerp(state.artRadius, bigRadius.dp.toPx(), p), smallRadius.dp.toPx(), toHeader * p)
+                    val small = if (stage.circle) now.height / 2f else smallRadius.dp.toPx()
+                    val radius = lerp(lerp(state.artRadius, bigRadius.dp.toPx(), p), small, toHeader * p)
                     shape = CodaWindow((now.width / fit).coerceIn(1f, side), radius / fit)
                     clip = true
                     // The fade at the foot needs a buffer of its own.
