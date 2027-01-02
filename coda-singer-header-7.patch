@@ -1,0 +1,434 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+index 3a8cf88..13e013b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+@@ -35,9 +35,20 @@ internal val CodaVolumeMove = CodaNumber("coda_volume_move", 0, -40..40)
+ internal val CodaLyricsProgressMove = CodaNumber("coda_lyrics_progress_move", 0, -40..40)
+ internal val CodaSingerCoverSize = CodaNumber("coda_singer_cover", 100, 70..150)
+ internal val CodaSingerArtistSize = CodaNumber("coda_singer_artist", 100, 60..150)
+-internal val CodaSingerTitleSize = CodaNumber("coda_singer_title", 100, 70..150)
++internal val CodaSingerStyle = CodaNumber("coda_singer_style", 0, 0..3)
++internal val CodaSingerArcSpacing = CodaNumber("coda_singer_arc_spacing", 100, 100..160)
++internal val CodaSingerArcCurve = CodaNumber("coda_singer_arc_curve", 20, -30..40)
++internal val CodaSingerStackSpacing = CodaNumber("coda_singer_stack_spacing", 55, 30..100)
++internal val CodaSingerGlowRadius = CodaNumber("coda_singer_glow_radius", 18, 4..40)
++internal val CodaSingerTitleText = CodaNumber("coda_singer_title_sp", 15, 12..24)
++internal val CodaSingerTitleAlpha = CodaNumber("coda_singer_title_alpha", 100, 30..100)
++internal val CodaSingerTitleWeight = CodaNumber("coda_singer_title_weight", 600, 100..900)
++internal val CodaSingerNameText = CodaNumber("coda_singer_name_sp", 12, 9..20)
++internal val CodaSingerNameAlpha = CodaNumber("coda_singer_name_alpha", 75, 30..100)
++internal val CodaSingerNameWeight = CodaNumber("coda_singer_name_weight", 400, 100..900)
++internal val CodaSingerOutlineAlpha = CodaNumber("coda_singer_outline_alpha", 18, 0..100)
++internal val CodaSingerOutlineWidth = CodaNumber("coda_singer_outline_width", 1, 0..6)
+ internal val CodaSingerTitleMove = CodaNumber("coda_singer_title_move", 0, -4..40)
+-internal val CodaSingerActiveSize = CodaNumber("coda_singer_active", 80, 60..100)
+ internal val CodaSingerDim = CodaNumber("coda_singer_dim", 50, 0..80)
+ internal val CodaSingerGlow = CodaNumber("coda_singer_glow_on", 1, 0..1)
+ internal val CodaSingerGlowStrength = CodaNumber("coda_singer_glow", 60, 10..100)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index d6672a9..ea861d4 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -371,8 +371,10 @@ internal fun CodaScreen(
+                         fullCard,
+                         rememberCoda(CodaSingerCoverSize),
+                         rememberCoda(CodaSingerArtistSize),
+-                        singing.now,
+-                        rememberCoda(CodaSingerActiveSize),
++                        rememberCoda(CodaSingerStyle),
++                        rememberCoda(CodaSingerArcSpacing),
++                        rememberCoda(CodaSingerArcCurve),
++                        rememberCoda(CodaSingerStackSpacing),
+                     )
+                 val corner0 = area.topLeft
+                 with(LocalDensity.current) {
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+index 3b93d50..d61fb11 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+@@ -135,12 +135,40 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+                     listOf(
+                         R.string.coda_singer_cover to CodaSingerCoverSize,
+                         R.string.coda_singer_artist to CodaSingerArtistSize,
+-                        R.string.coda_singer_title to CodaSingerTitleSize,
+                         R.string.coda_singer_title_move to CodaSingerTitleMove,
+-                        R.string.coda_singer_active to CodaSingerActiveSize,
+                         R.string.coda_singer_dim to CodaSingerDim,
+                         R.string.coda_singer_glow_strength to CodaSingerGlowStrength,
++                        R.string.coda_singer_glow_radius to CodaSingerGlowRadius,
++                        R.string.coda_singer_title_text to CodaSingerTitleText,
++                        R.string.coda_singer_title_alpha to CodaSingerTitleAlpha,
++                        R.string.coda_singer_title_weight to CodaSingerTitleWeight,
++                        R.string.coda_singer_name_text to CodaSingerNameText,
++                        R.string.coda_singer_name_alpha to CodaSingerNameAlpha,
++                        R.string.coda_singer_name_weight to CodaSingerNameWeight,
++                        R.string.coda_singer_outline_alpha to CodaSingerOutlineAlpha,
++                        R.string.coda_singer_outline_width to CodaSingerOutlineWidth,
+                     )
++                CodaChoice(
++                    R.string.coda_singer_style,
++                    CodaSingerStyle,
++                    listOf(
++                        R.string.coda_singer_style_current,
++                        R.string.coda_singer_style_mix,
++                        R.string.coda_singer_style_arc,
++                        R.string.coda_singer_style_stack,
++                    ),
++                ) { save(CodaSingerStyle.key, it) }
++                val adjust =
++                    when (rememberCoda(CodaSingerStyle)) {
++                        2 ->
++                            listOf(
++                                R.string.coda_singer_arc_spacing to CodaSingerArcSpacing,
++                                R.string.coda_singer_arc_curve to CodaSingerArcCurve,
++                            )
++                        3 -> listOf(R.string.coda_singer_stack_spacing to CodaSingerStackSpacing)
++                        else -> emptyList()
++                    }
++                adjust.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
+                 val cast = rememberCodaCast()
+                 var picking by remember { mutableStateOf(false) }
+                 if (picking) CodaVoiceDialog(cast) { picking = false }
+@@ -151,7 +179,7 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+                     save(CodaSingerGlow.key, if (it) 1 else 0)
+                 }
+                 singerSizes.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
+-                TextButton(onClick = { singerSizes.forEach { save(it.second.key, it.second.default) } }) {
++                TextButton(onClick = { (adjust + singerSizes).forEach { save(it.second.key, it.second.default) } }) {
+                     Text(stringResource(R.string.coda_layout_reset))
+                 }
+             }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSingers.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSingers.kt
+index c47520a..c85905b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSingers.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSingers.kt
+@@ -91,13 +91,19 @@ internal data class CodaSeat(
+     val size: Float,
+ )
+ 
+-/** The seats in use, the cover's width, and how far the singers reach above its middle. */
++/** The seats in use, the cover's width, and how far they reach above and below its middle. */
+ internal data class CodaCluster(
+     val seats: List<CodaSeat>,
+     val cover: Dp,
+     val top: Dp,
++    val bottom: Dp,
++    val style: Int,
+ )
+ 
++internal const val STYLE_MIX = 1
++private const val STYLE_ARC = 2
++private const val STYLE_STACK = 3
++
+ /** Moves each circle further out until it touches none of those placed before it on its side. */
+ private fun spread(seats: List<CodaSeat>): List<CodaSeat> {
+     val placed = mutableListOf<CodaSeat>()
+@@ -115,24 +121,13 @@ private fun spread(seats: List<CodaSeat>): List<CodaSeat> {
+     return placed
+ }
+ 
+-/** While someone sings, the others give up a fifth of their width. */
+-private const val OTHERS = 0.8f
+-
+ /** Puts the singers to the left and right of a cover of radius [radius]. */
+-private fun seatsFor(
++private fun spreadSeats(
+     count: Int,
+     radius: Float,
+     artist: Float,
+-    singing: Set<Int>,
+-    grown: Float,
+ ): List<CodaSeat> {
+-    val shrink = if (singing.isEmpty()) artist else artist * OTHERS
+-    val r =
+-        SingerSizes.mapIndexed { i, base ->
+-            val idle = minOf(base * shrink, radius * 2f - 8f)
+-            // A singer's circle grows up to the cover's width, never past it.
+-            (if (i in singing) maxOf(idle, radius * 2f * grown) else idle) / 2f
+-        }
++    val r = SingerSizes.map { minOf(it * artist, radius * 2f - 8f) / 2f }
+     val seats = mutableListOf<CodaSeat>()
+ 
+     // Just off the cover's edge, at height y.
+@@ -158,43 +153,73 @@ private fun seatsFor(
+     return spread(seats)
+ }
+ 
++/** Equal circles stepping away from the cover, centred on its middle. */
++private fun arcSeats(
++    count: Int,
++    radius: Float,
++    artist: Float,
++    spacing: Float,
++    curve: Float,
++): List<CodaSeat> {
++    val size = minOf(38f * artist, radius * 2f - 8f)
++    val rows = (count + 1) / 2
++    return List(count) { i ->
++        val side = if (i % 2 == 0) -1f else 1f
++        val step = i / 2
++        val x = radius + GAP + size / 2f + step * (size + 3f) * spacing
++        CodaSeat(side * x, ((rows - 1) / 2f - step) * curve, size)
++    }
++}
++
++/** Overlapping piles on both sides, level with the cover's middle. */
++private fun stackSeats(
++    count: Int,
++    radius: Float,
++    artist: Float,
++    spacing: Float,
++): List<CodaSeat> {
++    val size = minOf(46f * artist, radius * 2f - 8f)
++    return List(count) { i ->
++        val side = if (i % 2 == 0) -1f else 1f
++        CodaSeat(side * (radius + GAP + size / 2f + (i / 2) * size * spacing), 0f, size)
++    }
++}
++
+ internal fun codaCluster(
+     count: Int,
+     buttonSize: Dp,
+     width: Dp,
+     coverPercent: Int,
+     artistPercent: Int,
+-    singing: Set<Int>,
+-    singingPercent: Int,
++    style: Int,
++    arcSpacing: Int,
++    arcCurve: Int,
++    stackSpacing: Int,
+ ): CodaCluster {
+     val radius = COVER / 2f * coverPercent / 100f
+     // The heart and menu buttons stand level with the cover, so the singers stay between them.
+     val limit = width.value / 2f - 16f - buttonSize.value - 4f
+ 
+-    fun fitted(active: Set<Int>): List<CodaSeat> {
+-        var artist = artistPercent / 100f
+-        var grown = singingPercent / 100f
+-        var seats = seatsFor(count, radius, artist, active, grown)
+-        while (true) {
+-            val over = seats.indices.filter { abs(seats[it].x) + seats[it].size / 2f > limit }
+-            if (over.isEmpty()) break
+-            // Give way where it helps: the grown circle if that is what sticks out.
+-            when {
+-                over.any { it in active } && grown > 0.5f -> grown -= 0.05f
+-                artist > 0.4f -> artist -= 0.05f
+-                grown > 0.4f -> grown -= 0.05f
+-                else -> break
+-            }
+-            seats = seatsFor(count, radius, artist, active, grown)
++    fun seatsAt(artist: Float) =
++        when (style) {
++            STYLE_ARC -> arcSeats(count, radius, artist, arcSpacing / 100f, arcCurve.toFloat())
++            STYLE_STACK -> stackSeats(count, radius, artist, stackSpacing / 100f)
++            else -> spreadSeats(count, radius, artist)
+         }
+-        return seats
++    var artist = artistPercent / 100f
++    var seats = seatsAt(artist)
++    while (artist > 0.4f && seats.any { abs(it.x) + it.size / 2f > limit }) {
++        artist -= 0.05f
++        seats = seatsAt(artist)
++    }
++    // The glass capsule of the mixed style reaches a little past the cover.
++    var top = maxOf(if (style == STYLE_MIX) radius + 8f else radius, buttonSize.value / 2f)
++    var bottom = if (style == STYLE_MIX) radius + 8f else radius
++    seats.forEach {
++        top = maxOf(top, it.size / 2f - it.y)
++        bottom = maxOf(bottom, it.size / 2f + it.y)
+     }
+-    // One height for everyone who may sing, so the cover and lyrics never jump.
+-    val everyone = List(count) { it }
+-    val layouts = everyone.map { fitted(setOf(it)) } + listOf(fitted(emptySet()), fitted(everyone.toSet()))
+-    var top = maxOf(radius, buttonSize.value / 2f)
+-    layouts.forEach { seats -> seats.forEach { top = maxOf(top, it.size / 2f - it.y) } }
+-    return CodaCluster(fitted(singing), (radius * 2f).dp, top.dp)
++    return CodaCluster(seats, (radius * 2f).dp, top.dp, bottom.dp, style)
+ }
+ 
+ /** Who sings now, as places in the singer list, and whether the lyrics can tell at all. */
+@@ -279,35 +304,67 @@ internal fun CodaSingerHeader(
+     if (picking) CodaVoiceDialog(cast) { picking = false }
+     val top = cluster.top
+     val radius = cluster.cover / 2
+-    val bubble = rememberCoda(CodaSingerTitleSize) / 100f
+     val move = rememberCoda(CodaSingerTitleMove).dp
++    val titleSize = rememberCoda(CodaSingerTitleText)
++    val titleAlpha = rememberCoda(CodaSingerTitleAlpha) / 100f
++    val titleWeight = rememberCoda(CodaSingerTitleWeight)
++    val nameSize = rememberCoda(CodaSingerNameText)
++    val nameAlpha = rememberCoda(CodaSingerNameAlpha) / 100f
++    val nameWeight = rememberCoda(CodaSingerNameWeight)
++    val outline = rememberCoda(CodaSingerOutlineAlpha) / 100f
++    val outlineWidth = rememberCoda(CodaSingerOutlineWidth)
+     val glow = if (rememberCoda(CodaSingerGlow) == 1) rememberCoda(CodaSingerGlowStrength) / 100f else 0f
+     val dim = rememberCoda(CodaSingerDim) / 100f
+-    // The bubble starts a little behind the foot of the cover. Its text stays clear of it.
+-    val under = radius - 6.dp * bubble + move
++    val mix = cluster.style == STYLE_MIX
++    val halo = rememberCoda(CodaSingerGlowRadius).dp
++    // The bubble starts a little behind the foot of the cover, or under the lowest circle.
++    val under = maxOf(if (mix) radius + 2.dp else radius - 6.dp, cluster.bottom - if (mix) 14.dp else 6.dp) + move
++    // Wide enough for the furthest circle on either side.
++    val reach = cluster.seats.fold(radius.value) { far, seat -> maxOf(far, abs(seat.x) + seat.size / 2f) } + 8f
++    val tall = maxOf(top, cluster.bottom)
+     val plate = Modifier.background(ink.copy(alpha = circleOpacity), CircleShape)
+     Box(modifier.fillMaxWidth()) {
+-        // First, so that it lies behind the singers too.
++        if (mix) {
++            Box(
++                Modifier
++                    .align(Alignment.TopCenter)
++                    .padding(top = top - tall)
++                    .size(width = reach.dp * 2, height = tall * 2)
++                    .drawWithContent {
++                        val cover = Path()
++                        cover.addOval(Rect(center, radius.toPx()))
++                        clipPath(cover, ClipOp.Difference) { this@drawWithContent.drawContent() }
++                    }.background(ink.copy(alpha = 0.12f), CircleShape)
++                    .border(1.dp, ink.copy(alpha = 0.18f), CircleShape),
++            )
++        }
++        // Before the singers, so that it lies behind them too.
+         Row(
+             Modifier
+                 .align(Alignment.TopCenter)
+                 .padding(top = top + under)
+-                .widthIn(max = 260.dp * bubble)
++                .widthIn(max = 260.dp)
+                 // The cover lies below this page, so its circle is cut out of the bubble.
+                 .drawWithContent {
+                     val cover = Path()
+                     cover.addOval(Rect(Offset(size.width / 2f, -under.toPx()), radius.toPx()))
+                     clipPath(cover, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                 }.background(ink.copy(alpha = 0.14f), CircleShape)
+-                .border(1.dp, ink.copy(alpha = 0.18f), CircleShape)
+-                .padding(horizontal = 16.dp * bubble, vertical = 7.dp * bubble),
+-            horizontalArrangement = Arrangement.spacedBy(10.dp * bubble),
++                // A width of zero would still draw a hairline, so none is drawn at all.
++                .then(
++                    if (outlineWidth > 0) {
++                        Modifier.border(outlineWidth.dp, ink.copy(alpha = outline), CircleShape)
++                    } else {
++                        Modifier
++                    },
++                ).padding(horizontal = 16.dp, vertical = 7.dp),
++            horizontalArrangement = Arrangement.spacedBy(10.dp),
+             verticalAlignment = Alignment.CenterVertically,
+         ) {
+             Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
+                 Text(
+                     item?.mediaMetadata?.title?.toString().orEmpty(),
+-                    style = TextStyle(ink, (15 * bubble).sp, FontWeight.SemiBold),
++                    style = TextStyle(ink.copy(alpha = titleAlpha), titleSize.sp, FontWeight(titleWeight)),
+                     maxLines = 1,
+                     overflow = TextOverflow.Ellipsis,
+                 )
+@@ -315,7 +372,7 @@ internal fun CodaSingerHeader(
+                 if (singing.known) {
+                     Text(
+                         singing.now.mapNotNull { singers.getOrNull(it) }.joinToString(" & ").ifEmpty { " " },
+-                        style = TextStyle(ink.copy(alpha = 0.75f), (12 * bubble).sp),
++                        style = TextStyle(ink.copy(alpha = nameAlpha), nameSize.sp, FontWeight(nameWeight)),
+                         maxLines = 1,
+                         overflow = TextOverflow.Ellipsis,
+                     )
+@@ -327,7 +384,7 @@ internal fun CodaSingerHeader(
+                     Icons.Filled.Add,
+                     stringResource(R.string.coda_singer_pick),
+                     Modifier
+-                        .size(24.dp * bubble)
++                        .size(24.dp)
+                         .clip(CircleShape)
+                         .background(ink.copy(alpha = 0.22f))
+                         .clickable { picking = true },
+@@ -335,13 +392,10 @@ internal fun CodaSingerHeader(
+                 )
+             }
+         }
+-        Box(Modifier.fillMaxWidth().height(top + radius)) {
++        Box(Modifier.fillMaxWidth().height(top + cluster.bottom)) {
+             singers.take(cluster.seats.size).forEachIndexed { i, name ->
+                 val seat = cluster.seats[i]
+                 val lit = i in singing.now
+-                val x by animateFloatAsState(seat.x, label = "singerX")
+-                val y by animateFloatAsState(seat.y, label = "singerY")
+-                val width by animateFloatAsState(seat.size, label = "singerSize")
+                 val shine by animateFloatAsState(if (lit) glow else 0f, label = "singerGlow")
+                 val faded by animateFloatAsState(if (!lit && singing.now.isNotEmpty()) dim else 0f, label = "singerDim")
+                 CodaSinger(
+@@ -349,10 +403,12 @@ internal fun CodaSingerHeader(
+                     artists.firstOrNull { it.name.equals(name, ignoreCase = true) },
+                     Modifier
+                         .align(Alignment.TopCenter)
+-                        .offset(x.dp, top + (y - width / 2f).dp)
+-                        .zIndex(if (lit) 1f else 0f),
+-                    size = width.dp,
++                        .offset(seat.x.dp, top + (seat.y - seat.size / 2f).dp)
++                        // Inner circles of a pile lie on top, and whoever sings above all.
++                        .zIndex(if (lit) 1f else -i * 0.01f),
++                    size = seat.size.dp,
+                     harmony = i == cast.harmony,
++                    halo = halo,
+                     glow = { shine },
+                     alpha = { 1f - faded },
+                 )
+@@ -378,6 +434,7 @@ private fun CodaSinger(
+     modifier: Modifier,
+     size: Dp,
+     harmony: Boolean,
++    halo: Dp,
+     glow: () -> Float,
+     alpha: () -> Float,
+ ) {
+@@ -396,10 +453,11 @@ private fun CodaSinger(
+             .drawBehind {
+                 val strength = glow().coerceIn(0f, 1f)
+                 if (strength > 0f) {
+-                    val reach = this.size.minDimension * 0.75f
++                    val edge = this.size.minDimension / 2f
++                    val reach = edge + halo.toPx()
+                     drawCircle(
+                         Brush.radialGradient(
+-                            0.6f to ink.copy(alpha = strength),
++                            edge / reach to ink.copy(alpha = strength),
+                             1f to Color.Transparent,
+                             center = center,
+                             radius = reach,
+diff --git a/app/src/main/res/values/strings_coda_singers.xml b/app/src/main/res/values/strings_coda_singers.xml
+index b3c7a4f..a9a4276 100644
+--- a/app/src/main/res/values/strings_coda_singers.xml
++++ b/app/src/main/res/values/strings_coda_singers.xml
+@@ -4,9 +4,7 @@
+     <string name="coda_singer_number">Singer %1$d</string>
+     <string name="coda_singer_cover">Cover size (%)</string>
+     <string name="coda_singer_artist">Artist circles size (%)</string>
+-    <string name="coda_singer_title">Title bubble size (%)</string>
+     <string name="coda_singer_title_move">Title bubble position</string>
+-    <string name="coda_singer_active">Size when singing (% of cover)</string>
+     <string name="coda_singer_dim">Dim others (%)</string>
+     <string name="coda_singer_glow">Singer glow</string>
+     <string name="coda_singer_glow_strength">Glow strength (%)</string>
+@@ -16,4 +14,21 @@
+     <string name="coda_singer_background">Background vocals</string>
+     <string name="coda_singer_save">Save</string>
+     <string name="coda_singer_cancel">Cancel</string>
++    <string name="coda_singer_style">Singer layout</string>
++    <string name="coda_singer_style_current">Current</string>
++    <string name="coda_singer_style_mix">Mix</string>
++    <string name="coda_singer_style_arc">Arc</string>
++    <string name="coda_singer_style_stack">Stack</string>
++    <string name="coda_singer_arc_spacing">Arc spacing (%)</string>
++    <string name="coda_singer_arc_curve">Arc curve</string>
++    <string name="coda_singer_stack_spacing">Stack spacing (%)</string>
++    <string name="coda_singer_glow_radius">Glow radius</string>
++    <string name="coda_singer_title_text">Title size</string>
++    <string name="coda_singer_title_alpha">Title opacity (%)</string>
++    <string name="coda_singer_title_weight">Title weight</string>
++    <string name="coda_singer_name_text">Artist name size</string>
++    <string name="coda_singer_name_alpha">Artist name opacity (%)</string>
++    <string name="coda_singer_name_weight">Artist name weight</string>
++    <string name="coda_singer_outline_alpha">Bubble outline opacity (%)</string>
++    <string name="coda_singer_outline_width">Bubble outline weight</string>
+ </resources>
