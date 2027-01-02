@@ -79,6 +79,16 @@ interface IMusicPlayer {
     fun wrapAudioSink(audioSink: AudioSink): AudioSink
 
     /**
+     * A sink for a second, short-lived player (AutoMix), with its own DSP that copies the current
+     * sound settings. Close the returned handle after that player is released.
+     */
+    @OptIn(UnstableApi::class)
+    fun createDeckSink(
+        audioSink: AudioSink,
+        album: String?,
+    ): Pair<AudioSink, AutoCloseable>
+
+    /**
      * 初始化播放器
      */
     fun init()

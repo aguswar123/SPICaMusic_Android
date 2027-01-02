@@ -83,6 +83,31 @@ class SpicaPlayer(
     override fun wrapAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
         SpicaDspAudioSink(audioSink, _cppDsp)
 
+    // The sound settings as last set, copied to AutoMix's second deck.
+    private var eqEnabled = false
+    private var eqGains = FloatArray(10)
+    private var loudnessEnabled = false
+    private var targetLufs = -14f
+
+    override fun createDeckSink(
+        audioSink: androidx.media3.exoplayer.audio.AudioSink,
+        album: String?,
+    ): Pair<androidx.media3.exoplayer.audio.AudioSink, AutoCloseable> {
+        val rust = NativeDspEngine()
+        val dsp = CppDsp(rust)
+        dsp.setAllEqBands(eqGains)
+        dsp.setEqEnabled(eqEnabled)
+        dsp.setLoudnessEnabled(loudnessEnabled)
+        rust.setTargetLufs(targetLufs)
+        dsp.setAlbum(album)
+        val close =
+            AutoCloseable {
+                dsp.close()
+                rust.close()
+            }
+        return SpicaDspAudioSink(audioSink, dsp, tapped = false) to close
+    }
+
 
     private val _initializing = AtomicBoolean(false)
 
@@ -780,22 +805,27 @@ class SpicaPlayer(
     // ==================== 音效控制实现 ====================
 
     override fun setEQEnabled(enabled: Boolean) {
+        eqEnabled = enabled
         _cppDsp.setEqEnabled(enabled)
     }
 
     override fun setEQBandGain(band: Int, gainDb: Float) {
+        if (band in eqGains.indices) eqGains[band] = gainDb
         _cppDsp.setEqBandGain(band, gainDb)
     }
 
     override fun setAllEQBands(gains: FloatArray) {
+        if (gains.size == eqGains.size) eqGains = gains.copyOf()
         _cppDsp.setAllEqBands(gains)
     }
 
     override fun setLoudnessNormalizationEnabled(enabled: Boolean) {
+        loudnessEnabled = enabled
         _cppDsp.setLoudnessEnabled(enabled)
     }
 
     override fun setLoudnessTargetLufs(targetLufs: Float) {
+        this.targetLufs = targetLufs
         _nativeDspEngine.setTargetLufs(targetLufs)
     }
 

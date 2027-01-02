@@ -4,7 +4,7 @@
     <string name="ai_desc">Smart playback features</string>
     <string name="automix_title">AutoMix</string>
     <string name="automix_desc">Smooth transitions between songs</string>
-    <string name="automix_switch_desc">Settings are saved. Mixing is added in a later update.</string>
+    <string name="automix_switch_desc">Fades into the next song before this one ends.</string>
     <string name="automix_section_mix">Transition</string>
     <string name="automix_mode">Mix mode</string>
     <string name="automix_mode_smart">Smart mix</string>

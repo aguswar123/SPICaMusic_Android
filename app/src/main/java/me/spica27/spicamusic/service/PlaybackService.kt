@@ -25,6 +25,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.guava.future
+import me.spica27.spicamusic.addons.ai.AutoMixController
+import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.dsp.InteractiveAudioTrackBufferSizeProvider
 import me.spica27.spicamusic.player.api.IMusicPlayer
 import me.spica27.spicamusic.player.impl.utils.MediaLibrary
@@ -39,6 +41,8 @@ import timber.log.Timber
 @UnstableApi
 class PlaybackService : MediaLibraryService() {
     private val player: IMusicPlayer by inject()
+    private val preferences: PreferencesManager by inject()
+    private var autoMix: AutoMixController? = null // add-on hook
 
     private var mediaSession: MediaLibrarySession? = null
     private lateinit var exoPlayer: ExoPlayer
@@ -102,6 +106,9 @@ class PlaybackService : MediaLibraryService() {
                     true,
                 ).setUsePlatformDiagnostics(false)
                 .build()
+
+        // add-on hook: AutoMix
+        autoMix = AutoMixController(this, exoPlayer, player, preferences).also { it.start() }
 
         mediaSession =
             MediaLibrarySession
@@ -198,6 +205,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onDestroy() {
         serviceScope.cancel()
         notificationProvider.cancel()
+        autoMix?.release()
         exoPlayer.release()
         mediaSession?.run {
             release()

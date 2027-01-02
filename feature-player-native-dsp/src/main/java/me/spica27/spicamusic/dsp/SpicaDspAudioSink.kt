@@ -19,7 +19,11 @@ import java.nio.ByteOrder
 class SpicaDspAudioSink(
     sink: AudioSink,
     private val engine: PcmDspProcessor,
+    // False for AutoMix's second deck, so visual effects only hear the main player.
+    private val tapped: Boolean = true,
 ) : ForwardingAudioSink(sink) {
+    private val tap: PcmTap?
+        get() = if (tapped) PcmTaps.tap else null
     private var configured = false
     private var sampleRate = 0
     private var frameSize = 0
@@ -145,7 +149,7 @@ class SpicaDspAudioSink(
             chunkTimestampUs = presentationTimeUs +
                 (buffer.position() - sourceStart).toLong() / frameSize * 1_000_000L / sampleRate
             // A read-only copy of the view for listeners such as visual effects.
-            PcmTaps.tap?.let { tap ->
+            tap?.let { tap ->
                 // A listener must never be able to stop playback.
                 runCatching {
                     tap.onPcm(
@@ -162,12 +166,12 @@ class SpicaDspAudioSink(
 
     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
         val position = super.getCurrentPositionUs(sourceEnded)
-        PcmTaps.tap?.onPosition(position)
+        tap?.onPosition(position)
         return position
     }
 
     override fun flush() {
-        PcmTaps.tap?.onFlush()
+        tap?.onFlush()
         clearPending()
         engine.reset()
         super.flush()
