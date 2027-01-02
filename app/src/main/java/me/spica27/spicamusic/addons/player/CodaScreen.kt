@@ -360,6 +360,7 @@ internal fun CodaScreen(
                         movableContentOf { size: Dp, iconSize: Dp -> CodaMoreButton(size = size, iconSize = iconSize) }
                     }
                 val singerTop = 12.dp + headerMove
+                val singerButton = rememberCoda(CodaButtonSize).dp
                 val fullCard = maxWidth
                 val corner0 = area.topLeft
                 with(LocalDensity.current) {
@@ -368,7 +369,7 @@ internal fun CodaScreen(
                     val thumb = Rect(left, top, left + headerCover.toPx(), top + headerCover.toPx())
                     val side = CodaSingerCover.toPx()
                     val middle = corner0.x + (fullCard.toPx() - side) / 2f
-                    val down = corner0.y + (singerTop + codaSingerTop(singers.size) - CodaSingerCover / 2).toPx()
+                    val down = corner0.y + (singerTop + codaCluster(singers.size, singerButton).top - CodaSingerCover / 2).toPx()
                     val round = Rect(middle, down, middle + side, down + side)
                     SideEffect {
                         stage.thumb = if (singerHeader) round else thumb
