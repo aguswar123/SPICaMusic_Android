@@ -135,12 +135,40 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                     listOf(
                         R.string.coda_singer_cover to CodaSingerCoverSize,
                         R.string.coda_singer_artist to CodaSingerArtistSize,
-                        R.string.coda_singer_title to CodaSingerTitleSize,
                         R.string.coda_singer_title_move to CodaSingerTitleMove,
-                        R.string.coda_singer_active to CodaSingerActiveSize,
                         R.string.coda_singer_dim to CodaSingerDim,
                         R.string.coda_singer_glow_strength to CodaSingerGlowStrength,
+                        R.string.coda_singer_glow_radius to CodaSingerGlowRadius,
+                        R.string.coda_singer_title_text to CodaSingerTitleText,
+                        R.string.coda_singer_title_alpha to CodaSingerTitleAlpha,
+                        R.string.coda_singer_title_weight to CodaSingerTitleWeight,
+                        R.string.coda_singer_name_text to CodaSingerNameText,
+                        R.string.coda_singer_name_alpha to CodaSingerNameAlpha,
+                        R.string.coda_singer_name_weight to CodaSingerNameWeight,
+                        R.string.coda_singer_outline_alpha to CodaSingerOutlineAlpha,
+                        R.string.coda_singer_outline_width to CodaSingerOutlineWidth,
                     )
+                CodaChoice(
+                    R.string.coda_singer_style,
+                    CodaSingerStyle,
+                    listOf(
+                        R.string.coda_singer_style_current,
+                        R.string.coda_singer_style_mix,
+                        R.string.coda_singer_style_arc,
+                        R.string.coda_singer_style_stack,
+                    ),
+                ) { save(CodaSingerStyle.key, it) }
+                val adjust =
+                    when (rememberCoda(CodaSingerStyle)) {
+                        2 ->
+                            listOf(
+                                R.string.coda_singer_arc_spacing to CodaSingerArcSpacing,
+                                R.string.coda_singer_arc_curve to CodaSingerArcCurve,
+                            )
+                        3 -> listOf(R.string.coda_singer_stack_spacing to CodaSingerStackSpacing)
+                        else -> emptyList()
+                    }
+                adjust.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
                 val cast = rememberCodaCast()
                 var picking by remember { mutableStateOf(false) }
                 if (picking) CodaVoiceDialog(cast) { picking = false }
@@ -151,7 +179,7 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                     save(CodaSingerGlow.key, if (it) 1 else 0)
                 }
                 singerSizes.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
-                TextButton(onClick = { singerSizes.forEach { save(it.second.key, it.second.default) } }) {
+                TextButton(onClick = { (adjust + singerSizes).forEach { save(it.second.key, it.second.default) } }) {
                     Text(stringResource(R.string.coda_layout_reset))
                 }
             }

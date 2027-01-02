@@ -371,8 +371,10 @@ internal fun CodaScreen(
                         fullCard,
                         rememberCoda(CodaSingerCoverSize),
                         rememberCoda(CodaSingerArtistSize),
-                        singing.now,
-                        rememberCoda(CodaSingerActiveSize),
+                        rememberCoda(CodaSingerStyle),
+                        rememberCoda(CodaSingerArcSpacing),
+                        rememberCoda(CodaSingerArcCurve),
+                        rememberCoda(CodaSingerStackSpacing),
                     )
                 val corner0 = area.topLeft
                 with(LocalDensity.current) {

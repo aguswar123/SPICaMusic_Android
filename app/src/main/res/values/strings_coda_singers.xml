@@ -4,9 +4,7 @@
     <string name="coda_singer_number">Singer %1$d</string>
     <string name="coda_singer_cover">Cover size (%)</string>
     <string name="coda_singer_artist">Artist circles size (%)</string>
-    <string name="coda_singer_title">Title bubble size (%)</string>
     <string name="coda_singer_title_move">Title bubble position</string>
-    <string name="coda_singer_active">Size when singing (% of cover)</string>
     <string name="coda_singer_dim">Dim others (%)</string>
     <string name="coda_singer_glow">Singer glow</string>
     <string name="coda_singer_glow_strength">Glow strength (%)</string>
@@ -16,4 +14,21 @@
     <string name="coda_singer_background">Background vocals</string>
     <string name="coda_singer_save">Save</string>
     <string name="coda_singer_cancel">Cancel</string>
+    <string name="coda_singer_style">Singer layout</string>
+    <string name="coda_singer_style_current">Current</string>
+    <string name="coda_singer_style_mix">Mix</string>
+    <string name="coda_singer_style_arc">Arc</string>
+    <string name="coda_singer_style_stack">Stack</string>
+    <string name="coda_singer_arc_spacing">Arc spacing (%)</string>
+    <string name="coda_singer_arc_curve">Arc curve</string>
+    <string name="coda_singer_stack_spacing">Stack spacing (%)</string>
+    <string name="coda_singer_glow_radius">Glow radius</string>
+    <string name="coda_singer_title_text">Title size</string>
+    <string name="coda_singer_title_alpha">Title opacity (%)</string>
+    <string name="coda_singer_title_weight">Title weight</string>
+    <string name="coda_singer_name_text">Artist name size</string>
+    <string name="coda_singer_name_alpha">Artist name opacity (%)</string>
+    <string name="coda_singer_name_weight">Artist name weight</string>
+    <string name="coda_singer_outline_alpha">Bubble outline opacity (%)</string>
+    <string name="coda_singer_outline_width">Bubble outline weight</string>
 </resources>
