@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.di
 
+import me.spica27.spicamusic.addons.player.CodaVoiceNames
 import me.spica27.spicamusic.storage.api.ISongRepository
 import me.spica27.spicamusic.addons.amlldb.AmllDbAddon
 import me.spica27.spicamusic.addons.amlldb.AmllDbSource
@@ -120,6 +121,7 @@ object AppModule {
             viewModel {
                 val songs = get<ISongRepository>() // add-on hook
                 LyricsViewModel(
+                    voiceNames = CodaVoiceNames(get<PreferencesManager>()) { androidApplication().getString(it) }, // add-on hook
                     player = get<PlayerUseCases>(),
                     lyricsUseCases = get<LyricsUseCases>(),
                     // add-on hook

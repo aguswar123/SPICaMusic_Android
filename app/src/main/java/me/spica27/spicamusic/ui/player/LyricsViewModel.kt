@@ -1,5 +1,6 @@
 package me.spica27.spicamusic.ui.player
 
+import me.spica27.spicamusic.addons.player.CodaVoiceNames
 import androidx.compose.runtime.Stable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -51,6 +52,7 @@ class LyricsViewModel(
     private val amllDb: AmllDbSource? = null,
     private val betterLyrics: BetterLyricsSource? = null,
     private val lyricsPlus: LyricsPlusSource? = null,
+    private val voiceNames: CodaVoiceNames? = null, // add-on hook
 ) : ViewModel() {
     /** 解析后的歌词；[isSynced] 为 false 时静态显示。 */
     data class ParsedLyrics(
@@ -86,7 +88,9 @@ class LyricsViewModel(
     )
 
     private val _uiState = MutableStateFlow(UiState())
-    val uiState: StateFlow<UiState> = _uiState.asStateFlow()
+    // add-on hook: rawState is the lyrics as written, uiState names the singers picked for the song.
+    val rawState: StateFlow<UiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<UiState> = voiceNames?.named(rawState, viewModelScope) ?: rawState
 
     // 串行写入，防止已取消任务的数据库写入覆盖新选择。
     // 切歌后仍将手动选择保存到原歌曲。

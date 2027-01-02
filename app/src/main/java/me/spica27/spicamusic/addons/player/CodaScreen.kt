@@ -399,6 +399,12 @@ internal fun CodaScreen(
                         rowHeight = rowHeight,
                         lyricsMove = rememberCoda(CodaLyricsProgressMove).dp,
                         playFromTag = rememberCoda(CodaPlayFromTag) == 1,
+                        titleLift =
+                            if (rememberCoda(CodaArtistPillsPlayer) == 1 && rememberCodaFlag(CodaPartsPlayerKey)) {
+                                CodaPillRow
+                            } else {
+                                0.dp
+                            },
                     )
                 val autoHide = !rememberCodaFlag(CodaNoAutoHideKey)
                 // 0 on the player page, 1 with the lyrics open.
@@ -411,7 +417,15 @@ internal fun CodaScreen(
                 val partsOnPlayer = rememberCodaFlag(CodaPartsPlayerKey)
                 val partsInLyrics = rememberCodaFlag(CodaPartsLyricsKey)
                 // The lyrics give the row its room too.
-                val lyricsLower = layout.lyricsBelow + if (partsInLyrics) 31.dp else 0.dp
+                val artistsOnPlayer = rememberCoda(CodaArtistPillsPlayer) == 1
+                val artistsInLyrics = rememberCoda(CodaArtistPillsLyrics) == 1
+                val lyricsLower =
+                    layout.lyricsBelow + (if (partsInLyrics) 31.dp else 0.dp) +
+                        when {
+                            !artistsInLyrics -> 0.dp
+                            partsInLyrics -> CodaPillRow
+                            else -> 31.dp
+                        }
                 val fullWidth = maxWidth
                 var controls by remember { mutableStateOf(true) }
                 var held by remember { mutableStateOf(false) }
@@ -564,6 +578,23 @@ internal fun CodaScreen(
                                     .align(Alignment.TopCenter)
                                     .widthIn(max = 484.dp)
                                     // The bar's line is 10.5 below its touch box; the pills end 10 above it.
+                                    .offset(y = seekTop - 20.5.dp)
+                                    .graphicsLayer { alpha = seen }
+                                    .codaLeave(hidden, 195.dp, showDelay = 0, hideDelay = 100),
+                        )
+                    }
+                    // The artists, centred above the song parts.
+                    if (page != CodaPage.Queue && ((artistsOnPlayer && inLyrics < 1f) || (artistsInLyrics && inLyrics > 0f))) {
+                        val seekTop = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics
+                        val seen =
+                            (if (artistsOnPlayer) 1f - inLyrics else 0f) + (if (artistsInLyrics) inLyrics else 0f)
+                        CodaArtistPills(
+                            padding = sidePadding,
+                            partsShare = (if (partsOnPlayer) 1f - inLyrics else 0f) + (if (partsInLyrics) inLyrics else 0f),
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .widthIn(max = 484.dp)
                                     .offset(y = seekTop - 20.5.dp)
                                     .graphicsLayer { alpha = seen }
                                     .codaLeave(hidden, 195.dp, showDelay = 0, hideDelay = 100),

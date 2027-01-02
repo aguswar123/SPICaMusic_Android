@@ -16,6 +16,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -115,6 +117,18 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
             }
             CodaSwitch(R.string.coda_romanization, !rememberCodaFlag(CodaNoRomanKey)) {
                 save(CodaNoRomanKey, if (it) 0 else 1)
+            }
+            CodaSwitch(R.string.coda_artist_pills_player, rememberCoda(CodaArtistPillsPlayer) == 1) {
+                save(CodaArtistPillsPlayer.key, if (it) 1 else 0)
+            }
+            CodaSwitch(R.string.coda_artist_pills_lyrics, rememberCoda(CodaArtistPillsLyrics) == 1) {
+                save(CodaArtistPillsLyrics.key, if (it) 1 else 0)
+            }
+            val cast = rememberCodaCast()
+            var picking by remember { mutableStateOf(false) }
+            if (picking) CodaVoiceDialog(cast) { picking = false }
+            TextButton(onClick = { picking = true }, enabled = cast.voices.isNotEmpty() || cast.hasBackground) {
+                Text(stringResource(R.string.coda_singer_pick))
             }
             CodaSwitch(R.string.coda_parts_player, rememberCodaFlag(CodaPartsPlayerKey)) {
                 save(CodaPartsPlayerKey, if (it) 1 else 0)
