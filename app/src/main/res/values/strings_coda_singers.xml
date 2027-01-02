@@ -27,5 +27,6 @@
     <string name="coda_singer_cancel">Cancel</string>
     <string name="coda_fade_start">Lyrics top fade start</string>
     <string name="coda_fade_end">Lyrics top fade end</string>
-    <string name="coda_title_glass">Liquid glass title (Android 13+)</string>
+    <string name="coda_title_glass">Liquid glass title and buttons (Android 13+)</string>
+    <string name="coda_glass_blur">Glass blur strength</string>
 </resources>

@@ -59,6 +59,9 @@ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
 import me.spica27.spicamusic.ui.player.LyricsViewModel
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 
 /** The menu button, its fan of choices and the settings sheet they open. */
 @Composable
@@ -66,6 +69,7 @@ internal fun CodaMoreButton(
     modifier: Modifier = Modifier,
     size: Dp = 44.dp,
     iconSize: Dp = 24.dp,
+    fab: CodaFab? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
@@ -83,12 +87,64 @@ internal fun CodaMoreButton(
     val shown by animateFloatAsState(if (open) 1f else 0f, spring(0.75f, 420f), label = "codaMenu")
     if (settings) CodaSettingsSheet { settings = false }
     val description = stringResource(R.string.coda_more)
+    val items = state.displayed?.items.orEmpty()
+    val playlistText = stringResource(R.string.coda_add_to_playlist)
+    val sourceText = stringResource(R.string.coda_lyrics_source)
+    val settingsText = stringResource(R.string.coda_menu_settings)
+    val translationText = stringResource(R.string.coda_translation)
+    val transliterationText = stringResource(R.string.coda_transliteration)
+    val entries =
+        buildList<CodaEntry> {
+            add(
+                CodaEntry(Icons.AutoMirrored.Rounded.PlaylistAdd, playlistText) {
+                    val id = item?.mediaId?.toLongOrNull()
+                    if (id != null) {
+                        scope.launch {
+                            songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) }
+                        }
+                    }
+                },
+            )
+            add(
+                CodaEntry(Icons.Rounded.Lyrics, sourceText) {
+                    lyrics.openPanel()
+                    backStack.add(LyricsSourceRoute)
+                },
+            )
+            add(CodaEntry(Icons.Rounded.Settings, settingsText) { settings = true })
+            // Only for a song that has the text; ticked while it is shown.
+            if (items.any { it.hasTranslation() }) {
+                add(
+                    CodaEntry(null, translationText, translated) {
+                        scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
+                    },
+                )
+            }
+            if (items.any { it.hasRomanization() }) {
+                add(
+                    CodaEntry(null, transliterationText, romanized) {
+                        scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
+                    },
+                )
+            }
+        }
+    val glass = fab?.glass
+    if (glass != null) SideEffect { fab?.entries = entries }
+    val taken = glass != null && fab?.showing == true
     Box(
         modifier
             .size(size)
-            .clip(CircleShape)
-            .background(LocalPlayerInk.current.copy(alpha = opacity))
-            .clickable(onClickLabel = description) { open = true },
+            .onGloballyPositioned { if (glass != null) fab?.anchor = it.boundsInRoot() }
+            .then(
+                when {
+                    taken -> Modifier
+                    glass != null -> Modifier.codaGlass(glass, CircleShape)
+                    else -> Modifier.clip(CircleShape).background(LocalPlayerInk.current.copy(alpha = opacity))
+                },
+            ).clip(CircleShape)
+            .clickable(onClickLabel = description) { if (glass != null) fab?.open = true else open = true }
+            // The glass menu draws the button while it is out.
+            .graphicsLayer { alpha = if (taken) 0f else 1f },
         contentAlignment = Alignment.Center,
     ) {
         me.spica27.spicamusic.addons.icons.Icon(Icons.Filled.MoreHoriz, description, Modifier.size(iconSize), LocalPlayerInk.current)
@@ -111,47 +167,6 @@ internal fun CodaMoreButton(
                     }
                 }
             Popup(place, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
-                val items = state.displayed?.items.orEmpty()
-                val playlistText = stringResource(R.string.coda_add_to_playlist)
-                val sourceText = stringResource(R.string.coda_lyrics_source)
-                val settingsText = stringResource(R.string.coda_menu_settings)
-                val translationText = stringResource(R.string.coda_translation)
-                val transliterationText = stringResource(R.string.coda_transliteration)
-                val entries =
-                    buildList<CodaEntry> {
-                        add(
-                            CodaEntry(Icons.AutoMirrored.Rounded.PlaylistAdd, playlistText) {
-                                val id = item?.mediaId?.toLongOrNull()
-                                if (id != null) {
-                                    scope.launch {
-                                        songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) }
-                                    }
-                                }
-                            },
-                        )
-                        add(
-                            CodaEntry(Icons.Rounded.Lyrics, sourceText) {
-                                lyrics.openPanel()
-                                backStack.add(LyricsSourceRoute)
-                            },
-                        )
-                        add(CodaEntry(Icons.Rounded.Settings, settingsText) { settings = true })
-                        // Only for a song that has the text; ticked while it is shown.
-                        if (items.any { it.hasTranslation() }) {
-                            add(
-                                CodaEntry(null, translationText, translated) {
-                                    scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
-                                },
-                            )
-                        }
-                        if (items.any { it.hasRomanization() }) {
-                            add(
-                                CodaEntry(null, transliterationText, romanized) {
-                                    scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
-                                },
-                            )
-                        }
-                    }
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
                     entries.forEachIndexed { i, entry ->
                         // The one nearest the button comes first.
@@ -167,7 +182,7 @@ internal fun CodaMoreButton(
     }
 }
 
-private class CodaEntry(
+internal class CodaEntry(
     val icon: ImageVector?,
     val text: String,
     val checked: Boolean = false,

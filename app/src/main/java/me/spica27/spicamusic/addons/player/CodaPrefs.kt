@@ -39,6 +39,7 @@ internal val CodaArtistPillsLyrics = CodaNumber("coda_artist_pills_lyrics", 1, 0
 internal val CodaFadeStart = CodaNumber("coda_lyrics_fade_start", 0, 0..200)
 internal val CodaFadeEnd = CodaNumber("coda_lyrics_fade_end", 0, 0..300)
 internal val CodaTitleGlassKey = intPreferencesKey("coda_title_glass")
+internal val CodaGlassBlur = CodaNumber("coda_glass_blur", 4, 0..32)
 internal val CodaSingerStyle = CodaNumber("coda_singer_style", 0, 0..3)
 internal val CodaSingerArcSpacing = CodaNumber("coda_singer_arc_spacing", 100, 100..160)
 internal val CodaSingerArcCurve = CodaNumber("coda_singer_arc_curve", 20, -30..40)

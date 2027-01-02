@@ -362,10 +362,17 @@ internal fun CodaScreen(
                 SideEffect { if (page != CodaPage.Cover) lyricsHeader = page == CodaPage.Lyrics }
                 val singerHeader = rememberCodaFlag(CodaSingersKey) && lyricsHeader
                 val singers = if (singerHeader) rememberCodaSingers() else emptyList()
+                val fab = remember { CodaFab() }
+                val titleGlass =
+                    stage.titleGlass?.takeIf {
+                        singerHeader && rememberCodaFlag(CodaTitleGlassKey) &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    }
+                SideEffect { fab.glass = titleGlass }
                 // One menu button for both headers, so its open sheet survives the switch.
                 val headerMore =
                     remember {
-                        movableContentOf { size: Dp, iconSize: Dp -> CodaMoreButton(size = size, iconSize = iconSize) }
+                        movableContentOf { size: Dp, iconSize: Dp -> CodaMoreButton(size = size, iconSize = iconSize, fab = fab) }
                     }
                 val singerTop = 12.dp + headerMove
                 val singerButton = rememberCoda(CodaButtonSize).dp
@@ -455,11 +462,7 @@ internal fun CodaScreen(
                                 iconSize = rememberCoda(CodaIconSize).dp,
                                 circleOpacity = rememberCoda(CodaCircle) / 100f,
                                 cluster = singerCluster,
-                                glass =
-                                    stage.titleGlass?.takeIf {
-                                        rememberCodaFlag(CodaTitleGlassKey) &&
-                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                                    },
+                                glass = titleGlass,
                                 more = headerMore,
                                 modifier = Modifier.padding(top = singerTop).graphicsLayer { codaShow(header) },
                             )
@@ -524,6 +527,9 @@ internal fun CodaScreen(
                             }
                         }
                     }
+
+                    // Over everything on the page, so its items can be touched anywhere.
+                    CodaFabMenu(fab)
 
                     // CodaCover draws the picture; it only has to be told where.
                     val corner = area.topLeft

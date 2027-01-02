@@ -43,8 +43,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import me.spica27.spicamusic.R
-import me.spica27.spicamusic.addons.albumpage.AlbumGlassSpec
-import me.spica27.spicamusic.addons.albumpage.albumGlass
 import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Artist
@@ -286,14 +284,14 @@ internal fun CodaSingerHeader(
                     // Liquid Glass V2 where it is switched on, a flat tint otherwise.
                     .then(
                         if (glass != null) {
-                            Modifier.albumGlass(glass, AlbumGlassSpec(50f, 4f, 8f, 12f))
+                            Modifier.codaGlass(glass, CircleShape)
                         } else {
                             Modifier.background(ink.copy(alpha = 0.14f), CircleShape)
                         },
                     )
                     // A width of zero would still draw a hairline, so none is drawn at all.
                     .then(
-                        if (outlineWidth > 0) {
+                        if (outlineWidth > 0 && glass == null) {
                             Modifier.border(outlineWidth.dp, ink.copy(alpha = outline), CircleShape)
                         } else {
                             Modifier
@@ -321,7 +319,10 @@ internal fun CodaSingerHeader(
         CodaIconButton(
             if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
             stringResource(R.string.favorite),
-            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = top - buttonSize / 2).then(plate),
+            Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 16.dp, top = top - buttonSize / 2)
+                .then(if (glass != null) Modifier.codaGlass(glass, CircleShape) else plate),
             tint = if (liked) Color(0xFFFF3B30) else ink,
             size = buttonSize,
             iconSize = iconSize,

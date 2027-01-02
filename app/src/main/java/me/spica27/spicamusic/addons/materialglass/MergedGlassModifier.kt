@@ -23,9 +23,19 @@ internal fun Modifier.mergedGlass(
     shapes: () -> List<GlassShape>,
     // Turns V2's saved Backdrop opacity (0..100) into the one to draw with.
     opacity: (saved: Float) -> Float = { it },
+): Modifier = mergedGlass(backdrop, shapes, null, opacity)
+
+/** The same with its own [blur] in dp, where one is given. */
+@Composable
+internal fun Modifier.mergedGlass(
+    backdrop: Backdrop,
+    shapes: () -> List<GlassShape>,
+    blur: Float?,
+    opacity: (saved: Float) -> Float,
 ): Modifier {
     val surface = MaterialTheme.colorScheme.surface
-    val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
+    val saved = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
+    val values = if (blur == null) saved else saved + (GlassOpt.BlurRadius to blur)
     val style = rememberGlassHighlightStyle()
     val look = GlassLook(values, style)
     fun value(opt: GlassOpt) = values[opt] ?: opt.default

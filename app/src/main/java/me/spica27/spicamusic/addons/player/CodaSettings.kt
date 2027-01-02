@@ -145,6 +145,7 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                 CodaSwitch(R.string.coda_title_glass, rememberCodaFlag(CodaTitleGlassKey)) {
                     save(CodaTitleGlassKey, if (it) 1 else 0)
                 }
+                CodaSlide(R.string.coda_glass_blur, CodaGlassBlur) { save(CodaGlassBlur.key, it) }
                 val singerSizes =
                     listOf(
                         R.string.coda_singer_cover to CodaSingerCoverSize,
