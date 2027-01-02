@@ -1,0 +1,249 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaParts.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaParts.kt
+new file mode 100644
+index 0000000..cc9d644
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaParts.kt
+@@ -0,0 +1,162 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++package me.spica27.spicamusic.addons.player
++
++import androidx.compose.animation.core.tween
++import androidx.compose.foundation.background
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.gestures.animateScrollBy
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.PaddingValues
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyRow
++import androidx.compose.foundation.lazy.itemsIndexed
++import androidx.compose.foundation.lazy.rememberLazyListState
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.mutableIntStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.runtime.snapshotFlow
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.draw.drawWithContent
++import androidx.compose.ui.graphics.BlendMode
++import androidx.compose.ui.graphics.Brush
++import androidx.compose.ui.graphics.Color
++import androidx.compose.ui.graphics.CompositingStrategy
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.graphics.luminance
++import androidx.compose.ui.text.font.FontWeight
++import androidx.compose.ui.unit.Dp
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.first
++import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
++import me.spica27.spicamusic.common.entity.LyricItem
++import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
++import me.spica27.spicamusic.ui.player.LyricsViewModel
++import org.koin.compose.viewmodel.koinActivityViewModel
++
++internal data class CodaPart(
++    val start: Long,
++    val name: String,
++)
++
++/** One entry wherever the part changes, so a chorus that comes back is listed again. */
++private fun List<LyricItem>.parts(): List<CodaPart> {
++    val found = mutableListOf<CodaPart>()
++    forEach { line ->
++        val name =
++            when (line) {
++                is LyricItem.NormalLyric -> line.songPart
++                is LyricItem.WordsLyric -> line.songPart
++            }
++        if (!name.isNullOrBlank() && name != found.lastOrNull()?.name) found += CodaPart(line.time, name)
++    }
++    return found
++}
++
++/** The song's parts as pills. A tap jumps to one. Songs without part labels show nothing. */
++@Composable
++internal fun CodaPartRow(
++    padding: Dp,
++    modifier: Modifier = Modifier,
++) {
++    val lyrics: LyricsViewModel = koinActivityViewModel()
++    val state by lyrics.uiState.collectAsStateWithLifecycle()
++    val items = state.displayed?.items.orEmpty()
++    val parts = remember(items) { items.parts() }
++    if (parts.isEmpty()) return
++    // Each song's row starts afresh, with its own place in the list.
++    key(parts) { CodaPartList(parts, state.lyricsOffsetMs, padding, modifier) }
++}
++
++@Composable
++private fun CodaPartList(
++    parts: List<CodaPart>,
++    offset: Long,
++    padding: Dp,
++    modifier: Modifier,
++) {
++    val player = LocalPlayerViewModel.current
++    var current by remember { mutableIntStateOf(-1) }
++    // The time is looked at twice a second, to catch seeks. Only a new part redraws anything.
++    LaunchedEffect(offset) {
++        while (true) {
++            val now = player.getCurrentPositionMs() + offset
++            current = parts.indexOfLast { it.start <= now }.coerceAtLeast(0)
++            val next = parts.getOrNull(current + 1)?.start
++            delay(if (next != null) (next - now).coerceIn(50L, 500L) else 500L)
++        }
++    }
++    val list = rememberLazyListState()
++    // The current part goes to the middle; the list itself stops it at either end.
++    LaunchedEffect(current) {
++        if (current < 0) return@LaunchedEffect
++        snapshotFlow { list.layoutInfo.visibleItemsInfo.isNotEmpty() }.first { it }
++        if (list.layoutInfo.visibleItemsInfo.none { it.index == current }) list.scrollToItem(current)
++        val info = list.layoutInfo
++        val item = info.visibleItemsInfo.firstOrNull { it.index == current } ?: return@LaunchedEffect
++        val middle = (info.viewportStartOffset + info.viewportEndOffset) / 2f
++        list.animateScrollBy(item.offset + item.size / 2f - middle, tween(350))
++    }
++    val ink = LocalPlayerInk.current
++    val onInk = if (ink.luminance() > 0.5f) Color.Black else Color.White
++    LazyRow(
++        modifier
++            .fillMaxWidth()
++            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
++            .drawWithContent {
++                drawContent()
++                // Sharp inside the padding; fading only on the way out through it.
++                val edge = (padding.toPx() / size.width).coerceIn(0f, 0.49f)
++                drawRect(
++                    Brush.horizontalGradient(
++                        0f to Color.Transparent,
++                        edge to Color.Black,
++                        1f - edge to Color.Black,
++                        1f to Color.Transparent,
++                    ),
++                    blendMode = BlendMode.DstIn,
++                )
++            },
++        state = list,
++        contentPadding = PaddingValues(horizontal = padding),
++        horizontalArrangement = Arrangement.spacedBy(8.dp),
++    ) {
++        itemsIndexed(parts) { i, part ->
++            val on = i == current
++            val seconds = part.start / 1000
++            Box(
++                Modifier
++                    .height(21.dp)
++                    .clip(CircleShape)
++                    .background(if (on) ink else ink.copy(alpha = 0.16f))
++                    .clickable {
++                        current = i
++                        player.seekTo((part.start - offset).coerceAtLeast(0L))
++                    }.padding(horizontal = 10.dp),
++                contentAlignment = Alignment.Center,
++            ) {
++                Text(
++                    "%02d:%02d %s".format(seconds / 60, seconds % 60, part.name),
++                    color = if (on) onInk else ink,
++                    fontSize = 11.sp,
++                    lineHeight = 14.sp,
++                    fontWeight = FontWeight.SemiBold,
++                    maxLines = 1,
++                )
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+index 47b32e8..35e26a0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+@@ -15,6 +15,8 @@ internal val CodaStyleKey = intPreferencesKey("player_style_coda")
+ internal val CodaHidePlaylistKey = intPreferencesKey("coda_hide_playlist")
+ internal val CodaNoTranslationKey = intPreferencesKey("coda_lyrics_no_translation")
+ internal val CodaNoRomanKey = intPreferencesKey("coda_lyrics_no_roman")
++internal val CodaPartsPlayerKey = intPreferencesKey("coda_parts_player")
++internal val CodaPartsLyricsKey = intPreferencesKey("coda_parts_lyrics")
+ internal val CodaNoAutoHideKey = intPreferencesKey("coda_lyrics_no_auto_hide")
+ 
+ /** One adjustable number of the Coda player. */
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index 89fe147..db83331 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -375,7 +375,10 @@ internal fun CodaScreen(
+                     label = "codaInLyrics",
+                 )
+                 val lower = layout.below
+-                val lyricsLower = layout.lyricsBelow
++                val partsOnPlayer = rememberCodaFlag(CodaPartsPlayerKey)
++                val partsInLyrics = rememberCodaFlag(CodaPartsLyricsKey)
++                // The lyrics give the row its room too.
++                val lyricsLower = layout.lyricsBelow + if (partsInLyrics) 31.dp else 0.dp
+                 val fullWidth = maxWidth
+                 var controls by remember { mutableStateOf(true) }
+                 var held by remember { mutableStateOf(false) }
+@@ -506,6 +509,23 @@ internal fun CodaScreen(
+                                 .pointerInput(Unit) { detectTapGestures {} },
+                         )
+                     }
++                    // Song parts, just above the progress bar and moving with it.
++                    if (page != CodaPage.Queue && ((partsOnPlayer && inLyrics < 1f) || (partsInLyrics && inLyrics > 0f))) {
++                        val seekTop = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics
++                        val seen =
++                            (if (partsOnPlayer) 1f - inLyrics else 0f) + (if (partsInLyrics) inLyrics else 0f)
++                        CodaPartRow(
++                            padding = sidePadding,
++                            modifier =
++                                Modifier
++                                    .align(Alignment.TopCenter)
++                                    .widthIn(max = 484.dp)
++                                    // The bar's line is 10.5 below its touch box; the pills end 10 above it.
++                                    .offset(y = seekTop - 20.5.dp)
++                                    .graphicsLayer { alpha = seen }
++                                    .codaLeave(hidden, 195.dp, showDelay = 0, hideDelay = 100),
++                        )
++                    }
+                     // The rows leave one a little after another.
+                     Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = sidePadding)) {
+                         Column(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+index 86d5adf..6c77d4c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+@@ -115,6 +115,12 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+             CodaSwitch(R.string.coda_romanization, !rememberCodaFlag(CodaNoRomanKey)) {
+                 save(CodaNoRomanKey, if (it) 0 else 1)
+             }
++            CodaSwitch(R.string.coda_parts_player, rememberCodaFlag(CodaPartsPlayerKey)) {
++                save(CodaPartsPlayerKey, if (it) 1 else 0)
++            }
++            CodaSwitch(R.string.coda_parts_lyrics, rememberCodaFlag(CodaPartsLyricsKey)) {
++                save(CodaPartsLyricsKey, if (it) 1 else 0)
++            }
+             CodaSwitch(R.string.coda_auto_hide, !rememberCodaFlag(CodaNoAutoHideKey)) {
+                 save(CodaNoAutoHideKey, if (it) 0 else 1)
+             }
+diff --git a/app/src/main/res/values/strings_coda.xml b/app/src/main/res/values/strings_coda.xml
+index 4094f4b..caed8a5 100644
+--- a/app/src/main/res/values/strings_coda.xml
++++ b/app/src/main/res/values/strings_coda.xml
+@@ -59,4 +59,6 @@
+     <string name="coda_icon_size">Button icon size</string>
+     <string name="coda_button_gap">Space between buttons</string>
+     <string name="coda_side_padding">Left and right padding</string>
++    <string name="coda_parts_player">Song parts on the player</string>
++    <string name="coda_parts_lyrics">Song parts in lyrics</string>
+ </resources>
