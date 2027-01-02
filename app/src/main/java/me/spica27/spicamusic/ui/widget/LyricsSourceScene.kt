@@ -52,6 +52,8 @@ import com.skydoves.landscapist.image.LandscapistImage
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.amlldb.AmllDbState
 import me.spica27.spicamusic.addons.amlldb.amllDbSection
+import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsState
+import me.spica27.spicamusic.addons.betterlyrics.betterLyricsSection
 import me.spica27.spicamusic.common.entity.LyricSource
 import me.spica27.spicamusic.common.entity.LyricSourceType
 import me.spica27.spicamusic.ui.component.DialogContainer
@@ -69,9 +71,10 @@ fun LyricsSourceDialogContent() {
     val viewModel: LyricsViewModel = koinActivityViewModel()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val onlineSources =
-        remember(uiState.cachedOnlineSource, uiState.onlineSources, uiState.amll.sources) {
+        remember(uiState.cachedOnlineSource, uiState.onlineSources, uiState.amll.sources, uiState.better.source) {
             (listOfNotNull(uiState.cachedOnlineSource) + uiState.onlineSources)
                 .filterNot { source -> uiState.amll.sources.any { it.rawLyrics == source.rawLyrics } }
+                .filterNot { it.rawLyrics == uiState.better.source?.rawLyrics }
                 .groupBy { it.rawLyrics }
                 .values
                 .map { sources ->
@@ -88,6 +91,7 @@ fun LyricsSourceDialogContent() {
         online = onlineSources,
         onlineLoading = uiState.onlineLoading,
         amll = uiState.amll,
+        better = uiState.better,
         currentSourceType = uiState.currentSourceType,
         currentRawText = uiState.displayedRawText,
         lyricsSuppressed = uiState.lyricsSuppressed,
@@ -111,6 +115,7 @@ private fun LyricsSourceDialogContentInternal(
     online: List<LyricSource.Online>,
     onlineLoading: Boolean,
     amll: AmllDbState,
+    better: BetterLyricsState,
     currentSourceType: LyricSourceType,
     currentRawText: String?,
     lyricsSuppressed: Boolean,
@@ -226,6 +231,7 @@ private fun LyricsSourceDialogContentInternal(
 
                 // add-on hook
                 amllDbSection(amll, currentRawText.takeUnless { lyricsSuppressed }, onSelect)
+                betterLyricsSection(better, currentRawText.takeUnless { lyricsSuppressed }, onSelect)
 
                 // ── 在线区 ──
                 item {

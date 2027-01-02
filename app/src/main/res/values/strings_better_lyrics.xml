@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="better_lyrics_title">Better Lyrics</string>
+  <string name="better_lyrics_desc">Online word-by-word lyrics from betterlyrics.org, saved for offline use</string>
+  <string name="better_lyrics_empty">Not available in Better Lyrics</string>
+  <string name="better_lyrics_failed">Couldn\'t reach Better Lyrics. Open this again later.</string>
+</resources>

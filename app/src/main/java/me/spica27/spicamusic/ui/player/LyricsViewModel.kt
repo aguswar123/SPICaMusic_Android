@@ -20,6 +20,9 @@ import kotlinx.coroutines.withContext
 import me.spcia.lyric_core.entity.SongLyrics
 import me.spica27.spicamusic.addons.amlldb.AmllDbSource
 import me.spica27.spicamusic.addons.amlldb.AmllDbState
+import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsSource
+import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsState
+import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsTrack
 import me.spcia.lyric_core.parser.YrcParser
 import me.spica27.spicamusic.common.entity.LyricItem
 import me.spica27.spicamusic.common.entity.LyricSource
@@ -45,6 +48,7 @@ class LyricsViewModel(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val amllDb: AmllDbSource? = null,
+    private val betterLyrics: BetterLyricsSource? = null,
 ) : ViewModel() {
     /** 解析后的歌词；[isSynced] 为 false 时静态显示。 */
     data class ParsedLyrics(
@@ -75,6 +79,7 @@ class LyricsViewModel(
         val cachedOnlineSource: LyricSource.Online? = null,
         val onlineLoading: Boolean = false,
         val amll: AmllDbState = AmllDbState(),
+        val better: BetterLyricsState = BetterLyricsState(),
     )
 
     private val _uiState = MutableStateFlow(UiState())
@@ -94,6 +99,7 @@ class LyricsViewModel(
     private val selectionJobs = mutableMapOf<Long, SelectionTask>()
     private var generation = 0L
     private var songGeneration = 0L
+    private var betterTrack = BetterLyricsTrack() // add-on: album and duration of the playing song
 
     init {
         viewModelScope.launch {
@@ -103,6 +109,15 @@ class LyricsViewModel(
                 loadJob?.cancel()
                 panelJob?.cancel()
                 val version = generation
+                val meta = mediaItem?.mediaMetadata
+                betterTrack =
+                    BetterLyricsTrack(
+                        title = meta?.title?.toString().orEmpty(),
+                        artist = meta?.artist?.toString().orEmpty(),
+                        album = meta?.albumTitle?.toString().orEmpty(),
+                        durationMs = meta?.durationMs ?: 0L,
+                        mediaStoreId = mediaItem?.mediaId?.toLongOrNull() ?: 0L,
+                    )
                 loadJob =
                     launch {
                         loadLyrics(
@@ -188,6 +203,8 @@ class LyricsViewModel(
             }
             if (loadAmllLyrics(id, version, title, artist.orEmpty())) return // add-on hook
             if (!isCurrent(id, version)) return
+            if (loadBetterLyrics(id, version)) return // add-on hook
+            if (!isCurrent(id, version)) return
             val results = withContext(ioDispatcher) { lyricsUseCases.searchAllLyrics(title, artist.orEmpty()) }
             if (!isCurrent(id, version)) return
             if (results.isEmpty()) {
@@ -246,6 +263,27 @@ class LyricsViewModel(
         val amll = AmllDbState(enabled = true, failed = search.failed, sources = search.results.map { it.source })
         _uiState.update { it.copy(amll = amll) }
         val pick = search.results.firstOrNull { it.autoPick }?.source ?: return false
+        return applyAddonLyrics(id, version, pick)
+    }
+
+    /** Better Lyrics add-on. False = continue with the normal search. */
+    private suspend fun loadBetterLyrics(
+        id: Long,
+        version: Long,
+    ): Boolean {
+        val result = betterLyrics?.search(betterTrack) ?: return false
+        if (!isCurrent(id, version) || !result.enabled) return false
+        _uiState.update { it.copy(better = result) }
+        val pick = result.source ?: return false
+        return applyAddonLyrics(id, version, pick)
+    }
+
+    /** Shows and saves lyrics chosen automatically by an add-on. */
+    private suspend fun applyAddonLyrics(
+        id: Long,
+        version: Long,
+        pick: LyricSource.Online,
+    ): Boolean {
         val parsed = parseOffMain(pick.rawLyrics)
         if (parsed.items.isEmpty() || !isCurrent(id, version)) return false
         writeMutex.withLock {
@@ -276,6 +314,14 @@ class LyricsViewModel(
         return true
     }
 
+    /** Better Lyrics add-on: fills its section of the source dialog. */
+    private suspend fun loadBetterCandidate(epoch: Long) {
+        val source = betterLyrics ?: return
+        _uiState.update { it.copy(better = it.better.copy(loading = true)) }
+        val result = source.search(betterTrack)
+        if (epoch == songGeneration) _uiState.update { it.copy(better = result) }
+    }
+
     /** AMLL add-on: fills its section of the source dialog. */
     private suspend fun loadAmllCandidates(
         state: UiState,
@@ -302,6 +348,7 @@ class LyricsViewModel(
         panelJob =
             viewModelScope.launch {
                 launch { loadAmllCandidates(state, epoch) } // add-on hook
+                launch { loadBetterCandidate(epoch) } // add-on hook
                 try {
                     if (state.embeddedSource == null && id > 0L) {
                         val embedded = withContext(ioDispatcher) { lyricsUseCases.getEmbeddedLyrics(id) }

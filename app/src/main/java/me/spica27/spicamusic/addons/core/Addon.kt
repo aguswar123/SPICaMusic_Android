@@ -3,6 +3,7 @@ package me.spica27.spicamusic.addons.core
 import androidx.annotation.StringRes
 import me.spica27.spicamusic.addons.amlldb.AmllDbAddon
 import me.spica27.spicamusic.addons.artwork.ArtworkAddon
+import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsAddon
 import me.spica27.spicamusic.addons.library.NormalCornersAddon
 import me.spica27.spicamusic.addons.navbar.HideNavBarAddon
 
@@ -23,5 +24,5 @@ interface Addon {
 
 /** Every simple (switch only) add-on is registered here. Add new ones to [all]. */
 object AddonRegistry {
-    val all: List<Addon> = listOf(HideNavBarAddon, ArtworkAddon, NormalCornersAddon, AmllDbAddon)
+    val all: List<Addon> = listOf(HideNavBarAddon, ArtworkAddon, NormalCornersAddon, AmllDbAddon, BetterLyricsAddon)
 }

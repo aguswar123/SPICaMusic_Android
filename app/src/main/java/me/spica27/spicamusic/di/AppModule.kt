@@ -1,7 +1,10 @@
 package me.spica27.spicamusic.di
 
+import me.spica27.spicamusic.storage.api.ISongRepository
 import me.spica27.spicamusic.addons.amlldb.AmllDbAddon
 import me.spica27.spicamusic.addons.amlldb.AmllDbSource
+import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsAddon
+import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsSource
 import me.spica27.spicamusic.addons.core.AddonManager
 import me.spica27.spicamusic.core.preferences.AddonPreferences
 import com.linc.amplituda.Amplituda
@@ -113,6 +116,7 @@ object AppModule {
 
             // 歌词页面 ViewModel
             viewModel {
+                val songs = get<ISongRepository>() // add-on hook
                 LyricsViewModel(
                     player = get<PlayerUseCases>(),
                     lyricsUseCases = get<LyricsUseCases>(),
@@ -122,6 +126,13 @@ object AppModule {
                             androidApplication(),
                             AddonManager(AddonPreferences(get<PreferencesManager>())).isActive(AmllDbAddon),
                         ),
+                    betterLyrics =
+                        BetterLyricsSource(
+                            androidApplication(),
+                            AddonManager(AddonPreferences(get<PreferencesManager>())).isActive(BetterLyricsAddon),
+                        ) { id ->
+                            songs.getSongByMediaStoreId(id)?.album
+                        },
                 )
             }
 
