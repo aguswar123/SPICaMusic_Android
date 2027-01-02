@@ -10,4 +10,10 @@
     <string name="coda_singer_dim">Dim others (%)</string>
     <string name="coda_singer_glow">Singer glow</string>
     <string name="coda_singer_glow_strength">Glow strength (%)</string>
+    <string name="coda_singer_harmony">Vocal harmony</string>
+    <string name="coda_singer_pick">Singers for this song</string>
+    <string name="coda_singer_pick_hint">Pick who each voice is. Voices left open become the vocal harmony.</string>
+    <string name="coda_singer_background">Background vocals</string>
+    <string name="coda_singer_save">Save</string>
+    <string name="coda_singer_cancel">Cancel</string>
 </resources>

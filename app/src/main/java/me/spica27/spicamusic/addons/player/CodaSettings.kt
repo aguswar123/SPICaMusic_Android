@@ -18,7 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,13 +29,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.core.preferences.PreferencesManager
 import me.spica27.spicamusic.ui.player.LyricsViewModel
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
+import kotlin.math.roundToInt
 
 /** Everything that can be set about the Coda player, in one place. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -138,6 +141,12 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                         R.string.coda_singer_dim to CodaSingerDim,
                         R.string.coda_singer_glow_strength to CodaSingerGlowStrength,
                     )
+                val cast = rememberCodaCast()
+                var picking by remember { mutableStateOf(false) }
+                if (picking) CodaVoiceDialog(cast) { picking = false }
+                TextButton(onClick = { picking = true }, enabled = cast.voices.isNotEmpty() || cast.hasBackground) {
+                    Text(stringResource(R.string.coda_singer_pick))
+                }
                 CodaSwitch(R.string.coda_singer_glow, rememberCoda(CodaSingerGlow) == 1) {
                     save(CodaSingerGlow.key, if (it) 1 else 0)
                 }

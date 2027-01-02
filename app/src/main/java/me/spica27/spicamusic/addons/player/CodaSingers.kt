@@ -5,8 +5,11 @@ package me.spica27.spicamusic.addons.player
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,14 +19,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -195,19 +203,13 @@ internal data class CodaSinging(
     val now: Set<Int> = emptySet(),
 )
 
-private fun voicesOf(lines: List<LyricItem>): List<LyricItem.Agent> =
-    lines
-        .flatMap { line ->
-            val back = (line as? LyricItem.WordsLyric)?.accompaniment.orEmpty()
-            line.voiceAgents() + back.flatMap { it.voiceAgents() }
-        }.distinctBy { it.id }
-
 /** A line stays lit this long after its end, so short breaths do not make the circles jump. */
 private const val HOLD_MS = 800L
 
 private fun voicesAt(
     lines: List<LyricItem>,
     time: Long,
+    behind: LyricItem.Agent?,
 ): List<LyricItem.Agent> {
     val current = lines.getOrNull(lines.findPlayingIndex(time))
     return lines.flatMap { line ->
@@ -216,7 +218,7 @@ private fun voicesAt(
             main +
                 line.accompaniment
                     .filter { time >= it.startTime && time < it.endTime + HOLD_MS }
-                    .flatMap { it.voiceAgents() }
+                    .flatMap { if (behind != null) listOf(behind) else it.voiceAgents() }
         } else if (line === current) {
             line.voiceAgents()
         } else {
@@ -226,31 +228,24 @@ private fun voicesAt(
 }
 
 @Composable
-internal fun rememberCodaSinging(singers: List<String>): CodaSinging {
+internal fun rememberCodaSinging(cast: CodaCast): CodaSinging {
     val lyrics: LyricsViewModel = koinActivityViewModel()
     val state by lyrics.uiState.collectAsStateWithLifecycle()
     val player = LocalPlayerViewModel.current
     val lines = state.displayed?.items.orEmpty()
     val offset = state.lyricsOffsetMs
-    val numbered = stringResource(R.string.coda_singer_number)
-    val singing by produceState(CodaSinging(), lines, offset, singers, numbered) {
-        val voices = voicesOf(lines).filterNot { it.type.equals("group", ignoreCase = true) }
-
-        // A voice is matched by its name, by its number, or as the song's only singer.
-        fun place(voice: LyricItem.Agent): Int {
-            val name = voice.name?.trim()?.takeIf { it.isNotEmpty() }
-            val named = singers.indexOfFirst { it.equals(name, ignoreCase = true) }
-            if (named >= 0) return named
-            val number = voices.indexOfFirst { it.id == voice.id }
-            val byNumber = singers.indexOf(numbered.format(number + 1))
-            return if (byNumber >= 0) byNumber else if (singers.size == 1) 0 else -1
-        }
-        val known = voices.any { place(it) >= 0 }
+    val singing by produceState(CodaSinging(), lines, offset, cast) {
+        val behind = LyricItem.Agent(BACKGROUND_VOICE).takeIf { BACKGROUND_VOICE in cast.picks }
+        val known = behind != null || cast.voices.any { cast.target(it.id) >= 0 }
         while (true) {
             val now =
-                voicesAt(lines, player.getCurrentPositionMs() + offset)
+                voicesAt(lines, player.getCurrentPositionMs() + offset, behind)
                     .flatMap { voice ->
-                        if (voice.type.equals("group", ignoreCase = true)) singers.indices.toList() else listOf(place(voice))
+                        if (voice.type.equals("group", ignoreCase = true)) {
+                            cast.singers.indices.filter { it != cast.harmony }
+                        } else {
+                            listOf(cast.target(voice.id))
+                        }
                     }.filter { it >= 0 }
                     .toSet()
             value = CodaSinging(known, now)
@@ -260,37 +255,10 @@ internal fun rememberCodaSinging(singers: List<String>): CodaSinging {
     return singing
 }
 
-/**
- * Everyone on this song: its artists, then singers only the lyrics name. Voices without a name
- * are numbered when there is nobody else to show.
- */
-@Composable
-internal fun rememberCodaSingers(): List<String> {
-    val lyrics: LyricsViewModel = koinActivityViewModel()
-    val state by lyrics.uiState.collectAsStateWithLifecycle()
-    val item by LocalPlayerViewModel.current.currentMediaItem.collectAsStateWithLifecycle()
-    val lines = state.displayed?.items.orEmpty()
-    val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
-    val numbered = stringResource(R.string.coda_singer_number)
-    return remember(lines, artist, numbered) {
-        val voices = voicesOf(lines).filterNot { it.type.equals("group", ignoreCase = true) }
-        val artists =
-            artist
-                .split(Regex("""\s*(?:,|;| / | & |\bfeat\.|\bft\.)\s*""", RegexOption.IGNORE_CASE))
-                .filter { it.isNotBlank() }
-        val named = voices.mapNotNull { voice -> voice.name?.takeIf { it.isNotBlank() } }
-        (artists + named)
-            .map { it.trim() }
-            .distinctBy { it.lowercase() }
-            .ifEmpty { List(voices.size) { numbered.format(it + 1) } }
-            .take(SingerSizes.size)
-    }
-}
-
 /** A circle per singer beside the cover (drawn by CodaCover), and the title's bubble below. */
 @Composable
 internal fun CodaSingerHeader(
-    singers: List<String>,
+    cast: CodaCast,
     buttonSize: Dp,
     iconSize: Dp,
     circleOpacity: Float,
@@ -306,6 +274,9 @@ internal fun CodaSingerHeader(
     val flow = remember(repository) { repository.getAllArtistsFlow() }
     val artists by flow.collectAsState(emptyList())
     val ink = LocalPlayerInk.current
+    val singers = cast.singers
+    var picking by remember(item?.mediaId) { mutableStateOf(false) }
+    if (picking) CodaVoiceDialog(cast) { picking = false }
     val top = cluster.top
     val radius = cluster.cover / 2
     val bubble = rememberCoda(CodaSingerTitleSize) / 100f
@@ -317,7 +288,7 @@ internal fun CodaSingerHeader(
     val plate = Modifier.background(ink.copy(alpha = circleOpacity), CircleShape)
     Box(modifier.fillMaxWidth()) {
         // First, so that it lies behind the singers too.
-        Column(
+        Row(
             Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = top + under)
@@ -330,21 +301,37 @@ internal fun CodaSingerHeader(
                 }.background(ink.copy(alpha = 0.14f), CircleShape)
                 .border(1.dp, ink.copy(alpha = 0.18f), CircleShape)
                 .padding(horizontal = 16.dp * bubble, vertical = 7.dp * bubble),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalArrangement = Arrangement.spacedBy(10.dp * bubble),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                item?.mediaMetadata?.title?.toString().orEmpty(),
-                style = TextStyle(ink, (15 * bubble).sp, FontWeight.SemiBold),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            // The line is kept while nobody sings, so the bubble holds its height.
-            if (singing.known) {
+            Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
-                    singing.now.mapNotNull { singers.getOrNull(it) }.joinToString(" & ").ifEmpty { " " },
-                    style = TextStyle(ink.copy(alpha = 0.75f), (12 * bubble).sp),
+                    item?.mediaMetadata?.title?.toString().orEmpty(),
+                    style = TextStyle(ink, (15 * bubble).sp, FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                )
+                // The line is kept while nobody sings, so the bubble holds its height.
+                if (singing.known) {
+                    Text(
+                        singing.now.mapNotNull { singers.getOrNull(it) }.joinToString(" & ").ifEmpty { " " },
+                        style = TextStyle(ink.copy(alpha = 0.75f), (12 * bubble).sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            // Shown until every voice of the lyrics has a circle.
+            if (cast.unplaced) {
+                Icon(
+                    Icons.Filled.Add,
+                    stringResource(R.string.coda_singer_pick),
+                    Modifier
+                        .size(24.dp * bubble)
+                        .clip(CircleShape)
+                        .background(ink.copy(alpha = 0.22f))
+                        .clickable { picking = true },
+                    tint = ink,
                 )
             }
         }
@@ -365,6 +352,7 @@ internal fun CodaSingerHeader(
                         .offset(x.dp, top + (y - width / 2f).dp)
                         .zIndex(if (lit) 1f else 0f),
                     size = width.dp,
+                    harmony = i == cast.harmony,
                     glow = { shine },
                     alpha = { 1f - faded },
                 )
@@ -389,6 +377,7 @@ private fun CodaSinger(
     artist: Artist?,
     modifier: Modifier,
     size: Dp,
+    harmony: Boolean,
     glow: () -> Float,
     alpha: () -> Float,
 ) {
@@ -424,7 +413,9 @@ private fun CodaSinger(
             .border(1.dp, ink.copy(alpha = 0.22f), CircleShape),
     ) {
         val picture = artist?.artwork()
-        if (picture == null) {
+        if (harmony) {
+            Icon(Icons.Filled.MusicNote, name, Modifier.fillMaxSize().padding(size / 4), tint = ink)
+        } else if (picture == null) {
             initials()
         } else {
             AudioCover(picture, Modifier.fillMaxSize(), placeHolder = initials, backdrop = false)
