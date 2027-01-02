@@ -21,6 +21,7 @@ import me.spica27.spicamusic.ui.about.AboutScaffold
 import me.spica27.spicamusic.ui.about.AboutSectionCard
 import me.spica27.spicamusic.ui.navigation.AiRoute
 import me.spica27.spicamusic.ui.navigation.AutoMixRoute
+import me.spica27.spicamusic.ui.navigation.AutoMixTestRoute
 import me.spica27.spicamusic.ui.navigation.LocalBackStack
 import org.koin.compose.koinInject
 
@@ -57,6 +58,7 @@ fun AiScreen() {
 /** The AutoMix page: its switch, and the settings while it is on. */
 @Composable
 fun AutoMixScreen() {
+    val backStack = LocalBackStack.current
     val manager = rememberAddonManager()
     val scope = rememberCoroutineScope()
     val on by manager.addonSwitch(AutoMixAddon).collectAsStateWithLifecycle(initialValue = false)
@@ -81,6 +83,18 @@ fun AutoMixScreen() {
                         )
                     },
                 )
+            }
+        }
+        if (on) {
+            item(key = "test") {
+                AboutSectionCard(title = stringResource(R.string.automix_test_title)) {
+                    AboutRow(
+                        title = stringResource(R.string.automix_test_title),
+                        subtitle = stringResource(R.string.automix_test_desc),
+                        icon = Icons.Default.AutoAwesome,
+                        onClick = { backStack.add(AutoMixTestRoute) },
+                    )
+                }
             }
         }
         val current = settings

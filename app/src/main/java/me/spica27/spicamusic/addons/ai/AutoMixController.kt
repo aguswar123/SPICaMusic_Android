@@ -97,6 +97,7 @@ class AutoMixController(
                 throw e
             } catch (e: Exception) {
                 Timber.tag(TAG).w(e, "mix failed")
+                report { it.copy(state = AutoMixReport.State.FAILED, error = e.toString()) }
                 failed = current.mediaId
             }
         }
@@ -119,6 +120,8 @@ class AutoMixController(
         val deck = AutoMixDeck(context, music, outgoing.mediaMetadata.albumTitle?.toString())
         val volume = player.volume
         var fading = false
+        AutoMixReport.latest.value =
+            AutoMixReport(AutoMixReport.State.PREPARING, outgoing.mediaId, incomingId, plan)
         try {
             val second = deck.player
             val from = plan.startMs + startDelayMs
@@ -159,10 +162,16 @@ class AutoMixController(
                 ownSeek = false
             }
             Timber.tag(TAG).d("mix at ${plan.startMs} ms for ${plan.lengthMs} ms, start offset $behind ms")
+            report { it.copy(state = AutoMixReport.State.MIXING, startOffsetMs = behind) }
 
             // Progress follows the incoming song, so pause and buffering hold the fade.
             while (player.currentPosition < plan.lengthMs) {
-                if (player.playerError != null || player.currentMediaItem?.mediaId != incomingId) break
+                val error = player.playerError
+                if (error != null || player.currentMediaItem?.mediaId != incomingId) {
+                    val what = "next song: " + (error?.errorCodeName ?: "changed during the mix")
+                    report { it.copy(state = AutoMixReport.State.FAILED, error = what) }
+                    break
+                }
                 val (out, into) = autoMixGains(player.currentPosition.toFloat() / plan.lengthMs, curve)
                 second.volume = volume * out
                 player.volume = volume * into
@@ -170,11 +179,26 @@ class AutoMixController(
                 if (second.playWhenReady != wanted) second.playWhenReady = wanted
                 delay(20)
             }
+            if (AutoMixReport.latest.value.state == AutoMixReport.State.MIXING) {
+                report { it.copy(state = AutoMixReport.State.DONE) }
+            }
             return true
         } finally {
+            // Left early without a result: a seek, skip, pause or queue change.
+            report {
+                if (it.state == AutoMixReport.State.PREPARING || it.state == AutoMixReport.State.MIXING) {
+                    it.copy(state = AutoMixReport.State.CANCELLED)
+                } else {
+                    it
+                }
+            }
             if (fading) player.volume = volume
             deck.release()
         }
+    }
+
+    private fun report(change: (AutoMixReport) -> AutoMixReport) {
+        AutoMixReport.latest.value = change(AutoMixReport.latest.value)
     }
 
     private fun fail(
@@ -182,6 +206,8 @@ class AutoMixController(
         second: ExoPlayer,
     ): Boolean {
         Timber.tag(TAG).w(second.playerError, "second player: $what")
+        val detail = second.playerError?.errorCodeName?.let { " ($it)" }.orEmpty()
+        report { it.copy(state = AutoMixReport.State.FAILED, error = "second player: $what$detail") }
         return false
     }
 

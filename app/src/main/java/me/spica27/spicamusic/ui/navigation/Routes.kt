@@ -86,6 +86,9 @@ data object AiRoute : ScreenRoute
 data object AutoMixRoute : ScreenRoute
 
 @Serializable
+data object AutoMixTestRoute : ScreenRoute
+
+@Serializable
 data object AppStorageRoute : ScreenRoute
 
 @Serializable

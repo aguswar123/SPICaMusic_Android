@@ -7,6 +7,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.scene.DialogSceneStrategy
 import me.spica27.spicamusic.addons.ai.AiScreen
 import me.spica27.spicamusic.addons.ai.AutoMixScreen
+import me.spica27.spicamusic.addons.ai.AutoMixTestScreen
 import me.spica27.spicamusic.addons.amll.AmllSettingsScreen
 import me.spica27.spicamusic.addons.animation.CircleOpenScreen
 import me.spica27.spicamusic.addons.animation.OldEngineScreen
@@ -116,6 +117,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
                 is StorageRoute -> NavEntry(key) { StorageScreen() }
                 is AiRoute -> NavEntry(key) { AiScreen() } // add-on hook
                 is AutoMixRoute -> NavEntry(key) { AutoMixScreen() } // add-on hook
+                is AutoMixTestRoute -> NavEntry(key) { AutoMixTestScreen() } // add-on hook
                 is AppStorageRoute -> NavEntry(key) { AppStorageScreen() }
                 is ExternalStorageRoute -> NavEntry(key) { ExternalStorageScreen() }
                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
