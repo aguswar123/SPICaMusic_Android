@@ -1,11 +1,11 @@
 package me.spica27.spicamusic.addons.ai
 
-import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,26 +24,29 @@ import me.spica27.spicamusic.player.api.IMusicPlayer
 import timber.log.Timber
 
 /**
- * Crossfades into the next song. Just before the mix a second player takes over the outgoing song
- * at the same position, then the main player jumps to the next one, so the queue, notification and
- * UI stay with the main player. Runs on the main thread.
+ * Crossfades into the next song with two players that take turns. The outgoing song stays on its
+ * own player and is never restarted. The next song starts on the other player, which then becomes
+ * the session's player, so the queue, notification and UI follow it. Runs on the main thread.
  */
 @OptIn(UnstableApi::class)
 class AutoMixController(
-    private val context: Context,
-    private val player: ExoPlayer,
+    first: ExoPlayer,
+    second: ExoPlayer,
     private val music: IMusicPlayer,
     private val preferences: PreferencesManager,
+    private val onSwitch: (ExoPlayer) -> Unit,
 ) : Player.Listener {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val restarts = MutableStateFlow(0)
-    private var ownSeek = false
 
-    /** How long the second player needs to make sound. Corrected after every mix. */
-    private var startDelayMs = 120L
+    /** The session's player, and the one that waits for the next mix. */
+    private var active = first
+    private var standby = second
+    private var activeDeck = 0
+    private var released = false
 
     fun start() {
-        player.addListener(this)
+        active.addListener(this)
         val addons = AddonManager(AddonPreferences(preferences))
         scope.launch {
             combine(
@@ -57,7 +60,8 @@ class AutoMixController(
     }
 
     fun release() {
-        player.removeListener(this)
+        released = true
+        active.removeListener(this)
         scope.cancel()
     }
 
@@ -67,7 +71,6 @@ class AutoMixController(
         newPosition: Player.PositionInfo,
         reason: Int,
     ) {
-        if (ownSeek) return
         if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_REMOVE) restarts.value++
     }
 
@@ -75,7 +78,6 @@ class AutoMixController(
         mediaItem: MediaItem?,
         reason: Int,
     ) {
-        if (ownSeek) return
         if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) restarts.value++
     }
 
@@ -83,16 +85,16 @@ class AutoMixController(
         var failed: String? = null
         while (true) {
             delay(200)
-            val current = player.currentMediaItem ?: continue
+            val current = active.currentMediaItem ?: continue
             val next = nextItem() ?: continue
-            val duration = player.duration
-            val position = player.currentPosition
-            if (!player.isPlaying || duration <= 0 || current.mediaId == failed) continue
+            val duration = active.duration
+            val position = active.currentPosition
+            if (!active.isPlaying || duration <= 0 || current.mediaId == failed) continue
             val plan = autoMixPlan(settings, duration, position, next.mediaMetadata.durationMs ?: 0L) ?: continue
             val lead = maxOf((settings.prepareSeconds * 1000).toLong(), duration - plan.startMs + 5_000)
             if (duration - position > lead) continue
             try {
-                if (!mix(current, next.mediaId, plan, settings.fadeCurve)) failed = current.mediaId
+                if (!mix(current, next, plan, settings.fadeCurve)) failed = current.mediaId
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -104,79 +106,134 @@ class AutoMixController(
     }
 
     private fun nextItem(): MediaItem? {
-        if (player.repeatMode == Player.REPEAT_MODE_ONE || music.pauseWhenCompletion.value) return null
-        val index = player.nextMediaItemIndex
+        if (active.repeatMode == Player.REPEAT_MODE_ONE || music.pauseWhenCompletion.value) return null
+        val index = active.nextMediaItemIndex
         if (index < 0) return null
-        return player.getMediaItemAt(index).takeIf { it.mediaId != player.currentMediaItem?.mediaId }
+        return active.getMediaItemAt(index).takeIf { it.mediaId != active.currentMediaItem?.mediaId }
     }
 
-    /** Prepares the second player, waits for the start and fades. False when it could not mix. */
+    /** Loads the whole queue into the waiting player, paused at the start of the next song. */
+    private fun prepareStandby(nextIndex: Int) {
+        val items = List(active.mediaItemCount) { active.getMediaItemAt(it) }
+        standby.playWhenReady = false
+        standby.volume = 0f
+        standby.setMediaItems(items, nextIndex, 0L)
+        standby.setShuffleOrder(DefaultShuffleOrder(shuffleOrder(), System.nanoTime()))
+        standby.shuffleModeEnabled = active.shuffleModeEnabled
+        standby.repeatMode = active.repeatMode
+        standby.playlistMetadata = active.playlistMetadata
+        standby.playbackParameters = active.playbackParameters
+        standby.skipSilenceEnabled = active.skipSilenceEnabled
+        standby.prepare()
+    }
+
+    /** The shuffle order of the queue, so it stays the same after the swap. */
+    private fun shuffleOrder(): IntArray {
+        val timeline = active.currentTimeline
+        val order = IntArray(timeline.windowCount)
+        var index = timeline.getFirstWindowIndex(true)
+        for (i in order.indices) {
+            order[i] = index
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, true)
+        }
+        return order
+    }
+
+    private fun idle(deck: ExoPlayer) {
+        deck.playWhenReady = false
+        deck.stop()
+        deck.clearMediaItems()
+        deck.pauseAtEndOfMediaItems = false
+        deck.volume = 1f
+    }
+
+    /** Makes the waiting player the session's player. The old one keeps playing its song. */
+    private fun swap() {
+        val old = active
+        val new = standby
+        old.removeListener(this)
+        // Stop at the end of this song instead of going on to the next.
+        old.pauseAtEndOfMediaItems = true
+        // Move the audio focus: drop it first, so the old player is not told to pause.
+        val attributes = old.audioAttributes
+        old.setAudioAttributes(attributes, false)
+        new.setAudioAttributes(attributes, true)
+        activeDeck = 1 - activeDeck
+        active = new
+        standby = old
+        music.setActiveDeck(activeDeck)
+        onSwitch(new)
+        new.addListener(this)
+    }
+
+    /** Prepares the next song, waits for the start and fades. False when it could not mix. */
     private suspend fun mix(
         outgoing: MediaItem,
-        incomingId: String,
+        incoming: MediaItem,
         plan: AutoMixPlan,
         curve: Int,
     ): Boolean {
-        val deck = AutoMixDeck(context, music, outgoing.mediaMetadata.albumTitle?.toString())
-        val volume = player.volume
-        var fading = false
+        val volume = active.volume
+        var swapped = false
         AutoMixReport.latest.value =
-            AutoMixReport(AutoMixReport.State.PREPARING, outgoing.mediaId, incomingId, plan)
+            AutoMixReport(AutoMixReport.State.PREPARING, outgoing.mediaId, incoming.mediaId, plan)
+        fun queueChanged() =
+            active.currentMediaItem?.mediaId != outgoing.mediaId || nextItem()?.mediaId != incoming.mediaId
         try {
-            val second = deck.player
-            val from = plan.startMs + startDelayMs
-            second.setMediaItem(outgoing, from)
-            second.playbackParameters = player.playbackParameters
-            second.volume = 0f
-            second.prepare()
+            val nextIndex = active.nextMediaItemIndex
+            val count = active.mediaItemCount
+            val repeat = active.repeatMode
+            val shuffle = active.shuffleModeEnabled
+            music.setDeckAlbum(1 - activeDeck, incoming.mediaMetadata.albumTitle?.toString())
+            prepareStandby(nextIndex)
 
-            while (player.currentPosition < plan.startMs) {
-                // The queue or repeat mode changed: plan again.
-                if (player.currentMediaItem?.mediaId != outgoing.mediaId || nextItem()?.mediaId != incomingId) return true
-                if (second.playerError != null) return fail("load", second)
-                delay((plan.startMs - player.currentPosition).coerceIn(5, 200))
+            while (active.currentPosition < plan.startMs) {
+                // The queue or a mode changed: plan again.
+                if (queueChanged() || active.mediaItemCount != count || active.repeatMode != repeat ||
+                    active.shuffleModeEnabled != shuffle || active.nextMediaItemIndex != nextIndex
+                ) {
+                    return true
+                }
+                if (standby.playerError != null) return fail("load", standby)
+                delay((plan.startMs - active.currentPosition).coerceIn(5, 200))
             }
-            if (!player.isPlaying) return true
-            if (second.playbackState != Player.STATE_READY) return fail("not ready in time", second)
+            if (!active.isPlaying) return true
+            if (standby.playbackState != Player.STATE_READY) return fail("not ready in time", standby)
 
-            second.play()
+            standby.playbackParameters = active.playbackParameters
+            val startedAt = active.currentPosition
+            standby.play()
             var waited = 0
-            while (!second.isPlaying || second.currentPosition <= from) {
-                if (second.playerError != null || waited >= 100) return fail("did not start", second)
+            while (!standby.isPlaying) {
+                if (standby.playerError != null || waited >= 100) return fail("did not start", standby)
                 delay(10)
                 waited++
             }
-            val behind = player.currentPosition - second.currentPosition
-            startDelayMs = (startDelayMs + behind).coerceIn(0, 500)
-            // The second player is a little ahead: let the main one catch up.
-            if (behind < 0) delay(-behind)
-            if (player.currentMediaItem?.mediaId != outgoing.mediaId || nextItem()?.mediaId != incomingId) return true
+            if (!active.isPlaying || queueChanged()) return true
+            val startDelay = active.currentPosition - startedAt
 
-            fading = true
-            second.volume = volume
-            player.volume = 0f
-            ownSeek = true
-            try {
-                player.seekTo(player.nextMediaItemIndex, 0L)
-            } finally {
-                ownSeek = false
-            }
-            Timber.tag(TAG).d("mix at ${plan.startMs} ms for ${plan.lengthMs} ms, start offset $behind ms")
-            report { it.copy(state = AutoMixReport.State.MIXING, startOffsetMs = behind) }
+            swap()
+            swapped = true
+            report { it.copy(state = AutoMixReport.State.MIXING, startDelayMs = startDelay) }
 
             // Progress follows the incoming song, so pause and buffering hold the fade.
-            while (player.currentPosition < plan.lengthMs) {
-                val error = player.playerError
-                if (error != null || player.currentMediaItem?.mediaId != incomingId) {
+            while (active.currentPosition < plan.lengthMs) {
+                val error = active.playerError
+                if (error != null || active.currentMediaItem?.mediaId != incoming.mediaId) {
                     val what = "next song: " + (error?.errorCodeName ?: "changed during the mix")
                     report { it.copy(state = AutoMixReport.State.FAILED, error = what) }
                     break
                 }
-                val (out, into) = autoMixGains(player.currentPosition.toFloat() / plan.lengthMs, curve)
-                second.volume = volume * out
-                player.volume = volume * into
-                val wanted = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
-                if (second.playWhenReady != wanted) second.playWhenReady = wanted
+                val (out, into) = autoMixGains(active.currentPosition.toFloat() / plan.lengthMs, curve)
+                standby.volume = volume * out
+                active.volume = volume * into
+                // The old song pauses and resumes with the new one. Never restart it at its end:
+                // that would move on to its next song.
+                val wanted = active.playWhenReady &&
+                    active.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
+                if (standby.playWhenReady != wanted && standby.duration - standby.currentPosition > 200) {
+                    standby.playWhenReady = wanted
+                }
                 delay(20)
             }
             if (AutoMixReport.latest.value.state == AutoMixReport.State.MIXING) {
@@ -192,8 +249,9 @@ class AutoMixController(
                     it
                 }
             }
-            if (fading) player.volume = volume
-            deck.release()
+            if (swapped) active.volume = volume
+            // Not while the service is shutting down and both players are released.
+            if (!released) idle(standby)
         }
     }
 
@@ -203,10 +261,10 @@ class AutoMixController(
 
     private fun fail(
         what: String,
-        second: ExoPlayer,
+        deck: ExoPlayer,
     ): Boolean {
-        Timber.tag(TAG).w(second.playerError, "second player: $what")
-        val detail = second.playerError?.errorCodeName?.let { " ($it)" }.orEmpty()
+        Timber.tag(TAG).w(deck.playerError, "second player: $what")
+        val detail = deck.playerError?.errorCodeName?.let { " ($it)" }.orEmpty()
         report { it.copy(state = AutoMixReport.State.FAILED, error = "second player: $what$detail") }
         return false
     }

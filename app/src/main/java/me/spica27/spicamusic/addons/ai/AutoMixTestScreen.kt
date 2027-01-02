@@ -170,7 +170,10 @@ private fun ReportLines(
         Line(stringResource(R.string.automix_test_curve, stringResource(curve)))
         if (settings.mode == AutoMixSettings.SMART) Line(stringResource(R.string.automix_test_smart_fallback))
     }
-    report?.startOffsetMs?.let { Line(stringResource(R.string.automix_test_offset, it.toInt())) }
+    report?.startDelayMs?.let {
+        Line(stringResource(R.string.automix_test_start_delay, it.toInt()))
+        Line(stringResource(R.string.automix_test_no_restart))
+    }
     Line(stringResource(R.string.automix_test_analysis))
 }
 

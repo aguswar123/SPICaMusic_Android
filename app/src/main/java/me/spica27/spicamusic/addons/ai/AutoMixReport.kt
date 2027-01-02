@@ -8,7 +8,7 @@ internal data class AutoMixReport(
     val outgoingId: String = "",
     val incomingId: String = "",
     val plan: AutoMixPlan? = null,
-    val startOffsetMs: Long? = null,
+    val startDelayMs: Long? = null,
     val error: String? = null,
 ) {
     enum class State { IDLE, PREPARING, MIXING, DONE, FAILED, CANCELLED }

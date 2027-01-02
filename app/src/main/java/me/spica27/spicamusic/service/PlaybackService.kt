@@ -43,6 +43,7 @@ class PlaybackService : MediaLibraryService() {
     private val player: IMusicPlayer by inject()
     private val preferences: PreferencesManager by inject()
     private var autoMix: AutoMixController? = null // add-on hook
+    private var secondPlayer: ExoPlayer? = null // add-on hook: AutoMix's other player
 
     private var mediaSession: MediaLibrarySession? = null
     private lateinit var exoPlayer: ExoPlayer
@@ -56,59 +57,16 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         notificationProvider = SpicaNotificationProvider(this)
         setMediaNotificationProvider(notificationProvider)
-        // 创建自定义渲染器工厂，在公共 PCM 输出层接入 Rust/OxiMedia 引擎。
-        val renderersFactory =
-            object : DefaultRenderersFactory(this) {
-                init {
-                    setExtensionRendererMode(EXTENSION_RENDERER_MODE_PREFER)
-                }
-
-                override fun buildAudioSink(
-                    context: android.content.Context,
-                    enableFloatOutput: Boolean,
-                    enableAudioTrackPlaybackParams: Boolean,
-                ): AudioSink =
-                    player.wrapAudioSink(
-                        DefaultAudioSink
-                            .Builder(context)
-                            .setEnableFloatOutput(true)
-                            .setEnableAudioOutputPlaybackParameters(true)
-                            .setAudioOutputProvider(
-                                AudioTrackAudioOutputProvider
-                                    .Builder(context)
-                                    // 倍速上限与缓冲策略必须一致，否则加速时 AudioTrack 缓冲会欠载。
-                                    .setMaxPlaybackSpeed(InteractiveAudioTrackBufferSizeProvider.MAX_PLAYBACK_SPEED)
-                                    .setAudioTrackBufferSizeProvider(InteractiveAudioTrackBufferSizeProvider())
-                                    .build(),
-                            ).build(),
-                    )
-            }
-        exoPlayer =
-            ExoPlayer
-                .Builder(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        createAttributionContext("audioPlayback")
-                    } else {
-                        this
-                    },
-                    renderersFactory,
-                ).setWakeMode(C.WAKE_MODE_LOCAL)
-                .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
-                .experimentalSetDynamicSchedulingEnabled(false)
-                .setAudioAttributes(
-                    AudioAttributes
-                        .Builder()
-                        .setUsage(C.USAGE_MEDIA)
-                        .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_AUTO)
-                        .setAllowedCapturePolicy(C.ALLOW_CAPTURE_BY_ALL)
-                        .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
-                        .build(),
-                    true,
-                ).setUsePlatformDiagnostics(false)
-                .build()
+        exoPlayer = buildPlayer(player::wrapAudioSink, handleAudioFocus = true)
+        player.setActiveDeck(0)
+        // add-on hook: a second player for AutoMix. It gets the audio focus when the two swap.
+        val second = buildPlayer(player::wrapSecondAudioSink, handleAudioFocus = false)
+        secondPlayer = second
 
         // add-on hook: AutoMix
-        autoMix = AutoMixController(this, exoPlayer, player, preferences).also { it.start() }
+        autoMix =
+            AutoMixController(exoPlayer, second, player, preferences) { mediaSession?.player = it }
+                .also { it.start() }
 
         mediaSession =
             MediaLibrarySession
@@ -200,6 +158,63 @@ class PlaybackService : MediaLibraryService() {
                 ).build()
     }
 
+    /** Both players are set up alike; only their sink and audio focus differ. */
+    @OptIn(ExperimentalApi::class)
+    private fun buildPlayer(
+        wrap: (AudioSink) -> AudioSink,
+        handleAudioFocus: Boolean,
+    ): ExoPlayer {
+        // 创建自定义渲染器工厂，在公共 PCM 输出层接入 Rust/OxiMedia 引擎。
+        val renderersFactory =
+            object : DefaultRenderersFactory(this) {
+                init {
+                    setExtensionRendererMode(EXTENSION_RENDERER_MODE_PREFER)
+                }
+
+                override fun buildAudioSink(
+                    context: android.content.Context,
+                    enableFloatOutput: Boolean,
+                    enableAudioTrackPlaybackParams: Boolean,
+                ): AudioSink =
+                    wrap(
+                        DefaultAudioSink
+                            .Builder(context)
+                            .setEnableFloatOutput(true)
+                            .setEnableAudioOutputPlaybackParameters(true)
+                            .setAudioOutputProvider(
+                                AudioTrackAudioOutputProvider
+                                    .Builder(context)
+                                    // 倍速上限与缓冲策略必须一致，否则加速时 AudioTrack 缓冲会欠载。
+                                    .setMaxPlaybackSpeed(InteractiveAudioTrackBufferSizeProvider.MAX_PLAYBACK_SPEED)
+                                    .setAudioTrackBufferSizeProvider(InteractiveAudioTrackBufferSizeProvider())
+                                    .build(),
+                            ).build(),
+                    )
+            }
+        return ExoPlayer
+            .Builder(
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    createAttributionContext("audioPlayback")
+                } else {
+                    this
+                },
+                renderersFactory,
+            ).setWakeMode(C.WAKE_MODE_LOCAL)
+            .setMaxSeekToPreviousPositionMs(Long.MAX_VALUE)
+            .experimentalSetDynamicSchedulingEnabled(false)
+            .setAudioAttributes(
+                AudioAttributes
+                    .Builder()
+                    .setUsage(C.USAGE_MEDIA)
+                    .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_AUTO)
+                    .setAllowedCapturePolicy(C.ALLOW_CAPTURE_BY_ALL)
+                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
+                    .build(),
+                handleAudioFocus,
+            ).setUsePlatformDiagnostics(false)
+            .build()
+    }
+
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
 
     override fun onDestroy() {
@@ -207,6 +222,7 @@ class PlaybackService : MediaLibraryService() {
         notificationProvider.cancel()
         autoMix?.release()
         exoPlayer.release()
+        secondPlayer?.release()
         mediaSession?.run {
             release()
             mediaSession = null

@@ -19,11 +19,11 @@ import java.nio.ByteOrder
 class SpicaDspAudioSink(
     sink: AudioSink,
     private val engine: PcmDspProcessor,
-    // False for AutoMix's second deck, so visual effects only hear the main player.
-    private val tapped: Boolean = true,
+    // With AutoMix's two players, visual effects only hear the active one.
+    private val isTapped: () -> Boolean = { true },
 ) : ForwardingAudioSink(sink) {
     private val tap: PcmTap?
-        get() = if (tapped) PcmTaps.tap else null
+        get() = if (isTapped()) PcmTaps.tap else null
     private var configured = false
     private var sampleRate = 0
     private var frameSize = 0

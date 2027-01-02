@@ -27,6 +27,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import me.spica27.spicamusic.common.entity.AudioSourceFormat
 import me.spica27.spicamusic.common.entity.PlayHistory
+import me.spica27.spicamusic.dsp.PcmTaps
 import me.spica27.spicamusic.dsp.SpicaDspAudioSink
 import me.spica27.spicamusic.dsp.NativeDspEngine
 import me.spica27.spicamusic.engine.CppDsp
@@ -77,37 +78,34 @@ class SpicaPlayer(
     // UI 音效控制与公共 PCM 输出层共用同一个 Rust/OxiMedia 引擎。
     private val _nativeDspEngine = NativeDspEngine()
     private val _cppDsp = CppDsp(_nativeDspEngine)
-    private val _nativeFftProcessor = NativeFftProcessor(_nativeDspEngine)
+    // The second player's DSP (AutoMix). Both always have the same sound settings.
+    private val _secondDspEngine = NativeDspEngine()
+    private val _secondCppDsp = CppDsp(_secondDspEngine)
+    private val dsps = listOf(_cppDsp, _secondCppDsp)
+    @Volatile private var activeDeck = 0
+    private val _nativeFftProcessor = NativeFftProcessor(listOf(_nativeDspEngine, _secondDspEngine))
     override val fftProcessor: IFFTProcessor = _nativeFftProcessor
 
     override fun wrapAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
-        SpicaDspAudioSink(audioSink, _cppDsp)
+        SpicaDspAudioSink(audioSink, _cppDsp) { activeDeck == 0 }
 
-    // The sound settings as last set, copied to AutoMix's second deck.
-    private var eqEnabled = false
-    private var eqGains = FloatArray(10)
-    private var loudnessEnabled = false
-    private var targetLufs = -14f
+    override fun wrapSecondAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
+        SpicaDspAudioSink(audioSink, _secondCppDsp) { activeDeck == 1 }
 
-    override fun createDeckSink(
-        audioSink: androidx.media3.exoplayer.audio.AudioSink,
-        album: String?,
-    ): Pair<androidx.media3.exoplayer.audio.AudioSink, AutoCloseable> {
-        val rust = NativeDspEngine()
-        val dsp = CppDsp(rust)
-        dsp.setAllEqBands(eqGains)
-        dsp.setEqEnabled(eqEnabled)
-        dsp.setLoudnessEnabled(loudnessEnabled)
-        rust.setTargetLufs(targetLufs)
-        dsp.setAlbum(album)
-        val close =
-            AutoCloseable {
-                dsp.close()
-                rust.close()
-            }
-        return SpicaDspAudioSink(audioSink, dsp, tapped = false) to close
+    override fun setActiveDeck(deck: Int) {
+        if (deck == activeDeck) return
+        // Visual effects drop what they buffered from the other player.
+        PcmTaps.tap?.onFlush()
+        activeDeck = deck
+        _nativeFftProcessor.setActive(deck)
     }
 
+    override fun setDeckAlbum(
+        deck: Int,
+        album: String?,
+    ) {
+        dsps[deck].setAlbum(album)
+    }
 
     private val _initializing = AtomicBoolean(false)
 
@@ -508,6 +506,8 @@ class SpicaPlayer(
         // 4. 释放 FFT 处理器（取消线程池）
         _cppDsp.close()
         _nativeDspEngine.close()
+        _secondCppDsp.close()
+        _secondDspEngine.close()
         // 5. 取消协程
         coroutineContext.cancel()
     }
@@ -643,7 +643,7 @@ class SpicaPlayer(
 
         Timber.e("onMediaItemTransition $mediaItem $reason")
         _currentMediaItem.value = mediaItem
-        _cppDsp.setAlbum(mediaItem?.mediaMetadata?.albumTitle?.toString())
+        dsps[activeDeck].setAlbum(mediaItem?.mediaMetadata?.albumTitle?.toString())
         _currentMediaItemIndex.value = browserInstance?.currentMediaItemIndex ?: -1
         // 单曲循环时媒体 ID 可能不变，但进度会归零，因此也需要重新建立进度基准。
         // 此处不读取 browser.currentPosition，因为回调期间它可能仍是上一媒体项的最终进度。
@@ -805,28 +805,24 @@ class SpicaPlayer(
     // ==================== 音效控制实现 ====================
 
     override fun setEQEnabled(enabled: Boolean) {
-        eqEnabled = enabled
-        _cppDsp.setEqEnabled(enabled)
+        dsps.forEach { it.setEqEnabled(enabled) }
     }
 
     override fun setEQBandGain(band: Int, gainDb: Float) {
-        if (band in eqGains.indices) eqGains[band] = gainDb
-        _cppDsp.setEqBandGain(band, gainDb)
+        dsps.forEach { it.setEqBandGain(band, gainDb) }
     }
 
     override fun setAllEQBands(gains: FloatArray) {
-        if (gains.size == eqGains.size) eqGains = gains.copyOf()
-        _cppDsp.setAllEqBands(gains)
+        dsps.forEach { it.setAllEqBands(gains) }
     }
 
     override fun setLoudnessNormalizationEnabled(enabled: Boolean) {
-        loudnessEnabled = enabled
-        _cppDsp.setLoudnessEnabled(enabled)
+        dsps.forEach { it.setLoudnessEnabled(enabled) }
     }
 
     override fun setLoudnessTargetLufs(targetLufs: Float) {
-        this.targetLufs = targetLufs
         _nativeDspEngine.setTargetLufs(targetLufs)
+        _secondDspEngine.setTargetLufs(targetLufs)
     }
 
     private fun buildExtraFromMetadata(metadata: MediaMetadata?): String {
