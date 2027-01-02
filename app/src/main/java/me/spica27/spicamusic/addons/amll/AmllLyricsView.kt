@@ -112,6 +112,8 @@ internal fun AmllLyricsView(
     showRomanization: Boolean = true,
 ) {
     val settings = rememberAmllSettings()
+    val singerNumber = stringResource(R.string.amll_singer_number)
+    val singerGroup = stringResource(R.string.amll_singer_group)
     val all =
         remember(
             lyric,
@@ -121,7 +123,7 @@ internal fun AmllLyricsView(
             settings.maskChar,
             settings.songPartLabel,
             settings.singerLabel,
-        ) { optimizeAmll(toAmllGroups(lyric, options, settings), settings.timing) }
+        ) { optimizeAmll(toAmllGroups(lyric, options, settings, singerNumber, singerGroup), settings.timing) }
     val groups =
         remember(all, showTranslation, showRomanization) {
             if (showTranslation && showRomanization) all else all.map { it.showing(showTranslation, showRomanization) }

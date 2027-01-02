@@ -15,11 +15,22 @@ internal fun toAmllGroups(
     lines: List<LyricItem>,
     options: LyricsDisplayOptions,
     settings: AmllSettings,
+    singerNumber: String = "Singer %1\$d",
+    singerGroup: String = "Together",
 ): List<AmllGroup> {
     val mask = settings.mask(options.obscureObscene)
     var lastPart: String? = null
     var lastSinger: String? = null
     val voices = lines.flatMap { it.voiceAgents() }.map { it.id }.distinct()
+    // Everyone who sings, background vocals included: a second singer often only has those.
+    val everyone = lines.flatMap { it.allAgents() }.distinctBy { it.id }
+    val solos = everyone.filterNot { it.type.equals("group", ignoreCase = true) }.map { it.id }
+    val showSingers = everyone.size > 1 || everyone.any { !it.name.isNullOrBlank() }
+
+    // Many files number the voices without naming them: still tell them apart.
+    fun singerName(agent: LyricItem.Agent): String =
+        agent.name?.takeIf { it.isNotBlank() }
+            ?: if (agent.id in solos) singerNumber.format(solos.indexOf(agent.id) + 1) else singerGroup
     val groups = mutableListOf<AmllGroup>()
     lines.forEachIndexed { index, item ->
         val voice = item.voiceAgents().firstOrNull()?.id?.let(voices::indexOf) ?: 0
@@ -30,12 +41,11 @@ internal fun toAmllGroups(
                 is LyricItem.NormalLyric -> item.songPart
                 is LyricItem.WordsLyric -> item.songPart
             }?.takeIf { it.isNotBlank() }
-        val agents = item.voiceAgents()
         val singer =
-            agents
-                .takeIf { it.size > 1 || it.any { agent -> !agent.name.isNullOrBlank() } }
-                ?.map { it.label }
-                ?.filter { it.isNotBlank() }
+            item
+                .allAgents()
+                .takeIf { showSingers }
+                ?.map(::singerName)
                 ?.distinct()
                 ?.joinToString(" / ")
                 ?.takeIf { it.isNotBlank() }
@@ -117,6 +127,12 @@ internal fun toAmllGroups(
         }
     }
     return groups
+}
+
+/** The line's singers, then any others who only sing its background vocals. */
+private fun LyricItem.allAgents(): List<LyricItem.Agent> {
+    val background = (this as? LyricItem.WordsLyric)?.accompaniment.orEmpty().flatMap { it.voiceAgents() }
+    return (voiceAgents() + background).distinctBy { it.id }
 }
 
 private fun amllLine(
