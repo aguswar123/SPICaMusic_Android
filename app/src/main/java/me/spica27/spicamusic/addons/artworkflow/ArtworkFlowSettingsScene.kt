@@ -279,6 +279,39 @@ fun ArtworkFlowSettingsScreen() {
                     )
                 }
             }
+            item(key = "frost") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_frost_title)) {
+                    val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    FlowSwitchRow(
+                        title = stringResource(R.string.artworkflow_frost),
+                        subtitle =
+                            stringResource(
+                                if (supported) R.string.artworkflow_frost_desc else R.string.artworkflow_status_old_android,
+                            ),
+                        checked = supported && settings.frost,
+                        enabled = supported,
+                        onChange = { apply(settings.copy(frost = it)) },
+                    )
+                    if (supported && settings.frost) {
+                        FlowSliderRow(
+                            title = stringResource(R.string.artworkflow_frost_texture),
+                            valueText = stringResource(R.string.artworkflow_percent, (settings.frostTexture * 100).roundToInt()),
+                            value = settings.frostTexture,
+                            range = ArtworkFlowSettings.FrostTextureRange,
+                            onChange = { settings = settings.copy(frostTexture = (it * 20).roundToInt() / 20f) },
+                            onDone = { apply(settings) },
+                        )
+                        FlowSliderRow(
+                            title = stringResource(R.string.artworkflow_frost_size),
+                            valueText = stringResource(R.string.artworkflow_percent, (settings.frostSize * 100).roundToInt()),
+                            value = settings.frostSize,
+                            range = ArtworkFlowSettings.FrostSizeRange,
+                            onChange = { settings = settings.copy(frostSize = (it * 20).roundToInt() / 20f) },
+                            onDone = { apply(settings) },
+                        )
+                    }
+                }
+            }
             item(key = "music") {
                 AboutSectionCard(title = stringResource(R.string.artworkflow_section_music)) {
                     FlowSwitchRow(

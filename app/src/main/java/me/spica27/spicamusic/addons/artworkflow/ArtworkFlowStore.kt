@@ -36,6 +36,9 @@ internal class ArtworkFlowStore(
                 prefs.getFloat(KICK, d.kickStrength),
                 prefs.getFloat(MELODY, d.melodyStrength),
                 prefs.getInt(REACT_TO, d.reactTo),
+                prefs.getBoolean(FROST, d.frost),
+                prefs.getFloat(FROST_TEXTURE, d.frostTexture),
+                prefs.getFloat(FROST_SIZE, d.frostSize),
             ),
         ) { v ->
             ArtworkFlowSettings(
@@ -57,6 +60,9 @@ internal class ArtworkFlowStore(
                 kickStrength = (v[15] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
                 melodyStrength = (v[16] as Float).coerceIn(ArtworkFlowSettings.MusicRange),
                 reactTo = v[17] as Int,
+                frost = v[18] as Boolean,
+                frostTexture = (v[19] as Float).coerceIn(ArtworkFlowSettings.FrostTextureRange),
+                frostSize = (v[20] as Float).coerceIn(ArtworkFlowSettings.FrostSizeRange),
             )
         }.distinctUntilChanged()
 
@@ -79,6 +85,9 @@ internal class ArtworkFlowStore(
         prefs.setFloat(KICK, settings.kickStrength)
         prefs.setFloat(MELODY, settings.melodyStrength)
         prefs.setInt(REACT_TO, settings.reactTo)
+        prefs.setBoolean(FROST, settings.frost)
+        prefs.setFloat(FROST_TEXTURE, settings.frostTexture)
+        prefs.setFloat(FROST_SIZE, settings.frostSize)
     }
 
     private companion object {
@@ -100,5 +109,8 @@ internal class ArtworkFlowStore(
         val KICK = stringPreferencesKey("artworkflow_kick_strength")
         val MELODY = stringPreferencesKey("artworkflow_melody_strength")
         val REACT_TO = intPreferencesKey("artworkflow_react_to")
+        val FROST = booleanPreferencesKey("artworkflow_frost")
+        val FROST_TEXTURE = stringPreferencesKey("artworkflow_frost_texture")
+        val FROST_SIZE = stringPreferencesKey("artworkflow_frost_size")
     }
 }
