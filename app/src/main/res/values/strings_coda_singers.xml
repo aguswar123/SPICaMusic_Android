@@ -2,4 +2,5 @@
 <resources>
     <string name="coda_singer_header">Singer header in lyrics</string>
     <string name="coda_singer_number">Singer %1$d</string>
+    <string name="coda_singer_size">Singer header size (%)</string>
 </resources>

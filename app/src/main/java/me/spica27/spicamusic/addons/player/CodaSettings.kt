@@ -127,6 +127,12 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
             CodaSwitch(R.string.coda_singer_header, rememberCodaFlag(CodaSingersKey)) {
                 save(CodaSingersKey, if (it) 1 else 0)
             }
+            if (rememberCodaFlag(CodaSingersKey)) {
+                CodaSlide(R.string.coda_singer_size, CodaSingerSize) { save(CodaSingerSize.key, it) }
+                TextButton(onClick = { save(CodaSingerSize.key, CodaSingerSize.default) }) {
+                    Text(stringResource(R.string.coda_layout_reset))
+                }
+            }
             CodaSlide(R.string.coda_lyrics_progress, CodaLyricsProgressMove) { save(CodaLyricsProgressMove.key, it) }
             TextButton(onClick = { save(CodaLyricsProgressMove.key, CodaLyricsProgressMove.default) }) {
                 Text(stringResource(R.string.coda_layout_reset))

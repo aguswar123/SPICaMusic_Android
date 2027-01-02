@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.abs
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import me.spica27.spicamusic.artwork.artwork
@@ -51,7 +51,11 @@ import org.koin.compose.viewmodel.koinActivityViewModel
 
 internal val CodaSingersKey = intPreferencesKey("coda_singer_header")
 
-internal val CodaSingerCover = 88.dp
+/** The cover's width at a header size of 100%. The seats below are measured against it. */
+private val BaseCover = 88.dp
+
+/** How far the title reaches up behind the cover, at 100%. */
+private const val TITLE_TUCK = 10
 
 /** One singer's circle: where its middle is from the cover's middle, and how wide it is. In dp. */
 internal data class CodaSeat(
@@ -60,37 +64,46 @@ internal data class CodaSeat(
     val size: Int,
 )
 
-/** Left, right, the two above them, the two far out, the one on top. Taken in this order. */
+/** Spread to the left and right of the cover, as in Messages. Taken in this order. */
 private val Seats =
     listOf(
-        CodaSeat(-78, 12, 56),
-        CodaSeat(76, 14, 50),
-        CodaSeat(-60, -44, 40),
-        CodaSeat(58, -46, 44),
-        CodaSeat(-122, -8, 34),
-        CodaSeat(120, -8, 32),
-        CodaSeat(0, -70, 34),
+        CodaSeat(-74, -18, 46),
+        CodaSeat(76, 8, 46),
+        CodaSeat(62, -32, 26),
+        CodaSeat(-62, 22, 24),
+        CodaSeat(-120, 6, 32),
+        CodaSeat(121, -14, 32),
+        CodaSeat(-118, -32, 24),
     )
 
-/** With three, the third sits on top so the group stays balanced. */
-private val ThirdAlone = CodaSeat(-14, -72, 42)
-
-/** The seats in use, and how far the group reaches above the cover's middle. */
+/** The seats in use at one header size, and how far the group reaches above the cover's middle. */
 internal data class CodaCluster(
     val seats: List<CodaSeat>,
+    val scale: Float,
     val top: Dp,
-)
+) {
+    val cover: Dp get() = BaseCover * scale
+}
 
 internal fun codaCluster(
     count: Int,
     buttonSize: Dp,
+    width: Dp,
+    percent: Int,
 ): CodaCluster {
-    val seats = if (count == 3) Seats.take(2) + ThirdAlone else Seats.take(count)
-    var top = CodaSingerCover / 2
-    seats.forEach { top = maxOf(top, (it.size / 2 - it.y).dp) }
-    // The far seats stay below the heart and menu buttons.
-    if (count >= 5) top = maxOf(top, buttonSize + 26.dp)
-    return CodaCluster(seats, top)
+    val seats = Seats.take(count)
+    // A large header is held back where it would leave the screen.
+    val reach = seats.maxOfOrNull { abs(it.x) + it.size / 2 } ?: 44
+    val scale = minOf(percent / 100f, (width.value / 2f - 4f) / reach)
+    var top = BaseCover / 2 * scale
+    seats.forEach {
+        val above = (it.size / 2 - it.y).dp * scale
+        top = maxOf(top, above)
+        // A circle under the heart or menu button starts below it.
+        val underButton = (abs(it.x) + it.size / 2).dp * scale > width / 2 - 16.dp - buttonSize
+        if (underButton) top = maxOf(top, buttonSize + above + 4.dp)
+    }
+    return CodaCluster(seats, scale, top)
 }
 
 /**
@@ -133,6 +146,7 @@ internal fun CodaSingerHeader(
     buttonSize: Dp,
     iconSize: Dp,
     circleOpacity: Float,
+    cluster: CodaCluster,
     more: @Composable (Dp, Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -143,12 +157,12 @@ internal fun CodaSingerHeader(
     val flow = remember(repository) { repository.getAllArtistsFlow() }
     val artists by flow.collectAsState(emptyList())
     val ink = LocalPlayerInk.current
-    val cluster = codaCluster(singers.size, buttonSize)
     val top = cluster.top
+    val scale = cluster.scale
     val plate = Modifier.background(ink.copy(alpha = circleOpacity), CircleShape)
     Box(modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(Modifier.fillMaxWidth().height(top + CodaSingerCover / 2)) {
+            Box(Modifier.fillMaxWidth().height(top + cluster.cover / 2 - TITLE_TUCK.dp * scale)) {
                 singers.forEachIndexed { i, name ->
                     val seat = cluster.seats[i]
                     CodaSinger(
@@ -156,21 +170,26 @@ internal fun CodaSingerHeader(
                         artists.firstOrNull { it.name.equals(name, ignoreCase = true) },
                         Modifier
                             .align(Alignment.TopCenter)
-                            .offset(seat.x.dp, top + (seat.y - seat.size / 2).dp),
-                        size = seat.size.dp,
+                            .offset(seat.x.dp * scale, top + (seat.y - seat.size / 2).dp * scale),
+                        size = seat.size.dp * scale,
                     )
                 }
             }
-            Spacer(Modifier.height(8.dp))
+            // The cover is drawn above the page, so the top of the bubble goes behind it.
             Text(
                 item?.mediaMetadata?.title?.toString().orEmpty(),
                 modifier =
                     Modifier
-                        .widthIn(max = 260.dp)
+                        .widthIn(max = 260.dp * scale)
                         .background(ink.copy(alpha = 0.14f), CircleShape)
                         .border(1.dp, ink.copy(alpha = 0.18f), CircleShape)
-                        .padding(horizontal = 16.dp, vertical = 7.dp),
-                style = TextStyle(ink, 15.sp, FontWeight.SemiBold),
+                        .padding(
+                            start = 16.dp * scale,
+                            end = 16.dp * scale,
+                            top = (TITLE_TUCK + 3).dp * scale,
+                            bottom = 7.dp * scale,
+                        ),
+                style = TextStyle(ink, (15 * scale).sp, FontWeight.SemiBold),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

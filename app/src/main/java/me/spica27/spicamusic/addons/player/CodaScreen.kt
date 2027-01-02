@@ -362,14 +362,16 @@ internal fun CodaScreen(
                 val singerTop = 12.dp + headerMove
                 val singerButton = rememberCoda(CodaButtonSize).dp
                 val fullCard = maxWidth
+                val singerCluster =
+                    codaCluster(singers.size, singerButton, fullCard, rememberCoda(CodaSingerSize))
                 val corner0 = area.topLeft
                 with(LocalDensity.current) {
                     val left = corner0.x + 24.dp.toPx()
                     val top = corner0.y + (20.dp + headerMove + (headerHeight - headerCover) / 2).toPx()
                     val thumb = Rect(left, top, left + headerCover.toPx(), top + headerCover.toPx())
-                    val side = CodaSingerCover.toPx()
+                    val side = singerCluster.cover.toPx()
                     val middle = corner0.x + (fullCard.toPx() - side) / 2f
-                    val down = corner0.y + (singerTop + codaCluster(singers.size, singerButton).top - CodaSingerCover / 2).toPx()
+                    val down = corner0.y + (singerTop + singerCluster.top - singerCluster.cover / 2).toPx()
                     val round = Rect(middle, down, middle + side, down + side)
                     SideEffect {
                         stage.thumb = if (singerHeader) round else thumb
@@ -434,6 +436,7 @@ internal fun CodaScreen(
                                 buttonSize = rememberCoda(CodaButtonSize).dp,
                                 iconSize = rememberCoda(CodaIconSize).dp,
                                 circleOpacity = rememberCoda(CodaCircle) / 100f,
+                                cluster = singerCluster,
                                 more = headerMore,
                                 modifier = Modifier.padding(top = singerTop).graphicsLayer { codaShow(header) },
                             )
