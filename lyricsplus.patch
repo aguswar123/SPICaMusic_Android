@@ -1,0 +1,399 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/betterlyrics/BetterLyricsSection.kt b/app/src/main/java/me/spica27/spicamusic/addons/betterlyrics/BetterLyricsSection.kt
+index 5309c51..aa64108 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/betterlyrics/BetterLyricsSection.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/betterlyrics/BetterLyricsSection.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.betterlyrics
+ 
++import androidx.annotation.StringRes
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.fillMaxWidth
+ import androidx.compose.foundation.layout.padding
+@@ -18,15 +19,18 @@ import me.spica27.spicamusic.ui.widget.EmptyHint
+ import me.spica27.spicamusic.ui.widget.SectionHeader
+ import me.spica27.spicamusic.ui.widget.SourceRow
+ 
+-/** The "Better Lyrics" part of the lyrics source dialog. */
++/** A one-result part of the lyrics source dialog (Better Lyrics, LyricsPlus). */
+ internal fun LazyListScope.betterLyricsSection(
+     state: BetterLyricsState,
+     selectedRawText: String?,
+     onSelect: (LyricSource) -> Unit,
++    @StringRes titleRes: Int = R.string.better_lyrics_title,
++    @StringRes emptyRes: Int = R.string.better_lyrics_empty,
++    @StringRes failedRes: Int = R.string.better_lyrics_failed,
+ ) {
+     if (!state.enabled) return
+-    item(key = "better_lyrics_header") { SectionHeader(stringResource(R.string.better_lyrics_title)) }
+-    item(key = "better_lyrics_body") {
++    item(key = "header_$titleRes") { SectionHeader(stringResource(titleRes)) }
++    item(key = "body_$titleRes") {
+         val source = state.source
+         when {
+             source != null ->
+@@ -41,8 +45,8 @@ internal fun LazyListScope.betterLyricsSection(
+                 Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                     CircularProgressIndicator(Modifier.size(28.dp))
+                 }
+-            state.failed -> EmptyHint(stringResource(R.string.better_lyrics_failed))
+-            else -> EmptyHint(stringResource(R.string.better_lyrics_empty))
++            state.failed -> EmptyHint(stringResource(failedRes))
++            else -> EmptyHint(stringResource(emptyRes))
+         }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt b/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt
+index e31c6b1..e6932df 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/core/Addon.kt
+@@ -5,6 +5,7 @@ import me.spica27.spicamusic.addons.amlldb.AmllDbAddon
+ import me.spica27.spicamusic.addons.artwork.ArtworkAddon
+ import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsAddon
+ import me.spica27.spicamusic.addons.library.NormalCornersAddon
++import me.spica27.spicamusic.addons.lyricsplus.LyricsPlusAddon
+ import me.spica27.spicamusic.addons.navbar.HideNavBarAddon
+ 
+ /** One optional feature that can be switched on or off by the user. */
+@@ -24,5 +25,5 @@ interface Addon {
+ 
+ /** Every simple (switch only) add-on is registered here. Add new ones to [all]. */
+ object AddonRegistry {
+-    val all: List<Addon> = listOf(HideNavBarAddon, ArtworkAddon, NormalCornersAddon, AmllDbAddon, BetterLyricsAddon)
++    val all: List<Addon> = listOf(HideNavBarAddon, ArtworkAddon, NormalCornersAddon, AmllDbAddon, BetterLyricsAddon, LyricsPlusAddon)
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/lyricsplus/LyricsPlusAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/lyricsplus/LyricsPlusAddon.kt
+new file mode 100644
+index 0000000..bdddd8d
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/lyricsplus/LyricsPlusAddon.kt
+@@ -0,0 +1,11 @@
++package me.spica27.spicamusic.addons.lyricsplus
++
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++
++/** Online lyrics from a public LyricsPlus server. Off = lyrics are loaded exactly as before. */
++object LyricsPlusAddon : Addon {
++    override val id = "lyrics_plus"
++    override val titleRes = R.string.lyrics_plus_title
++    override val descriptionRes = R.string.lyrics_plus_desc
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/lyricsplus/LyricsPlusSource.kt b/app/src/main/java/me/spica27/spicamusic/addons/lyricsplus/LyricsPlusSource.kt
+new file mode 100644
+index 0000000..7b385a6
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/lyricsplus/LyricsPlusSource.kt
+@@ -0,0 +1,153 @@
++package me.spica27.spicamusic.addons.lyricsplus
++
++import android.content.Context
++import android.net.Uri
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.currentCoroutineContext
++import kotlinx.coroutines.ensureActive
++import kotlinx.coroutines.flow.Flow
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.withContext
++import kotlinx.serialization.json.Json
++import kotlinx.serialization.json.jsonObject
++import kotlinx.serialization.json.jsonPrimitive
++import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsState
++import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsTrack
++import me.spica27.spicamusic.common.entity.LyricSource
++import timber.log.Timber
++import java.io.File
++import java.net.HttpURLConnection
++import java.net.URL
++import java.security.MessageDigest
++
++/**
++ * Asks public LyricsPlus (YouLy+) servers for TTML. No key is sent.
++ * Found lyrics are kept in `files/lyrics_plus`. Track and state types are shared with Better Lyrics.
++ */
++class LyricsPlusSource(
++    context: Context,
++    private val active: Flow<Boolean>,
++    /** The player does not carry the album name, so it is looked up in the library. */
++    private val albumOf: suspend (Long) -> String?,
++) {
++    private val dir = File(context.filesDir, "lyrics_plus")
++
++    suspend fun search(playing: BetterLyricsTrack): BetterLyricsState {
++        if (!active.first()) return BetterLyricsState()
++        if (playing.title.isBlank()) return BetterLyricsState(enabled = true)
++        return withContext(Dispatchers.IO) {
++            try {
++                val album = playing.album.ifBlank { albumOf(playing.mediaStoreId).orEmpty() }
++                val track = playing.copy(album = album)
++                val file = File(dir, cacheName(track))
++                val ttml =
++                    if (file.exists()) {
++                        file.readText()
++                    } else {
++                        fetch(track)?.also { save(file, it) }
++                    }
++                BetterLyricsState(enabled = true, source = ttml?.let { source(track, it) })
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                Timber.w(e, "LyricsPlus request failed")
++                BetterLyricsState(enabled = true, failed = true)
++            }
++        }
++    }
++
++    private fun source(
++        track: BetterLyricsTrack,
++        ttml: String,
++    ) = LyricSource.Online(
++        id = 0,
++        title = track.title,
++        subtitle = listOf(track.artist, "LyricsPlus").filter { it.isNotBlank() }.joinToString(" · "),
++        album = track.album,
++        rawLyrics = ttml,
++        stableKey = "lyricsplus:${cacheName(track)}",
++    )
++
++    /** The second server is only asked when the first one cannot be reached or is failing. */
++    private suspend fun fetch(track: BetterLyricsTrack): String? {
++        var error: Exception? = null
++        for (host in HOSTS) {
++            currentCoroutineContext().ensureActive()
++            try {
++                return request(host, track)
++            } catch (e: Exception) {
++                Timber.w(e, "LyricsPlus server failed: $host")
++                error = e
++            }
++        }
++        throw error ?: IllegalStateException("No LyricsPlus server")
++    }
++
++    /** Null = the server answered that it has no lyrics. */
++    private fun request(
++        host: String,
++        track: BetterLyricsTrack,
++    ): String? {
++        val artist = track.artist.takeUnless { it.contains("<unknown>", ignoreCase = true) }.orEmpty()
++        val url =
++            Uri
++                .parse("$host/v1/ttml/get")
++                .buildUpon()
++                .appendQueryParameter("title", track.title)
++                .appendQueryParameter("artist", artist)
++                .apply {
++                    if (track.album.isNotBlank()) appendQueryParameter("album", track.album)
++                    if (track.durationMs > 0) {
++                        appendQueryParameter("duration", ((track.durationMs + 500) / 1000).toString())
++                    }
++                }.build()
++        val connection = URL(url.toString()).openConnection() as HttpURLConnection
++        try {
++            connection.connectTimeout = 5_000
++            connection.readTimeout = 12_000
++            connection.setRequestProperty("User-Agent", "SPICaMusic (github.com/aguswar123/SPICaMusic_Android)")
++            return when (val code = connection.responseCode) {
++                HttpURLConnection.HTTP_OK -> {
++                    val body = connection.inputStream.bufferedReader().use { it.readText() }.trim()
++                    // Either the TTML itself or JSON with a "ttml" field.
++                    val ttml =
++                        if (body.startsWith("<")) {
++                            body
++                        } else {
++                            Json
++                                .parseToJsonElement(body)
++                                .jsonObject["ttml"]
++                                ?.jsonPrimitive
++                                ?.content
++                        }
++                    ttml?.takeIf { "<tt" in it }
++                }
++                HttpURLConnection.HTTP_NOT_FOUND -> null
++                else -> error("HTTP $code")
++            }
++        } finally {
++            connection.disconnect()
++        }
++    }
++
++    private fun save(
++        file: File,
++        ttml: String,
++    ) {
++        dir.mkdirs()
++        val part = File(dir, "${file.name}.part")
++        part.writeText(ttml)
++        if (!part.renameTo(file)) part.delete()
++    }
++
++    private fun cacheName(track: BetterLyricsTrack): String {
++        val key = listOf(track.title, track.artist, track.album, track.durationMs / 1000).joinToString("\n")
++        val hash = MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
++        return hash.joinToString("") { "%02x".format(it) } + ".ttml"
++    }
++
++    private companion object {
++        val HOSTS = listOf("https://lyricsplus.prjktla.my.id", "https://lyricsplus.prjktla.workers.dev")
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/di/AppModule.kt b/app/src/main/java/me/spica27/spicamusic/di/AppModule.kt
+index 65b5689..2563e71 100644
+--- a/app/src/main/java/me/spica27/spicamusic/di/AppModule.kt
++++ b/app/src/main/java/me/spica27/spicamusic/di/AppModule.kt
+@@ -5,6 +5,8 @@ import me.spica27.spicamusic.addons.amlldb.AmllDbAddon
+ import me.spica27.spicamusic.addons.amlldb.AmllDbSource
+ import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsAddon
+ import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsSource
++import me.spica27.spicamusic.addons.lyricsplus.LyricsPlusAddon
++import me.spica27.spicamusic.addons.lyricsplus.LyricsPlusSource
+ import me.spica27.spicamusic.addons.core.AddonManager
+ import me.spica27.spicamusic.core.preferences.AddonPreferences
+ import com.linc.amplituda.Amplituda
+@@ -126,6 +128,13 @@ object AppModule {
+                             androidApplication(),
+                             AddonManager(AddonPreferences(get<PreferencesManager>())).isActive(AmllDbAddon),
+                         ),
++                    lyricsPlus =
++                        LyricsPlusSource(
++                            androidApplication(),
++                            AddonManager(AddonPreferences(get<PreferencesManager>())).isActive(LyricsPlusAddon),
++                        ) { id ->
++                            songs.getSongByMediaStoreId(id)?.album
++                        },
+                     betterLyrics =
+                         BetterLyricsSource(
+                             androidApplication(),
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/player/LyricsViewModel.kt b/app/src/main/java/me/spica27/spicamusic/ui/player/LyricsViewModel.kt
+index 5e26001..4a1a4c8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/player/LyricsViewModel.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/player/LyricsViewModel.kt
+@@ -23,6 +23,7 @@ import me.spica27.spicamusic.addons.amlldb.AmllDbState
+ import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsSource
+ import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsState
+ import me.spica27.spicamusic.addons.betterlyrics.BetterLyricsTrack
++import me.spica27.spicamusic.addons.lyricsplus.LyricsPlusSource
+ import me.spcia.lyric_core.parser.YrcParser
+ import me.spica27.spicamusic.common.entity.LyricItem
+ import me.spica27.spicamusic.common.entity.LyricSource
+@@ -49,6 +50,7 @@ class LyricsViewModel(
+     private val parseDispatcher: CoroutineDispatcher = Dispatchers.Default,
+     private val amllDb: AmllDbSource? = null,
+     private val betterLyrics: BetterLyricsSource? = null,
++    private val lyricsPlus: LyricsPlusSource? = null,
+ ) : ViewModel() {
+     /** 解析后的歌词；[isSynced] 为 false 时静态显示。 */
+     data class ParsedLyrics(
+@@ -80,6 +82,7 @@ class LyricsViewModel(
+         val onlineLoading: Boolean = false,
+         val amll: AmllDbState = AmllDbState(),
+         val better: BetterLyricsState = BetterLyricsState(),
++        val plus: BetterLyricsState = BetterLyricsState(),
+     )
+ 
+     private val _uiState = MutableStateFlow(UiState())
+@@ -205,6 +208,8 @@ class LyricsViewModel(
+             if (!isCurrent(id, version)) return
+             if (loadBetterLyrics(id, version)) return // add-on hook
+             if (!isCurrent(id, version)) return
++            if (loadLyricsPlus(id, version)) return // add-on hook
++            if (!isCurrent(id, version)) return
+             val results = withContext(ioDispatcher) { lyricsUseCases.searchAllLyrics(title, artist.orEmpty()) }
+             if (!isCurrent(id, version)) return
+             if (results.isEmpty()) {
+@@ -278,6 +283,26 @@ class LyricsViewModel(
+         return applyAddonLyrics(id, version, pick)
+     }
+ 
++    /** LyricsPlus add-on. False = continue with the normal search. */
++    private suspend fun loadLyricsPlus(
++        id: Long,
++        version: Long,
++    ): Boolean {
++        val result = lyricsPlus?.search(betterTrack) ?: return false
++        if (!isCurrent(id, version) || !result.enabled) return false
++        _uiState.update { it.copy(plus = result) }
++        val pick = result.source ?: return false
++        return applyAddonLyrics(id, version, pick)
++    }
++
++    /** LyricsPlus add-on: fills its section of the source dialog. */
++    private suspend fun loadPlusCandidate(epoch: Long) {
++        val source = lyricsPlus ?: return
++        _uiState.update { it.copy(plus = it.plus.copy(loading = true)) }
++        val result = source.search(betterTrack)
++        if (epoch == songGeneration) _uiState.update { it.copy(plus = result) }
++    }
++
+     /** Shows and saves lyrics chosen automatically by an add-on. */
+     private suspend fun applyAddonLyrics(
+         id: Long,
+@@ -349,6 +374,7 @@ class LyricsViewModel(
+             viewModelScope.launch {
+                 launch { loadAmllCandidates(state, epoch) } // add-on hook
+                 launch { loadBetterCandidate(epoch) } // add-on hook
++                launch { loadPlusCandidate(epoch) } // add-on hook
+                 try {
+                     if (state.embeddedSource == null && id > 0L) {
+                         val embedded = withContext(ioDispatcher) { lyricsUseCases.getEmbeddedLyrics(id) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricsSourceScene.kt b/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricsSourceScene.kt
+index 0bf586c..cd94a5b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricsSourceScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/widget/LyricsSourceScene.kt
+@@ -71,10 +71,11 @@ fun LyricsSourceDialogContent() {
+     val viewModel: LyricsViewModel = koinActivityViewModel()
+     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+     val onlineSources =
+-        remember(uiState.cachedOnlineSource, uiState.onlineSources, uiState.amll.sources, uiState.better.source) {
++        remember(uiState.cachedOnlineSource, uiState.onlineSources, uiState.amll.sources, uiState.better.source, uiState.plus.source) {
+             (listOfNotNull(uiState.cachedOnlineSource) + uiState.onlineSources)
+                 .filterNot { source -> uiState.amll.sources.any { it.rawLyrics == source.rawLyrics } }
+                 .filterNot { it.rawLyrics == uiState.better.source?.rawLyrics }
++                .filterNot { it.rawLyrics == uiState.plus.source?.rawLyrics }
+                 .groupBy { it.rawLyrics }
+                 .values
+                 .map { sources ->
+@@ -92,6 +93,7 @@ fun LyricsSourceDialogContent() {
+         onlineLoading = uiState.onlineLoading,
+         amll = uiState.amll,
+         better = uiState.better,
++        plus = uiState.plus,
+         currentSourceType = uiState.currentSourceType,
+         currentRawText = uiState.displayedRawText,
+         lyricsSuppressed = uiState.lyricsSuppressed,
+@@ -116,6 +118,7 @@ private fun LyricsSourceDialogContentInternal(
+     onlineLoading: Boolean,
+     amll: AmllDbState,
+     better: BetterLyricsState,
++    plus: BetterLyricsState,
+     currentSourceType: LyricSourceType,
+     currentRawText: String?,
+     lyricsSuppressed: Boolean,
+@@ -232,6 +235,14 @@ private fun LyricsSourceDialogContentInternal(
+                 // add-on hook
+                 amllDbSection(amll, currentRawText.takeUnless { lyricsSuppressed }, onSelect)
+                 betterLyricsSection(better, currentRawText.takeUnless { lyricsSuppressed }, onSelect)
++                betterLyricsSection(
++                    plus,
++                    currentRawText.takeUnless { lyricsSuppressed },
++                    onSelect,
++                    titleRes = R.string.lyrics_plus_title,
++                    emptyRes = R.string.lyrics_plus_empty,
++                    failedRes = R.string.lyrics_plus_failed,
++                )
+ 
+                 // ── 在线区 ──
+                 item {
+diff --git a/app/src/main/res/values/strings_lyrics_plus.xml b/app/src/main/res/values/strings_lyrics_plus.xml
+new file mode 100644
+index 0000000..1093953
+--- /dev/null
++++ b/app/src/main/res/values/strings_lyrics_plus.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++  <string name="lyrics_plus_title">LyricsPlus</string>
++  <string name="lyrics_plus_desc">Online word-by-word lyrics from LyricsPlus (YouLy+), saved for offline use</string>
++  <string name="lyrics_plus_empty">Not found in LyricsPlus</string>
++  <string name="lyrics_plus_failed">Couldn\'t reach LyricsPlus. Open this again later.</string>
++</resources>
