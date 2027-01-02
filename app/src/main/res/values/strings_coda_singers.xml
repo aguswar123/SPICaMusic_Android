@@ -2,5 +2,8 @@
 <resources>
     <string name="coda_singer_header">Singer header in lyrics</string>
     <string name="coda_singer_number">Singer %1$d</string>
-    <string name="coda_singer_size">Singer header size (%)</string>
+    <string name="coda_singer_cover">Cover size (%)</string>
+    <string name="coda_singer_artist">Artist circles size (%)</string>
+    <string name="coda_singer_title">Title bubble size (%)</string>
+    <string name="coda_singer_title_move">Title bubble position</string>
 </resources>

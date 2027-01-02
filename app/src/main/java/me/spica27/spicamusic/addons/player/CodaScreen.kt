@@ -363,7 +363,13 @@ internal fun CodaScreen(
                 val singerButton = rememberCoda(CodaButtonSize).dp
                 val fullCard = maxWidth
                 val singerCluster =
-                    codaCluster(singers.size, singerButton, fullCard, rememberCoda(CodaSingerSize))
+                    codaCluster(
+                        singers.size,
+                        singerButton,
+                        fullCard,
+                        rememberCoda(CodaSingerCoverSize),
+                        rememberCoda(CodaSingerArtistSize),
+                    )
                 val corner0 = area.topLeft
                 with(LocalDensity.current) {
                     val left = corner0.x + 24.dp.toPx()

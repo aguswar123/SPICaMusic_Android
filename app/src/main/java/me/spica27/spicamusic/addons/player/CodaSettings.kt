@@ -128,8 +128,15 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                 save(CodaSingersKey, if (it) 1 else 0)
             }
             if (rememberCodaFlag(CodaSingersKey)) {
-                CodaSlide(R.string.coda_singer_size, CodaSingerSize) { save(CodaSingerSize.key, it) }
-                TextButton(onClick = { save(CodaSingerSize.key, CodaSingerSize.default) }) {
+                val singerSizes =
+                    listOf(
+                        R.string.coda_singer_cover to CodaSingerCoverSize,
+                        R.string.coda_singer_artist to CodaSingerArtistSize,
+                        R.string.coda_singer_title to CodaSingerTitleSize,
+                        R.string.coda_singer_title_move to CodaSingerTitleMove,
+                    )
+                singerSizes.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
+                TextButton(onClick = { singerSizes.forEach { save(it.second.key, it.second.default) } }) {
                     Text(stringResource(R.string.coda_layout_reset))
                 }
             }
