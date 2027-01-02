@@ -1,0 +1,197 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AiScreens.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AiScreens.kt
+new file mode 100644
+index 0000000..e4927bd
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AiScreens.kt
+@@ -0,0 +1,75 @@
++package me.spica27.spicamusic.addons.ai
++
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.AutoAwesome
++import androidx.compose.material3.Switch
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.rememberCoroutineScope
++import androidx.compose.ui.res.stringResource
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.rememberAddonManager
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.navigation.AiRoute
++import me.spica27.spicamusic.ui.navigation.AutoMixRoute
++import me.spica27.spicamusic.ui.navigation.LocalBackStack
++
++/** Row in the Add-ons list. Opens the AI menu. */
++@Composable
++fun AiEntryRow() {
++    val backStack = LocalBackStack.current
++    AboutRow(
++        title = stringResource(R.string.ai_title),
++        subtitle = stringResource(R.string.ai_desc),
++        icon = Icons.Default.AutoAwesome,
++        onClick = { backStack.add(AiRoute) },
++    )
++}
++
++/** The AI menu. */
++@Composable
++fun AiScreen() {
++    val backStack = LocalBackStack.current
++    AboutScaffold(title = stringResource(R.string.ai_title)) {
++        item(key = "list") {
++            AboutSectionCard(title = stringResource(R.string.ai_title)) {
++                AboutRow(
++                    title = stringResource(R.string.automix_title),
++                    subtitle = stringResource(R.string.automix_desc),
++                    icon = Icons.Default.AutoAwesome,
++                    onClick = { backStack.add(AutoMixRoute) },
++                )
++            }
++        }
++    }
++}
++
++/** The AutoMix page: for now only its switch. */
++@Composable
++fun AutoMixScreen() {
++    val manager = rememberAddonManager()
++    val scope = rememberCoroutineScope()
++    val on by manager.addonSwitch(AutoMixAddon).collectAsStateWithLifecycle(initialValue = false)
++    AboutScaffold(title = stringResource(R.string.automix_title)) {
++        item(key = "switch") {
++            AboutSectionCard(title = stringResource(R.string.automix_title)) {
++                AboutRow(
++                    title = stringResource(R.string.automix_title),
++                    subtitle = stringResource(R.string.automix_switch_desc),
++                    icon = Icons.Default.AutoAwesome,
++                    onClick = { scope.launch { manager.setEnabled(AutoMixAddon, !on) } },
++                    trailingContent = {
++                        Switch(
++                            checked = on,
++                            onCheckedChange = { scope.launch { manager.setEnabled(AutoMixAddon, it) } },
++                        )
++                    },
++                )
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixAddon.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixAddon.kt
+new file mode 100644
+index 0000000..e1b099e
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixAddon.kt
+@@ -0,0 +1,14 @@
++package me.spica27.spicamusic.addons.ai
++
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.core.Addon
++
++/**
++ * AutoMix (port of Coda's). It has its own menu (Add-ons -> AI -> AutoMix), so it is not
++ * listed in AddonRegistry.all.
++ */
++object AutoMixAddon : Addon {
++    override val id = "automix"
++    override val titleRes = R.string.automix_title
++    override val descriptionRes = R.string.automix_desc
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 12c508e..552fb9b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -28,6 +28,8 @@ import me.spica27.spicamusic.ui.navigation.IconsRoute
+ import me.spica27.spicamusic.ui.navigation.MainScreenUiRoute
+ import me.spica27.spicamusic.ui.navigation.AudioFeaturesRoute
+ import me.spica27.spicamusic.ui.navigation.AddonsRoute
++import me.spica27.spicamusic.ui.navigation.AiRoute
++import me.spica27.spicamusic.ui.navigation.AutoMixRoute
+ import me.spica27.spicamusic.ui.navigation.AppStorageRoute
+ import me.spica27.spicamusic.ui.navigation.ExternalStorageRoute
+ import me.spica27.spicamusic.ui.navigation.StorageRoute
+@@ -114,6 +116,8 @@ private fun showsBars(route: ScreenRoute?) =
+         route is AboutRoute ||
+         route is AddonsRoute ||
+         route is StorageRoute ||
++        route is AiRoute ||
++        route is AutoMixRoute ||
+         route is AppStorageRoute ||
+         route is ExternalStorageRoute ||
+         route is AudioFeaturesRoute ||
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+index 5f0eeef..5f8550b 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ui/AddonsScene.kt
+@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
++import me.spica27.spicamusic.addons.ai.AiEntryRow
+ import me.spica27.spicamusic.addons.amll.AmllEntryRow
+ import me.spica27.spicamusic.addons.storage.StorageEntryRow
+ import me.spica27.spicamusic.addons.artistsep.ArtistSeparatorEntryRow
+@@ -73,6 +74,8 @@ fun AddonsScreen() {
+                 StorageEntryRow()
+                 AboutItemDivider()
+                 AmllEntryRow()
++                AboutItemDivider()
++                AiEntryRow()
+                 addons.forEach { addon ->
+                     AboutItemDivider()
+                     AddonRow(addon = addon, manager = manager)
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index 36380c9..30d6fe7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -5,6 +5,8 @@ import androidx.compose.runtime.remember
+ import androidx.compose.ui.window.DialogProperties
+ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
++import me.spica27.spicamusic.addons.ai.AiScreen
++import me.spica27.spicamusic.addons.ai.AutoMixScreen
+ import me.spica27.spicamusic.addons.amll.AmllSettingsScreen
+ import me.spica27.spicamusic.addons.animation.CircleOpenScreen
+ import me.spica27.spicamusic.addons.animation.OldEngineScreen
+@@ -112,6 +114,8 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is AboutRoute -> NavEntry(key) { AboutScreen() }
+                 is AddonsRoute -> NavEntry(key) { AddonsScreen() }
+                 is StorageRoute -> NavEntry(key) { StorageScreen() }
++                is AiRoute -> NavEntry(key) { AiScreen() } // add-on hook
++                is AutoMixRoute -> NavEntry(key) { AutoMixScreen() } // add-on hook
+                 is AppStorageRoute -> NavEntry(key) { AppStorageScreen() }
+                 is ExternalStorageRoute -> NavEntry(key) { ExternalStorageScreen() }
+                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index f849bc3..c7d4047 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -79,6 +79,12 @@ data object AddonsRoute : ScreenRoute
+ @Serializable
+ data object StorageRoute : ScreenRoute
+ 
++@Serializable
++data object AiRoute : ScreenRoute
++
++@Serializable
++data object AutoMixRoute : ScreenRoute
++
+ @Serializable
+ data object AppStorageRoute : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_ai.xml b/app/src/main/res/values/strings_ai.xml
+new file mode 100644
+index 0000000..75808d8
+--- /dev/null
++++ b/app/src/main/res/values/strings_ai.xml
+@@ -0,0 +1,8 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="ai_title">AI</string>
++    <string name="ai_desc">Smart playback features</string>
++    <string name="automix_title">AutoMix</string>
++    <string name="automix_desc">Smooth transitions between songs</string>
++    <string name="automix_switch_desc">Saves your choice. Mixing is added in a later update.</string>
++</resources>
