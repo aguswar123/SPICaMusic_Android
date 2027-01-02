@@ -6,4 +6,8 @@
     <string name="coda_singer_artist">Artist circles size (%)</string>
     <string name="coda_singer_title">Title bubble size (%)</string>
     <string name="coda_singer_title_move">Title bubble position</string>
+    <string name="coda_singer_active">Size when singing (% of cover)</string>
+    <string name="coda_singer_dim">Dim others (%)</string>
+    <string name="coda_singer_glow">Singer glow</string>
+    <string name="coda_singer_glow_strength">Glow strength (%)</string>
 </resources>

@@ -134,7 +134,13 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                         R.string.coda_singer_artist to CodaSingerArtistSize,
                         R.string.coda_singer_title to CodaSingerTitleSize,
                         R.string.coda_singer_title_move to CodaSingerTitleMove,
+                        R.string.coda_singer_active to CodaSingerActiveSize,
+                        R.string.coda_singer_dim to CodaSingerDim,
+                        R.string.coda_singer_glow_strength to CodaSingerGlowStrength,
                     )
+                CodaSwitch(R.string.coda_singer_glow, rememberCoda(CodaSingerGlow) == 1) {
+                    save(CodaSingerGlow.key, if (it) 1 else 0)
+                }
                 singerSizes.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
                 TextButton(onClick = { singerSizes.forEach { save(it.second.key, it.second.default) } }) {
                     Text(stringResource(R.string.coda_layout_reset))

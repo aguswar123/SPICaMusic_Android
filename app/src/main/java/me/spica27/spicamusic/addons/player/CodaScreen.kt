@@ -362,6 +362,7 @@ internal fun CodaScreen(
                 val singerTop = 12.dp + headerMove
                 val singerButton = rememberCoda(CodaButtonSize).dp
                 val fullCard = maxWidth
+                val singing = if (singerHeader) rememberCodaSinging(singers) else CodaSinging()
                 val singerCluster =
                     codaCluster(
                         singers.size,
@@ -369,6 +370,8 @@ internal fun CodaScreen(
                         fullCard,
                         rememberCoda(CodaSingerCoverSize),
                         rememberCoda(CodaSingerArtistSize),
+                        singing.now,
+                        rememberCoda(CodaSingerActiveSize),
                     )
                 val corner0 = area.topLeft
                 with(LocalDensity.current) {
@@ -443,6 +446,7 @@ internal fun CodaScreen(
                                 iconSize = rememberCoda(CodaIconSize).dp,
                                 circleOpacity = rememberCoda(CodaCircle) / 100f,
                                 cluster = singerCluster,
+                                singing = singing,
                                 more = headerMore,
                                 modifier = Modifier.padding(top = singerTop).graphicsLayer { codaShow(header) },
                             )
