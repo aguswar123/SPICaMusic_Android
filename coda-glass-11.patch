@@ -1,0 +1,525 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlassModifier.kt b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlassModifier.kt
+index 491992e..a1616f2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlassModifier.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/materialglass/MergedGlassModifier.kt
+@@ -23,9 +23,19 @@ internal fun Modifier.mergedGlass(
+     shapes: () -> List<GlassShape>,
+     // Turns V2's saved Backdrop opacity (0..100) into the one to draw with.
+     opacity: (saved: Float) -> Float = { it },
++): Modifier = mergedGlass(backdrop, shapes, null, opacity)
++
++/** The same with its own [blur] in dp, where one is given. */
++@Composable
++internal fun Modifier.mergedGlass(
++    backdrop: Backdrop,
++    shapes: () -> List<GlassShape>,
++    blur: Float?,
++    opacity: (saved: Float) -> Float,
+ ): Modifier {
+     val surface = MaterialTheme.colorScheme.surface
+-    val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
++    val saved = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
++    val values = if (blur == null) saved else saved + (GlassOpt.BlurRadius to blur)
+     val style = rememberGlassHighlightStyle()
+     val look = GlassLook(values, style)
+     fun value(opt: GlassOpt) = values[opt] ?: opt.default
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaGlass.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaGlass.kt
+new file mode 100644
+index 0000000..adb0d91
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaGlass.kt
+@@ -0,0 +1,223 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++// Coda's glass: Liquid glass v2 as it is set, with a blur of its own, and its morphing menu.
++package me.spica27.spicamusic.addons.player
++
++import androidx.activity.compose.BackHandler
++import androidx.compose.animation.core.Animatable
++import androidx.compose.animation.core.Spring
++import androidx.compose.animation.core.spring
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.gestures.detectTapGestures
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Box
++import androidx.compose.foundation.layout.Row
++import androidx.compose.foundation.layout.fillMaxSize
++import androidx.compose.foundation.layout.offset
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.layout.size
++import androidx.compose.foundation.shape.CircleShape
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.MoreHoriz
++import androidx.compose.material.icons.rounded.Check
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.Text
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.rememberUpdatedState
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Alignment
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.draw.clip
++import androidx.compose.ui.geometry.Offset
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Shape
++import androidx.compose.ui.graphics.graphicsLayer
++import androidx.compose.ui.input.pointer.pointerInput
++import androidx.compose.ui.layout.onGloballyPositioned
++import androidx.compose.ui.layout.positionInRoot
++import androidx.compose.ui.platform.LocalDensity
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.compose.ui.unit.IntOffset
++import androidx.compose.ui.unit.dp
++import androidx.compose.ui.unit.sp
++import com.kyant.backdrop.Backdrop
++import com.kyant.backdrop.backdrops.LayerBackdrop
++import com.kyant.backdrop.drawBackdrop
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
++import me.spica27.spicamusic.addons.icons.Icon
++import me.spica27.spicamusic.addons.liquidglass.utils.GlassLook
++import me.spica27.spicamusic.addons.mainscreen.GlassCard
++import me.spica27.spicamusic.addons.mainscreen.GlassOpt
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassHighlightStyle
++import me.spica27.spicamusic.addons.mainscreen.rememberGlassValues
++import me.spica27.spicamusic.addons.materialglass.GlassShape
++import me.spica27.spicamusic.addons.materialglass.mergedGlass
++import kotlin.math.roundToInt
++
++/** One piece of Liquid glass v2 over [backdrop]. */
++@Composable
++internal fun Modifier.codaGlass(
++    backdrop: Backdrop,
++    shape: Shape,
++): Modifier {
++    val values = rememberGlassValues(GlassOpt.entries.filter { it.group.card == GlassCard.Glass })
++    val style = rememberGlassHighlightStyle()
++    val blur = rememberCoda(CodaGlassBlur)
++    val look = remember(values, style, blur) { GlassLook(values + (GlassOpt.BlurRadius to blur.toFloat()), style) }
++    // Read while drawing, so a theme change always redraws the glass.
++    val surface by rememberUpdatedState(MaterialTheme.colorScheme.surface)
++    return drawBackdrop(
++        backdrop = backdrop,
++        shape = { shape },
++        effects = { look.applyEffects(this) },
++        highlight = { look.highlight() },
++        shadow = { look.shadow() },
++        innerShadow = { look.innerShadow() },
++        onDrawSurface = { drawRect(surface.copy(alpha = surface.alpha * look.surfaceAlpha)) },
++    )
++}
++
++/** What the menu button hands to the morphing menu, which is drawn over the whole page. */
++internal class CodaFab {
++    /** Set while the buttons are glass. */
++    var glass by mutableStateOf<LayerBackdrop?>(null)
++    var open by mutableStateOf(false)
++
++    /** True while the menu draws the button itself. */
++    var showing by mutableStateOf(false)
++
++    /** The menu button, in the window. */
++    var anchor by mutableStateOf(Rect.Zero)
++    var entries by mutableStateOf(emptyList<CodaEntry>())
++}
++
++private val ItemWidth = 240.dp
++private val ItemHeight = 48.dp
++private val ItemGap = 8.dp
++private val Room = 24.dp
++private val TravelMerge = 60.dp
++
++/** MaterialGlass's FAB menu, opening downward from the menu button. */
++@Composable
++internal fun CodaFabMenu(
++    fab: CodaFab,
++    modifier: Modifier = Modifier,
++) {
++    val backdrop = fab.glass
++    val entries = fab.entries
++    if (backdrop == null || entries.isEmpty()) {
++        LaunchedEffect(Unit) {
++            fab.open = false
++            fab.showing = false
++        }
++        return
++    }
++    val items = remember(entries.size) { List(entries.size) { Animatable(0f) } }
++    LaunchedEffect(fab.open, items) {
++        if (fab.open) fab.showing = true
++        val jobs =
++            items.mapIndexed { index, item ->
++                launch {
++                    delay(40L * if (fab.open) index else items.lastIndex - index)
++                    item.animateTo(
++                        if (fab.open) 1f else 0f,
++                        spring(
++                            dampingRatio = if (fab.open) Spring.DampingRatioLowBouncy else Spring.DampingRatioNoBouncy,
++                            stiffness = Spring.StiffnessLow,
++                        ),
++                    )
++                }
++            }
++        jobs.forEach { it.join() }
++        if (!fab.open) fab.showing = false
++    }
++    if (!fab.showing) return
++    BackHandler(fab.open) { fab.open = false }
++    val density = LocalDensity.current
++    var origin by remember { mutableStateOf(Offset.Zero) }
++    val ink = LocalPlayerInk.current
++    val blur = rememberCoda(CodaGlassBlur).toFloat()
++    Box(
++        modifier
++            .fillMaxSize()
++            .onGloballyPositioned { origin = it.positionInRoot() }
++            // A touch beside the menu closes it.
++            .pointerInput(Unit) { detectTapGestures { fab.open = false } },
++    ) {
++        val button = fab.anchor.translate(-origin.x, -origin.y)
++        with(density) {
++            val room = Room.toPx()
++            val width = ItemWidth.toPx() + room * 2f
++            val height = button.height + (ItemHeight + ItemGap).toPx() * entries.size + ItemGap.toPx() + room * 2f
++            val right = width - room
++
++            fun restTop(index: Int) = room + button.height + ItemGap.toPx() + (ItemHeight + ItemGap).toPx() * index
++
++            val shapes: () -> List<GlassShape> = {
++                buildList {
++                    val side = button.width
++                    add(GlassShape(Rect(Offset(right - side, room), Size(side, button.height)), button.height / 2f))
++                    items.forEachIndexed { index, item ->
++                        val e = item.value.coerceAtLeast(0f)
++                        val shrink = ((1f - e - 0.35f) / 0.65f).coerceIn(0f, 1f)
++                        if (shrink >= 1f) return@forEachIndexed
++                        val widen = ((e - 0.6f) / 0.4f).coerceIn(0f, 1f)
++                        val scale = 1f - shrink
++                        val h = ItemHeight.toPx()
++                        val w = h + (ItemWidth.toPx() - h) * widen
++                        val x = right - w / 2f
++                        val y = room + (restTop(index) - room) * e + h / 2f
++                        val merge = TravelMerge.toPx() * (4f * e * (1f - e)).coerceIn(0f, 1f) * (if (fab.open) 1f else 0.4f)
++                        val rect = Rect(x - w * scale / 2f, y - h * scale / 2f, x + w * scale / 2f, y + h * scale / 2f)
++                        add(GlassShape(rect, h / 2f * scale, merge))
++                    }
++                }
++            }
++            val left = button.right - right
++            val top = button.top - room
++            Box(
++                Modifier
++                    .offset { IntOffset(left.roundToInt(), top.roundToInt()) }
++                    .size(width.toDp(), height.toDp())
++                    .mergedGlass(backdrop, shapes, blur) { it },
++            ) {
++                entries.forEachIndexed { index, entry ->
++                    Row(
++                        Modifier
++                            .offset { IntOffset(room.roundToInt(), restTop(index).roundToInt()) }
++                            .size(ItemWidth, ItemHeight)
++                            .graphicsLayer {
++                                val e = items[index].value
++                                translationY = (room - restTop(index)) * (1f - e)
++                                alpha = ((e - 0.8f) / 0.2f).coerceIn(0f, 1f)
++                            }.clip(CircleShape)
++                            .clickable(enabled = fab.open) {
++                                fab.open = false
++                                entry.action()
++                            }.padding(horizontal = 18.dp),
++                        verticalAlignment = Alignment.CenterVertically,
++                        horizontalArrangement = Arrangement.spacedBy(10.dp),
++                    ) {
++                        val icon = entry.icon ?: Icons.Rounded.Check.takeIf { entry.checked }
++                        if (icon != null) Icon(icon, null, Modifier.size(20.dp), ink) else Box(Modifier.size(20.dp))
++                        Text(entry.text, color = ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
++                    }
++                }
++                Box(
++                    Modifier
++                        .offset { IntOffset((right - button.width).roundToInt(), room.roundToInt()) }
++                        .size(button.width.toDp(), button.height.toDp())
++                        .clip(CircleShape)
++                        .clickable { fab.open = false },
++                    contentAlignment = Alignment.Center,
++                ) { Icon(Icons.Filled.MoreHoriz, null, Modifier.size(24.dp), ink) }
++            }
++        }
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
+index b4cdeb5..513037f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
+@@ -59,6 +59,9 @@ import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
+ import me.spica27.spicamusic.ui.player.LyricsViewModel
+ import org.koin.compose.koinInject
+ import org.koin.compose.viewmodel.koinActivityViewModel
++import androidx.compose.runtime.SideEffect
++import androidx.compose.ui.layout.boundsInRoot
++import androidx.compose.ui.layout.onGloballyPositioned
+ 
+ /** The menu button, its fan of choices and the settings sheet they open. */
+ @Composable
+@@ -66,6 +69,7 @@ internal fun CodaMoreButton(
+     modifier: Modifier = Modifier,
+     size: Dp = 44.dp,
+     iconSize: Dp = 24.dp,
++    fab: CodaFab? = null,
+ ) {
+     var open by remember { mutableStateOf(false) }
+     var settings by remember { mutableStateOf(false) }
+@@ -83,12 +87,64 @@ internal fun CodaMoreButton(
+     val shown by animateFloatAsState(if (open) 1f else 0f, spring(0.75f, 420f), label = "codaMenu")
+     if (settings) CodaSettingsSheet { settings = false }
+     val description = stringResource(R.string.coda_more)
++    val items = state.displayed?.items.orEmpty()
++    val playlistText = stringResource(R.string.coda_add_to_playlist)
++    val sourceText = stringResource(R.string.coda_lyrics_source)
++    val settingsText = stringResource(R.string.coda_menu_settings)
++    val translationText = stringResource(R.string.coda_translation)
++    val transliterationText = stringResource(R.string.coda_transliteration)
++    val entries =
++        buildList<CodaEntry> {
++            add(
++                CodaEntry(Icons.AutoMirrored.Rounded.PlaylistAdd, playlistText) {
++                    val id = item?.mediaId?.toLongOrNull()
++                    if (id != null) {
++                        scope.launch {
++                            songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) }
++                        }
++                    }
++                },
++            )
++            add(
++                CodaEntry(Icons.Rounded.Lyrics, sourceText) {
++                    lyrics.openPanel()
++                    backStack.add(LyricsSourceRoute)
++                },
++            )
++            add(CodaEntry(Icons.Rounded.Settings, settingsText) { settings = true })
++            // Only for a song that has the text; ticked while it is shown.
++            if (items.any { it.hasTranslation() }) {
++                add(
++                    CodaEntry(null, translationText, translated) {
++                        scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
++                    },
++                )
++            }
++            if (items.any { it.hasRomanization() }) {
++                add(
++                    CodaEntry(null, transliterationText, romanized) {
++                        scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
++                    },
++                )
++            }
++        }
++    val glass = fab?.glass
++    if (glass != null) SideEffect { fab?.entries = entries }
++    val taken = glass != null && fab?.showing == true
+     Box(
+         modifier
+             .size(size)
+-            .clip(CircleShape)
+-            .background(LocalPlayerInk.current.copy(alpha = opacity))
+-            .clickable(onClickLabel = description) { open = true },
++            .onGloballyPositioned { if (glass != null) fab?.anchor = it.boundsInRoot() }
++            .then(
++                when {
++                    taken -> Modifier
++                    glass != null -> Modifier.codaGlass(glass, CircleShape)
++                    else -> Modifier.clip(CircleShape).background(LocalPlayerInk.current.copy(alpha = opacity))
++                },
++            ).clip(CircleShape)
++            .clickable(onClickLabel = description) { if (glass != null) fab?.open = true else open = true }
++            // The glass menu draws the button while it is out.
++            .graphicsLayer { alpha = if (taken) 0f else 1f },
+         contentAlignment = Alignment.Center,
+     ) {
+         me.spica27.spicamusic.addons.icons.Icon(Icons.Filled.MoreHoriz, description, Modifier.size(iconSize), LocalPlayerInk.current)
+@@ -111,47 +167,6 @@ internal fun CodaMoreButton(
+                     }
+                 }
+             Popup(place, onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
+-                val items = state.displayed?.items.orEmpty()
+-                val playlistText = stringResource(R.string.coda_add_to_playlist)
+-                val sourceText = stringResource(R.string.coda_lyrics_source)
+-                val settingsText = stringResource(R.string.coda_menu_settings)
+-                val translationText = stringResource(R.string.coda_translation)
+-                val transliterationText = stringResource(R.string.coda_transliteration)
+-                val entries =
+-                    buildList<CodaEntry> {
+-                        add(
+-                            CodaEntry(Icons.AutoMirrored.Rounded.PlaylistAdd, playlistText) {
+-                                val id = item?.mediaId?.toLongOrNull()
+-                                if (id != null) {
+-                                    scope.launch {
+-                                        songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) }
+-                                    }
+-                                }
+-                            },
+-                        )
+-                        add(
+-                            CodaEntry(Icons.Rounded.Lyrics, sourceText) {
+-                                lyrics.openPanel()
+-                                backStack.add(LyricsSourceRoute)
+-                            },
+-                        )
+-                        add(CodaEntry(Icons.Rounded.Settings, settingsText) { settings = true })
+-                        // Only for a song that has the text; ticked while it is shown.
+-                        if (items.any { it.hasTranslation() }) {
+-                            add(
+-                                CodaEntry(null, translationText, translated) {
+-                                    scope.launch { prefs.setInt(CodaNoTranslationKey, if (translated) 1 else 0) }
+-                                },
+-                            )
+-                        }
+-                        if (items.any { it.hasRomanization() }) {
+-                            add(
+-                                CodaEntry(null, transliterationText, romanized) {
+-                                    scope.launch { prefs.setInt(CodaNoRomanKey, if (romanized) 1 else 0) }
+-                                },
+-                            )
+-                        }
+-                    }
+                 Column(verticalArrangement = Arrangement.spacedBy(8.dp), horizontalAlignment = Alignment.End) {
+                     entries.forEachIndexed { i, entry ->
+                         // The one nearest the button comes first.
+@@ -167,7 +182,7 @@ internal fun CodaMoreButton(
+     }
+ }
+ 
+-private class CodaEntry(
++internal class CodaEntry(
+     val icon: ImageVector?,
+     val text: String,
+     val checked: Boolean = false,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+index 5548885..2e610c5 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+@@ -39,6 +39,7 @@ internal val CodaArtistPillsLyrics = CodaNumber("coda_artist_pills_lyrics", 1, 0
+ internal val CodaFadeStart = CodaNumber("coda_lyrics_fade_start", 0, 0..200)
+ internal val CodaFadeEnd = CodaNumber("coda_lyrics_fade_end", 0, 0..300)
+ internal val CodaTitleGlassKey = intPreferencesKey("coda_title_glass")
++internal val CodaGlassBlur = CodaNumber("coda_glass_blur", 4, 0..32)
+ internal val CodaSingerStyle = CodaNumber("coda_singer_style", 0, 0..3)
+ internal val CodaSingerArcSpacing = CodaNumber("coda_singer_arc_spacing", 100, 100..160)
+ internal val CodaSingerArcCurve = CodaNumber("coda_singer_arc_curve", 20, -30..40)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index 1f67ffa..ed79353 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -362,10 +362,17 @@ internal fun CodaScreen(
+                 SideEffect { if (page != CodaPage.Cover) lyricsHeader = page == CodaPage.Lyrics }
+                 val singerHeader = rememberCodaFlag(CodaSingersKey) && lyricsHeader
+                 val singers = if (singerHeader) rememberCodaSingers() else emptyList()
++                val fab = remember { CodaFab() }
++                val titleGlass =
++                    stage.titleGlass?.takeIf {
++                        singerHeader && rememberCodaFlag(CodaTitleGlassKey) &&
++                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
++                    }
++                SideEffect { fab.glass = titleGlass }
+                 // One menu button for both headers, so its open sheet survives the switch.
+                 val headerMore =
+                     remember {
+-                        movableContentOf { size: Dp, iconSize: Dp -> CodaMoreButton(size = size, iconSize = iconSize) }
++                        movableContentOf { size: Dp, iconSize: Dp -> CodaMoreButton(size = size, iconSize = iconSize, fab = fab) }
+                     }
+                 val singerTop = 12.dp + headerMove
+                 val singerButton = rememberCoda(CodaButtonSize).dp
+@@ -455,11 +462,7 @@ internal fun CodaScreen(
+                                 iconSize = rememberCoda(CodaIconSize).dp,
+                                 circleOpacity = rememberCoda(CodaCircle) / 100f,
+                                 cluster = singerCluster,
+-                                glass =
+-                                    stage.titleGlass?.takeIf {
+-                                        rememberCodaFlag(CodaTitleGlassKey) &&
+-                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+-                                    },
++                                glass = titleGlass,
+                                 more = headerMore,
+                                 modifier = Modifier.padding(top = singerTop).graphicsLayer { codaShow(header) },
+                             )
+@@ -525,6 +528,9 @@ internal fun CodaScreen(
+                         }
+                     }
+ 
++                    // Over everything on the page, so its items can be touched anywhere.
++                    CodaFabMenu(fab)
++
+                     // CodaCover draws the picture; it only has to be told where.
+                     val corner = area.topLeft
+                     val place =
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+index 2cc375a..28ddcc4 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+@@ -145,6 +145,7 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+                 CodaSwitch(R.string.coda_title_glass, rememberCodaFlag(CodaTitleGlassKey)) {
+                     save(CodaTitleGlassKey, if (it) 1 else 0)
+                 }
++                CodaSlide(R.string.coda_glass_blur, CodaGlassBlur) { save(CodaGlassBlur.key, it) }
+                 val singerSizes =
+                     listOf(
+                         R.string.coda_singer_cover to CodaSingerCoverSize,
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSingers.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSingers.kt
+index d5e714c..2ed1ce0 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSingers.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSingers.kt
+@@ -43,8 +43,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+ import com.kyant.backdrop.backdrops.LayerBackdrop
+ import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.addons.albumpage.AlbumGlassSpec
+-import me.spica27.spicamusic.addons.albumpage.albumGlass
+ import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
+ import me.spica27.spicamusic.artwork.artwork
+ import me.spica27.spicamusic.common.entity.Artist
+@@ -286,14 +284,14 @@ internal fun CodaSingerHeader(
+                     // Liquid Glass V2 where it is switched on, a flat tint otherwise.
+                     .then(
+                         if (glass != null) {
+-                            Modifier.albumGlass(glass, AlbumGlassSpec(50f, 4f, 8f, 12f))
++                            Modifier.codaGlass(glass, CircleShape)
+                         } else {
+                             Modifier.background(ink.copy(alpha = 0.14f), CircleShape)
+                         },
+                     )
+                     // A width of zero would still draw a hairline, so none is drawn at all.
+                     .then(
+-                        if (outlineWidth > 0) {
++                        if (outlineWidth > 0 && glass == null) {
+                             Modifier.border(outlineWidth.dp, ink.copy(alpha = outline), CircleShape)
+                         } else {
+                             Modifier
+@@ -321,7 +319,10 @@ internal fun CodaSingerHeader(
+         CodaIconButton(
+             if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+             stringResource(R.string.favorite),
+-            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = top - buttonSize / 2).then(plate),
++            Modifier
++                .align(Alignment.TopStart)
++                .padding(start = 16.dp, top = top - buttonSize / 2)
++                .then(if (glass != null) Modifier.codaGlass(glass, CircleShape) else plate),
+             tint = if (liked) Color(0xFFFF3B30) else ink,
+             size = buttonSize,
+             iconSize = iconSize,
+diff --git a/app/src/main/res/values/strings_coda_singers.xml b/app/src/main/res/values/strings_coda_singers.xml
+index c8f07c0..562fd5b 100644
+--- a/app/src/main/res/values/strings_coda_singers.xml
++++ b/app/src/main/res/values/strings_coda_singers.xml
+@@ -27,5 +27,6 @@
+     <string name="coda_singer_cancel">Cancel</string>
+     <string name="coda_fade_start">Lyrics top fade start</string>
+     <string name="coda_fade_end">Lyrics top fade end</string>
+-    <string name="coda_title_glass">Liquid glass title (Android 13+)</string>
++    <string name="coda_title_glass">Liquid glass title and buttons (Android 13+)</string>
++    <string name="coda_glass_blur">Glass blur strength</string>
+ </resources>
