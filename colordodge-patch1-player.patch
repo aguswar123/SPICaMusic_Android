@@ -1,0 +1,409 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgePlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgePlayer.kt
+new file mode 100644
+index 0000000..b23a0a8
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgePlayer.kt
+@@ -0,0 +1,24 @@
++package me.spica27.spicamusic.addons.colordodge
++
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.CompositionLocalProvider
++import androidx.compose.runtime.compositionLocalOf
++import androidx.compose.ui.Modifier
++
++/** The blend for the player's controls, or null while Color Dodge > Support > Player is off. */
++private val LocalPlayerBlend = compositionLocalOf<ColorDodgeSettings?> { null }
++
++@Composable
++internal fun ColorDodgePlayer(content: @Composable () -> Unit) {
++    CompositionLocalProvider(LocalPlayerBlend provides rememberColorDodgePlayer(), content = content)
++}
++
++/**
++ * Mixes one row or control of the player with what is behind it. Put it after any modifier that
++ * moves or places the element, so the blended area is where the element is drawn.
++ */
++@Composable
++internal fun Modifier.playerBlend(): Modifier {
++    val settings = LocalPlayerBlend.current ?: return this
++    return colorDodgeBlend(settings.blend.mode, settings.opacity)
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt
+index fef33ba..c92d9a9 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colordodge/ColorDodgeSupport.kt
+@@ -31,6 +31,7 @@ object ColorDodgeSupport {
+     val AlbumTitleKey = booleanPreferencesKey("colordodge_support_album_title")
+     val ArtistLogoKey = booleanPreferencesKey("colordodge_support_artist_logo")
+     val BubbleTextKey = booleanPreferencesKey("colordodge_support_bubble_text")
++    val PlayerKey = booleanPreferencesKey("colordodge_support_player")
+ }
+ 
+ /** [on] is true only when add-ons, Color Dodge and the "Top bar" support switch are all on. */
+@@ -69,6 +70,10 @@ internal fun rememberColorDodgeArtistLogo(): ColorDodgeSettings? = rememberColor
+ @Composable
+ internal fun rememberColorDodgeBubbleText(): ColorDodgeSettings? = rememberColorDodgeFor(ColorDodgeSupport.BubbleTextKey)
+ 
++/** The same for the player's title, artist and controls. */
++@Composable
++internal fun rememberColorDodgePlayer(): ColorDodgeSettings? = rememberColorDodgeFor(ColorDodgeSupport.PlayerKey)
++
+ @Composable
+ private fun rememberColorDodgeFor(key: Preferences.Key<Boolean>): ColorDodgeSettings? {
+     val prefs = koinInject<PreferencesManager>()
+@@ -94,6 +99,7 @@ fun ColorDodgeSupportScreen() {
+     val albumTitle by prefs.getBoolean(ColorDodgeSupport.AlbumTitleKey, false).collectAsStateWithLifecycle(initialValue = false)
+     val artistLogo by prefs.getBoolean(ColorDodgeSupport.ArtistLogoKey, false).collectAsStateWithLifecycle(initialValue = false)
+     val bubbleText by prefs.getBoolean(ColorDodgeSupport.BubbleTextKey, false).collectAsStateWithLifecycle(initialValue = false)
++    val player by prefs.getBoolean(ColorDodgeSupport.PlayerKey, false).collectAsStateWithLifecycle(initialValue = false)
+     val own by manager.addonSwitch(ColorDodgeAddon).collectAsStateWithLifecycle(initialValue = false)
+     val master by manager.masterEnabled.collectAsStateWithLifecycle(initialValue = false)
+ 
+@@ -119,6 +125,22 @@ fun ColorDodgeSupportScreen() {
+                     },
+                 )
+                 AboutItemDivider()
++                AboutRow(
++                    title = stringResource(R.string.cdodge_support_player),
++                    subtitle =
++                        stringResource(
++                            if (own && master) R.string.cdodge_support_player_desc else R.string.cdodge_support_needs_on,
++                        ),
++                    icon = Icons.Default.Palette,
++                    onClick = { scope.launch { prefs.setBoolean(ColorDodgeSupport.PlayerKey, !player) } },
++                    trailingContent = {
++                        Switch(
++                            checked = player,
++                            onCheckedChange = { scope.launch { prefs.setBoolean(ColorDodgeSupport.PlayerKey, it) } },
++                        )
++                    },
++                )
++                AboutItemDivider()
+                 AboutRow(
+                     title = stringResource(R.string.cdodge_support_album_title),
+                     subtitle =
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXPlayer.kt b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXPlayer.kt
+index 91268a2..8b55c92 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXPlayer.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/colorfulx/ColorfulXPlayer.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.colorfulx
+ 
++import androidx.compose.ui.graphics.takeOrElse
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.runtime.Composable
+@@ -28,6 +29,13 @@ import org.koin.compose.koinInject
+ /** The player's text and icon color: ColorfulX's "First color" while it has the player, else white. */
+ internal val LocalPlayerInk = compositionLocalOf { Color.White }
+ 
++/** The artist's color: ColorfulX's "Second color". Unspecified while it does not have the player. */
++private val LocalPlayerSecond = compositionLocalOf { Color.Unspecified }
++
++/** The artist line's color. Without ColorfulX: the ink, faded to [alpha]. */
++@Composable
++internal fun playerArtistColor(alpha: Float): Color = LocalPlayerSecond.current.takeOrElse { LocalPlayerInk.current.copy(alpha = alpha) }
++
+ /** True while the player fills the screen, so the gradients of the pages under it stop moving. */
+ private var pagesCovered by mutableStateOf(false)
+ 
+@@ -70,11 +78,15 @@ private fun rememberPlayerColors(player: PlayerViewModel): AlbumColors? {
+     return found ?: last
+ }
+ 
+-/** Gives the player inside [content] its ink color. */
++/** Gives the player inside [content] its two colors. */
+ @Composable
+ internal fun ColorfulXPlayerInk(content: @Composable () -> Unit) {
+-    val ink = rememberPlayerColors(LocalPlayerViewModel.current)?.first ?: Color.White
+-    CompositionLocalProvider(LocalPlayerInk provides ink, content = content)
++    val colors = rememberPlayerColors(LocalPlayerViewModel.current)
++    CompositionLocalProvider(
++        LocalPlayerInk provides (colors?.first ?: Color.White),
++        LocalPlayerSecond provides (colors?.second ?: Color.Unspecified),
++        content = content,
++    )
+ }
+ 
+ /**
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 6cc7e4d..62ec874 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -1,5 +1,6 @@
+ package me.spica27.spicamusic.addons.mainscreen
+ 
++import me.spica27.spicamusic.addons.colordodge.ColorDodgePlayer
+ import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerInk
+ import me.spica27.spicamusic.addons.colorfulx.ColorfulXCoverPages
+ import me.spica27.spicamusic.addons.player.CodaCoverTouch
+@@ -241,11 +242,13 @@ fun AddonAppChrome(
+                     // Back to front: background, cover, controls, the cover's touches.
+                     CodaBackground(mochy)
+                     CodaCover(mochy, stage, barsShown = shown)
+-                    ColorfulXPlayerInk { CodaScreen(mochy, stage) }
++                    ColorDodgePlayer { ColorfulXPlayerInk { CodaScreen(mochy, stage) } }
+                     CodaCoverTouch(mochy, stage, barsShown = shown)
+                 } else {
+-                    ColorfulXPlayerInk {
+-                        StemfyPlayerOverlay(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
++                    ColorDodgePlayer {
++                        ColorfulXPlayerInk {
++                            StemfyPlayerOverlay(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
++                        }
+                     }
+                     StemfyVideoCover(mochy, barsShown = shown)
+                 }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
+index b17ad44..3adf15f 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ package me.spica27.spicamusic.addons.player
+ 
++import me.spica27.spicamusic.addons.colordodge.playerBlend
+ import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
+ import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.animation.core.spring
+@@ -142,6 +143,7 @@ internal fun CodaMoreButton(
+         modifier
+             .size(size)
+             .graphicsLayer { this.alpha = alpha }
++            .playerBlend()
+             .clip(CircleShape)
+             .background(LocalPlayerInk.current.copy(alpha = if (circle) opacity else 0f))
+             .clickable(onClickLabel = description) { open = true },
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index c66e74a..c1a7568 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -2,6 +2,8 @@
+ // Layout and behaviour follow Coda, written in Compose.
+ package me.spica27.spicamusic.addons.player
+ 
++import me.spica27.spicamusic.addons.colorfulx.playerArtistColor
++import me.spica27.spicamusic.addons.colordodge.playerBlend
+ import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerSlot
+ import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
+ import androidx.compose.foundation.layout.offset
+@@ -249,7 +251,7 @@ internal fun CodaScreen(
+             Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp),
+             horizontalAlignment = Alignment.CenterHorizontally,
+         ) {
+-            Box(Modifier.size(60.dp, 5.dp).background(LocalPlayerInk.current.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
++            Box(Modifier.size(60.dp, 5.dp).playerBlend().background(LocalPlayerInk.current.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
+             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                 val titleSize = rememberCoda(CodaTitleSize)
+                 val artistSize = rememberCoda(CodaArtistSize)
+@@ -325,7 +327,8 @@ internal fun CodaScreen(
+                             Modifier
+                                 .padding(start = 24.dp, end = 24.dp, top = 20.dp + headerMove)
+                                 .height(headerHeight)
+-                                .graphicsLayer { codaShow(header) },
++                                .graphicsLayer { codaShow(header) }
++                                .playerBlend(),
+                             verticalAlignment = Alignment.CenterVertically,
+                         ) {
+                             Spacer(Modifier.size(headerCover))
+@@ -405,7 +408,7 @@ internal fun CodaScreen(
+                         CodaTitleRow(
+                             titleSize,
+                             artistSize,
+-                            Modifier.offset(y = layout.titleTop).height(rowHeight).padding(horizontal = 32.dp),
++                            Modifier.offset(y = layout.titleTop).height(rowHeight).padding(horizontal = 32.dp).playerBlend(),
+                             floatingMore = true,
+                             circles = true,
+                         )
+@@ -426,12 +429,14 @@ internal fun CodaScreen(
+                         Column(
+                             Modifier
+                                 .offset(y = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics)
+-                                .codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75),
++                                .codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75)
++                                .playerBlend(),
+                         ) { CodaSeek() }
+                         Box(
+                             Modifier
+                                 .offset(y = layout.playTop + (layout.lyricsPlayTop - layout.playTop) * inLyrics)
+-                                .codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50),
++                                .codaLeave(hidden, 165.dp, showDelay = 50, hideDelay = 50)
++                                .playerBlend(),
+                         ) {
+                             CodaTransport()
+                         }
+@@ -443,7 +448,8 @@ internal fun CodaScreen(
+                                     translationY = 60.dp.toPx() * inLyrics
+                                     translationX = if (inLyrics >= 0.999f) size.width * 3f else 0f
+                                     alpha = 1f - inLyrics
+-                                }.codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25),
++                                }.codaLeave(hidden, 148.dp, showDelay = 75, hideDelay = 25)
++                                .playerBlend(),
+                         ) {
+                             CodaVolume(state)
+                         }
+@@ -454,7 +460,8 @@ internal fun CodaScreen(
+                                     translationY = 60.dp.toPx() * inLyrics
+                                     translationX = if (inLyrics >= 0.999f) size.width * 3f else 0f
+                                     alpha = 1f - inLyrics
+-                                }.codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0),
++                                }.codaLeave(hidden, 128.dp, showDelay = 100, hideDelay = 0)
++                                .playerBlend(),
+                         ) {
+                             CodaBottomRow(page) { page = if (page == it) CodaPage.Cover else it }
+                         }
+@@ -559,7 +566,7 @@ private fun CodaTitleRow(
+                 maxLines = 1,
+                 overflow = TextOverflow.Ellipsis,
+             )
+-            CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(LocalPlayerInk.current.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
++            CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(playerArtistColor(0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
+         }
+         if (!hidden && !heartOnly) {
+             CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), plate, onClick = addToPlaylist)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+index f116321..565cc3c 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/StemfyPlayerOverlay.kt
+@@ -2,6 +2,8 @@ package me.spica27.spicamusic.addons.player
+ 
+ // Layout of STEMFY's redesigned player (GPL-3.0); the open and close motion is from the Mochy style player. See NOTICE.md.
+ 
++import me.spica27.spicamusic.addons.colorfulx.playerArtistColor
++import me.spica27.spicamusic.addons.colordodge.playerBlend
+ import androidx.compose.ui.graphics.ImageBitmap
+ import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerSlot
+ import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
+@@ -568,15 +570,15 @@ internal fun StemfyPlayerOverlay(
+                                     { textWidth },
+                                     { small },
+                                     textAlpha,
+-                                ),
++                                ).playerBlend(),
+                         )
+                         Text(
+                             text = artist,
+-                            color = LocalPlayerInk.current.copy(alpha = 0.65f),
++                            color = playerArtistColor(0.65f),
+                             style = lineStyle(FontWeight.Normal).withRowFont(FontRole.SongArtist, artistStyle.fontFamily),
+                             maxLines = 1,
+                             overflow = TextOverflow.Ellipsis,
+-                            modifier = Modifier.textAt({ Offset(textX, titleY) }, { textWidth }, { small }, textAlpha),
++                            modifier = Modifier.textAt({ Offset(textX, titleY) }, { textWidth }, { small }, textAlpha).playerBlend(),
+                         )
+ 
+                         Box(Modifier.fillMaxSize().graphicsLayer { alpha = restAlpha }) {
+@@ -593,7 +595,7 @@ internal fun StemfyPlayerOverlay(
+                                 description = stringResource(R.string.stemfy_previous),
+                                 onClick = { player.skipToPrevious() },
+                                 point = { 32f * d },
+-                                modifier = Modifier.at { metrics.button(w / 2f - metrics.reach) },
++                                modifier = Modifier.at { metrics.button(w / 2f - metrics.reach) }.playerBlend(),
+                             )
+                             StemfyTransportButton(
+                                 glyph = if (playing) StemfyGlyph.Pause else StemfyGlyph.Play,
+@@ -604,7 +606,7 @@ internal fun StemfyPlayerOverlay(
+                                     player.togglePlayPause()
+                                 },
+                                 point = { 44f * d },
+-                                modifier = Modifier.at { metrics.button(w / 2f) },
++                                modifier = Modifier.at { metrics.button(w / 2f) }.playerBlend(),
+                             )
+                             StemfyTransportButton(
+                                 glyph = StemfyGlyph.Next,
+@@ -612,7 +614,7 @@ internal fun StemfyPlayerOverlay(
+                                 description = stringResource(R.string.mini_skip),
+                                 onClick = { player.skipToNext() },
+                                 point = { 32f * d },
+-                                modifier = Modifier.at { metrics.button(w / 2f + metrics.reach) },
++                                modifier = Modifier.at { metrics.button(w / 2f + metrics.reach) }.playerBlend(),
+                             )
+                         }
+ 
+@@ -738,7 +740,7 @@ private fun StemfyModes(
+         onClick: () -> Unit,
+     ) {
+         Box(
+-            Modifier.at { place(centerX) }.clip(CircleShape).clickable(onClick = onClick),
++            Modifier.at { place(centerX) }.playerBlend().clip(CircleShape).clickable(onClick = onClick),
+             contentAlignment = Alignment.Center,
+         ) {
+             me.spica27.spicamusic.addons.icons.Icon(
+@@ -904,6 +906,7 @@ private fun StemfyControls(
+         Box(
+             Modifier
+                 .at { row(centerX - 24f * d, centerX + 24f * d, centerY, 48f) }
++                .playerBlend()
+                 .clip(CircleShape)
+                 .clickable(onClick = onClick),
+             contentAlignment = Alignment.Center,
+@@ -918,6 +921,7 @@ private fun StemfyControls(
+         Box(
+             Modifier
+                 .at { Rect(width / 2f - 30f * d, metrics.grabberTop, width / 2f + 30f * d, metrics.grabberTop + 4f * d) }
++                .playerBlend()
+                 .background(LocalPlayerInk.current.copy(alpha = 0.4f), CircleShape),
+         )
+ 
+@@ -979,13 +983,13 @@ private fun StemfyControls(
+             StemfyIcon(
+                 StemfyIconKind.VolumeLow,
+                 null,
+-                Modifier.at { row(side, side + 18f * d, metrics.volumeCenter, 18f) },
++                Modifier.at { row(side, side + 18f * d, metrics.volumeCenter, 18f) }.playerBlend(),
+                 faint,
+             )
+             StemfyIcon(
+                 StemfyIconKind.VolumeHigh,
+                 null,
+-                Modifier.at { row(right - 18f * d, right, metrics.volumeCenter, 18f) },
++                Modifier.at { row(right - 18f * d, right, metrics.volumeCenter, 18f) }.playerBlend(),
+                 faint,
+             )
+             StemfyBar(
+@@ -999,7 +1003,7 @@ private fun StemfyControls(
+                     volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                     volumeDrag = null
+                 },
+-                modifier = Modifier.at { row(side + 30f * d, right - 30f * d, metrics.volumeCenter, 32f) },
++                modifier = Modifier.at { row(side + 30f * d, right - 30f * d, metrics.volumeCenter, 32f) }.playerBlend(),
+             )
+         }
+ 
+@@ -1009,6 +1013,7 @@ private fun StemfyControls(
+             Box(
+                 Modifier
+                     .at { row(lit - 22f * d, lit + 22f * d, metrics.footerCenter, 44f) }
++                    .playerBlend()
+                     .background(LocalPlayerInk.current.copy(alpha = 0.18f), CircleShape),
+             )
+         }
+@@ -1113,7 +1118,7 @@ private fun StemfySeek(
+             }
+             seekDrag = null
+         },
+-        modifier = Modifier.at { row(side, right, metrics.barCenter, 32f) },
++        modifier = Modifier.at { row(side, right, metrics.barCenter, 32f) }.playerBlend(),
+         marks =
+             remember(chorus, lyricsState.displayed, lyricsState.lyricsOffsetMs, duration) {
+                 val shownLyrics = lyricsState.displayed
+@@ -1127,7 +1132,7 @@ private fun StemfySeek(
+ 
+     val ink = LocalPlayerInk.current
+     val faint = ink.copy(alpha = 0.6f)
+-    Box(Modifier.at { row(side, right, metrics.timeCenter, 22f) }) {
++    Box(Modifier.at { row(side, right, metrics.timeCenter, 22f) }.playerBlend()) {
+         Text(time(shown.toLong()), fontSize = 12.sp, color = faint, modifier = Modifier.align(Alignment.CenterStart))
+         val info = songInfo(item)
+         if (quality && info.isNotEmpty()) {
+diff --git a/app/src/main/res/values/strings_colordodge_player.xml b/app/src/main/res/values/strings_colordodge_player.xml
+new file mode 100644
+index 0000000..b560f96
+--- /dev/null
++++ b/app/src/main/res/values/strings_colordodge_player.xml
+@@ -0,0 +1,5 @@
++<?xml version="1.0" encoding="utf-8"?>
++<resources>
++    <string name="cdodge_support_player">Player</string>
++    <string name="cdodge_support_player_desc">Blend the title, artist and controls in the Coda and STEMFY players. Lyrics are not changed.</string>
++</resources>
