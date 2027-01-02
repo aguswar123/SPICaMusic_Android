@@ -1,0 +1,607 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AiScreens.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AiScreens.kt
+index 2b3dc6c..910666a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ai/AiScreens.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AiScreens.kt
+@@ -21,6 +21,7 @@ import me.spica27.spicamusic.ui.about.AboutScaffold
+ import me.spica27.spicamusic.ui.about.AboutSectionCard
+ import me.spica27.spicamusic.ui.navigation.AiRoute
+ import me.spica27.spicamusic.ui.navigation.AutoMixRoute
++import me.spica27.spicamusic.ui.navigation.AutoMixTestRoute
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+ import org.koin.compose.koinInject
+ 
+@@ -57,6 +58,7 @@ fun AiScreen() {
+ /** The AutoMix page: its switch, and the settings while it is on. */
+ @Composable
+ fun AutoMixScreen() {
++    val backStack = LocalBackStack.current
+     val manager = rememberAddonManager()
+     val scope = rememberCoroutineScope()
+     val on by manager.addonSwitch(AutoMixAddon).collectAsStateWithLifecycle(initialValue = false)
+@@ -83,6 +85,18 @@ fun AutoMixScreen() {
+                 )
+             }
+         }
++        if (on) {
++            item(key = "test") {
++                AboutSectionCard(title = stringResource(R.string.automix_test_title)) {
++                    AboutRow(
++                        title = stringResource(R.string.automix_test_title),
++                        subtitle = stringResource(R.string.automix_test_desc),
++                        icon = Icons.Default.AutoAwesome,
++                        onClick = { backStack.add(AutoMixTestRoute) },
++                    )
++                }
++            }
++        }
+         val current = settings
+         if (on && current != null) {
+             autoMixSettingsItems(
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt
+index 6312a32..2640e72 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt
+@@ -97,6 +97,7 @@ class AutoMixController(
+                 throw e
+             } catch (e: Exception) {
+                 Timber.tag(TAG).w(e, "mix failed")
++                report { it.copy(state = AutoMixReport.State.FAILED, error = e.toString()) }
+                 failed = current.mediaId
+             }
+         }
+@@ -119,6 +120,8 @@ class AutoMixController(
+         val deck = AutoMixDeck(context, music, outgoing.mediaMetadata.albumTitle?.toString())
+         val volume = player.volume
+         var fading = false
++        AutoMixReport.latest.value =
++            AutoMixReport(AutoMixReport.State.PREPARING, outgoing.mediaId, incomingId, plan)
+         try {
+             val second = deck.player
+             val from = plan.startMs + startDelayMs
+@@ -159,10 +162,16 @@ class AutoMixController(
+                 ownSeek = false
+             }
+             Timber.tag(TAG).d("mix at ${plan.startMs} ms for ${plan.lengthMs} ms, start offset $behind ms")
++            report { it.copy(state = AutoMixReport.State.MIXING, startOffsetMs = behind) }
+ 
+             // Progress follows the incoming song, so pause and buffering hold the fade.
+             while (player.currentPosition < plan.lengthMs) {
+-                if (player.playerError != null || player.currentMediaItem?.mediaId != incomingId) break
++                val error = player.playerError
++                if (error != null || player.currentMediaItem?.mediaId != incomingId) {
++                    val what = "next song: " + (error?.errorCodeName ?: "changed during the mix")
++                    report { it.copy(state = AutoMixReport.State.FAILED, error = what) }
++                    break
++                }
+                 val (out, into) = autoMixGains(player.currentPosition.toFloat() / plan.lengthMs, curve)
+                 second.volume = volume * out
+                 player.volume = volume * into
+@@ -170,18 +179,35 @@ class AutoMixController(
+                 if (second.playWhenReady != wanted) second.playWhenReady = wanted
+                 delay(20)
+             }
++            if (AutoMixReport.latest.value.state == AutoMixReport.State.MIXING) {
++                report { it.copy(state = AutoMixReport.State.DONE) }
++            }
+             return true
+         } finally {
++            // Left early without a result: a seek, skip, pause or queue change.
++            report {
++                if (it.state == AutoMixReport.State.PREPARING || it.state == AutoMixReport.State.MIXING) {
++                    it.copy(state = AutoMixReport.State.CANCELLED)
++                } else {
++                    it
++                }
++            }
+             if (fading) player.volume = volume
+             deck.release()
+         }
+     }
+ 
++    private fun report(change: (AutoMixReport) -> AutoMixReport) {
++        AutoMixReport.latest.value = change(AutoMixReport.latest.value)
++    }
++
+     private fun fail(
+         what: String,
+         second: ExoPlayer,
+     ): Boolean {
+         Timber.tag(TAG).w(second.playerError, "second player: $what")
++        val detail = second.playerError?.errorCodeName?.let { " ($it)" }.orEmpty()
++        report { it.copy(state = AutoMixReport.State.FAILED, error = "second player: $what$detail") }
+         return false
+     }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixReport.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixReport.kt
+new file mode 100644
+index 0000000..d94be8d
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixReport.kt
+@@ -0,0 +1,19 @@
++package me.spica27.spicamusic.addons.ai
++
++import kotlinx.coroutines.flow.MutableStateFlow
++
++/** What happened in the latest mix. Written by AutoMixController, shown by the Test screen. */
++internal data class AutoMixReport(
++    val state: State = State.IDLE,
++    val outgoingId: String = "",
++    val incomingId: String = "",
++    val plan: AutoMixPlan? = null,
++    val startOffsetMs: Long? = null,
++    val error: String? = null,
++) {
++    enum class State { IDLE, PREPARING, MIXING, DONE, FAILED, CANCELLED }
++
++    companion object {
++        val latest = MutableStateFlow(AutoMixReport())
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestScreen.kt
+new file mode 100644
+index 0000000..3732787
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestScreen.kt
+@@ -0,0 +1,233 @@
++package me.spica27.spicamusic.addons.ai
++
++import androidx.compose.foundation.clickable
++import androidx.compose.foundation.layout.Arrangement
++import androidx.compose.foundation.layout.Column
++import androidx.compose.foundation.layout.fillMaxWidth
++import androidx.compose.foundation.layout.heightIn
++import androidx.compose.foundation.layout.padding
++import androidx.compose.foundation.lazy.LazyColumn
++import androidx.compose.foundation.lazy.items
++import androidx.compose.material.icons.Icons
++import androidx.compose.material.icons.filled.AutoAwesome
++import androidx.compose.material3.AlertDialog
++import androidx.compose.material3.Button
++import androidx.compose.material3.MaterialTheme
++import androidx.compose.material3.OutlinedTextField
++import androidx.compose.material3.Text
++import androidx.compose.material3.TextButton
++import androidx.compose.runtime.Composable
++import androidx.compose.runtime.DisposableEffect
++import androidx.compose.runtime.LaunchedEffect
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.mutableLongStateOf
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.remember
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.Modifier
++import androidx.compose.ui.res.stringResource
++import androidx.compose.ui.text.style.TextOverflow
++import androidx.lifecycle.compose.collectAsStateWithLifecycle
++import kotlinx.coroutines.delay
++import me.spica27.spicamusic.R
++import me.spica27.spicamusic.common.entity.Song
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.player.api.IMusicPlayer
++import me.spica27.spicamusic.storage.api.ISongRepository
++import me.spica27.spicamusic.ui.about.AboutRow
++import me.spica27.spicamusic.ui.about.AboutScaffold
++import me.spica27.spicamusic.ui.about.AboutSectionCard
++import me.spica27.spicamusic.ui.theme.Spacing
++import org.koin.compose.koinInject
++import java.util.Locale
++
++/** Pick two songs, hear their mix and read what happened. */
++@Composable
++fun AutoMixTestScreen() {
++    val music = koinInject<IMusicPlayer>()
++    val repository = koinInject<ISongRepository>()
++    val prefs = koinInject<PreferencesManager>()
++    val store = remember(prefs) { AutoMixStore(prefs) }
++    val settings by store.flow.collectAsStateWithLifecycle(initialValue = null)
++
++    var songs by remember { mutableStateOf(emptyList<Song>()) }
++    LaunchedEffect(repository) { songs = repository.getAllSongs() }
++    var first by remember { mutableStateOf<Song?>(null) }
++    var second by remember { mutableStateOf<Song?>(null) }
++    // 1 or 2 while the song list is open.
++    var picking by remember { mutableStateOf(0) }
++
++    val session by AutoMixTestSession.state.collectAsStateWithLifecycle()
++    val report by AutoMixTestSession.result.collectAsStateWithLifecycle()
++    var position by remember { mutableLongStateOf(0L) }
++    LaunchedEffect(music) {
++        while (true) {
++            position = music.currentPosition
++            delay(200)
++        }
++    }
++    DisposableEffect(music) { onDispose { AutoMixTestSession.close(music) } }
++
++    AboutScaffold(title = stringResource(R.string.automix_test_title)) {
++        item(key = "songs") {
++            AboutSectionCard(title = stringResource(R.string.automix_test_songs)) {
++                AboutRow(
++                    title = stringResource(R.string.automix_test_first),
++                    subtitle = first?.displayName ?: stringResource(R.string.automix_test_pick),
++                    icon = Icons.Default.AutoAwesome,
++                    onClick = { picking = 1 },
++                )
++                AboutRow(
++                    title = stringResource(R.string.automix_test_second),
++                    subtitle = second?.displayName ?: stringResource(R.string.automix_test_pick),
++                    icon = Icons.Default.AutoAwesome,
++                    onClick = { picking = 2 },
++                )
++                val a = first
++                val b = second
++                val s = settings
++                Column(
++                    Modifier.fillMaxWidth().padding(horizontal = Spacing.Large, vertical = Spacing.Small),
++                    verticalArrangement = Arrangement.spacedBy(Spacing.Small),
++                ) {
++                    Button(
++                        onClick = { if (a != null && b != null && s != null) AutoMixTestSession.start(music, a, b, s) },
++                        enabled =
++                            a != null && b != null && s != null && a.mediaStoreId != b.mediaStoreId &&
++                                session != AutoMixTestSession.State.LOADING,
++                        modifier = Modifier.fillMaxWidth(),
++                    ) { Text(stringResource(R.string.automix_test_start)) }
++                    TextButton(
++                        onClick = { AutoMixTestSession.close(music) },
++                        enabled = session != AutoMixTestSession.State.IDLE,
++                        modifier = Modifier.fillMaxWidth(),
++                    ) { Text(stringResource(R.string.automix_test_stop)) }
++                }
++            }
++        }
++        item(key = "report") {
++            AboutSectionCard(title = stringResource(R.string.automix_test_report)) {
++                // Hide the result once other songs are picked.
++                val mine =
++                    report?.takeIf {
++                        it.outgoingId == first?.mediaStoreId?.toString() &&
++                            it.incomingId == second?.mediaStoreId?.toString()
++                    }
++                ReportLines(session, mine, settings, position)
++            }
++        }
++    }
++
++    if (picking != 0) {
++        SongPicker(
++            songs = songs,
++            onPick = {
++                if (picking == 1) first = it else second = it
++                picking = 0
++            },
++            onClose = { picking = 0 },
++        )
++    }
++}
++
++@Composable
++private fun ReportLines(
++    session: AutoMixTestSession.State,
++    report: AutoMixReport?,
++    settings: AutoMixSettings?,
++    position: Long,
++) {
++    val plan = report?.plan ?: AutoMixTestSession.plan
++    val status =
++        when {
++            session == AutoMixTestSession.State.LOADING -> stringResource(R.string.automix_test_loading)
++            session == AutoMixTestSession.State.LOAD_FAILED -> stringResource(R.string.automix_test_load_failed)
++            session == AutoMixTestSession.State.NO_MIX -> stringResource(R.string.automix_test_no_mix)
++            report != null && report.state == AutoMixReport.State.MIXING -> stringResource(R.string.automix_test_mixing)
++            report != null && report.state == AutoMixReport.State.DONE -> stringResource(R.string.automix_test_done)
++            report != null && report.state == AutoMixReport.State.FAILED ->
++                stringResource(R.string.automix_test_failed, report.error.orEmpty())
++            report != null && report.state == AutoMixReport.State.CANCELLED ->
++                stringResource(R.string.automix_test_cancelled)
++            session == AutoMixTestSession.State.RUNNING && plan != null ->
++                if (position > plan.startMs + 3_000) {
++                    stringResource(R.string.automix_test_not_started)
++                } else {
++                    stringResource(R.string.automix_test_waiting, time((plan.startMs - position).coerceAtLeast(0L)))
++                }
++            else -> stringResource(R.string.automix_test_ready)
++        }
++    Line(status)
++    if (plan != null && (report != null || session == AutoMixTestSession.State.RUNNING) && settings != null) {
++        Line(stringResource(R.string.automix_test_mix_start, time(plan.startMs)))
++        Line(stringResource(R.string.automix_test_length, time(plan.lengthMs)))
++        val curve =
++            when (settings.fadeCurve) {
++                AutoMixSettings.LINEAR -> R.string.automix_curve_linear
++                AutoMixSettings.SMOOTH -> R.string.automix_curve_smooth
++                else -> R.string.automix_curve_equal_power
++            }
++        Line(stringResource(R.string.automix_test_curve, stringResource(curve)))
++        if (settings.mode == AutoMixSettings.SMART) Line(stringResource(R.string.automix_test_smart_fallback))
++    }
++    report?.startOffsetMs?.let { Line(stringResource(R.string.automix_test_offset, it.toInt())) }
++    Line(stringResource(R.string.automix_test_analysis))
++}
++
++@Composable
++private fun Line(text: String) {
++    Text(
++        text,
++        style = MaterialTheme.typography.bodyMedium,
++        color = MaterialTheme.colorScheme.onSurface,
++        modifier = Modifier.padding(horizontal = Spacing.Large, vertical = Spacing.Small),
++    )
++}
++
++private fun time(ms: Long): String =
++    String.format(Locale.US, "%d:%04.1f", ms / 60_000, (ms % 60_000) / 1000f)
++
++@Composable
++private fun SongPicker(
++    songs: List<Song>,
++    onPick: (Song) -> Unit,
++    onClose: () -> Unit,
++) {
++    var query by remember { mutableStateOf("") }
++    val found =
++        remember(songs, query) {
++            songs.filter { it.displayName.contains(query, true) || it.artist.contains(query, true) }
++        }
++    AlertDialog(
++        onDismissRequest = onClose,
++        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(R.string.automix_test_cancel)) } },
++        title = { Text(stringResource(R.string.automix_test_pick)) },
++        text = {
++            Column {
++                OutlinedTextField(
++                    value = query,
++                    onValueChange = { query = it },
++                    label = { Text(stringResource(R.string.automix_test_search)) },
++                    singleLine = true,
++                    modifier = Modifier.fillMaxWidth(),
++                )
++                LazyColumn(Modifier.heightIn(max = Spacing.Large * 20)) {
++                    items(found, key = { it.mediaStoreId }) { song ->
++                        Column(
++                            Modifier.fillMaxWidth().clickable { onPick(song) }.padding(vertical = Spacing.Small),
++                        ) {
++                            Text(song.displayName, maxLines = 1, overflow = TextOverflow.Ellipsis)
++                            Text(
++                                song.artist,
++                                style = MaterialTheme.typography.bodySmall,
++                                color = MaterialTheme.colorScheme.onSurfaceVariant,
++                                maxLines = 1,
++                                overflow = TextOverflow.Ellipsis,
++                            )
++                        }
++                    }
++                }
++            }
++        },
++    )
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestSession.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestSession.kt
+new file mode 100644
+index 0000000..dd909ad
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestSession.kt
+@@ -0,0 +1,133 @@
++package me.spica27.spicamusic.addons.ai
++
++import kotlinx.coroutines.Job
++import kotlinx.coroutines.MainScope
++import kotlinx.coroutines.cancelAndJoin
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.filter
++import kotlinx.coroutines.flow.first
++import kotlinx.coroutines.flow.onEach
++import kotlinx.coroutines.launch
++import kotlinx.coroutines.withTimeoutOrNull
++import me.spica27.spicamusic.common.entity.Song
++import me.spica27.spicamusic.player.api.IMusicPlayer
++import me.spica27.spicamusic.player.api.PlayMode
++import me.spica27.spicamusic.player.api.PlayerAction
++
++/**
++ * Plays two songs with the real player, just before their mix, and puts the old queue back
++ * afterwards. Lives outside the screen so the restore finishes after the screen is closed.
++ */
++internal object AutoMixTestSession {
++    enum class State { IDLE, LOADING, RUNNING, LOAD_FAILED, NO_MIX }
++
++    private class Saved(
++        val ids: List<String>,
++        val currentId: String?,
++        val positionMs: Long,
++        val playing: Boolean,
++        val mode: PlayMode,
++    )
++
++    private const val LEAD_MS = 5_000L
++
++    val state = MutableStateFlow(State.IDLE)
++
++    /** The report of the tested pair. Kept, because the next song's own mix replaces the latest one. */
++    val result = MutableStateFlow<AutoMixReport?>(null)
++
++    /** The plan expected for the running test. */
++    var plan: AutoMixPlan? = null
++        private set
++
++    private val scope = MainScope()
++    private var job: Job? = null
++    private var saved: Saved? = null
++
++    fun start(
++        music: IMusicPlayer,
++        first: Song,
++        second: Song,
++        settings: AutoMixSettings,
++    ) {
++        val previous = job
++        state.value = State.LOADING
++        job =
++            scope.launch {
++                previous?.cancelAndJoin()
++                if (saved == null) {
++                    saved =
++                        Saved(
++                            ids = music.currentTimelineItems.value.map { it.mediaId },
++                            currentId = music.currentMediaItem.value?.mediaId,
++                            positionMs = music.currentPosition,
++                            playing = music.isPlaying.value,
++                            mode = music.playMode.value,
++                        )
++                }
++                AutoMixReport.latest.value = AutoMixReport()
++                result.value = null
++                plan = null
++                val ids = listOf(first.mediaStoreId.toString(), second.mediaStoreId.toString())
++                music.doAction(PlayerAction.Pause)
++                // "Repeat one" would block the mix.
++                music.doAction(PlayerAction.SetPlayMode(PlayMode.LOOP))
++                music.doAction(PlayerAction.UpdateList(ids, ids[0], start = false))
++                if (!awaitQueue(music, ids, ids[0])) {
++                    state.value = State.LOAD_FAILED
++                    return@launch
++                }
++                delay(500)
++                val duration = music.currentDuration.value.takeIf { it > 0 } ?: first.duration
++                val next = autoMixPlan(settings, duration, 0L, second.duration)
++                plan = next
++                if (next == null) {
++                    state.value = State.NO_MIX
++                    return@launch
++                }
++                music.doAction(PlayerAction.SeekTo((next.startMs - LEAD_MS).coerceAtLeast(0L)))
++                music.doAction(PlayerAction.Play)
++                state.value = State.RUNNING
++                AutoMixReport.latest
++                    .filter { it.outgoingId == ids[0] && it.incomingId == ids[1] }
++                    .onEach { result.value = it }
++                    .first { it.state == AutoMixReport.State.DONE || it.state == AutoMixReport.State.FAILED }
++            }
++    }
++
++    /** Stops the test and puts the old queue, position and play mode back. */
++    fun close(music: IMusicPlayer) {
++        val previous = job
++        job =
++            scope.launch {
++                previous?.cancelAndJoin()
++                state.value = State.IDLE
++                val old = saved ?: return@launch
++                music.doAction(PlayerAction.Pause)
++                music.doAction(PlayerAction.SetPlayMode(old.mode))
++                music.doAction(PlayerAction.UpdateList(old.ids, old.currentId, start = false))
++                if (old.ids.isNotEmpty() && awaitQueue(music, old.ids, old.currentId)) {
++                    music.doAction(PlayerAction.SeekTo(old.positionMs))
++                    if (old.playing) music.doAction(PlayerAction.Play)
++                }
++                // Kept until here, so a cancelled restore can run again.
++                saved = null
++            }
++    }
++
++    private suspend fun awaitQueue(
++        music: IMusicPlayer,
++        ids: List<String>,
++        currentId: String?,
++    ): Boolean =
++        withTimeoutOrNull(5_000) {
++            while (
++                music.currentTimelineItems.value.map { it.mediaId } != ids ||
++                (currentId != null && music.currentMediaItem.value?.mediaId != currentId)
++            ) {
++                delay(50)
++            }
++            true
++        } ?: false
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+index 552fb9b..4a8dde7 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/mainscreen/AppChrome.kt
+@@ -30,6 +30,7 @@ import me.spica27.spicamusic.ui.navigation.AudioFeaturesRoute
+ import me.spica27.spicamusic.ui.navigation.AddonsRoute
+ import me.spica27.spicamusic.ui.navigation.AiRoute
+ import me.spica27.spicamusic.ui.navigation.AutoMixRoute
++import me.spica27.spicamusic.ui.navigation.AutoMixTestRoute
+ import me.spica27.spicamusic.ui.navigation.AppStorageRoute
+ import me.spica27.spicamusic.ui.navigation.ExternalStorageRoute
+ import me.spica27.spicamusic.ui.navigation.StorageRoute
+@@ -118,6 +119,7 @@ private fun showsBars(route: ScreenRoute?) =
+         route is StorageRoute ||
+         route is AiRoute ||
+         route is AutoMixRoute ||
++        route is AutoMixTestRoute ||
+         route is AppStorageRoute ||
+         route is ExternalStorageRoute ||
+         route is AudioFeaturesRoute ||
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+index 30d6fe7..3f90e34 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/AppEntryProvider.kt
+@@ -7,6 +7,7 @@ import androidx.navigation3.runtime.NavEntry
+ import androidx.navigation3.scene.DialogSceneStrategy
+ import me.spica27.spicamusic.addons.ai.AiScreen
+ import me.spica27.spicamusic.addons.ai.AutoMixScreen
++import me.spica27.spicamusic.addons.ai.AutoMixTestScreen
+ import me.spica27.spicamusic.addons.amll.AmllSettingsScreen
+ import me.spica27.spicamusic.addons.animation.CircleOpenScreen
+ import me.spica27.spicamusic.addons.animation.OldEngineScreen
+@@ -116,6 +117,7 @@ fun appEntryProvider(): (Route) -> NavEntry<Route> =
+                 is StorageRoute -> NavEntry(key) { StorageScreen() }
+                 is AiRoute -> NavEntry(key) { AiScreen() } // add-on hook
+                 is AutoMixRoute -> NavEntry(key) { AutoMixScreen() } // add-on hook
++                is AutoMixTestRoute -> NavEntry(key) { AutoMixTestScreen() } // add-on hook
+                 is AppStorageRoute -> NavEntry(key) { AppStorageScreen() }
+                 is ExternalStorageRoute -> NavEntry(key) { ExternalStorageScreen() }
+                 is AudioFeaturesRoute -> NavEntry(key) { AudioFeaturesScreen() }
+diff --git a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+index c7d4047..b1b3808 100644
+--- a/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
++++ b/app/src/main/java/me/spica27/spicamusic/ui/navigation/Routes.kt
+@@ -85,6 +85,9 @@ data object AiRoute : ScreenRoute
+ @Serializable
+ data object AutoMixRoute : ScreenRoute
+ 
++@Serializable
++data object AutoMixTestRoute : ScreenRoute
++
+ @Serializable
+ data object AppStorageRoute : ScreenRoute
+ 
+diff --git a/app/src/main/res/values/strings_ai.xml b/app/src/main/res/values/strings_ai.xml
+index 383405a..ad16bbc 100644
+--- a/app/src/main/res/values/strings_ai.xml
++++ b/app/src/main/res/values/strings_ai.xml
+@@ -36,4 +36,31 @@
+     <string name="automix_section_reset">Reset</string>
+     <string name="automix_reset">Restore default settings</string>
+     <string name="automix_reset_desc">The AutoMix switch stays as it is.</string>
++    <string name="automix_test_title">Test AutoMix</string>
++    <string name="automix_test_desc">Pick two songs and hear their mix</string>
++    <string name="automix_test_songs">Songs</string>
++    <string name="automix_test_first">First song</string>
++    <string name="automix_test_second">Next song</string>
++    <string name="automix_test_pick">Choose a song</string>
++    <string name="automix_test_search">Search</string>
++    <string name="automix_test_cancel">Cancel</string>
++    <string name="automix_test_start">Start test</string>
++    <string name="automix_test_stop">Stop and restore my queue</string>
++    <string name="automix_test_report">Result</string>
++    <string name="automix_test_ready">Choose two different songs, then start the test.</string>
++    <string name="automix_test_loading">Loading the songs…</string>
++    <string name="automix_test_load_failed">Failed: the songs did not load in time.</string>
++    <string name="automix_test_no_mix">No mix: “If analysis fails” is set to Normal change.</string>
++    <string name="automix_test_waiting">Mix starts in %1$s</string>
++    <string name="automix_test_not_started">Failed: the mix did not start. Check that AutoMix is on, pause after this song is off and the next song is long enough.</string>
++    <string name="automix_test_mixing">Mixing now…</string>
++    <string name="automix_test_done">Success: the mix finished.</string>
++    <string name="automix_test_failed">Failed: %1$s</string>
++    <string name="automix_test_cancelled">Cancelled by a seek, skip or queue change.</string>
++    <string name="automix_test_mix_start">Mix starts at: %1$s</string>
++    <string name="automix_test_length">Mix length: %1$s</string>
++    <string name="automix_test_curve">Fade curve: %1$s</string>
++    <string name="automix_test_smart_fallback">Smart mix: using the “If analysis fails” choice.</string>
++    <string name="automix_test_offset">Second player timing difference: %1$d ms</string>
++    <string name="automix_test_analysis">Song analysis: not available yet.</string>
+ </resources>

@@ -1,0 +1,519 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt
+new file mode 100644
+index 0000000..6312a32
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt
+@@ -0,0 +1,191 @@
++package me.spica27.spicamusic.addons.ai
++
++import android.content.Context
++import androidx.annotation.OptIn
++import androidx.media3.common.MediaItem
++import androidx.media3.common.Player
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.exoplayer.ExoPlayer
++import kotlinx.coroutines.CancellationException
++import kotlinx.coroutines.CoroutineScope
++import kotlinx.coroutines.Dispatchers
++import kotlinx.coroutines.SupervisorJob
++import kotlinx.coroutines.cancel
++import kotlinx.coroutines.delay
++import kotlinx.coroutines.flow.MutableStateFlow
++import kotlinx.coroutines.flow.collectLatest
++import kotlinx.coroutines.flow.combine
++import kotlinx.coroutines.flow.distinctUntilChanged
++import kotlinx.coroutines.launch
++import me.spica27.spicamusic.addons.core.AddonManager
++import me.spica27.spicamusic.core.preferences.AddonPreferences
++import me.spica27.spicamusic.core.preferences.PreferencesManager
++import me.spica27.spicamusic.player.api.IMusicPlayer
++import timber.log.Timber
++
++/**
++ * Crossfades into the next song. Just before the mix a second player takes over the outgoing song
++ * at the same position, then the main player jumps to the next one, so the queue, notification and
++ * UI stay with the main player. Runs on the main thread.
++ */
++@OptIn(UnstableApi::class)
++class AutoMixController(
++    private val context: Context,
++    private val player: ExoPlayer,
++    private val music: IMusicPlayer,
++    private val preferences: PreferencesManager,
++) : Player.Listener {
++    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
++    private val restarts = MutableStateFlow(0)
++    private var ownSeek = false
++
++    /** How long the second player needs to make sound. Corrected after every mix. */
++    private var startDelayMs = 120L
++
++    fun start() {
++        player.addListener(this)
++        val addons = AddonManager(AddonPreferences(preferences))
++        scope.launch {
++            combine(
++                addons.isActive(AutoMixAddon).distinctUntilChanged(),
++                AutoMixStore(preferences).flow,
++                restarts,
++            ) { on, settings, _ -> on to settings }
++                // A new value cancels the running mix, which then cleans up.
++                .collectLatest { (on, settings) -> if (on) watch(settings) }
++        }
++    }
++
++    fun release() {
++        player.removeListener(this)
++        scope.cancel()
++    }
++
++    // A seek, skip or new queue by the user ends the current mix.
++    override fun onPositionDiscontinuity(
++        oldPosition: Player.PositionInfo,
++        newPosition: Player.PositionInfo,
++        reason: Int,
++    ) {
++        if (ownSeek) return
++        if (reason == Player.DISCONTINUITY_REASON_SEEK || reason == Player.DISCONTINUITY_REASON_REMOVE) restarts.value++
++    }
++
++    override fun onMediaItemTransition(
++        mediaItem: MediaItem?,
++        reason: Int,
++    ) {
++        if (ownSeek) return
++        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) restarts.value++
++    }
++
++    private suspend fun watch(settings: AutoMixSettings) {
++        var failed: String? = null
++        while (true) {
++            delay(200)
++            val current = player.currentMediaItem ?: continue
++            val next = nextItem() ?: continue
++            val duration = player.duration
++            val position = player.currentPosition
++            if (!player.isPlaying || duration <= 0 || current.mediaId == failed) continue
++            val plan = autoMixPlan(settings, duration, position, next.mediaMetadata.durationMs ?: 0L) ?: continue
++            val lead = maxOf((settings.prepareSeconds * 1000).toLong(), duration - plan.startMs + 5_000)
++            if (duration - position > lead) continue
++            try {
++                if (!mix(current, next.mediaId, plan, settings.fadeCurve)) failed = current.mediaId
++            } catch (e: CancellationException) {
++                throw e
++            } catch (e: Exception) {
++                Timber.tag(TAG).w(e, "mix failed")
++                failed = current.mediaId
++            }
++        }
++    }
++
++    private fun nextItem(): MediaItem? {
++        if (player.repeatMode == Player.REPEAT_MODE_ONE || music.pauseWhenCompletion.value) return null
++        val index = player.nextMediaItemIndex
++        if (index < 0) return null
++        return player.getMediaItemAt(index).takeIf { it.mediaId != player.currentMediaItem?.mediaId }
++    }
++
++    /** Prepares the second player, waits for the start and fades. False when it could not mix. */
++    private suspend fun mix(
++        outgoing: MediaItem,
++        incomingId: String,
++        plan: AutoMixPlan,
++        curve: Int,
++    ): Boolean {
++        val deck = AutoMixDeck(context, music, outgoing.mediaMetadata.albumTitle?.toString())
++        val volume = player.volume
++        var fading = false
++        try {
++            val second = deck.player
++            val from = plan.startMs + startDelayMs
++            second.setMediaItem(outgoing, from)
++            second.playbackParameters = player.playbackParameters
++            second.volume = 0f
++            second.prepare()
++
++            while (player.currentPosition < plan.startMs) {
++                // The queue or repeat mode changed: plan again.
++                if (player.currentMediaItem?.mediaId != outgoing.mediaId || nextItem()?.mediaId != incomingId) return true
++                if (second.playerError != null) return fail("load", second)
++                delay((plan.startMs - player.currentPosition).coerceIn(5, 200))
++            }
++            if (!player.isPlaying) return true
++            if (second.playbackState != Player.STATE_READY) return fail("not ready in time", second)
++
++            second.play()
++            var waited = 0
++            while (!second.isPlaying || second.currentPosition <= from) {
++                if (second.playerError != null || waited >= 100) return fail("did not start", second)
++                delay(10)
++                waited++
++            }
++            val behind = player.currentPosition - second.currentPosition
++            startDelayMs = (startDelayMs + behind).coerceIn(0, 500)
++            // The second player is a little ahead: let the main one catch up.
++            if (behind < 0) delay(-behind)
++            if (player.currentMediaItem?.mediaId != outgoing.mediaId || nextItem()?.mediaId != incomingId) return true
++
++            fading = true
++            second.volume = volume
++            player.volume = 0f
++            ownSeek = true
++            try {
++                player.seekTo(player.nextMediaItemIndex, 0L)
++            } finally {
++                ownSeek = false
++            }
++            Timber.tag(TAG).d("mix at ${plan.startMs} ms for ${plan.lengthMs} ms, start offset $behind ms")
++
++            // Progress follows the incoming song, so pause and buffering hold the fade.
++            while (player.currentPosition < plan.lengthMs) {
++                if (player.playerError != null || player.currentMediaItem?.mediaId != incomingId) break
++                val (out, into) = autoMixGains(player.currentPosition.toFloat() / plan.lengthMs, curve)
++                second.volume = volume * out
++                player.volume = volume * into
++                val wanted = player.playWhenReady && player.playbackSuppressionReason == Player.PLAYBACK_SUPPRESSION_REASON_NONE
++                if (second.playWhenReady != wanted) second.playWhenReady = wanted
++                delay(20)
++            }
++            return true
++        } finally {
++            if (fading) player.volume = volume
++            deck.release()
++        }
++    }
++
++    private fun fail(
++        what: String,
++        second: ExoPlayer,
++    ): Boolean {
++        Timber.tag(TAG).w(second.playerError, "second player: $what")
++        return false
++    }
++
++    private companion object {
++        const val TAG = "AutoMix"
++    }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixDeck.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixDeck.kt
+new file mode 100644
+index 0000000..7e4f272
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixDeck.kt
+@@ -0,0 +1,80 @@
++package me.spica27.spicamusic.addons.ai
++
++import android.content.Context
++import androidx.annotation.OptIn
++import androidx.media3.common.AudioAttributes
++import androidx.media3.common.C
++import androidx.media3.common.util.ExperimentalApi
++import androidx.media3.common.util.UnstableApi
++import androidx.media3.exoplayer.DefaultRenderersFactory
++import androidx.media3.exoplayer.ExoPlayer
++import androidx.media3.exoplayer.audio.AudioSink
++import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
++import androidx.media3.exoplayer.audio.DefaultAudioSink
++import me.spica27.spicamusic.dsp.InteractiveAudioTrackBufferSizeProvider
++import me.spica27.spicamusic.player.api.IMusicPlayer
++
++/** The second player. It plays the end of the outgoing song while the main player starts the next. */
++@OptIn(UnstableApi::class)
++internal class AutoMixDeck(
++    context: Context,
++    music: IMusicPlayer,
++    album: String?,
++) {
++    private var dsp: AutoCloseable? = null
++
++    val player: ExoPlayer =
++        ExoPlayer
++            .Builder(context, renderers(context, music, album))
++            // The main player keeps the audio focus for both.
++            .setAudioAttributes(
++                AudioAttributes
++                    .Builder()
++                    .setUsage(C.USAGE_MEDIA)
++                    .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
++                    .build(),
++                false,
++            ).setUsePlatformDiagnostics(false)
++            .build()
++
++    fun release() {
++        player.release()
++        dsp?.close()
++        dsp = null
++    }
++
++    // Same output setup as PlaybackService uses for the main player.
++    private fun renderers(
++        context: Context,
++        music: IMusicPlayer,
++        album: String?,
++    ): DefaultRenderersFactory =
++        object : DefaultRenderersFactory(context) {
++            init {
++                setExtensionRendererMode(EXTENSION_RENDERER_MODE_PREFER)
++            }
++
++            @OptIn(ExperimentalApi::class)
++            override fun buildAudioSink(
++                context: Context,
++                enableFloatOutput: Boolean,
++                enableAudioTrackPlaybackParams: Boolean,
++            ): AudioSink {
++                val output =
++                    DefaultAudioSink
++                        .Builder(context)
++                        .setEnableFloatOutput(true)
++                        .setEnableAudioOutputPlaybackParameters(true)
++                        .setAudioOutputProvider(
++                            AudioTrackAudioOutputProvider
++                                .Builder(context)
++                                .setMaxPlaybackSpeed(InteractiveAudioTrackBufferSizeProvider.MAX_PLAYBACK_SPEED)
++                                .setAudioTrackBufferSizeProvider(InteractiveAudioTrackBufferSizeProvider())
++                                .build(),
++                        ).build()
++                val (sink, handle) = music.createDeckSink(output, album)
++                dsp = handle
++                return sink
++            }
++        }
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixFade.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixFade.kt
+new file mode 100644
+index 0000000..252679d
+--- /dev/null
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixFade.kt
+@@ -0,0 +1,52 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// Ported from Coda (AutoMixFadeEnvelope and fixedPlan, adapted from MeloX) in 2027.
++package me.spica27.spicamusic.addons.ai
++
++import kotlin.math.PI
++import kotlin.math.cos
++import kotlin.math.max
++import kotlin.math.min
++import kotlin.math.sin
++
++/** Where a mix starts in the outgoing song and how long it lasts, in milliseconds. */
++internal data class AutoMixPlan(
++    val startMs: Long,
++    val lengthMs: Long,
++)
++
++/**
++ * Coda's plan without analysis. Smart mix has no analysis yet, so it follows "If analysis fails".
++ * [nextDurationMs] is 0 when unknown. Null means: change songs normally.
++ */
++internal fun autoMixPlan(
++    s: AutoMixSettings,
++    durationMs: Long,
++    positionMs: Long,
++    nextDurationMs: Long,
++): AutoMixPlan? {
++    val smart = s.mode == AutoMixSettings.SMART
++    if (smart && s.fallback == AutoMixSettings.FALLBACK_NORMAL) return null
++    var wanted =
++        if (smart && s.fallback == AutoMixSettings.FALLBACK_SHORT) 3_000L else (s.fixedSeconds * 1000).toLong()
++    if (nextDurationMs > 0) wanted = min(wanted, max(nextDurationMs - 1_000, 1_000))
++    // "End early": Coda counts one bar as 2 seconds while the tempo is unknown.
++    val endMs = max(durationMs - if (smart) s.tailCutBars * 2_000L else 0L, 1_000L)
++    // After a seek past the planned start, begin shortly after the current position.
++    val startMs = max(endMs - wanted, positionMs + 1_500)
++    val lastMs = if (startMs < endMs) endMs else durationMs
++    val lengthMs = min(wanted, lastMs - startMs)
++    return if (lengthMs >= 1_000) AutoMixPlan(startMs, lengthMs) else null
++}
++
++/** Volume of the outgoing and the incoming song at [progress] 0..1. */
++internal fun autoMixGains(
++    progress: Float,
++    curve: Int,
++): Pair<Float, Float> {
++    val p = progress.coerceIn(0f, 1f)
++    if (curve == AutoMixSettings.LINEAR) return 1f - p to p
++    val smooth = p * p * (3f - 2f * p)
++    if (curve == AutoMixSettings.SMOOTH) return 1f - smooth to smooth
++    val angle = smooth * (PI.toFloat() / 2f)
++    return cos(angle) to sin(angle)
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/service/PlaybackService.kt b/app/src/main/java/me/spica27/spicamusic/service/PlaybackService.kt
+index 7eb0936..721b2c6 100644
+--- a/app/src/main/java/me/spica27/spicamusic/service/PlaybackService.kt
++++ b/app/src/main/java/me/spica27/spicamusic/service/PlaybackService.kt
+@@ -25,6 +25,8 @@ import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.SupervisorJob
+ import kotlinx.coroutines.cancel
+ import kotlinx.coroutines.guava.future
++import me.spica27.spicamusic.addons.ai.AutoMixController
++import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import me.spica27.spicamusic.dsp.InteractiveAudioTrackBufferSizeProvider
+ import me.spica27.spicamusic.player.api.IMusicPlayer
+ import me.spica27.spicamusic.player.impl.utils.MediaLibrary
+@@ -39,6 +41,8 @@ import timber.log.Timber
+ @UnstableApi
+ class PlaybackService : MediaLibraryService() {
+     private val player: IMusicPlayer by inject()
++    private val preferences: PreferencesManager by inject()
++    private var autoMix: AutoMixController? = null // add-on hook
+ 
+     private var mediaSession: MediaLibrarySession? = null
+     private lateinit var exoPlayer: ExoPlayer
+@@ -103,6 +107,9 @@ class PlaybackService : MediaLibraryService() {
+                 ).setUsePlatformDiagnostics(false)
+                 .build()
+ 
++        // add-on hook: AutoMix
++        autoMix = AutoMixController(this, exoPlayer, player, preferences).also { it.start() }
++
+         mediaSession =
+             MediaLibrarySession
+                 .Builder(
+@@ -198,6 +205,7 @@ class PlaybackService : MediaLibraryService() {
+     override fun onDestroy() {
+         serviceScope.cancel()
+         notificationProvider.cancel()
++        autoMix?.release()
+         exoPlayer.release()
+         mediaSession?.run {
+             release()
+diff --git a/app/src/main/res/values/strings_ai.xml b/app/src/main/res/values/strings_ai.xml
+index 3071e43..383405a 100644
+--- a/app/src/main/res/values/strings_ai.xml
++++ b/app/src/main/res/values/strings_ai.xml
+@@ -4,7 +4,7 @@
+     <string name="ai_desc">Smart playback features</string>
+     <string name="automix_title">AutoMix</string>
+     <string name="automix_desc">Smooth transitions between songs</string>
+-    <string name="automix_switch_desc">Settings are saved. Mixing is added in a later update.</string>
++    <string name="automix_switch_desc">Fades into the next song before this one ends.</string>
+     <string name="automix_section_mix">Transition</string>
+     <string name="automix_mode">Mix mode</string>
+     <string name="automix_mode_smart">Smart mix</string>
+diff --git a/feature-player-data/src/main/java/me/spica27/spicamusic/player/api/IMusicPlayer.kt b/feature-player-data/src/main/java/me/spica27/spicamusic/player/api/IMusicPlayer.kt
+index 43efb5b..d3d78fe 100644
+--- a/feature-player-data/src/main/java/me/spica27/spicamusic/player/api/IMusicPlayer.kt
++++ b/feature-player-data/src/main/java/me/spica27/spicamusic/player/api/IMusicPlayer.kt
+@@ -78,6 +78,16 @@ interface IMusicPlayer {
+     @OptIn(UnstableApi::class)
+     fun wrapAudioSink(audioSink: AudioSink): AudioSink
+ 
++    /**
++     * A sink for a second, short-lived player (AutoMix), with its own DSP that copies the current
++     * sound settings. Close the returned handle after that player is released.
++     */
++    @OptIn(UnstableApi::class)
++    fun createDeckSink(
++        audioSink: AudioSink,
++        album: String?,
++    ): Pair<AudioSink, AutoCloseable>
++
+     /**
+      * 初始化播放器
+      */
+diff --git a/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt b/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
+index 729629d..40763c3 100644
+--- a/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
++++ b/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
+@@ -83,6 +83,31 @@ class SpicaPlayer(
+     override fun wrapAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
+         SpicaDspAudioSink(audioSink, _cppDsp)
+ 
++    // The sound settings as last set, copied to AutoMix's second deck.
++    private var eqEnabled = false
++    private var eqGains = FloatArray(10)
++    private var loudnessEnabled = false
++    private var targetLufs = -14f
++
++    override fun createDeckSink(
++        audioSink: androidx.media3.exoplayer.audio.AudioSink,
++        album: String?,
++    ): Pair<androidx.media3.exoplayer.audio.AudioSink, AutoCloseable> {
++        val rust = NativeDspEngine()
++        val dsp = CppDsp(rust)
++        dsp.setAllEqBands(eqGains)
++        dsp.setEqEnabled(eqEnabled)
++        dsp.setLoudnessEnabled(loudnessEnabled)
++        rust.setTargetLufs(targetLufs)
++        dsp.setAlbum(album)
++        val close =
++            AutoCloseable {
++                dsp.close()
++                rust.close()
++            }
++        return SpicaDspAudioSink(audioSink, dsp, tapped = false) to close
++    }
++
+ 
+     private val _initializing = AtomicBoolean(false)
+ 
+@@ -780,22 +805,27 @@ class SpicaPlayer(
+     // ==================== 音效控制实现 ====================
+ 
+     override fun setEQEnabled(enabled: Boolean) {
++        eqEnabled = enabled
+         _cppDsp.setEqEnabled(enabled)
+     }
+ 
+     override fun setEQBandGain(band: Int, gainDb: Float) {
++        if (band in eqGains.indices) eqGains[band] = gainDb
+         _cppDsp.setEqBandGain(band, gainDb)
+     }
+ 
+     override fun setAllEQBands(gains: FloatArray) {
++        if (gains.size == eqGains.size) eqGains = gains.copyOf()
+         _cppDsp.setAllEqBands(gains)
+     }
+ 
+     override fun setLoudnessNormalizationEnabled(enabled: Boolean) {
++        loudnessEnabled = enabled
+         _cppDsp.setLoudnessEnabled(enabled)
+     }
+ 
+     override fun setLoudnessTargetLufs(targetLufs: Float) {
++        this.targetLufs = targetLufs
+         _nativeDspEngine.setTargetLufs(targetLufs)
+     }
+ 
+diff --git a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
+index c0de30f..54acda8 100644
+--- a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
++++ b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
+@@ -19,7 +19,11 @@ import java.nio.ByteOrder
+ class SpicaDspAudioSink(
+     sink: AudioSink,
+     private val engine: PcmDspProcessor,
++    // False for AutoMix's second deck, so visual effects only hear the main player.
++    private val tapped: Boolean = true,
+ ) : ForwardingAudioSink(sink) {
++    private val tap: PcmTap?
++        get() = if (tapped) PcmTaps.tap else null
+     private var configured = false
+     private var sampleRate = 0
+     private var frameSize = 0
+@@ -145,7 +149,7 @@ class SpicaDspAudioSink(
+             chunkTimestampUs = presentationTimeUs +
+                 (buffer.position() - sourceStart).toLong() / frameSize * 1_000_000L / sampleRate
+             // A read-only copy of the view for listeners such as visual effects.
+-            PcmTaps.tap?.let { tap ->
++            tap?.let { tap ->
+                 // A listener must never be able to stop playback.
+                 runCatching {
+                     tap.onPcm(
+@@ -162,12 +166,12 @@ class SpicaDspAudioSink(
+ 
+     override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+         val position = super.getCurrentPositionUs(sourceEnded)
+-        PcmTaps.tap?.onPosition(position)
++        tap?.onPosition(position)
+         return position
+     }
+ 
+     override fun flush() {
+-        PcmTaps.tap?.onFlush()
++        tap?.onFlush()
+         clearPending()
+         engine.reset()
+         super.flush()
