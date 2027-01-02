@@ -279,57 +279,19 @@ fun ArtworkFlowSettingsScreen() {
                     )
                 }
             }
-            item(key = "frost") {
-                AboutSectionCard(title = stringResource(R.string.artworkflow_frost_title)) {
+            item(key = "rain") {
+                AboutSectionCard(title = stringResource(R.string.artworkflow_rain_title)) {
                     val supported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     FlowSwitchRow(
-                        title = stringResource(R.string.artworkflow_frost),
+                        title = stringResource(R.string.artworkflow_rain),
                         subtitle =
                             stringResource(
-                                if (supported) R.string.artworkflow_frost_desc else R.string.artworkflow_status_old_android,
+                                if (supported) R.string.artworkflow_rain_desc else R.string.artworkflow_status_old_android,
                             ),
-                        checked = supported && settings.frost,
+                        checked = supported && settings.rain,
                         enabled = supported,
-                        onChange = { apply(settings.copy(frost = it)) },
+                        onChange = { apply(settings.copy(rain = it)) },
                     )
-                    if (supported && settings.frost) {
-                        FlowChoiceRow(
-                            title = stringResource(R.string.artworkflow_frost_style),
-                            choices =
-                                listOf(
-                                    ArtworkFlowSettings.GLASS_FROSTED to stringResource(R.string.artworkflow_frost_style_frosted),
-                                    ArtworkFlowSettings.GLASS_MISTED to stringResource(R.string.artworkflow_frost_style_misted),
-                                ),
-                            selected = settings.frostStyle,
-                            onSelect = { apply(settings.copy(frostStyle = it)) },
-                        )
-                        if (settings.frostStyle == ArtworkFlowSettings.GLASS_MISTED) {
-                            FlowSliderRow(
-                                title = stringResource(R.string.artworkflow_frost_haze),
-                                valueText = stringResource(R.string.artworkflow_percent, (settings.frostHaze * 100).roundToInt()),
-                                value = settings.frostHaze,
-                                range = ArtworkFlowSettings.FrostHazeRange,
-                                onChange = { settings = settings.copy(frostHaze = (it * 20).roundToInt() / 20f) },
-                                onDone = { apply(settings) },
-                            )
-                        }
-                        FlowSliderRow(
-                            title = stringResource(R.string.artworkflow_frost_texture),
-                            valueText = stringResource(R.string.artworkflow_percent, (settings.frostTexture * 100).roundToInt()),
-                            value = settings.frostTexture,
-                            range = ArtworkFlowSettings.FrostTextureRange,
-                            onChange = { settings = settings.copy(frostTexture = (it * 20).roundToInt() / 20f) },
-                            onDone = { apply(settings) },
-                        )
-                        FlowSliderRow(
-                            title = stringResource(R.string.artworkflow_frost_size),
-                            valueText = stringResource(R.string.artworkflow_percent, (settings.frostSize * 100).roundToInt()),
-                            value = settings.frostSize,
-                            range = ArtworkFlowSettings.FrostSizeRange,
-                            onChange = { settings = settings.copy(frostSize = (it * 20).roundToInt() / 20f) },
-                            onDone = { apply(settings) },
-                        )
-                    }
                 }
             }
             item(key = "music") {

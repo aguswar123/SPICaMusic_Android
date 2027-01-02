@@ -78,7 +78,7 @@ internal fun ArtworkFlowBackground(
     onStatus: (ArtworkFlowStatus) -> Unit = {},
 ) {
     if (cover != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        val surface = if (settings.frost) modifier.artworkFlowFrost(settings) else modifier
+        val surface = if (settings.rain) modifier.artworkFlowRain() else modifier
         ShaderBackground(cover, colors, dark, surface, settings, playing, visible, lyrics, onStatus)
     } else {
         val status = if (cover == null) ArtworkFlowStatus.NoImage else ArtworkFlowStatus.OldAndroid

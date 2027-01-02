@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="artworkflow_rain_title">Rain on glass</string>
+    <string name="artworkflow_rain">Rain drops</string>
+    <string name="artworkflow_rain_desc">Shows water drops in front of the flow</string>
+</resources>

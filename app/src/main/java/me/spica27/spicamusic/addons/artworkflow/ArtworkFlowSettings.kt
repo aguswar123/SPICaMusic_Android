@@ -23,13 +23,8 @@ internal data class ArtworkFlowSettings(
     val musicStrength: Float = 1f,
     val kickStrength: Float = 1f,
     val melodyStrength: Float = 1f,
-    // Frosted glass over the flow. Off by default.
-    val frost: Boolean = false,
-    val frostTexture: Float = 0.4f,
-    val frostSize: Float = 1f,
-    val frostStyle: Int = GLASS_FROSTED,
-    // Milky veil of the misted style.
-    val frostHaze: Float = 0.45f,
+    // Rain drops on the glass in front of the flow. Off by default.
+    val rain: Boolean = false,
 ) {
     companion object {
         val SpeedRange = 0.25f..3f
@@ -41,17 +36,11 @@ internal data class ArtworkFlowSettings(
         val SaturationRange = 0f..1.5f
         val BrightnessRange = 0.5f..1.5f
         val FloatingCoverRange = 0f..1.5f
-        val FrostTextureRange = 0f..1f
-        val FrostSizeRange = 0.5f..2f
-        val FrostHazeRange = 0f..1f
 
         /** Theme and contrast choices. FOLLOW means "as the phone or app is set". */
         const val REACT_AUDIO = 0
         const val REACT_LYRICS = 1
         const val REACT_BOTH = 2
-
-        const val GLASS_FROSTED = 0
-        const val GLASS_MISTED = 1
 
         const val FOLLOW = 0
         const val ON = 1

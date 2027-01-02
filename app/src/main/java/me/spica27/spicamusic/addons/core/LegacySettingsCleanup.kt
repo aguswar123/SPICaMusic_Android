@@ -35,6 +35,11 @@ internal object LegacySettingsCleanup {
         "container_anim_screen_corner",
         "container_anim_home_scale",
         "container_anim_home_dim",
+        "artworkflow_frost",
+        "artworkflow_frost_texture",
+        "artworkflow_frost_size",
+        "artworkflow_frost_style",
+        "artworkflow_frost_haze",
     )
 
     suspend fun run(prefs: PreferencesManager) {
