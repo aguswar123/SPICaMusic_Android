@@ -160,6 +160,13 @@ internal fun CodaCover(
     val swipe = stage.swipe
     val seen = state.visible || (barsShown && state.minis > 0)
     var origin by remember { mutableStateOf(Offset.Zero) }
+    // Stemfy's ride: where the cover is on its way between the mini player and the player.
+    val coverAt = {
+        val p = state.progress.value.coerceIn(0f, 1f)
+        val travel = state.anchors().pill.top
+        val way = state.coverProgress(state.art.bottom - travel, lerp(stage.big, stage.thumb, toHeader).bottom, travel, p)
+        lerp(way, p, toHeader)
+    }
     val rect = {
         val p = state.progress.value.coerceIn(0f, 1f)
         val mini = state.art.translate(-origin)
@@ -168,8 +175,9 @@ internal fun CodaCover(
         } else {
             val top = state.anchors().pill.top
             val full = lerp(stage.big, stage.thumb, toHeader)
-            val on = lerp(mini.translate(0f, -top), full, p).translate(0f, top * (1f - p))
-            val scale = lerp(1f, lerp(rest * pop.value, 1f, toHeader), p)
+            val at = coverAt()
+            val on = lerp(mini.translate(0f, -top), full, at).translate(0f, top * (1f - p))
+            val scale = lerp(1f, lerp(rest * pop.value, 1f, toHeader), at)
             on.deflate(on.width * (1f - scale) / 2f)
         }
     }

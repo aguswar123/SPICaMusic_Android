@@ -55,4 +55,8 @@
     <string name="coda_cover_animation">Cover animation</string>
     <string name="coda_off">Off</string>
     <string name="coda_on">On</string>
+    <string name="coda_button_size">Button circle size</string>
+    <string name="coda_icon_size">Button icon size</string>
+    <string name="coda_button_gap">Space between buttons</string>
+    <string name="coda_side_padding">Left and right padding</string>
 </resources>

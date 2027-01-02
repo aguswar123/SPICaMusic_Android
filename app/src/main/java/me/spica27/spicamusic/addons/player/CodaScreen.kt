@@ -4,6 +4,11 @@ package me.spica27.spicamusic.addons.player
 
 import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerSlot
 import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
+import me.spica27.spicamusic.ui.theme.LocalReducedMotion
+import com.kyant.backdrop.backdrops.LayerBackdrop
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.graphics.takeOrElse
+import android.os.Build
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.scaleIn
@@ -135,30 +140,106 @@ import org.koin.compose.koinInject
 
 private enum class CodaPage { Cover, Lyrics, Queue }
 
-/** The player's card behind the cover: colour and moving artwork. */
+/**
+ * Stemfy's open and close: the card grows out of the mini player's pill, whose words and buttons
+ * fade on it while the player's own background comes in. The cover lies above this layer.
+ */
 @Composable
-internal fun CodaBackground(state: MochyPlayerState) {
+internal fun CodaBackground(
+    state: MochyPlayerState,
+    glassBackdrop: LayerBackdrop?,
+) {
     if (!state.visible) return
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
-    val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
     val artwork = item?.mediaMetadata?.artwork()
-    Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer {
-                translationY = state.anchors().pill.top * (1f - state.progress.value.coerceIn(0f, 1f))
-                alpha = (state.progress.value * 4f).coerceIn(0f, 1f)
-                val corner = if (arrived) 0f else 28.dp.toPx()
-                shape = RoundedCornerShape(topStart = corner, topEnd = corner)
-                clip = true
-            }.background(Color(0xFF141416)),
-    ) {
-        val onScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
-        ArtworkFlowPlayerSlot(player = player, visible = true, darkByDefault = true, modifier = Modifier.fillMaxSize()) {
-            ColorfulXPlayerSlot(player = player, onScreen = onScreen, modifier = Modifier.fillMaxSize()) {
-                AudioCover(artwork, Modifier.fillMaxSize().blur(64.dp))
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+    val reduced = LocalReducedMotion.current
+    val p = { if (reduced) 1f else state.progress.value }
+    val colors = MaterialTheme.colorScheme
+    val screenCorner = rememberPlayerCornerPx()
+    // The corners stay until the card has filled the screen, then melt away.
+    val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
+    LaunchedEffect(arrived) { if (!arrived) state.squared = false }
+    val rounded =
+        animateFloatAsState(
+            if (arrived) 0f else 1f,
+            tween(140),
+            label = "codaCorner",
+            finishedListener = { state.squared = it == 0f },
+        )
+    val glass = !reduced && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val w = constraints.maxWidth.toFloat()
+        val h = constraints.maxHeight.toFloat()
+        val anchors = state.anchors()
+        val pill = anchors.pill
+
+        // Mini player parts, relative to the pill's top.
+        fun local(r: Rect) = r.translate(0f, -pill.top)
+
+        val cardInSheet = { playerCardRect(pill, w, h, p()) }
+        val cardCorner = { playerCardCorner(state.pillRadius, pill.height, screenCorner, p(), rounded.value) }
+        val sheetY = { lerp(pill.top, 0f, p()) }
+        if (glass && glassBackdrop != null) {
+            PlayerCardGlass(
+                backdrop = glassBackdrop,
+                rect = { cardInSheet().translate(0f, sheetY()) },
+                corner = cardCorner,
+                visible = { state.progress.value < 0.5f },
+                tint = state.barTint.takeOrElse { colors.surface },
+            )
+        }
+        val solid = !glass || glassBackdrop == null
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationY = sheetY()
+                    alpha = if (reduced) state.progress.value.coerceIn(0f, 1f) else 1f
+                    shape = PlayerSheetShape(pill, p(), cardCorner())
+                    clip = true
+                }.then(
+                    if (solid) {
+                        Modifier.background(state.barColor.takeOrElse { colors.surfaceContainerHigh })
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = playerGradientAlpha(p())
+                        compositingStrategy = CompositingStrategy.ModulateAlpha
+                    }.background(Color(0xFF141416)),
+            ) {
+                val onScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
+                ArtworkFlowPlayerSlot(player = player, visible = true, darkByDefault = true, modifier = Modifier.fillMaxSize()) {
+                    ColorfulXPlayerSlot(player = player, onScreen = onScreen, modifier = Modifier.fillMaxSize()) {
+                        AudioCover(artwork, Modifier.fillMaxSize().blur(64.dp))
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)))
+                    }
+                }
+            }
+            if (!reduced) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .placedWhen { state.progress.value < 0.7f }
+                        .graphicsLayer {
+                            alpha = 1f - playerSmooth(state.progress.value / 0.7f)
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        },
+                ) {
+                    if (solid) PlayerCardOutline(state, cardInSheet, cardCorner)
+                    // The real mini player's own words and buttons, so their look never changes.
+                    MiniPicture(state.titlePicture) { local(anchors.title).topLeft }
+                    MiniPicture(state.playPicture) { local(anchors.play).topLeft }
+                    if (anchors.next != Rect.Zero) {
+                        MiniPicture(state.nextPicture) { local(anchors.next).topLeft }
+                    }
+                }
             }
         }
     }
@@ -192,7 +273,8 @@ internal fun CodaScreen(
     // Worked out while composing, so it follows whichever of the two is placed last.
     val area = codaBounds(card, box)
     val arrived by remember(state) { derivedStateOf { state.progress.value >= 0.999f } }
-    LaunchedEffect(arrived) { state.squared = arrived }
+    val reduced = LocalReducedMotion.current
+    val screenCorner = rememberPlayerCornerPx()
 
     // A page opened from a menu would be hidden under the player, so the player makes way.
     val route = LocalBackStack.current.lastScreenOrNull()
@@ -216,11 +298,15 @@ internal fun CodaScreen(
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                translationY = state.anchors().pill.top * (1f - state.progress.value.coerceIn(0f, 1f))
-                alpha = (state.progress.value * 4f).coerceIn(0f, 1f)
-                val corner = if (arrived) 0f else 28.dp.toPx()
-                shape = RoundedCornerShape(topStart = corner, topEnd = corner)
+                val pill = state.anchors().pill
+                val progress = if (reduced) 1f else state.progress.value
+                translationY = lerp(pill.top, 0f, progress)
+                alpha = (state.progress.value / 0.45f).coerceIn(0f, 1f)
+                val corner =
+                    playerCardCorner(state.pillRadius, pill.height, screenCorner, progress, if (arrived) 0f else 1f)
+                shape = PlayerSheetShape(pill, progress, corner)
                 clip = true
+                compositingStrategy = CompositingStrategy.ModulateAlpha
             }.onGloballyPositioned { card = it }
             // Nothing behind the player gets touches.
             .pointerInput(Unit) { detectTapGestures {} }
@@ -246,11 +332,11 @@ internal fun CodaScreen(
             },
     ) {
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp),
+            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Box(Modifier.size(60.dp, 5.dp).background(LocalPlayerInk.current.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                val sidePadding = rememberCoda(CodaSidePadding).dp
                 val titleSize = rememberCoda(CodaTitleSize)
                 val artistSize = rememberCoda(CodaArtistSize)
                 // Both lines at 1.4 of their size, never lower than the buttons beside them.
@@ -323,7 +409,7 @@ internal fun CodaScreen(
                     Column(Modifier.fillMaxSize()) {
                         Row(
                             Modifier
-                                .padding(start = 24.dp, end = 24.dp, top = 20.dp + headerMove)
+                                .padding(start = 24.dp, end = sidePadding, top = 20.dp + headerMove)
                                 .height(headerHeight)
                                 .graphicsLayer { codaShow(header) },
                             verticalAlignment = Alignment.CenterVertically,
@@ -334,7 +420,8 @@ internal fun CodaScreen(
                                 headerArtist,
                                 Modifier.padding(start = 12.dp),
                                 heartOnly = lyricsHeader,
-                                lead = headerCover + 12.dp,
+                                lead = 24.dp + headerCover + 12.dp,
+                                trail = sidePadding,
                                 align =
                                     when (if (lyricsHeader) rememberCoda(CodaHeaderAlign) else 0) {
                                         1 -> Alignment.CenterHorizontally
@@ -405,9 +492,7 @@ internal fun CodaScreen(
                         CodaTitleRow(
                             titleSize,
                             artistSize,
-                            Modifier.offset(y = layout.titleTop).height(rowHeight).padding(horizontal = 32.dp),
-                            floatingMore = true,
-                            circles = true,
+                            Modifier.offset(y = layout.titleTop).height(rowHeight).padding(horizontal = sidePadding),
                         )
                     }
 
@@ -422,7 +507,7 @@ internal fun CodaScreen(
                         )
                     }
                     // The rows leave one a little after another.
-                    Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = 32.dp)) {
+                    Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = sidePadding)) {
                         Column(
                             Modifier
                                 .offset(y = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics)
@@ -460,19 +545,6 @@ internal fun CodaScreen(
                         }
                     }
 
-                    // From the title row to just above the right end of the progress bar: as far
-                    // from the bar as the time under it.
-                    val barTop = layout.lyricsProgressTop + 10.5.dp
-                    val moreShown by animateFloatAsState(if (page == CodaPage.Queue) 0f else 1f, tween(180), label = "codaMore")
-                    if (moreShown > 0.01f) {
-                        CodaFlowingMore(
-                            from = (fullWidth - 54.dp) to layout.titleCenter,
-                            to = (fullWidth - 50.dp) to (barTop - 16.dp - 18.dp),
-                            progress = inLyrics,
-                            alpha = moreShown,
-                            modifier = Modifier.codaLeave(hidden, 196.dp, showDelay = 0, hideDelay = 100),
-                        )
-                    }
                 }
             }
         }
@@ -522,11 +594,10 @@ private fun CodaTitleRow(
     artistSize: Int,
     modifier: Modifier,
     heartOnly: Boolean = false,
-    // The menu button floats here: only its room is kept.
-    floatingMore: Boolean = false,
-    // What the cover takes to the left, so a centred title sits in the screen's middle.
+    // In the header: what lies to the left and the right edge's padding, so that a centred
+    // title sits in the screen's middle.
     lead: Dp = 0.dp,
-    circles: Boolean = false,
+    trail: Dp = 0.dp,
     align: Alignment.Horizontal = Alignment.Start,
 ) {
     val player = LocalPlayerViewModel.current
@@ -542,14 +613,21 @@ private fun CodaTitleRow(
             scope.launch { songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) } }
         }
     }
-    val plate =
-        if (circles) Modifier.background(LocalPlayerInk.current.copy(alpha = rememberCoda(CodaCircle) / 100f), CircleShape) else Modifier
+    // One set of sizes for the player page and the header.
+    val buttonSize = rememberCoda(CodaButtonSize).dp
+    val iconSize = rememberCoda(CodaIconSize).dp
+    val gap = rememberCoda(CodaButtonGap).dp
+    val opacity = rememberCoda(CodaCircle) / 100f
+    val plate = Modifier.background(LocalPlayerInk.current.copy(alpha = opacity), CircleShape)
     val centred = align == Alignment.CenterHorizontally && heartOnly
+    val right = trail + buttonSize * 2 + gap
+    // With no circle to see, the dots themselves line up with the progress bar's end.
+    val inset = if (opacity == 0f) (buttonSize - iconSize * 2 / 3) / 2 else 0.dp
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier.weight(1f).padding(
-                start = if (centred) (44.dp - lead).coerceAtLeast(0.dp) else 0.dp,
-                end = if (centred) (lead - 44.dp).coerceAtLeast(0.dp) else 0.dp,
+                start = if (centred) (right - lead).coerceAtLeast(0.dp) else 0.dp,
+                end = if (centred) (lead - right).coerceAtLeast(0.dp) else 0.dp,
             ),
             horizontalAlignment = align,
         ) {
@@ -561,20 +639,29 @@ private fun CodaTitleRow(
             )
             CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(LocalPlayerInk.current.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
         }
-        if (!hidden && !heartOnly) {
-            CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), plate, onClick = addToPlaylist)
-            Spacer(Modifier.width(8.dp))
-        }
-        CodaIconButton(
-            if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-            stringResource(R.string.favorite),
-            plate,
-            tint = if (liked) Color(0xFFFF3B30) else LocalPlayerInk.current,
-            onClick = { player.toggleLikeCurrentSong() },
-        )
-        if (!heartOnly) {
-            Spacer(Modifier.width(8.dp))
-            if (floatingMore) Spacer(Modifier.size(44.dp)) else CodaMoreButton()
+        Row(Modifier.offset(x = inset), verticalAlignment = Alignment.CenterVertically) {
+            if (!hidden && !heartOnly) {
+                CodaIconButton(
+                    Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    stringResource(R.string.coda_add_to_playlist),
+                    plate,
+                    size = buttonSize,
+                    iconSize = iconSize,
+                    onClick = addToPlaylist,
+                )
+                Spacer(Modifier.width(gap))
+            }
+            CodaIconButton(
+                if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                stringResource(R.string.favorite),
+                plate,
+                tint = if (liked) Color(0xFFFF3B30) else LocalPlayerInk.current,
+                size = buttonSize,
+                iconSize = iconSize,
+                onClick = { player.toggleLikeCurrentSong() },
+            )
+            Spacer(Modifier.width(gap))
+            CodaMoreButton(size = buttonSize, iconSize = iconSize)
         }
     }
 }

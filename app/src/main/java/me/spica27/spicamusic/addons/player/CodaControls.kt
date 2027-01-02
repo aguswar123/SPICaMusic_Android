@@ -65,16 +65,18 @@ internal fun CodaIconButton(
     modifier: Modifier = Modifier,
     tint: Color = LocalPlayerInk.current,
     lit: Boolean = false,
+    size: Dp = 44.dp,
+    iconSize: Dp = 24.dp,
     onClick: () -> Unit,
 ) {
     Box(
         modifier
-            .size(44.dp)
+            .size(size)
             .background(LocalPlayerInk.current.copy(alpha = if (lit) 0.16f else 0f), CircleShape)
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, description, Modifier.size(24.dp), tint)
+        Icon(icon, description, Modifier.size(iconSize), tint)
     }
 }
 

@@ -31,7 +31,7 @@ internal class CodaLayout(
     private val floor = height + 8.dp
 
     // The highest the title goes, which leaves room for a tall cover.
-    private val titleHome = within(width + 42.dp, 120.dp, height - 274.dp)
+    private val titleHome = within(width + 55.dp, 120.dp, height - 274.dp)
     private val gap = ((floor - titleHome - titleHalf - barsHeight - playHeight - 36.dp) / 5).coerceAtLeast(8.dp)
     private val progressHome = titleHome + titleHalf + gap
     private val volumeHome = progressHome + barsHeight + gap + playHeight + gap + volumeHalf

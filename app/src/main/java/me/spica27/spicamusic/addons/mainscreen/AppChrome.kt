@@ -239,7 +239,7 @@ fun AddonAppChrome(
                 if (rememberCodaStyle()) {
                     val stage = remember { CodaStage() }
                     // Back to front: background, cover, controls, the cover's touches.
-                    CodaBackground(mochy)
+                    CodaBackground(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
                     CodaCover(mochy, stage, barsShown = shown)
                     ColorfulXPlayerInk { CodaScreen(mochy, stage) }
                     CodaCoverTouch(mochy, stage, barsShown = shown)
