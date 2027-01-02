@@ -17,7 +17,6 @@
     <string name="coda_singer_title_weight">Title weight</string>
     <string name="coda_singer_outline_alpha">Bubble outline opacity (%)</string>
     <string name="coda_singer_outline_width">Bubble outline weight</string>
-    <string name="coda_artist_pills_player">Artist pills on the player</string>
     <string name="coda_artist_pills_lyrics">Artist pills in lyrics</string>
     <string name="coda_singer_number">Singer %1$d</string>
     <string name="coda_singer_harmony">Vocal harmony</string>
@@ -26,4 +25,7 @@
     <string name="coda_singer_background">Background vocals</string>
     <string name="coda_singer_save">Save</string>
     <string name="coda_singer_cancel">Cancel</string>
+    <string name="coda_fade_start">Lyrics top fade start</string>
+    <string name="coda_fade_end">Lyrics top fade end</string>
+    <string name="coda_title_glass">Liquid glass title (Android 13+)</string>
 </resources>

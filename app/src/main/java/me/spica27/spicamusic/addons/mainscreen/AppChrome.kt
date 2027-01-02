@@ -244,8 +244,10 @@ fun AddonAppChrome(
                 // The pages are only recorded for glass while the bars are on screen.
                 if (rememberCodaStyle()) {
                     val stage = remember { CodaStage() }
+                    val titleSource = rememberLayerBackdrop()
+                    stage.titleGlass = titleSource
                     // Back to front: background, cover, controls, the cover's touches.
-                    CodaBackground(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn })
+                    CodaBackground(mochy, glassBackdrop = backdrop.takeIf { shown && glassOn }, titleSource = titleSource)
                     CodaCover(mochy, stage, barsShown = shown)
                     ColorfulXPlayerInk { CodaScreen(mochy, stage) }
                     CodaCoverTouch(mochy, stage, barsShown = shown)

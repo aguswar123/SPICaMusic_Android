@@ -118,9 +118,6 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
             CodaSwitch(R.string.coda_romanization, !rememberCodaFlag(CodaNoRomanKey)) {
                 save(CodaNoRomanKey, if (it) 0 else 1)
             }
-            CodaSwitch(R.string.coda_artist_pills_player, rememberCoda(CodaArtistPillsPlayer) == 1) {
-                save(CodaArtistPillsPlayer.key, if (it) 1 else 0)
-            }
             CodaSwitch(R.string.coda_artist_pills_lyrics, rememberCoda(CodaArtistPillsLyrics) == 1) {
                 save(CodaArtistPillsLyrics.key, if (it) 1 else 0)
             }
@@ -130,6 +127,8 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
             TextButton(onClick = { picking = true }, enabled = cast.voices.isNotEmpty() || cast.hasBackground) {
                 Text(stringResource(R.string.coda_singer_pick))
             }
+            CodaSlide(R.string.coda_fade_start, CodaFadeStart) { save(CodaFadeStart.key, it) }
+            CodaSlide(R.string.coda_fade_end, CodaFadeEnd) { save(CodaFadeEnd.key, it) }
             CodaSwitch(R.string.coda_parts_player, rememberCodaFlag(CodaPartsPlayerKey)) {
                 save(CodaPartsPlayerKey, if (it) 1 else 0)
             }
@@ -143,6 +142,9 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                 save(CodaSingersKey, if (it) 1 else 0)
             }
             if (rememberCodaFlag(CodaSingersKey)) {
+                CodaSwitch(R.string.coda_title_glass, rememberCodaFlag(CodaTitleGlassKey)) {
+                    save(CodaTitleGlassKey, if (it) 1 else 0)
+                }
                 val singerSizes =
                     listOf(
                         R.string.coda_singer_cover to CodaSingerCoverSize,

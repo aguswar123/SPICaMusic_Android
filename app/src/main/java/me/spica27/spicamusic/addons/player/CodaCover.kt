@@ -2,6 +2,7 @@
 // Cover motion follows Coda (NowPlayingView.swift, NowPlayingPortraitArtwork.swift).
 package me.spica27.spicamusic.addons.player
 
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.graphics.Shape
@@ -84,6 +85,9 @@ internal class CodaStage {
 
     /** The singer header shows the small cover as a circle. */
     var circle by mutableStateOf(false)
+
+    /** The player's background, as the title bubble's glass sees it. */
+    var titleGlass: LayerBackdrop? = null
     var back: () -> Unit = {}
 
     /** Full mode: where the title row starts, below which the cover takes no touches. */

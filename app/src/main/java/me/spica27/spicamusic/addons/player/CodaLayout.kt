@@ -20,8 +20,6 @@ internal class CodaLayout(
     rowHeight: Dp,
     lyricsMove: Dp,
     playFromTag: Boolean,
-    /** Room for a second row of pills above the progress bar. */
-    titleLift: Dp = 0.dp,
 ) {
     // Seen heights, halved where a row is placed by its centre.
     private val barsHeight = 39.dp
@@ -45,7 +43,7 @@ internal class CodaLayout(
     private val volume =
         within(volumeHome + volumeMove, progress + barsHeight + playHeight + 16.dp + volumeHalf, lowestVolume)
 
-    val titleCenter = minOf(within(titleHome + titleMove, titleHome, progress - titleHalf - 8.dp), progress - titleHalf - 8.dp - titleLift)
+    val titleCenter = within(titleHome + titleMove, titleHome, progress - titleHalf - 8.dp)
 
     val coverSize = minOf(width - 48.dp, titleCenter - titleHalf - 32.dp).coerceAtLeast(0.dp)
     val coverTop = (titleCenter - titleHalf - coverSize) / 2

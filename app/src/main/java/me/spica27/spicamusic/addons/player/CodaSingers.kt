@@ -41,7 +41,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import me.spica27.spicamusic.R
+import me.spica27.spicamusic.addons.albumpage.AlbumGlassSpec
+import me.spica27.spicamusic.addons.albumpage.albumGlass
 import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Artist
@@ -225,6 +228,7 @@ internal fun CodaSingerHeader(
     iconSize: Dp,
     circleOpacity: Float,
     cluster: CodaCluster,
+    glass: LayerBackdrop?,
     more: @Composable (Dp, Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -278,7 +282,15 @@ internal fun CodaSingerHeader(
                         val cover = Path()
                         cover.addOval(Rect(Offset(size.width / 2f, -under.toPx()), radius.toPx()))
                         clipPath(cover, ClipOp.Difference) { this@drawWithContent.drawContent() }
-                    }.background(ink.copy(alpha = 0.14f), CircleShape)
+                    }
+                    // Liquid Glass V2 where it is switched on, a flat tint otherwise.
+                    .then(
+                        if (glass != null) {
+                            Modifier.albumGlass(glass, AlbumGlassSpec(50f, 4f, 8f, 12f))
+                        } else {
+                            Modifier.background(ink.copy(alpha = 0.14f), CircleShape)
+                        },
+                    )
                     // A width of zero would still draw a hairline, so none is drawn at all.
                     .then(
                         if (outlineWidth > 0) {

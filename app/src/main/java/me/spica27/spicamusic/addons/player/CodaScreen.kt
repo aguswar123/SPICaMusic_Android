@@ -6,6 +6,7 @@ import me.spica27.spicamusic.addons.colorfulx.ColorfulXPlayerSlot
 import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import me.spica27.spicamusic.ui.theme.LocalReducedMotion
 import com.kyant.backdrop.backdrops.LayerBackdrop
+import com.kyant.backdrop.backdrops.layerBackdrop
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.graphics.takeOrElse
 import android.os.Build
@@ -149,6 +150,7 @@ private enum class CodaPage { Cover, Lyrics, Queue }
 internal fun CodaBackground(
     state: MochyPlayerState,
     glassBackdrop: LayerBackdrop?,
+    titleSource: LayerBackdrop? = null,
 ) {
     if (!state.visible) return
     val player = LocalPlayerViewModel.current
@@ -213,7 +215,13 @@ internal fun CodaBackground(
                     .graphicsLayer {
                         alpha = playerGradientAlpha(p())
                         compositingStrategy = CompositingStrategy.ModulateAlpha
-                    }.background(Color(0xFF141416)),
+                    }.then(
+                        if (titleSource != null && glass && rememberCodaFlag(CodaTitleGlassKey)) {
+                            Modifier.layerBackdrop(titleSource)
+                        } else {
+                            Modifier
+                        },
+                    ).background(Color(0xFF141416)),
             ) {
                 val onScreen by remember(state) { derivedStateOf { state.progress.value > 0.01f } }
                 ArtworkFlowPlayerSlot(player = player, visible = true, darkByDefault = true, modifier = Modifier.fillMaxSize()) {
@@ -399,12 +407,6 @@ internal fun CodaScreen(
                         rowHeight = rowHeight,
                         lyricsMove = rememberCoda(CodaLyricsProgressMove).dp,
                         playFromTag = rememberCoda(CodaPlayFromTag) == 1,
-                        titleLift =
-                            if (rememberCoda(CodaArtistPillsPlayer) == 1 && rememberCodaFlag(CodaPartsPlayerKey)) {
-                                CodaPillRow
-                            } else {
-                                0.dp
-                            },
                     )
                 val autoHide = !rememberCodaFlag(CodaNoAutoHideKey)
                 // 0 on the player page, 1 with the lyrics open.
@@ -417,15 +419,7 @@ internal fun CodaScreen(
                 val partsOnPlayer = rememberCodaFlag(CodaPartsPlayerKey)
                 val partsInLyrics = rememberCodaFlag(CodaPartsLyricsKey)
                 // The lyrics give the row its room too.
-                val artistsOnPlayer = rememberCoda(CodaArtistPillsPlayer) == 1
-                val artistsInLyrics = rememberCoda(CodaArtistPillsLyrics) == 1
-                val lyricsLower =
-                    layout.lyricsBelow + (if (partsInLyrics) 31.dp else 0.dp) +
-                        when {
-                            !artistsInLyrics -> 0.dp
-                            partsInLyrics -> CodaPillRow
-                            else -> 31.dp
-                        }
+                val lyricsLower = layout.lyricsBelow + if (partsInLyrics) 31.dp else 0.dp
                 val fullWidth = maxWidth
                 var controls by remember { mutableStateOf(true) }
                 var held by remember { mutableStateOf(false) }
@@ -461,6 +455,11 @@ internal fun CodaScreen(
                                 iconSize = rememberCoda(CodaIconSize).dp,
                                 circleOpacity = rememberCoda(CodaCircle) / 100f,
                                 cluster = singerCluster,
+                                glass =
+                                    stage.titleGlass?.takeIf {
+                                        rememberCodaFlag(CodaTitleGlassKey) &&
+                                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                                    },
                                 more = headerMore,
                                 modifier = Modifier.padding(top = singerTop).graphicsLayer { codaShow(header) },
                             )
@@ -583,30 +582,16 @@ internal fun CodaScreen(
                                     .codaLeave(hidden, 195.dp, showDelay = 0, hideDelay = 100),
                         )
                     }
-                    // The artists, centred above the song parts.
-                    if (page != CodaPage.Queue && ((artistsOnPlayer && inLyrics < 1f) || (artistsInLyrics && inLyrics > 0f))) {
-                        val seekTop = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics
-                        val seen =
-                            (if (artistsOnPlayer) 1f - inLyrics else 0f) + (if (artistsInLyrics) inLyrics else 0f)
-                        CodaArtistPills(
-                            padding = sidePadding,
-                            partsShare = (if (partsOnPlayer) 1f - inLyrics else 0f) + (if (partsInLyrics) inLyrics else 0f),
-                            modifier =
-                                Modifier
-                                    .align(Alignment.TopCenter)
-                                    .widthIn(max = 484.dp)
-                                    .offset(y = seekTop - 20.5.dp)
-                                    .graphicsLayer { alpha = seen }
-                                    .codaLeave(hidden, 195.dp, showDelay = 0, hideDelay = 100),
-                        )
-                    }
                     // The rows leave one a little after another.
                     Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = sidePadding)) {
                         Column(
                             Modifier
                                 .offset(y = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics)
                                 .codaLeave(hidden, 180.dp, showDelay = 25, hideDelay = 75),
-                        ) { CodaSeek() }
+                        ) {
+                            // In lyrics the artists take the place of the sound quality.
+                            CodaSeek(artists = page == CodaPage.Lyrics && rememberCoda(CodaArtistPillsLyrics) == 1)
+                        }
                         Box(
                             Modifier
                                 .offset(y = layout.playTop + (layout.lyricsPlayTop - layout.playTop) * inLyrics)
@@ -781,6 +766,8 @@ private fun CodaPanel(
     val away by animateFloatAsState(if (hidden) 1f else 0f, tween(240), label = "codaRoom")
     val under by rememberUpdatedState(below)
     val blend = rememberCodaAmllBlend()
+    val fadeStart = rememberCoda(CodaFadeStart).dp
+    val fadeEnd = rememberCoda(CodaFadeEnd).dp
     val ink = LocalPlayerInk.current
     MaterialTheme(colorScheme = darkColorScheme(primary = ink, onPrimary = Color.Black, onSurface = ink)) {
         CompositionLocalProvider(
@@ -800,6 +787,17 @@ private fun CodaPanel(
                                 .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
                                 .drawWithContent {
                                     drawContent()
+                                    // Gone above the start, whole below the end.
+                                    if (fadeStart > 0.dp || fadeEnd > 0.dp) {
+                                        drawRect(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, Color.Black),
+                                                startY = fadeStart.toPx(),
+                                                endY = maxOf(fadeEnd.toPx(), fadeStart.toPx() + 1f),
+                                            ),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
                                     val edge = size.height - under.toPx() * (1f - away)
                                     if (away < 0.999f) {
                                         drawRect(
@@ -855,7 +853,7 @@ private fun codaTime(ms: Long): String {
 }
 
 @Composable
-private fun CodaSeek() {
+private fun CodaSeek(artists: Boolean) {
     val player = LocalPlayerViewModel.current
     val item by player.currentMediaItem.collectAsStateWithLifecycle()
     val duration by player.currentDuration.collectAsStateWithLifecycle()
@@ -907,7 +905,11 @@ private fun CodaSeek() {
     val tag = if (showDetail) detail else label ?: detail
     Box(Modifier.fillMaxWidth().height(22.dp)) {
         Text(codaTime(shown.toLong()), Modifier.align(Alignment.CenterStart), style = faint)
-        if (tag.isNotEmpty()) {
+        val cast = if (artists) rememberCodaCast() else null
+        if (cast != null && cast.singers.isNotEmpty()) {
+            // The times keep their room on both sides.
+            CodaArtistPills(cast, Modifier.align(Alignment.Center).padding(horizontal = 44.dp))
+        } else if (tag.isNotEmpty()) {
             Row(
                 Modifier
                     .align(Alignment.Center)
