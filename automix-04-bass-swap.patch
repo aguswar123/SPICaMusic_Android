@@ -1,0 +1,380 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt
+index 7d8f879..447cc38 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixController.kt
+@@ -175,6 +175,10 @@ class AutoMixController(
+     ): Boolean {
+         val volume = active.volume
+         var swapped = false
++        val incomingDeck = 1 - activeDeck
++        val outgoingDeck = activeDeck
++        val incomingFrames = music.handoverFrames(incomingDeck)
++        val outgoingFrames = music.handoverFrames(outgoingDeck)
+         AutoMixReport.latest.value =
+             AutoMixReport(AutoMixReport.State.PREPARING, outgoing.mediaId, incoming.mediaId, plan)
+         fun queueChanged() =
+@@ -185,6 +189,8 @@ class AutoMixController(
+             val repeat = active.repeatMode
+             val shuffle = active.shuffleModeEnabled
+             music.setDeckAlbum(1 - activeDeck, incoming.mediaMetadata.albumTitle?.toString())
++            // Set before loading, so the first buffered audio of the next song already has low bass.
++            equalize(1 - activeDeck, autoMixBands(0f).second)
+             prepareStandby(nextIndex)
+ 
+             while (active.currentPosition < plan.startMs) {
+@@ -224,7 +230,11 @@ class AutoMixController(
+                     report { it.copy(state = AutoMixReport.State.FAILED, error = what) }
+                     break
+                 }
+-                val (out, into) = autoMixGains(active.currentPosition.toFloat() / plan.lengthMs, curve)
++                val progress = active.currentPosition.toFloat() / plan.lengthMs
++                val (out, into) = autoMixGains(progress, curve)
++                val (outBands, inBands) = autoMixBands(progress)
++                equalize(outgoingDeck, outBands)
++                equalize(incomingDeck, inBands)
+                 standby.volume = volume * out
+                 active.volume = volume * into
+                 // The old song pauses and resumes with the new one. Never restart it at its end:
+@@ -237,7 +247,10 @@ class AutoMixController(
+                 delay(20)
+             }
+             if (AutoMixReport.latest.value.state == AutoMixReport.State.MIXING) {
+-                report { it.copy(state = AutoMixReport.State.DONE) }
++                val bass =
++                    music.handoverFrames(incomingDeck) > incomingFrames &&
++                        music.handoverFrames(outgoingDeck) > outgoingFrames
++                report { it.copy(state = AutoMixReport.State.DONE, bassSwap = bass) }
+             }
+             return true
+         } finally {
+@@ -252,9 +265,20 @@ class AutoMixController(
+             if (swapped) active.volume = volume
+             // Not while the service is shutting down and both players are released.
+             if (!released) idle(standby)
++            // Back to the normal sound on both players.
++            val flat = AutoMixBands(0f, 0f, 0f)
++            equalize(incomingDeck, flat)
++            equalize(outgoingDeck, flat)
+         }
+     }
+ 
++    private fun equalize(
++        deck: Int,
++        bands: AutoMixBands,
++    ) {
++        music.setDeckHandoverEq(deck, bands.low, bands.mid, bands.high)
++    }
++
+     private fun report(change: (AutoMixReport) -> AutoMixReport) {
+         AutoMixReport.latest.value = change(AutoMixReport.latest.value)
+     }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixFade.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixFade.kt
+index 252679d..962710a 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixFade.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixFade.kt
+@@ -50,3 +50,24 @@ internal fun autoMixGains(
+     val angle = smooth * (PI.toFloat() / 2f)
+     return cos(angle) to sin(angle)
+ }
++
++/** Low, mid and high gain in dB of one song during the bass swap. */
++internal data class AutoMixBands(
++    val low: Float,
++    val mid: Float,
++    val high: Float,
++)
++
++/** Coda's equalizer envelope: the gains of the outgoing and the incoming song at [progress] 0..1. */
++internal fun autoMixBands(progress: Float): Pair<AutoMixBands, AutoMixBands> {
++    fun smooth(v: Float): Float {
++        val x = v.coerceIn(0f, 1f)
++        return x * x * (3f - 2f * x)
++    }
++    val p = progress.coerceIn(0f, 1f)
++    val bassSwap = smooth((p - 0.24f) / 0.52f)
++    val exit = smooth((p - 0.5f) / 0.5f)
++    val entry = smooth(p / 0.48f)
++    return AutoMixBands(-12f * bassSwap, -3.5f * exit, -1.5f * exit) to
++        AutoMixBands(-12f * (1f - bassSwap), -2.5f * (1f - entry), -1f * (1f - entry))
++}
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixReport.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixReport.kt
+index b25049e..e3fd7df 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixReport.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixReport.kt
+@@ -10,6 +10,7 @@ internal data class AutoMixReport(
+     val plan: AutoMixPlan? = null,
+     val startDelayMs: Long? = null,
+     val error: String? = null,
++    val bassSwap: Boolean? = null,
+ ) {
+     enum class State { IDLE, PREPARING, MIXING, DONE, FAILED, CANCELLED }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestScreen.kt
+index a0d1f7a..f2e14eb 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/ai/AutoMixTestScreen.kt
+@@ -174,6 +174,9 @@ private fun ReportLines(
+         Line(stringResource(R.string.automix_test_start_delay, it.toInt()))
+         Line(stringResource(R.string.automix_test_no_restart))
+     }
++    report?.bassSwap?.let {
++        Line(stringResource(if (it) R.string.automix_test_bass_ran else R.string.automix_test_bass_not_run))
++    }
+     Line(stringResource(R.string.automix_test_analysis))
+ }
+ 
+diff --git a/app/src/main/res/values/strings_ai.xml b/app/src/main/res/values/strings_ai.xml
+index 5743e44..043f374 100644
+--- a/app/src/main/res/values/strings_ai.xml
++++ b/app/src/main/res/values/strings_ai.xml
+@@ -64,4 +64,6 @@
+     <string name="automix_test_start_delay">Next song started after: %1$d ms</string>
+     <string name="automix_test_no_restart">First song kept playing without a restart.</string>
+     <string name="automix_test_analysis">Song analysis: not available yet.</string>
++    <string name="automix_test_bass_ran">Bass swap: ran on both songs.</string>
++    <string name="automix_test_bass_not_run">Bass swap: did not run.</string>
+ </resources>
+diff --git a/feature-player-data/src/main/java/me/spica27/spicamusic/player/api/IMusicPlayer.kt b/feature-player-data/src/main/java/me/spica27/spicamusic/player/api/IMusicPlayer.kt
+index cd95907..1e0a0bf 100644
+--- a/feature-player-data/src/main/java/me/spica27/spicamusic/player/api/IMusicPlayer.kt
++++ b/feature-player-data/src/main/java/me/spica27/spicamusic/player/api/IMusicPlayer.kt
+@@ -85,6 +85,17 @@ interface IMusicPlayer {
+     /** Which player is heard as the main one: 0 ([wrapAudioSink]) or 1 ([wrapSecondAudioSink]). */
+     fun setActiveDeck(deck: Int)
+ 
++    /** AutoMix's bass swap: low, mid and high gain in dB on [deck]. All 0 turns the filter off. */
++    fun setDeckHandoverEq(
++        deck: Int,
++        low: Float,
++        mid: Float,
++        high: Float,
++    )
++
++    /** Frames the bass swap filter of [deck] has processed. */
++    fun handoverFrames(deck: Int): Long
++
+     /** The album of the next song on [deck], for album loudness. */
+     fun setDeckAlbum(
+         deck: Int,
+diff --git a/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt b/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
+index fdde1ed..9f81a51 100644
+--- a/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
++++ b/feature-player-data/src/main/java/me/spica27/spicamusic/player/impl/SpicaPlayer.kt
+@@ -29,6 +29,7 @@ import me.spica27.spicamusic.common.entity.AudioSourceFormat
+ import me.spica27.spicamusic.common.entity.PlayHistory
+ import me.spica27.spicamusic.dsp.PcmTaps
+ import me.spica27.spicamusic.dsp.SpicaDspAudioSink
++import me.spica27.spicamusic.dsp.HandoverEq
+ import me.spica27.spicamusic.dsp.NativeDspEngine
+ import me.spica27.spicamusic.engine.CppDsp
+ import me.spica27.spicamusic.player.api.IFFTProcessor
+@@ -83,14 +84,15 @@ class SpicaPlayer(
+     private val _secondCppDsp = CppDsp(_secondDspEngine)
+     private val dsps = listOf(_cppDsp, _secondCppDsp)
+     @Volatile private var activeDeck = 0
++    private val handoverEqs = List(2) { HandoverEq() }
+     private val _nativeFftProcessor = NativeFftProcessor(listOf(_nativeDspEngine, _secondDspEngine))
+     override val fftProcessor: IFFTProcessor = _nativeFftProcessor
+ 
+     override fun wrapAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
+-        SpicaDspAudioSink(audioSink, _cppDsp) { activeDeck == 0 }
++        SpicaDspAudioSink(audioSink, _cppDsp, handoverEqs[0]) { activeDeck == 0 }
+ 
+     override fun wrapSecondAudioSink(audioSink: androidx.media3.exoplayer.audio.AudioSink): androidx.media3.exoplayer.audio.AudioSink =
+-        SpicaDspAudioSink(audioSink, _secondCppDsp) { activeDeck == 1 }
++        SpicaDspAudioSink(audioSink, _secondCppDsp, handoverEqs[1]) { activeDeck == 1 }
+ 
+     override fun setActiveDeck(deck: Int) {
+         if (deck == activeDeck) return
+@@ -100,6 +102,17 @@ class SpicaPlayer(
+         _nativeFftProcessor.setActive(deck)
+     }
+ 
++    override fun setDeckHandoverEq(
++        deck: Int,
++        low: Float,
++        mid: Float,
++        high: Float,
++    ) {
++        handoverEqs[deck].setGains(low, mid, high)
++    }
++
++    override fun handoverFrames(deck: Int): Long = handoverEqs[deck].filteredFrames
++
+     override fun setDeckAlbum(
+         deck: Int,
+         album: String?,
+diff --git a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/HandoverEq.kt b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/HandoverEq.kt
+new file mode 100644
+index 0000000..5fcd3d2
+--- /dev/null
++++ b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/HandoverEq.kt
+@@ -0,0 +1,139 @@
++// SPDX-License-Identifier: GPL-3.0-only
++// The three bands of Coda's hand-over EQ (adapted from MeloX), as RBJ peaking filters.
++package me.spica27.spicamusic.dsp
++
++import androidx.media3.common.C
++import java.nio.ByteBuffer
++import kotlin.math.PI
++import kotlin.math.cos
++import kotlin.math.ln
++import kotlin.math.pow
++import kotlin.math.sin
++import kotlin.math.sinh
++
++/**
++ * Low, mid and high gains for one player, used only while AutoMix mixes. With all gains at 0 the
++ * audio is not touched. [setGains] is called from the main thread, the rest from the audio thread.
++ */
++class HandoverEq {
++    @Volatile private var gains = FLAT
++
++    /** Frames filtered so far, so a test can tell whether the filter really ran. */
++    @Volatile var filteredFrames = 0L
++        private set
++
++    private var designed: FloatArray? = null
++    private var designedRate = 0
++
++    // b0, b1, b2, a1, a2 for each band.
++    private val k = DoubleArray(BANDS * 5)
++    private var state = DoubleArray(0)
++
++    fun setGains(
++        low: Float,
++        mid: Float,
++        high: Float,
++    ) {
++        gains = if (low == 0f && mid == 0f && high == 0f) FLAT else floatArrayOf(low, mid, high)
++    }
++
++    fun reset() {
++        state.fill(0.0)
++    }
++
++    /** Filters [size] bytes of interleaved little-endian PCM from the start of [buffer], in place. */
++    fun process(
++        buffer: ByteBuffer,
++        size: Int,
++        encoding: Int,
++        channels: Int,
++        sampleRate: Int,
++    ) {
++        val now = gains
++        if (now === FLAT) {
++            if (designed != null) {
++                designed = null
++                reset()
++            }
++            return
++        }
++        val width =
++            when (encoding) {
++                C.ENCODING_PCM_16BIT -> 2
++                C.ENCODING_PCM_24BIT -> 3
++                C.ENCODING_PCM_32BIT, C.ENCODING_PCM_FLOAT -> 4
++                else -> return
++            }
++        if (channels <= 0 || sampleRate <= 0) return
++        if (state.size != channels * BANDS * 2) state = DoubleArray(channels * BANDS * 2)
++        if (designed !== now || designedRate != sampleRate) design(now, sampleRate)
++        val frames = size / (width * channels)
++        var at = 0
++        repeat(frames) {
++            for (channel in 0 until channels) {
++                var x =
++                    when (encoding) {
++                        C.ENCODING_PCM_16BIT -> buffer.getShort(at) / 32768.0
++                        C.ENCODING_PCM_24BIT ->
++                            (
++                                (buffer.get(at).toInt() and 0xFF) or
++                                    ((buffer.get(at + 1).toInt() and 0xFF) shl 8) or
++                                    (buffer.get(at + 2).toInt() shl 16)
++                            ) / 8388608.0
++                        C.ENCODING_PCM_32BIT -> buffer.getInt(at) / 2147483648.0
++                        else -> buffer.getFloat(at).toDouble()
++                    }
++                for (band in 0 until BANDS) {
++                    val c = band * 5
++                    val z = (channel * BANDS + band) * 2
++                    val y = k[c] * x + state[z]
++                    state[z] = k[c + 1] * x - k[c + 3] * y + state[z + 1]
++                    state[z + 1] = k[c + 2] * x - k[c + 4] * y
++                    x = y
++                }
++                when (encoding) {
++                    C.ENCODING_PCM_16BIT ->
++                        buffer.putShort(at, (x * 32768.0).coerceIn(-32768.0, 32767.0).toInt().toShort())
++                    C.ENCODING_PCM_24BIT -> {
++                        val v = (x * 8388608.0).coerceIn(-8388608.0, 8388607.0).toInt()
++                        buffer.put(at, v.toByte())
++                        buffer.put(at + 1, (v shr 8).toByte())
++                        buffer.put(at + 2, (v shr 16).toByte())
++                    }
++                    C.ENCODING_PCM_32BIT ->
++                        buffer.putInt(at, (x * 2147483648.0).coerceIn(-2147483648.0, 2147483647.0).toInt())
++                    else -> buffer.putFloat(at, x.toFloat())
++                }
++                at += width
++            }
++        }
++        filteredFrames += frames
++    }
++
++    private fun design(
++        values: FloatArray,
++        sampleRate: Int,
++    ) {
++        for (band in 0 until BANDS) {
++            val a = 10.0.pow(values[band] / 40.0)
++            val w = 2.0 * PI * minOf(FREQUENCIES[band], sampleRate * 0.45) / sampleRate
++            val alpha = sin(w) * sinh(ln(2.0) / 2.0 * BANDWIDTH_OCTAVES * w / sin(w))
++            val a0 = 1.0 + alpha / a
++            val c = band * 5
++            k[c] = (1.0 + alpha * a) / a0
++            k[c + 1] = -2.0 * cos(w) / a0
++            k[c + 2] = (1.0 - alpha * a) / a0
++            k[c + 3] = -2.0 * cos(w) / a0
++            k[c + 4] = (1.0 - alpha / a) / a0
++        }
++        designed = values
++        designedRate = sampleRate
++    }
++
++    private companion object {
++        const val BANDS = 3
++        const val BANDWIDTH_OCTAVES = 1.4
++        val FREQUENCIES = doubleArrayOf(120.0, 1_500.0, 7_000.0)
++        val FLAT = FloatArray(BANDS)
++    }
++}
+diff --git a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
+index 91f42ad..e9b6337 100644
+--- a/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
++++ b/feature-player-native-dsp/src/main/java/me/spica27/spicamusic/dsp/SpicaDspAudioSink.kt
+@@ -19,6 +19,8 @@ import java.nio.ByteOrder
+ class SpicaDspAudioSink(
+     sink: AudioSink,
+     private val engine: PcmDspProcessor,
++    // AutoMix's bass swap, applied after the DSP.
++    private val handover: HandoverEq? = null,
+     // With AutoMix's two players, visual effects only hear the active one.
+     private val isTapped: () -> Boolean = { true },
+ ) : ForwardingAudioSink(sink) {
+@@ -143,6 +145,7 @@ class SpicaDspAudioSink(
+                     while (output.hasRemaining()) output.put(0)
+                 }
+             }
++            handover?.process(output, outputSize, tapEncoding, tapChannels, sampleRate)
+             output.position(0).limit(outputSize)
+             chunkPending = true
+             sourceChunkEnd = buffer.position() + size
+@@ -172,6 +175,7 @@ class SpicaDspAudioSink(
+ 
+     override fun flush() {
+         tap?.onFlush()
++        handover?.reset()
+         clearPending()
+         engine.reset()
+         super.flush()
