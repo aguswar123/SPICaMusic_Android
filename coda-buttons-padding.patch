@@ -1,0 +1,361 @@
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
+index 1d2be14..acf21b1 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaControls.kt
+@@ -64,16 +64,18 @@ internal fun CodaIconButton(
+     modifier: Modifier = Modifier,
+     tint: Color = Color.White,
+     lit: Boolean = false,
++    size: Dp = 44.dp,
++    iconSize: Dp = 24.dp,
+     onClick: () -> Unit,
+ ) {
+     Box(
+         modifier
+-            .size(44.dp)
++            .size(size)
+             .background(Color.White.copy(alpha = if (lit) 0.16f else 0f), CircleShape)
+             .clickable(role = Role.Button, onClick = onClick),
+         contentAlignment = Alignment.Center,
+     ) {
+-        Icon(icon, description, Modifier.size(24.dp), tint)
++        Icon(icon, description, Modifier.size(iconSize), tint)
+     }
+ }
+ 
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt
+index a922858..f88c7d8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaLayout.kt
+@@ -31,7 +31,7 @@ internal class CodaLayout(
+     private val floor = height + 8.dp
+ 
+     // The highest the title goes, which leaves room for a tall cover.
+-    private val titleHome = within(width + 42.dp, 120.dp, height - 274.dp)
++    private val titleHome = within(width + 55.dp, 120.dp, height - 274.dp)
+     private val gap = ((floor - titleHome - titleHalf - barsHeight - playHeight - 36.dp) / 5).coerceAtLeast(8.dp)
+     private val progressHome = titleHome + titleHalf + gap
+     private val volumeHome = progressHome + barsHeight + gap + playHeight + gap + volumeHalf
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
+index e9dd1e0..262ba09 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaMenu.kt
+@@ -3,16 +3,13 @@ package me.spica27.spicamusic.addons.player
+ 
+ import androidx.compose.animation.core.animateFloatAsState
+ import androidx.compose.animation.core.spring
+-import androidx.compose.foundation.Canvas
+ import androidx.compose.foundation.background
+ import androidx.compose.foundation.clickable
+ import androidx.compose.foundation.layout.Arrangement
+ import androidx.compose.foundation.layout.Box
+ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+-import androidx.compose.foundation.layout.fillMaxSize
+ import androidx.compose.foundation.layout.height
+-import androidx.compose.foundation.layout.offset
+ import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.size
+ import androidx.compose.foundation.shape.CircleShape
+@@ -33,8 +30,6 @@ import androidx.compose.runtime.setValue
+ import androidx.compose.ui.Alignment
+ import androidx.compose.ui.Modifier
+ import androidx.compose.ui.draw.clip
+-import androidx.compose.ui.geometry.Offset
+-import androidx.compose.ui.geometry.Rect
+ import androidx.compose.ui.graphics.Color
+ import androidx.compose.ui.graphics.TransformOrigin
+ import androidx.compose.ui.graphics.graphicsLayer
+@@ -52,12 +47,8 @@ import androidx.compose.ui.window.Popup
+ import androidx.compose.ui.window.PopupPositionProvider
+ import androidx.compose.ui.window.PopupProperties
+ import androidx.lifecycle.compose.collectAsStateWithLifecycle
+-import kotlin.math.PI
+-import kotlin.math.sin
+ import kotlinx.coroutines.launch
+ import me.spica27.spicamusic.R
+-import me.spica27.spicamusic.addons.materialglass.GlassShape
+-import me.spica27.spicamusic.addons.materialglass.traceOutline
+ import me.spica27.spicamusic.core.preferences.PreferencesManager
+ import me.spica27.spicamusic.storage.api.ISongRepository
+ import me.spica27.spicamusic.ui.navigation.LocalBackStack
+@@ -68,57 +59,12 @@ import me.spica27.spicamusic.ui.player.LyricsViewModel
+ import org.koin.compose.koinInject
+ import org.koin.compose.viewmodel.koinActivityViewModel
+ 
+-/**
+- * The menu button on its flat circle. Between the title row and the place above the progress bar
+- * it flows like a drop: one outline, worked out only while it moves.
+- */
+-@Composable
+-internal fun CodaFlowingMore(
+-    from: Pair<Dp, Dp>,
+-    to: Pair<Dp, Dp>,
+-    progress: Float,
+-    alpha: Float,
+-    modifier: Modifier = Modifier,
+-) {
+-    val t = progress.coerceIn(0f, 1f)
+-    val x = from.first + (to.first - from.first) * t
+-    val y = from.second + (to.second - from.second) * t
+-    val size = 44.dp - 8.dp * t
+-    Box(Modifier.fillMaxSize()) {
+-        if (t > 0.01f && t < 0.99f) {
+-            Canvas(Modifier.fillMaxSize()) {
+-                fun circle(
+-                    cx: Float,
+-                    cy: Float,
+-                    r: Float,
+-                    merge: Float,
+-                ) = GlassShape(Rect(Offset(cx - r, cy - r), Offset(cx + r, cy + r)), r, merge)
+-                val stretch = 36.dp.toPx() * sin(PI.toFloat() * t)
+-                val shapes =
+-                    listOf(
+-                        circle(from.first.toPx(), from.second.toPx(), 22.dp.toPx() * (1f - t), stretch),
+-                        circle(x.toPx(), y.toPx(), size.toPx() / 2f, stretch),
+-                    )
+-                drawPath(traceOutline(shapes, 2.dp.toPx()), Color.White.copy(alpha = 0.22f * alpha))
+-            }
+-        }
+-        CodaMoreButton(
+-            modifier.offset(x - size / 2, y - size / 2),
+-            size = size,
+-            // At rest the circle is the button's own.
+-            circle = t <= 0.01f || t >= 0.99f,
+-            alpha = alpha,
+-        )
+-    }
+-}
+-
+ /** The menu button, its fan of choices and the settings sheet they open. */
+ @Composable
+ internal fun CodaMoreButton(
+     modifier: Modifier = Modifier,
+     size: Dp = 44.dp,
+-    circle: Boolean = false,
+-    alpha: Float = 1f,
++    iconSize: Dp = 24.dp,
+ ) {
+     var open by remember { mutableStateOf(false) }
+     var settings by remember { mutableStateOf(false) }
+@@ -139,13 +85,12 @@ internal fun CodaMoreButton(
+     Box(
+         modifier
+             .size(size)
+-            .graphicsLayer { this.alpha = alpha }
+             .clip(CircleShape)
+-            .background(Color.White.copy(alpha = if (circle) opacity else 0f))
++            .background(Color.White.copy(alpha = opacity))
+             .clickable(onClickLabel = description) { open = true },
+         contentAlignment = Alignment.Center,
+     ) {
+-        me.spica27.spicamusic.addons.icons.Icon(Icons.Filled.MoreHoriz, description, Modifier.size(24.dp), Color.White)
++        me.spica27.spicamusic.addons.icons.Icon(Icons.Filled.MoreHoriz, description, Modifier.size(iconSize), Color.White)
+         if (open || shown > 0.01f) {
+             val gap = with(LocalDensity.current) { 10.dp.roundToPx() }
+             var above by remember { mutableStateOf(true) }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+index 0fc515d..47b32e8 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaPrefs.kt
+@@ -36,6 +36,10 @@ internal val CodaPlayFromTag = CodaNumber("coda_play_from_tag", 0, 0..1)
+ internal val CodaCircle = CodaNumber("coda_circle_opacity", 14, 0..60)
+ internal val CodaCoverMode = CodaNumber("coda_cover_mode", 0, 0..1)
+ internal val CodaCoverAnimation = CodaNumber("coda_cover_animation", 1, 0..1)
++internal val CodaButtonSize = CodaNumber("coda_button_size", 44, 32..56)
++internal val CodaIconSize = CodaNumber("coda_icon_size", 24, 18..32)
++internal val CodaButtonGap = CodaNumber("coda_button_gap", 8, 0..24)
++internal val CodaSidePadding = CodaNumber("coda_side_padding", 32, 16..56)
+ internal val CodaTitleSize = CodaNumber("coda_title_size", 20, 14..30)
+ internal val CodaArtistSize = CodaNumber("coda_artist_size", 20, 12..28)
+ internal val CodaPausedCover = CodaNumber("coda_paused_cover", 74, 50..100)
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+index 1463636..2ac37e2 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaScreen.kt
+@@ -238,11 +238,11 @@ internal fun CodaScreen(
+             },
+     ) {
+         Column(
+-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(top = 8.dp, bottom = 8.dp),
++            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(bottom = 8.dp),
+             horizontalAlignment = Alignment.CenterHorizontally,
+         ) {
+-            Box(Modifier.size(60.dp, 5.dp).background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(3.dp)))
+             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
++                val sidePadding = rememberCoda(CodaSidePadding).dp
+                 val titleSize = rememberCoda(CodaTitleSize)
+                 val artistSize = rememberCoda(CodaArtistSize)
+                 // Both lines at 1.4 of their size, never lower than the buttons beside them.
+@@ -315,7 +315,7 @@ internal fun CodaScreen(
+                     Column(Modifier.fillMaxSize()) {
+                         Row(
+                             Modifier
+-                                .padding(start = 24.dp, end = 24.dp, top = 20.dp + headerMove)
++                                .padding(start = 24.dp, end = sidePadding, top = 20.dp + headerMove)
+                                 .height(headerHeight)
+                                 .graphicsLayer { codaShow(header) },
+                             verticalAlignment = Alignment.CenterVertically,
+@@ -326,7 +326,8 @@ internal fun CodaScreen(
+                                 headerArtist,
+                                 Modifier.padding(start = 12.dp),
+                                 heartOnly = lyricsHeader,
+-                                lead = headerCover + 12.dp,
++                                lead = 24.dp + headerCover + 12.dp,
++                                trail = sidePadding,
+                                 align =
+                                     when (if (lyricsHeader) rememberCoda(CodaHeaderAlign) else 0) {
+                                         1 -> Alignment.CenterHorizontally
+@@ -397,9 +398,7 @@ internal fun CodaScreen(
+                         CodaTitleRow(
+                             titleSize,
+                             artistSize,
+-                            Modifier.offset(y = layout.titleTop).height(rowHeight).padding(horizontal = 32.dp),
+-                            floatingMore = true,
+-                            circles = true,
++                            Modifier.offset(y = layout.titleTop).height(rowHeight).padding(horizontal = sidePadding),
+                         )
+                     }
+ 
+@@ -414,7 +413,7 @@ internal fun CodaScreen(
+                         )
+                     }
+                     // The rows leave one a little after another.
+-                    Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = 32.dp)) {
++                    Box(Modifier.align(Alignment.TopCenter).widthIn(max = 484.dp).fillMaxSize().padding(horizontal = sidePadding)) {
+                         Column(
+                             Modifier
+                                 .offset(y = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics)
+@@ -452,19 +451,6 @@ internal fun CodaScreen(
+                         }
+                     }
+ 
+-                    // From the title row to just above the right end of the progress bar: as far
+-                    // from the bar as the time under it.
+-                    val barTop = layout.lyricsProgressTop + 10.5.dp
+-                    val moreShown by animateFloatAsState(if (page == CodaPage.Queue) 0f else 1f, tween(180), label = "codaMore")
+-                    if (moreShown > 0.01f) {
+-                        CodaFlowingMore(
+-                            from = (fullWidth - 54.dp) to layout.titleCenter,
+-                            to = (fullWidth - 50.dp) to (barTop - 16.dp - 18.dp),
+-                            progress = inLyrics,
+-                            alpha = moreShown,
+-                            modifier = Modifier.codaLeave(hidden, 196.dp, showDelay = 0, hideDelay = 100),
+-                        )
+-                    }
+                 }
+             }
+         }
+@@ -514,11 +500,10 @@ private fun CodaTitleRow(
+     artistSize: Int,
+     modifier: Modifier,
+     heartOnly: Boolean = false,
+-    // The menu button floats here: only its room is kept.
+-    floatingMore: Boolean = false,
+-    // What the cover takes to the left, so a centred title sits in the screen's middle.
++    // In the header: what lies to the left and the right edge's padding, so that a centred
++    // title sits in the screen's middle.
+     lead: Dp = 0.dp,
+-    circles: Boolean = false,
++    trail: Dp = 0.dp,
+     align: Alignment.Horizontal = Alignment.Start,
+ ) {
+     val player = LocalPlayerViewModel.current
+@@ -534,14 +519,21 @@ private fun CodaTitleRow(
+             scope.launch { songs.getSongByMediaStoreId(id)?.let { backStack.add(PlaylistPickerRoute(song = it)) } }
+         }
+     }
+-    val plate =
+-        if (circles) Modifier.background(Color.White.copy(alpha = rememberCoda(CodaCircle) / 100f), CircleShape) else Modifier
++    // One set of sizes for the player page and the header.
++    val buttonSize = rememberCoda(CodaButtonSize).dp
++    val iconSize = rememberCoda(CodaIconSize).dp
++    val gap = rememberCoda(CodaButtonGap).dp
++    val opacity = rememberCoda(CodaCircle) / 100f
++    val plate = Modifier.background(Color.White.copy(alpha = opacity), CircleShape)
+     val centred = align == Alignment.CenterHorizontally && heartOnly
++    val right = trail + buttonSize * 2 + gap
++    // With no circle to see, the dots themselves line up with the progress bar's end.
++    val inset = if (opacity == 0f) (buttonSize - iconSize * 2 / 3) / 2 else 0.dp
+     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+         Column(
+             Modifier.weight(1f).padding(
+-                start = if (centred) (44.dp - lead).coerceAtLeast(0.dp) else 0.dp,
+-                end = if (centred) (lead - 44.dp).coerceAtLeast(0.dp) else 0.dp,
++                start = if (centred) (right - lead).coerceAtLeast(0.dp) else 0.dp,
++                end = if (centred) (lead - right).coerceAtLeast(0.dp) else 0.dp,
+             ),
+             horizontalAlignment = align,
+         ) {
+@@ -553,20 +545,29 @@ private fun CodaTitleRow(
+             )
+             CodaArtistLine(item?.mediaMetadata?.artist?.toString().orEmpty(), TextStyle(Color.White.copy(alpha = 0.62f), artistSize.sp, lineHeight = (artistSize * 1.4f).sp))
+         }
+-        if (!hidden && !heartOnly) {
+-            CodaIconButton(Icons.AutoMirrored.Rounded.PlaylistAdd, stringResource(R.string.coda_add_to_playlist), plate, onClick = addToPlaylist)
+-            Spacer(Modifier.width(8.dp))
+-        }
+-        CodaIconButton(
+-            if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+-            stringResource(R.string.favorite),
+-            plate,
+-            tint = if (liked) Color(0xFFFF3B30) else Color.White,
+-            onClick = { player.toggleLikeCurrentSong() },
+-        )
+-        if (!heartOnly) {
+-            Spacer(Modifier.width(8.dp))
+-            if (floatingMore) Spacer(Modifier.size(44.dp)) else CodaMoreButton()
++        Row(Modifier.offset(x = inset), verticalAlignment = Alignment.CenterVertically) {
++            if (!hidden && !heartOnly) {
++                CodaIconButton(
++                    Icons.AutoMirrored.Rounded.PlaylistAdd,
++                    stringResource(R.string.coda_add_to_playlist),
++                    plate,
++                    size = buttonSize,
++                    iconSize = iconSize,
++                    onClick = addToPlaylist,
++                )
++                Spacer(Modifier.width(gap))
++            }
++            CodaIconButton(
++                if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
++                stringResource(R.string.favorite),
++                plate,
++                tint = if (liked) Color(0xFFFF3B30) else Color.White,
++                size = buttonSize,
++                iconSize = iconSize,
++                onClick = { player.toggleLikeCurrentSong() },
++            )
++            Spacer(Modifier.width(gap))
++            CodaMoreButton(size = buttonSize, iconSize = iconSize)
+         }
+     }
+ }
+diff --git a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+index b1978aa..86d5adf 100644
+--- a/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
++++ b/app/src/main/java/me/spica27/spicamusic/addons/player/CodaSettings.kt
+@@ -87,6 +87,10 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
+                     R.string.coda_paused_cover to CodaPausedCover,
+                     R.string.coda_cover_radius to CodaCoverRadius,
+                     R.string.coda_circle_opacity to CodaCircle,
++                    R.string.coda_button_size to CodaButtonSize,
++                    R.string.coda_icon_size to CodaIconSize,
++                    R.string.coda_button_gap to CodaButtonGap,
++                    R.string.coda_side_padding to CodaSidePadding,
+                 )
+             val head =
+                 listOf(
+diff --git a/app/src/main/res/values/strings_coda.xml b/app/src/main/res/values/strings_coda.xml
+index 20ad7e2..4094f4b 100644
+--- a/app/src/main/res/values/strings_coda.xml
++++ b/app/src/main/res/values/strings_coda.xml
+@@ -55,4 +55,8 @@
+     <string name="coda_cover_animation">Cover animation</string>
+     <string name="coda_off">Off</string>
+     <string name="coda_on">On</string>
++    <string name="coda_button_size">Button circle size</string>
++    <string name="coda_icon_size">Button icon size</string>
++    <string name="coda_button_gap">Space between buttons</string>
++    <string name="coda_side_padding">Left and right padding</string>
+ </resources>
