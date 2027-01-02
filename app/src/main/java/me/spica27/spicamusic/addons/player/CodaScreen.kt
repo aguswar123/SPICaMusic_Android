@@ -353,8 +353,7 @@ internal fun CodaScreen(
                 var lyricsHeader by remember { mutableStateOf(true) }
                 SideEffect { if (page != CodaPage.Cover) lyricsHeader = page == CodaPage.Lyrics }
                 val singerHeader = rememberCodaFlag(CodaSingersKey) && lyricsHeader
-                val cast = if (singerHeader) rememberCodaCast() else CodaCast()
-                val singers = cast.singers
+                val singers = if (singerHeader) rememberCodaSingers() else emptyList()
                 // One menu button for both headers, so its open sheet survives the switch.
                 val headerMore =
                     remember {
@@ -363,7 +362,6 @@ internal fun CodaScreen(
                 val singerTop = 12.dp + headerMove
                 val singerButton = rememberCoda(CodaButtonSize).dp
                 val fullCard = maxWidth
-                val singing = if (singerHeader) rememberCodaSinging(cast) else CodaSinging()
                 val singerCluster =
                     codaCluster(
                         singers.size,
@@ -444,12 +442,11 @@ internal fun CodaScreen(
                     Column(Modifier.fillMaxSize()) {
                         if (singerHeader) {
                             CodaSingerHeader(
-                                cast,
+                                singers,
                                 buttonSize = rememberCoda(CodaButtonSize).dp,
                                 iconSize = rememberCoda(CodaIconSize).dp,
                                 circleOpacity = rememberCoda(CodaCircle) / 100f,
                                 cluster = singerCluster,
-                                singing = singing,
                                 more = headerMore,
                                 modifier = Modifier.padding(top = singerTop).graphicsLayer { codaShow(header) },
                             )

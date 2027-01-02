@@ -18,8 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -136,15 +134,9 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                         R.string.coda_singer_cover to CodaSingerCoverSize,
                         R.string.coda_singer_artist to CodaSingerArtistSize,
                         R.string.coda_singer_title_move to CodaSingerTitleMove,
-                        R.string.coda_singer_dim to CodaSingerDim,
-                        R.string.coda_singer_glow_strength to CodaSingerGlowStrength,
-                        R.string.coda_singer_glow_radius to CodaSingerGlowRadius,
                         R.string.coda_singer_title_text to CodaSingerTitleText,
                         R.string.coda_singer_title_alpha to CodaSingerTitleAlpha,
                         R.string.coda_singer_title_weight to CodaSingerTitleWeight,
-                        R.string.coda_singer_name_text to CodaSingerNameText,
-                        R.string.coda_singer_name_alpha to CodaSingerNameAlpha,
-                        R.string.coda_singer_name_weight to CodaSingerNameWeight,
                         R.string.coda_singer_outline_alpha to CodaSingerOutlineAlpha,
                         R.string.coda_singer_outline_width to CodaSingerOutlineWidth,
                     )
@@ -169,15 +161,6 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
                         else -> emptyList()
                     }
                 adjust.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
-                val cast = rememberCodaCast()
-                var picking by remember { mutableStateOf(false) }
-                if (picking) CodaVoiceDialog(cast) { picking = false }
-                TextButton(onClick = { picking = true }, enabled = cast.voices.isNotEmpty() || cast.hasBackground) {
-                    Text(stringResource(R.string.coda_singer_pick))
-                }
-                CodaSwitch(R.string.coda_singer_glow, rememberCoda(CodaSingerGlow) == 1) {
-                    save(CodaSingerGlow.key, if (it) 1 else 0)
-                }
                 singerSizes.forEach { (label, number) -> CodaSlide(label, number) { save(number.key, it) } }
                 TextButton(onClick = { (adjust + singerSizes).forEach { save(it.second.key, it.second.default) } }) {
                     Text(stringResource(R.string.coda_layout_reset))

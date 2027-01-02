@@ -2,14 +2,9 @@
 // The singer header of Coda's lyrics page, after the group header of Messages.
 package me.spica27.spicamusic.addons.player
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,32 +14,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,20 +41,14 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
 import me.spica27.spicamusic.R
 import me.spica27.spicamusic.addons.colorfulx.LocalPlayerInk
 import me.spica27.spicamusic.artwork.artwork
 import me.spica27.spicamusic.common.entity.Artist
-import me.spica27.spicamusic.common.entity.LyricItem
-import me.spica27.spicamusic.common.entity.findPlayingIndex
-import me.spica27.spicamusic.common.entity.voiceAgents
 import me.spica27.spicamusic.storage.api.IArtistRepository
 import me.spica27.spicamusic.ui.player.LocalPlayerViewModel
-import me.spica27.spicamusic.ui.player.LyricsViewModel
 import me.spica27.spicamusic.ui.widget.AudioCover
 import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinActivityViewModel
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.sqrt
@@ -222,73 +202,29 @@ internal fun codaCluster(
     return CodaCluster(seats, (radius * 2f).dp, top.dp, bottom.dp, style)
 }
 
-/** Who sings now, as places in the singer list, and whether the lyrics can tell at all. */
-internal data class CodaSinging(
-    val known: Boolean = false,
-    val now: Set<Int> = emptySet(),
-)
-
-/** A line stays lit this long after its end, so short breaths do not make the circles jump. */
-private const val HOLD_MS = 800L
-
-private fun voicesAt(
-    lines: List<LyricItem>,
-    time: Long,
-    behind: LyricItem.Agent?,
-): List<LyricItem.Agent> {
-    val current = lines.getOrNull(lines.findPlayingIndex(time))
-    return lines.flatMap { line ->
-        if (line is LyricItem.WordsLyric) {
-            val main = if (time >= line.startTime && time < line.endTime + HOLD_MS) line.voiceAgents() else emptyList()
-            main +
-                line.accompaniment
-                    .filter { time >= it.startTime && time < it.endTime + HOLD_MS }
-                    .flatMap { if (behind != null) listOf(behind) else it.voiceAgents() }
-        } else if (line === current) {
-            line.voiceAgents()
-        } else {
-            emptyList()
-        }
-    }
-}
-
+/** The song's artists, one circle each. Read from the song itself, like its title. */
 @Composable
-internal fun rememberCodaSinging(cast: CodaCast): CodaSinging {
-    val lyrics: LyricsViewModel = koinActivityViewModel()
-    val state by lyrics.uiState.collectAsStateWithLifecycle()
-    val player = LocalPlayerViewModel.current
-    val lines = state.displayed?.items.orEmpty()
-    val offset = state.lyricsOffsetMs
-    val singing by produceState(CodaSinging(), lines, offset, cast) {
-        val behind = LyricItem.Agent(BACKGROUND_VOICE).takeIf { BACKGROUND_VOICE in cast.picks }
-        val known = behind != null || cast.voices.any { cast.target(it.id) >= 0 }
-        while (true) {
-            val now =
-                voicesAt(lines, player.getCurrentPositionMs() + offset, behind)
-                    .flatMap { voice ->
-                        if (voice.type.equals("group", ignoreCase = true)) {
-                            cast.singers.indices.filter { it != cast.harmony }
-                        } else {
-                            listOf(cast.target(voice.id))
-                        }
-                    }.filter { it >= 0 }
-                    .toSet()
-            value = CodaSinging(known, now)
-            delay(100)
-        }
+internal fun rememberCodaSingers(): List<String> {
+    val item by LocalPlayerViewModel.current.currentMediaItem.collectAsStateWithLifecycle()
+    val artist = item?.mediaMetadata?.artist?.toString().orEmpty()
+    return remember(artist) {
+        artist
+            .split(Regex("""\s*(?:,|;| / | & |\bfeat\.|\bft\.)\s*""", RegexOption.IGNORE_CASE))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+            .take(SingerSizes.size)
     }
-    return singing
 }
 
 /** A circle per singer beside the cover (drawn by CodaCover), and the title's bubble below. */
 @Composable
 internal fun CodaSingerHeader(
-    cast: CodaCast,
+    singers: List<String>,
     buttonSize: Dp,
     iconSize: Dp,
     circleOpacity: Float,
     cluster: CodaCluster,
-    singing: CodaSinging,
     more: @Composable (Dp, Dp) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -299,24 +235,15 @@ internal fun CodaSingerHeader(
     val flow = remember(repository) { repository.getAllArtistsFlow() }
     val artists by flow.collectAsState(emptyList())
     val ink = LocalPlayerInk.current
-    val singers = cast.singers
-    var picking by remember(item?.mediaId) { mutableStateOf(false) }
-    if (picking) CodaVoiceDialog(cast) { picking = false }
     val top = cluster.top
     val radius = cluster.cover / 2
     val move = rememberCoda(CodaSingerTitleMove).dp
     val titleSize = rememberCoda(CodaSingerTitleText)
     val titleAlpha = rememberCoda(CodaSingerTitleAlpha) / 100f
     val titleWeight = rememberCoda(CodaSingerTitleWeight)
-    val nameSize = rememberCoda(CodaSingerNameText)
-    val nameAlpha = rememberCoda(CodaSingerNameAlpha) / 100f
-    val nameWeight = rememberCoda(CodaSingerNameWeight)
     val outline = rememberCoda(CodaSingerOutlineAlpha) / 100f
     val outlineWidth = rememberCoda(CodaSingerOutlineWidth)
-    val glow = if (rememberCoda(CodaSingerGlow) == 1) rememberCoda(CodaSingerGlowStrength) / 100f else 0f
-    val dim = rememberCoda(CodaSingerDim) / 100f
     val mix = cluster.style == STYLE_MIX
-    val halo = rememberCoda(CodaSingerGlowRadius).dp
     // The bubble starts a little behind the foot of the cover, or under the lowest circle.
     val under = maxOf(if (mix) radius + 2.dp else radius - 6.dp, cluster.bottom - if (mix) 14.dp else 6.dp) + move
     // Wide enough for the furthest circle on either side.
@@ -339,78 +266,43 @@ internal fun CodaSingerHeader(
             )
         }
         // Before the singers, so that it lies behind them too.
-        Row(
-            Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = top + under)
-                .widthIn(max = 260.dp)
-                // The cover lies below this page, so its circle is cut out of the bubble.
-                .drawWithContent {
-                    val cover = Path()
-                    cover.addOval(Rect(Offset(size.width / 2f, -under.toPx()), radius.toPx()))
-                    clipPath(cover, ClipOp.Difference) { this@drawWithContent.drawContent() }
-                }.background(ink.copy(alpha = 0.14f), CircleShape)
-                // A width of zero would still draw a hairline, so none is drawn at all.
-                .then(
-                    if (outlineWidth > 0) {
-                        Modifier.border(outlineWidth.dp, ink.copy(alpha = outline), CircleShape)
-                    } else {
-                        Modifier
-                    },
-                ).padding(horizontal = 16.dp, vertical = 7.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f, fill = false), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    item?.mediaMetadata?.title?.toString().orEmpty(),
-                    style = TextStyle(ink.copy(alpha = titleAlpha), titleSize.sp, FontWeight(titleWeight)),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                // The line is kept while nobody sings, so the bubble holds its height.
-                if (singing.known) {
-                    Text(
-                        singing.now.mapNotNull { singers.getOrNull(it) }.joinToString(" & ").ifEmpty { " " },
-                        style = TextStyle(ink.copy(alpha = nameAlpha), nameSize.sp, FontWeight(nameWeight)),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            // Shown until every voice of the lyrics has a circle.
-            if (cast.unplaced) {
-                Icon(
-                    Icons.Filled.Add,
-                    stringResource(R.string.coda_singer_pick),
-                    Modifier
-                        .size(24.dp)
-                        .clip(CircleShape)
-                        .background(ink.copy(alpha = 0.22f))
-                        .clickable { picking = true },
-                    tint = ink,
-                )
-            }
-        }
+        Text(
+            item?.mediaMetadata?.title?.toString().orEmpty(),
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = top + under)
+                    .widthIn(max = 260.dp)
+                    // The cover lies below this page, so its circle is cut out of the bubble.
+                    .drawWithContent {
+                        val cover = Path()
+                        cover.addOval(Rect(Offset(size.width / 2f, -under.toPx()), radius.toPx()))
+                        clipPath(cover, ClipOp.Difference) { this@drawWithContent.drawContent() }
+                    }.background(ink.copy(alpha = 0.14f), CircleShape)
+                    // A width of zero would still draw a hairline, so none is drawn at all.
+                    .then(
+                        if (outlineWidth > 0) {
+                            Modifier.border(outlineWidth.dp, ink.copy(alpha = outline), CircleShape)
+                        } else {
+                            Modifier
+                        },
+                    ).padding(horizontal = 16.dp, vertical = 7.dp),
+            style = TextStyle(ink.copy(alpha = titleAlpha), titleSize.sp, FontWeight(titleWeight)),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
         Box(Modifier.fillMaxWidth().height(top + cluster.bottom)) {
             singers.take(cluster.seats.size).forEachIndexed { i, name ->
                 val seat = cluster.seats[i]
-                val lit = i in singing.now
-                val shine by animateFloatAsState(if (lit) glow else 0f, label = "singerGlow")
-                val faded by animateFloatAsState(if (!lit && singing.now.isNotEmpty()) dim else 0f, label = "singerDim")
                 CodaSinger(
                     name,
                     artists.firstOrNull { it.name.equals(name, ignoreCase = true) },
                     Modifier
                         .align(Alignment.TopCenter)
                         .offset(seat.x.dp, top + (seat.y - seat.size / 2f).dp)
-                        // Inner circles of a pile lie on top, and whoever sings above all.
-                        .zIndex(if (lit) 1f else -i * 0.01f),
+                        // Inner circles of a pile lie on top.
+                        .zIndex(-i * 0.01f),
                     size = seat.size.dp,
-                    harmony = i == cast.harmony,
-                    halo = halo,
-                    glow = { shine },
-                    alpha = { 1f - faded },
                 )
             }
         }
@@ -433,10 +325,6 @@ private fun CodaSinger(
     artist: Artist?,
     modifier: Modifier,
     size: Dp,
-    harmony: Boolean,
-    halo: Dp,
-    glow: () -> Float,
-    alpha: () -> Float,
 ) {
     val ink = LocalPlayerInk.current
     val initials: @Composable () -> Unit = {
@@ -450,30 +338,12 @@ private fun CodaSinger(
     Box(
         modifier
             .size(size)
-            .drawBehind {
-                val strength = glow().coerceIn(0f, 1f)
-                if (strength > 0f) {
-                    val edge = this.size.minDimension / 2f
-                    val reach = edge + halo.toPx()
-                    drawCircle(
-                        Brush.radialGradient(
-                            edge / reach to ink.copy(alpha = strength),
-                            1f to Color.Transparent,
-                            center = center,
-                            radius = reach,
-                        ),
-                        radius = reach,
-                    )
-                }
-            }.graphicsLayer { this.alpha = alpha() }
             .clip(CircleShape)
             .background(ink.copy(alpha = 0.18f))
             .border(1.dp, ink.copy(alpha = 0.22f), CircleShape),
     ) {
         val picture = artist?.artwork()
-        if (harmony) {
-            Icon(Icons.Filled.MusicNote, name, Modifier.fillMaxSize().padding(size / 4), tint = ink)
-        } else if (picture == null) {
+        if (picture == null) {
             initials()
         } else {
             AudioCover(picture, Modifier.fillMaxSize(), placeHolder = initials, backdrop = false)
