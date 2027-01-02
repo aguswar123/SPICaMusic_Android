@@ -39,6 +39,8 @@ internal class ArtworkFlowStore(
                 prefs.getBoolean(FROST, d.frost),
                 prefs.getFloat(FROST_TEXTURE, d.frostTexture),
                 prefs.getFloat(FROST_SIZE, d.frostSize),
+                prefs.getInt(FROST_STYLE, d.frostStyle),
+                prefs.getFloat(FROST_HAZE, d.frostHaze),
             ),
         ) { v ->
             ArtworkFlowSettings(
@@ -63,6 +65,8 @@ internal class ArtworkFlowStore(
                 frost = v[18] as Boolean,
                 frostTexture = (v[19] as Float).coerceIn(ArtworkFlowSettings.FrostTextureRange),
                 frostSize = (v[20] as Float).coerceIn(ArtworkFlowSettings.FrostSizeRange),
+                frostStyle = v[21] as Int,
+                frostHaze = (v[22] as Float).coerceIn(ArtworkFlowSettings.FrostHazeRange),
             )
         }.distinctUntilChanged()
 
@@ -88,6 +92,8 @@ internal class ArtworkFlowStore(
         prefs.setBoolean(FROST, settings.frost)
         prefs.setFloat(FROST_TEXTURE, settings.frostTexture)
         prefs.setFloat(FROST_SIZE, settings.frostSize)
+        prefs.setInt(FROST_STYLE, settings.frostStyle)
+        prefs.setFloat(FROST_HAZE, settings.frostHaze)
     }
 
     private companion object {
@@ -112,5 +118,7 @@ internal class ArtworkFlowStore(
         val FROST = booleanPreferencesKey("artworkflow_frost")
         val FROST_TEXTURE = stringPreferencesKey("artworkflow_frost_texture")
         val FROST_SIZE = stringPreferencesKey("artworkflow_frost_size")
+        val FROST_STYLE = intPreferencesKey("artworkflow_frost_style")
+        val FROST_HAZE = stringPreferencesKey("artworkflow_frost_haze")
     }
 }

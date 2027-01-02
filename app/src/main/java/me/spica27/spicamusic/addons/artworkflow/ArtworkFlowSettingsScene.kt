@@ -293,6 +293,26 @@ fun ArtworkFlowSettingsScreen() {
                         onChange = { apply(settings.copy(frost = it)) },
                     )
                     if (supported && settings.frost) {
+                        FlowChoiceRow(
+                            title = stringResource(R.string.artworkflow_frost_style),
+                            choices =
+                                listOf(
+                                    ArtworkFlowSettings.GLASS_FROSTED to stringResource(R.string.artworkflow_frost_style_frosted),
+                                    ArtworkFlowSettings.GLASS_MISTED to stringResource(R.string.artworkflow_frost_style_misted),
+                                ),
+                            selected = settings.frostStyle,
+                            onSelect = { apply(settings.copy(frostStyle = it)) },
+                        )
+                        if (settings.frostStyle == ArtworkFlowSettings.GLASS_MISTED) {
+                            FlowSliderRow(
+                                title = stringResource(R.string.artworkflow_frost_haze),
+                                valueText = stringResource(R.string.artworkflow_percent, (settings.frostHaze * 100).roundToInt()),
+                                value = settings.frostHaze,
+                                range = ArtworkFlowSettings.FrostHazeRange,
+                                onChange = { settings = settings.copy(frostHaze = (it * 20).roundToInt() / 20f) },
+                                onDone = { apply(settings) },
+                            )
+                        }
                         FlowSliderRow(
                             title = stringResource(R.string.artworkflow_frost_texture),
                             valueText = stringResource(R.string.artworkflow_percent, (settings.frostTexture * 100).roundToInt()),

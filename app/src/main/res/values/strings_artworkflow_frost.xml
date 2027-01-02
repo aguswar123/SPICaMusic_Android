@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="artworkflow_frost_title">Frosted glass</string>
-    <string name="artworkflow_frost">Frosted glass effect</string>
+    <string name="artworkflow_frost_title">Glass</string>
+    <string name="artworkflow_frost">Glass effect</string>
     <string name="artworkflow_frost_desc">Shows the flow through textured glass</string>
     <string name="artworkflow_frost_texture">Texture strength</string>
     <string name="artworkflow_frost_size">Texture size</string>
+    <string name="artworkflow_frost_style">Glass style</string>
+    <string name="artworkflow_frost_style_frosted">Frosted</string>
+    <string name="artworkflow_frost_style_misted">Misted</string>
+    <string name="artworkflow_frost_haze">Haze</string>
 </resources>
