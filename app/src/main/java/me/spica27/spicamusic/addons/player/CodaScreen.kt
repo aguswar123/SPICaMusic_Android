@@ -375,7 +375,10 @@ internal fun CodaScreen(
                     label = "codaInLyrics",
                 )
                 val lower = layout.below
-                val lyricsLower = layout.lyricsBelow
+                val partsOnPlayer = rememberCodaFlag(CodaPartsPlayerKey)
+                val partsInLyrics = rememberCodaFlag(CodaPartsLyricsKey)
+                // The lyrics give the row its room too.
+                val lyricsLower = layout.lyricsBelow + if (partsInLyrics) 31.dp else 0.dp
                 val fullWidth = maxWidth
                 var controls by remember { mutableStateOf(true) }
                 var held by remember { mutableStateOf(false) }
@@ -504,6 +507,23 @@ internal fun CodaScreen(
                                 .fillMaxWidth()
                                 .height(if (page == CodaPage.Lyrics) lyricsLower else lower)
                                 .pointerInput(Unit) { detectTapGestures {} },
+                        )
+                    }
+                    // Song parts, just above the progress bar and moving with it.
+                    if (page != CodaPage.Queue && ((partsOnPlayer && inLyrics < 1f) || (partsInLyrics && inLyrics > 0f))) {
+                        val seekTop = layout.progressTop + (layout.lyricsProgressTop - layout.progressTop) * inLyrics
+                        val seen =
+                            (if (partsOnPlayer) 1f - inLyrics else 0f) + (if (partsInLyrics) inLyrics else 0f)
+                        CodaPartRow(
+                            padding = sidePadding,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .widthIn(max = 484.dp)
+                                    // The bar's line is 10.5 below its touch box; the pills end 10 above it.
+                                    .offset(y = seekTop - 20.5.dp)
+                                    .graphicsLayer { alpha = seen }
+                                    .codaLeave(hidden, 195.dp, showDelay = 0, hideDelay = 100),
                         )
                     }
                     // The rows leave one a little after another.

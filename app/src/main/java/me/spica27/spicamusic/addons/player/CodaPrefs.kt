@@ -15,6 +15,8 @@ internal val CodaStyleKey = intPreferencesKey("player_style_coda")
 internal val CodaHidePlaylistKey = intPreferencesKey("coda_hide_playlist")
 internal val CodaNoTranslationKey = intPreferencesKey("coda_lyrics_no_translation")
 internal val CodaNoRomanKey = intPreferencesKey("coda_lyrics_no_roman")
+internal val CodaPartsPlayerKey = intPreferencesKey("coda_parts_player")
+internal val CodaPartsLyricsKey = intPreferencesKey("coda_parts_lyrics")
 internal val CodaNoAutoHideKey = intPreferencesKey("coda_lyrics_no_auto_hide")
 
 /** One adjustable number of the Coda player. */

@@ -115,6 +115,12 @@ internal fun CodaSettingsSheet(onDismiss: () -> Unit) {
             CodaSwitch(R.string.coda_romanization, !rememberCodaFlag(CodaNoRomanKey)) {
                 save(CodaNoRomanKey, if (it) 0 else 1)
             }
+            CodaSwitch(R.string.coda_parts_player, rememberCodaFlag(CodaPartsPlayerKey)) {
+                save(CodaPartsPlayerKey, if (it) 1 else 0)
+            }
+            CodaSwitch(R.string.coda_parts_lyrics, rememberCodaFlag(CodaPartsLyricsKey)) {
+                save(CodaPartsLyricsKey, if (it) 1 else 0)
+            }
             CodaSwitch(R.string.coda_auto_hide, !rememberCodaFlag(CodaNoAutoHideKey)) {
                 save(CodaNoAutoHideKey, if (it) 0 else 1)
             }
